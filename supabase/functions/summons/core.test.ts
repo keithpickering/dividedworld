@@ -14,7 +14,7 @@ const handle = ran(deployed);
 
 // The clock is the slot's unless a test gives one: the fake's visits are on its day, and a turn past its visit's end is not asked.
 const run = (d: ReturnType<typeof fakeDb>, m: { models: Models }, instance: Instance = dividedWorld, slot = SLOT, clock: () => number = () => Date.parse(slot)) => { d.state.now = Date.parse(slot); return runSummons(d.db, m.models, instance, slot, clock); };
-const runSending = async (d: ReturnType<typeof fakeDb>, m: { models: Models }, send: (messages: readonly unknown[]) => Promise<unknown>) => runSummons(d.db, m.models, dividedWorld, SLOT, () => Date.parse(SLOT), Date.parse(SLOT), send);
+const runSending = async (d: ReturnType<typeof fakeDb>, m: { models: Models }, send: (messages: readonly unknown[]) => Promise<unknown>, instance: Instance = dividedWorld) => runSummons(d.db, m.models, instance, SLOT, () => Date.parse(SLOT), Date.parse(SLOT), send);
 const R2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
 const R3 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3';
 const R4 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4';
@@ -1217,4 +1217,174 @@ test('with no overtime left, the end is measured at the run\'s clock against the
   assert.equal(await told(9 * 60_000, 0), true);
   assert.equal(await told(9 * 60_000 + 1, 0), false);
   assert.equal(await told(9 * 60_000, 10), false);
+});
+
+/* ------------------------------------------------------------------------------------ the pass (the summoned staff plan, Task 7) ---- */
+const LINE = 'IGNORES-LINE whoever brings up the weather.';
+/** The instance with `key` passing over somebody (`LINE`), and `more` over it. */
+const passing = (key: string, more: Record<string, unknown> = {}): Instance => ({ ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === key ? { ...p, ignores: LINE, ...more } : p)) } });
+const PASSER = passing(CLERK);
+const passModels = (more: Record<string, unknown> = {}) => fakeModels(() => ({ choice: 'pass', words: '', ...more }));
+const clerkWaiting = (w: World = {}) => fakeDb({ sessions: [CLERK_NOW], waiting: [{ staff: CLERK, thread: T1, replies: [reply(R1), reply(R2), reply(R3, '16:30', 'char-1')] }], ...w });
+const offered = (c: { schema?: unknown; system: string }) => [Boolean((c.schema as any).properties.choice), c.system.includes('or pass'), c.system.includes(LINE)];
+const YES = [true, true, true];
+const NO = [false, false, false];
+
+test('a pass is written by pass_summons, publishes each seen in order, writes no turn, note or attempt, and is charged its prompt', async () => {
+  const d = clerkWaiting();
+  const m = passModels({ note: 'A note a pass does not leave.' });
+  const sent: any[] = [];
+  d.state.now = Date.parse(SLOT);
+  const out = (await runSending(d, m, async (x) => { sent.push(...x); }, PASSER)) as any;
+  const size = sizeOf(m.chats[0]!);
+  assert.deepEqual(offered(m.chats[0]!), YES);
+  assert.deepEqual(out.turns, [{ staff: CLERK, thread: T1, session: 1, status: 'passed', answers: [R1, R2, R3], trims: [], chars: size }]);
+  assert.deepEqual(d.of('pass_summons'), [{ staff_key: CLERK, in_session: 1, in_thread: T1, answers: [R1, R2, R3], in_chars: size }]);
+  assert.deepEqual(d.of('owed_answer'), [{ staff_key: CLERK, authors: ['char-1', 'char-2'] }]);
+  assert.deepEqual(d.state.attempts, [{ staff: CLERK, session: 1, thread: T1, answers: [R1, R2, R3], outcome: 'passed', paid: true, chars: size }]);
+  await runSending(d, m, async () => {}, PASSER);
+  assert.equal(m.chats.length, 1, 'the posts wait no more');
+  assert.deepEqual(sent.map((x) => [x.topic, x.event, x.payload.kind, x.payload.target]), [R1, R2, R3].map((r) => [`thread:${T1}`, 'act', 'seen', r]));
+  for (const no of ['write_staff_turn', 'write_staff_note', 'record_turn_attempt', 'record_staff_call', 'open_request']) assert.equal(d.count(no), 0, no);
+});
+
+test('a pass spends the day\'s characters, and is no turn of the visit', async () => {
+  const perDay = dividedWorld.settings.pool.charsPerDay;
+  const two = (w: World) => fakeDb({ sessions: [CLERK_NOW], waiting: [T1, T2].map((thread, i) => ({ staff: CLERK, thread, heat: 2 - i, replies: [reply([R1, R2][i]!)] })), ...w });
+  const day = two({ charsToday: perDay - 1 });
+  await run(day, passModels(), PASSER);
+  assert.equal(day.count('pass_summons'), 1, 'the pass overdraws what was left');
+  const visit = two({ spentTurns: [{ staff: CLERK, session: 0, thread: T3 }, { staff: CLERK, session: 0, thread: T3 }], pool: { turns: { waitHours: 48, perThread: 4, perSession: 4 } } });
+  let calls = 0;
+  const m = fakeModels(() => (++calls === 1 ? { choice: 'pass', words: '' } : { choice: 'reply', words: 'Fine.' }));
+  const out = (await run(visit, m, PASSER)) as any;
+  assert.deepEqual(out.turns.map((t: any) => t.status), ['passed', 'taken']);
+  assert.ok(!m.chats[1]!.system.includes(VISIT_LAST), 'counted as a turn, the second would be the visit\'s last');
+});
+
+test('a persona that just passed over an author is offered no pass, and one that says pass anyway replies', async () => {
+  const d = clerkWaiting({ owed: ['char-2'] });
+  const m = passModels({ words: 'Very well.' });
+  const out = (await run(d, m, PASSER)) as any;
+  assert.deepEqual(offered(m.chats[0]!), NO);
+  assert.ok(!m.chats[0]!.system.includes('char-2'), 'nothing says who is owed');
+  assert.deepEqual(out.turns.map((t: any) => t.status), ['taken']);
+  assert.equal(d.count('pass_summons'), 0);
+});
+
+test('a persona that ignores nobody, and one on the old voice, are not asked who is owed', async () => {
+  for (const instance of [dividedWorld, passing(CLERK, { voice: 'oldVoice' })]) {
+    const d = clerkWaiting();
+    const m = turnModels();
+    await run(d, m, instance);
+    assert.equal(d.count('owed_answer'), 0);
+    assert.equal(d.count('write_staff_turn'), 1);
+    for (const c of m.chats) assert.deepEqual(offered(c), NO);
+  }
+});
+
+test('a database that cannot say who is owed, what is asked, or how a Mod may rule, costs the turn its pass only', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  for (const failOn of [{ owed_answer: 'always' }, { open_request: 'always' }, { mod_standing: 'always' }] as Record<string, 'always'>[]) {
+    const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], failOn });
+    const m = turnModels();
+    const out = (await run(d, m, passing(SIGH))) as any;
+    assert.deepEqual(offered(m.chats[0]!), NO);
+    assert.deepEqual(out.turns.map((x: any) => x.status), ['taken']);
+    assert.equal(d.state.attempts.length, 0);
+  }
+});
+
+test('a connection lost while asking who is owed, or what is asked, stops the run before its call', async () => {
+  for (const lost of ['owed_answer', 'open_request']) {
+    const d = sighWaiting();
+    const orig = d.db.rpc.bind(d.db);
+    (d.db as any).rpc = async (name: string, args: any) => { if (name === lost) throw new TransportError('the connection dropped'); return orig(name, args); };
+    const m = turnModels();
+    await assert.rejects(run(d, m, MOD_PASSES), TransportError, lost);
+    assert.equal(m.chats.length, 0, lost);
+  }
+});
+
+const sighWaiting = (w: World = {}) => fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], ...w });
+const MOD_PASSES = passing(SIGH);
+const REJECT = { reply: R1, ruling: 'reject' };
+
+test('a Mod\'s turn is offered a ruling and a pass, is told a request is never passed over, and may pass', async () => {
+  const d = sighWaiting();
+  const m = passModels();
+  const out = (await run(d, m, MOD_PASSES)) as any;
+  assert.deepEqual(offered(m.chats[0]!), YES);
+  assert.ok((m.chats[0]!.schema as any).properties.request);
+  assert.ok(m.chats[0]!.system.includes('a request is always answered, never passed over'));
+  assert.deepEqual(out.turns.map((t: any) => t.status), ['passed']);
+  assert.equal(d.count('record_staff_call'), 0);
+});
+
+test('an answer that passes and rules is a reply: with words it posts and rules, with none it is a rejected answer paid once, and two end the wait', async () => {
+  const d = sighWaiting();
+  const out = (await run(d, passModels({ words: 'Refused.', request: REJECT }), MOD_PASSES)) as any;
+  assert.deepEqual(out.turns.map((t: any) => [t.status, t.ruling?.ruling]), [['taken', 'reject']]);
+  assert.equal(d.count('pass_summons'), 0);
+  const e = sighWaiting();
+  const m = passModels({ request: REJECT });
+  for (const when of ['17:37', '17:52', '18:07']) await run(e, m, MOD_PASSES, at(when));
+  assert.equal(m.chats.length, 2);
+  assert.deepEqual(e.state.attempts.map((a) => [a.outcome, a.paid]), [['rejected', true], ['rejected', true]]);
+  for (const no of ['pass_summons', 'write_staff_turn']) assert.equal(e.count(no), 0, no);
+});
+
+test('a post with a request waiting on record is offered no pass', async () => {
+  const d = sighWaiting({ openRequests: [R1] });
+  const m = passModels({ words: 'Noted.' });
+  const out = (await run(d, m, MOD_PASSES)) as any;
+  assert.deepEqual(d.of('open_request'), [{ answers: [R1] }]);
+  assert.deepEqual(offered(m.chats[0]!), NO);
+  assert.deepEqual(out.turns.map((t: any) => t.status), ['taken']);
+  // Asked only where a pass would otherwise be offered, and only of a turn that may rule.
+  for (const [w, instance] of [[{ owed: ['char-1'] }, MOD_PASSES], [{}, dividedWorld]] as [World, Instance][]) {
+    const q = sighWaiting(w);
+    await run(q, turnModels(), instance);
+    assert.equal(q.count('open_request'), 0);
+  }
+});
+
+test('a pass the database refuses is a rejected attempt while the visit is open, and nothing once it has closed', async () => {
+  const d = clerkWaiting({ passRefusal: 'a persona does not pass over one character twice running' });
+  const m = passModels();
+  const out = (await run(d, m, PASSER)) as any;
+  assert.deepEqual(out.turns.map((t: any) => [t.status, t.why, t.chars, t.trims]), [['skipped', 'a persona does not pass over one character twice running', sizeOf(m.chats[0]!), []]]);
+  assert.deepEqual(d.state.attempts.map((a) => [a.outcome, a.paid, a.chars]), [['rejected', true, sizeOf(m.chats[0]!)]]);
+  const closed = clerkWaiting({ passRefusal: 'that session is not open now' });
+  let now = Date.parse(SLOT);
+  const late = passModels();
+  await run(closed, { models: after(late, () => { now = closed.state.sessions[0]!.endsAt; }) }, PASSER, SLOT, () => now);
+  assert.equal(closed.count('pass_summons'), 1);
+  assert.equal(closed.count('record_turn_attempt'), 0);
+});
+
+test('a pass whose answer is lost stops the run, and is not sent again', async () => {
+  const d = clerkWaiting({ lostPassAnswer: true });
+  await assert.rejects(run(d, passModels(), PASSER), TransportError);
+  assert.equal(d.count('pass_summons'), 1);
+  assert.equal(d.count('record_turn_attempt'), 1, 'one try at saying the call failed, which the database refuses once the posts wait no more');
+});
+
+/** SIGH in two threads and CLERK in a third, in visits that can gain no more and end in three minutes. */
+function leaving(w: World = {}) {
+  const d = fakeDb({ sessions: [SIGH_NOW, CLERK_NOW], waiting: [{ staff: SIGH, thread: T1, heat: 3, replies: [reply(R1)] }, { staff: SIGH, thread: T2, heat: 2, replies: [reply(R2)] }, { staff: CLERK, thread: T3, heat: 1, replies: [reply(R3)] }], overtimeLeft: 0, ...w });
+  for (const s of d.state.sessions) s.endsAt = Date.parse(SLOT) + 3 * 60_000;
+  return d;
+}
+
+test('a persona leaving says so once: only the last turn the run takes in its visit is told', async () => {
+  const m = turnModels();
+  await run(leaving(), m);
+  assert.deepEqual(m.chats.map((c) => [c.staff, c.system.includes(VISIT_LAST)]), [[SIGH, false], [SIGH, true], [CLERK, true]]);
+});
+
+test('an earlier turn of a persona leaving is still told where it is its thread\'s last', async () => {
+  const m = turnModels();
+  await run(leaving({ pool: { turns: { waitHours: 48, perThread: 1, perSession: 10 } } }), m);
+  assert.deepEqual(m.chats.map((c) => [c.system.includes(VISIT_LAST), c.system.includes(THREAD_LAST)]), [[false, true], [true, false], [true, false]]);
 });

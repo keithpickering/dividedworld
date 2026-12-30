@@ -1187,6 +1187,8 @@ export interface Persona extends StaffSeed {
   readonly length?: { readonly usual: string; readonly most: number };
   /** How soon it answers a summons while it is online: at least `least` and at most `most` minutes after it (engine/system/summons.ts). Left out, `DEFAULT_PACE`. */
   readonly pace?: Pace;
+  /** Whom it passes over and why, one line of at most 300 characters: asked to answer, it may pass instead (engine/system/pass.ts). Left out, it answers everyone. */
+  readonly ignores?: string;
   /**
    * How it writes about what it did itself: a move's line, how its own move ended, its minutes, announcements and descriptions, its arrival, its farewell and its line on its
    * season. The engine sets these words in its own frame (`announcingText`) and adds them only to the calls that may write such words. Some of those also answer or judge a player (a

@@ -1890,6 +1890,7 @@ function systemProblems(instance: Instance): string[] {
     if (p.announcing !== undefined && (!text(p.announcing) || p.announcing.length > ANNOUNCING_MOST)) out.push(`${who} has an announcing that fails: it is text that is not blank, at most ${ANNOUNCING_MOST} characters`);
     if (p.habits !== undefined) { const why = habitsProblem(p.habits); if (why) out.push(`${who} has habits that fail: ${why}`); }
     if (p.pace !== undefined) { const why = paceProblem(p.pace); if (why) out.push(`${who} has a pace that fails: ${why}`); }
+    if (p.ignores !== undefined && (typeof p.ignores !== 'string' || !p.ignores.trim() || p.ignores.length > 300)) out.push(`${who} has an ignores that is not a line of at most 300 characters`);
     if (p.pronouns !== undefined) for (const why of pronounProblems(p.pronouns)) out.push(`${who} has pronouns that fail: ${why}`);
     const authoredMost = instance.settings?.bundleAuthoredMostParts;
     const titleMost = instance.settings?.titleMaxLength;

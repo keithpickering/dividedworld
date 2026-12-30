@@ -2791,6 +2791,12 @@ test('the Aura multiplier may be left out, and holds exactly its five fields, ea
   assert.deepEqual(dropUnknownFields({ ...settings, auraMultiplier: { ...good, later: 1 } as Settings['auraMultiplier'] }).dropped, ['auraMultiplier.later']);
 });
 
+test('a persona\'s ignores is a line of at most 300 characters', () => {
+  const passing = (ignores: unknown) => said(withBot({ ignores } as never));
+  for (const fine of [undefined, 'Whoever is rude.', 'x'.repeat(300)]) assert.equal(passing(fine), '', JSON.stringify(fine));
+  for (const bad of ['', '   ', 'x'.repeat(301), 5, null]) assert.match(passing(bad), /persona "bot-a" has an ignores that is not a line of at most 300 characters/, JSON.stringify(bad));
+});
+
 test('a persona\'s pace is held by paceProblem, and its sentence is what the check says', () => {
   const paced = (p: unknown) => said(withBot({ pace: p } as never));
   assert.equal(paced(undefined), '');

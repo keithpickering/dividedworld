@@ -13,7 +13,8 @@
  *   5. `pacer`: one turn after another while anything is left, each charged the size of the prompt it sent (a chat call's system and message, an old voice's frame; each ask a scrub repeats counts again); a turn may overdraw, after which no more starts.
  *      A turn whose visit (its overtime included, as `sessions_awake` ends it) has ended, or has less than a call's room left, is skipped: nothing is asked, recorded or charged, and its replies wait.
  *
- * **The last word.** A chat-voice persona is told when a turn is its last, of the visit or in the thread (`lastWord`, engine/system/last-word.ts), counting the turns this run has already taken in the visit. The old voice is told nothing.
+ * **The last word.** A chat-voice persona is told when a turn is its last, of the visit or in the thread (`lastWord`, engine/system/last-word.ts), counting the turns this run has already taken in the visit. Only the last turn the run has
+ *   planned for a visit is told it is the visit's last, so a persona says goodbye once at most (not at all where that turn is skipped or passes). The old voice is told nothing.
  *
  * **A turn** reads its thread whole through `pool_read` and the reader (`readThread`, under `pool.readMost`; it answers the waiting replies the reader took, newest first, and the rest stay waiting), its record, talking points, memory and notes,
  * makes one light-tier call under the duty `conversation` (a chat call, or a raw completion for the old voice), repairs it as a pick's is (no card, no title), writes it whole with `write_staff_turn` and leaves its note.
@@ -23,6 +24,11 @@
  *   or rolled back writes the post and the ruling once or not at all. A ruling the database refuses as bad input is returned beside the post (`refused`), never takes the post back, and is on the turn's `staff_call_records` row (duty `ruling`).
  *   That record is written after the turn: if it is lost, the ruling still stands in `staff_requests` and only the record of what the model said is missing. A request the turn did not rule on waits for a later turn or lapses by the tick. A member's turn is offered none.
  *   A ruling that cannot be offered (a season that is not a number, a read the database cannot answer) costs the turn its ruling only, and `rulingUnoffered` says why.
+ *
+ * **The pass** (the summoned staff design, section 3). A chat-voice persona with an `ignores` line may pass a summons over: its turn asks `owed_answer` of the characters it answers (one passed over last time is owed an answer,
+ *   and is told nothing of it) and, where it also offers a ruling, `open_request` of the posts (a request on record is never passed over). Where the pass is offered the model chooses (`turnChoice`, engine/system/pass.ts;
+ *   an answer that also rules on a request is a reply). A pass is written by `pass_summons`, which marks each post `seen` and records the paid call; it writes no post or note and is no turn of the visit (`passed`), and it is
+ *   charged and refused as a turn is.
  *
  * **A turn that wrote nothing.** A call that failed, was rejected or was refused writes an attempt (`record_turn_attempt`): a refused one stops the reply waiting, two rejected ones do, and a failed one holds its thread back five minutes. A refusal of
  * `write_staff_turn` after a paid answer is recorded as a rejected attempt while the visit is open, so a run each minute does not pay for it each minute. A ledger row that could not be written, or a database lost after the call, stops the run, after a try at recording the call as failed.
@@ -43,6 +49,7 @@ import type { Instance, Persona } from '../../../engine/rules/types.ts';
 import {
   STAFF_TURN_PREMISE,
   TURN_PREMISE,
+  CHATTER_PASS_RULE,
   CHATTER_RULE,
   CHATTER_TOKENS,
   chatterCompletion,
@@ -63,11 +70,12 @@ import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { READ_WINDOW } from '../../../engine/system/read.ts';
 import { DEFAULT_PACE, dueThreads } from '../../../engine/system/summons.ts';
 import { lastWord, type LastWord } from '../../../engine/system/last-word.ts';
+import { mayPass, turnChoice } from '../../../engine/system/pass.ts';
 import { pacer, planTurns, type AwakeSession, type OpenThread, type PlannedTurn } from '../../../engine/system/turns.ts';
 import type { PostingOffice } from '../../../engine/system/pool.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
-import { sprungLive } from '../_shared/live.ts';
+import { act, sprungLive } from '../_shared/live.ts';
 import type { QuotablePost } from '../../../engine/system/quotes.ts';
 import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
 import { readModGroups, type Standing } from '../_shared/mod-groups.ts';
@@ -101,8 +109,8 @@ export { POOL_DEADLINE_MS };
 
 const DAY = 86_400_000;
 
-/** What a turn came to. `taken` wrote a post; every other status wrote nothing and its replies wait (`skipped`: the database refused it or it could not be set up). */
-export type TurnStatus = 'taken' | 'skipped' | 'rejected' | 'failed';
+/** What a turn came to. `taken` wrote a post and `passed` marked its posts `seen`, and they wait no more; every other status wrote nothing and its replies wait (`skipped`: the database refused it or it could not be set up). */
+export type TurnStatus = 'taken' | 'passed' | 'skipped' | 'rejected' | 'failed';
 
 export interface TurnRecord {
   readonly staff: string;
@@ -202,6 +210,25 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
   }
 }
 
+/**
+ * Whether the turn is offered a pass (`mayPass`, engine/system/pass.ts). Who is owed an answer is asked only of a persona that could pass, and it is told nothing of it. A turn may be offered a ruling and a pass:
+ * nothing tells the code which posts ask for something, so the prompt does (`passWords`), and `turnChoice` reads an answer that does both as a reply. Where a request is already on record the pass is withheld.
+ * A read the database cannot answer costs the turn its pass only, as it does a ruling.
+ */
+async function offersPass(r: TurnRun, read: ReturnType<typeof readOf>, answers: readonly string[], ruling: boolean): Promise<boolean> {
+  const { db, persona, planned } = r;
+  if (persona.voice === 'oldVoice' || !persona.ignores) return false;
+  try {
+    const owed = await db.rpc<string[]>('owed_answer', { staff_key: planned.staff, authors: [...new Set(read.posts.filter((p) => answers.includes(p.act)).map((p) => p.author))] });
+    const may = (requested: boolean) => mayPass({ ignores: persona.ignores, voice: persona.voice, owed, ruling: requested });
+    return may(false) && (!ruling || may(await db.rpc<boolean>('open_request', { answers })));
+  } catch (e) {
+    if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
+    console.warn(`summons: ${planned.staff} is offered no pass in ${planned.thread}: ${said(e)}`);
+    return false;
+  }
+}
+
 /** What `write_staff_turn` answered of the ruling it was handed: `rule_request`'s answer, or the refusal (code and words) that left the post alone. */
 interface RulingResult {
   readonly ruling?: { readonly ruling: string; readonly move: unknown; readonly existing: boolean; readonly asked?: string; readonly reason?: string };
@@ -290,7 +317,8 @@ async function takeTurns(db: Db, models: Models, instance: Instance, slot: strin
   const due = dueThreads(open, awake, (key) => roster.find((p) => p.key === key)?.pace ?? DEFAULT_PACE, slotAt);
   const records: TurnRecord[] = [];
   const readings = new Map<string, PersonaReading>();
-  for (const planned of planTurns(due, awake, rules, slotAt)) {
+  const turns = planTurns(due, awake, rules, slotAt);
+  for (const [n, planned] of turns.entries()) {
     if (!pace.mayStart()) break;
     const persona = roster.find((p) => p.key === planned.staff);
     const office = context.offices[planned.staff];
@@ -303,7 +331,9 @@ async function takeTurns(db: Db, models: Models, instance: Instance, slot: strin
     // The run takes its turns one after another, so a visit may end before the next: nothing could be written after it, and a call made then would be paid for nothing.
     if (!roomForACallIn(endsAt, clock, 0)) { records.push({ ...base, status: 'skipped', why: VISIT_ENDS }); continue; }
     const taken = records.filter((t) => t.status === 'taken' && t.session === planned.session).length;
-    const last = lastWord(planned, session, taken, rules, persona.pace ?? DEFAULT_PACE, clock());
+    // A persona says goodbye once: a turn with another of its visit still to come is asked only whether it is its thread's last, as if the visit could go on.
+    const more = turns.slice(n + 1).some((t) => t.session === planned.session);
+    const last = lastWord(planned, more ? { ...session, overtimeLeft: 1 } : session, taken, rules, persona.pace ?? DEFAULT_PACE, clock());
     const turn = await oneTurn({ db, models, tuned, context, slotAt, clock, room, publish, persona, office: office as PostingOffice, planned, endsAt, last, readings });
     records.push(turn);
     pace.charge(turn.chars ?? 0);
@@ -381,6 +411,8 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     // A staff persona's turn may rule on a request among the replies it answers (a chat voice: the old voice writes words only); a member's, and a pick's, never.
     const offered = persona.voice === 'oldVoice' ? null : await readRuling(r, answers);
     const ruling = offered && !('unoffered' in offered) ? offered : null;
+    // Where a Boss's or a Mod's ruling could not be read it is not told what a request is, so it might pass one over: it is offered no pass.
+    const passOffered = !(offered && 'unoffered' in offered) && await offersPass(r, read, answers, ruling !== null);
 
     let raw: unknown;
     try {
@@ -396,11 +428,11 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
           premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
           trigger: 'answered', record: extra.record, points: extra.points, now,
           // A turn offers no card: the ceiling counts characters and nothing else.
-          offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}), ...(ruling ? { ruling: ruling.words } : {}), ...(r.last ? { last: r.last } : {}),
+          offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}), ...(ruling ? { ruling: ruling.words } : {}), ...(r.last ? { last: r.last } : {}), ...(passOffered ? { ignores: persona.ignores } : {}),
         });
         const out = await sender.models.chat({
           duty: 'conversation', tier: DUTY_SPECS.conversation.tier, staff: planned.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-          schema: chatterSchema({ askedTitle: false, offered: [], ...(ruling ? { ruling: ruling.schema } : {}) }), rules: CHATTER_RULE, maxTokens: CHATTER_TOKENS,
+          schema: chatterSchema({ askedTitle: false, offered: [], mayPass: passOffered, ...(ruling ? { ruling: ruling.schema } : {}) }), rules: passOffered ? CHATTER_PASS_RULE : CHATTER_RULE, maxTokens: CHATTER_TOKENS,
         });
         raw = out.value;
       }
@@ -416,6 +448,36 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
       }
       // A transport failure sent an ask nobody answered: the attempt is paid if an earlier ask was, and charged only those.
       return fail('failed', sender.answered() > 0, said(e), answers, [], sender.answered());
+    }
+
+    // A write the database did not take, a turn's or a pass's. The call was paid though nothing was written. It is recorded as a rejected attempt, so a second ends the replies' wait and a run each minute does not pay for them each minute.
+    // A visit that has closed takes no more turns, so nothing is recorded; where the replies no longer wait, the database takes no attempt, and the turn is skipped with the write's reason.
+    const notWritten = async (e: unknown, trims: readonly Trim[]): Promise<TurnRecord> => {
+      if (stopsTheRun(e)) throw e;
+      if (isRefusal(e) && e.hint === 'kayfabb.refusal') {
+        const refused: TurnRecord = { ...base, status: 'skipped', why: e.reason, answers, trims, chars: sender.sent() };
+        if (r.clock() >= r.endsAt) return refused;
+        try {
+          await attempt('rejected', true, answers, sender.sent());
+        } catch (lost) {
+          if (stopsTheRun(lost) || !(lost instanceof DatabaseError)) throw lost;
+          if (!isRefusal(lost)) return { ...refused, why: `${e.reason} (attempt not recorded: ${said(lost)})` };
+        }
+        return refused;
+      }
+      return fail('failed', true, said(e), answers, trims);
+    };
+
+    // A pass is read before the words are repaired: it has none to repair.
+    if (turnChoice(raw, passOffered) === 'pass') {
+      try {
+        const seen = await db.rpc<Record<string, unknown>[]>('pass_summons', { staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, answers, in_chars: sender.sent() });
+        settled = true;
+        r.publish(seen.flatMap(act));
+        return { ...base, status: 'passed', answers, trims: [], chars: sender.sent() };
+      } catch (e) {
+        return await notWritten(e, []);
+      }
     }
 
     const repair = (quotable?: readonly QuotablePost[]) => repairAnswer(raw, settings, false, [], ruling?.facts, persona.length?.most, quotable);
@@ -437,21 +499,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
       r.publish(sprungLive(written.post));
       result = { ...(written.ruling ? { ruling: written.ruling } : {}), ...(written.refused ? { refused: written.refused } : {}) };
     } catch (e) {
-      if (stopsTheRun(e)) throw e;
-      // The call was paid though nothing was written. It is recorded as a rejected attempt, so a second ends the replies' wait and a run each minute does not pay for them each minute. A visit that has closed takes no
-      // more turns, so nothing is recorded; where the replies no longer wait, the database takes no attempt, and the turn is skipped with the write's reason.
-      if (isRefusal(e) && e.hint === 'kayfabb.refusal') {
-        const refused: TurnRecord = { ...base, status: 'skipped', why: e.reason, answers, trims, chars: sender.sent() };
-        if (r.clock() >= r.endsAt) return refused;
-        try {
-          await attempt('rejected', true, answers, sender.sent());
-        } catch (lost) {
-          if (stopsTheRun(lost) || !(lost instanceof DatabaseError)) throw lost;
-          if (!isRefusal(lost)) return { ...refused, why: `${e.reason} (attempt not recorded: ${said(lost)})` };
-        }
-        return refused;
-      }
-      return fail('failed', true, said(e), answers, trims);
+      return await notWritten(e, trims);
     }
 
     // From here the turn is written: a failed note loses nothing and writes nothing twice.
