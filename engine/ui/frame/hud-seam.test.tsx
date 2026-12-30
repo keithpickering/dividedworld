@@ -169,7 +169,7 @@ describe('the HUD with no aura', () => {
 
   test('on the Phone board, signed out, the HUD is the door and not a plain band', async () => {
     phone();
-    setup(undefined, { session: async () => ({ signedIn: false, account: null }), myCharacters: never, wallet: never });
+    setup(undefined, { session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), myCharacters: never, wallet: never });
     const hud = await screen.findByRole('region', { name: 'Game HUD' });
     await screen.findAllByRole('link', { name: /sign in/iu });
     expect(hud).not.toHaveAttribute('data-kb-aura');
