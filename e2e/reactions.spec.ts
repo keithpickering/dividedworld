@@ -103,9 +103,9 @@ test.describe('the focused reaction as the menu opens', () => {
   }
 });
 
-/* A phone held sideways has room for barely a title and a row: there the hints give their room back to the reactions (#2689 is the room itself). */
+/* A wide, short window has room by the post for barely a title and a row: there the hints give their room back to the reactions. (A phone held sideways is shorter still, and the picker is the sheet there: "a short room", below.) */
 test.describe('a very short room', () => {
-  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  test.use({ viewport: { width: 1440, height: 600 }, hasTouch: true, isMobile: true });
 
   test('the control hints take no room from the reactions', async ({ page }) => {
     const picker = await openOnBoards(page);
