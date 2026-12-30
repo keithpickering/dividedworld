@@ -27,6 +27,7 @@
  * **Cost does not grow with the instance.** One light-tier call per report, bounded by the daily judgment budget the database checks before the report is paid.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { REPORT_RULE, repairReport, reportPrompt, sendableMove, type RuleLine } from '../../../engine/system/judgment.ts';
 import type { Models } from '../../../engine/system/model.ts';
@@ -150,7 +151,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   try {
     const out = await (await getModels()).chat({
       duty: 'reportJudge', tier: DUTY_SPECS.reportJudge.tier, staff: opened.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-      schema: frame.schema, rules: REPORT_RULE, maxTokens: 1_000,
+      schema: frame.schema, rules: REPORT_RULE, maxTokens: CHATTER_TOKENS,
     });
     repaired = repairReport(out.value, context);
     trims = repaired.trims;

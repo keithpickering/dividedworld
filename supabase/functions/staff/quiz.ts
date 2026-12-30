@@ -21,6 +21,7 @@
  */
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
 import { taggedName } from '../../../engine/rules/pronouns.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { quizPrompt, repairQuiz } from '../../../engine/system/quiz.ts';
 import type { Models } from '../../../engine/system/model.ts';
@@ -129,7 +130,7 @@ export async function runQuizzes(db: Db, models: Models, instance: Instance, slo
           used++; calls++;
           const out = await models.chat({
             duty: 'quizQuestion', tier: DUTY_SPECS.quizQuestion.tier, staff: v.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-            schema: frame.schema, maxTokens: 600,
+            schema: frame.schema, maxTokens: CHATTER_TOKENS,
           });
           const repaired = repairQuiz(out.value);
           if (repaired.ok) { made = repaired; trims.push(...repaired.trims); } else why = `the answer was rejected: ${repaired.why}`;
