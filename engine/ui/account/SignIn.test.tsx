@@ -7,6 +7,7 @@ import { TEST_CODE, TEST_LINK } from '../data/fake.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { LinkHandProvider } from './LinkHand.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
+import { useSession } from './session.ts';
 import { SignInScreen } from './SignIn.tsx';
 import { sentence } from '../glass/sentence.ts';
 import { readEntrants } from '../glass/entrants.ts';
@@ -421,7 +422,8 @@ describe('coming back while a code is awaited', () => {
     const w = world();
     open(w, 'sign-in');
     await ask('known@example.test');
-    await userEvent.click(await screen.findByRole('button', { name: 'Use another address' }));
+    expect(await screen.findByText(/^If this address can sign in here, a code and a link to sign in are on their way to it\./u)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Use another address' }));
     expect(screen.getByLabelText(EMAIL)).toHaveValue('known@example.test');
     cleanup();
     open(w, 'sign-in');
@@ -474,6 +476,8 @@ describe('coming back while a code is awaited', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Register' }));
     expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
     expect(screen.queryByLabelText(CODE)).toBeNull();
+    /* A page gone on to starts at its own top, not in its field. */
+    expect(screen.getByLabelText(EMAIL)).not.toHaveFocus();
   });
 
   test('Use another address, pressed while a new code is being asked for, gives that ask up', async () => {
@@ -547,6 +551,28 @@ describe('coming back while a code is awaited', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Use another address' }));
     expect(screen.getByLabelText(EMAIL)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('an emailed link that no longer works leaves the form, with its words, and not the code', async () => {
+    const w = world();
+    await askAndLeave(w);
+    open(w, 'sign-in', '/sign-in#token_hash=aaaaaaaaaaaaaaaaaaaa');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That link does not work, or it has expired: ask for a new code');
+    expect(screen.getByLabelText(EMAIL)).toHaveValue('');
+    expect(screen.queryByLabelText(CODE)).toBeNull();
+  });
+
+  test('a form with no code awaited does not take the keyboard as it opens', async () => {
+    const w = world();
+    const Later = () => {
+      const session = useSession();
+      const [on, setOn] = useState(false);
+      return on ? <SignInScreen mode="sign-in" /> : <button type="button" disabled={session === null} onClick={() => setOn(true)}>Go</button>;
+    };
+    renderIn(w.fake, <Later />, { path: '/sign-in' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Go' })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(await screen.findByLabelText(EMAIL)).not.toHaveFocus();
   });
 
   test('the keyboard is put in the code field on coming back, and in the address field on going back to the form', async () => {
