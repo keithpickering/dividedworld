@@ -261,6 +261,33 @@ describe('Your offers past one page', () => {
     expect(pane).not.toHaveAttribute('aria-busy');
   }, 20_000);
 
+  test('an old read answered while Show more is on its way is dropped', async () => {
+    const { p, pane, more } = await holding(26);
+    const real = p.fake.tradingPage.bind(p.fake);
+    const never = new Promise<never>(() => {});
+    let late = () => {};
+    const old = new Promise<void>((r) => { late = r; });
+    let asked = 0;
+    vi.spyOn(p.fake, 'tradingPage').mockImplementation(async (which, ...rest) => {
+      const page = await real(which, ...rest);
+      if (which !== 'mine') return page;
+      asked++;
+      if (asked === 1) { await old; return { ...page, open: 49 }; }
+      return asked === 2 ? page : never;
+    });
+    const go = (path: string) => act(() => { window.history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); });
+    go('/trading?tab=mine');
+    go('/trading?tab=recent');
+    go('/trading?tab=mine');
+    await waitFor(() => expect(asked).toBe(2));
+    await waitFor(() => expect(pane).not.toHaveAttribute('aria-busy'));
+    await userEvent.click(more()!);
+    expect(asked).toBe(3);
+    await act(async () => { late(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(within(pane).getByText('26 of 50 open')).toBeInTheDocument();
+    expect(pane).toHaveAttribute('aria-busy', 'true');
+  }, 20_000);
+
   test('a withdrawal with only the first page shown reads only the first page back, and marks the pane busy', async () => {
     const { p, pane, more } = await holding(28);
     const real = p.fake.tradingPage.bind(p.fake);
