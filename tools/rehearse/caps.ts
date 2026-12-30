@@ -50,13 +50,18 @@ function metered(cases: readonly CapCase[], file: string, instance: Instance, tr
     if (!reply.ok) return reply;
     const got = await reply.clone().json().catch(() => null) as { model: string; stop_reason: string; content: { type: string; text?: string }[]; usage: { input_tokens: number; output_tokens: number; service_tier: string; output_tokens_details?: { thinking_tokens?: number } } } | null;
     if (!got?.usage) return reply;
-    const line: Metered = {
-      key: c.key, call: c.call, most: sent.max_tokens, cut: got.stop_reason === 'max_tokens', input: got.usage.input_tokens, output: got.usage.output_tokens, thinking: got.usage.output_tokens_details?.thinking_tokens ?? null,
-      text: got.content.map((b) => (b.type === 'text' ? b.text ?? '' : '')).join('').length, ms: Date.now() - began,
-      microdollars: price('anthropic', instance.settings.modelTiers[c.request.tier], { serviceTier: got.usage.service_tier, inputTokens: got.usage.input_tokens, outputTokens: got.usage.output_tokens }),
-    };
-    mkdirSync(join(file, '..'), { recursive: true });
-    appendFileSync(file, `${JSON.stringify(line)}\n`);
+    // The reply is paid for by now. An error thrown in here would read as a failed request, and the adapter would send it, and pay for it, again.
+    try {
+      const line: Metered = {
+        key: c.key, call: c.call, most: sent.max_tokens, cut: got.stop_reason === 'max_tokens', input: got.usage.input_tokens, output: got.usage.output_tokens, thinking: got.usage.output_tokens_details?.thinking_tokens ?? null,
+        text: got.content.map((b) => (b.type === 'text' ? b.text ?? '' : '')).join('').length, ms: Date.now() - began,
+        microdollars: price('anthropic', instance.settings.modelTiers[c.request.tier], { serviceTier: got.usage.service_tier, inputTokens: got.usage.input_tokens, outputTokens: got.usage.output_tokens }),
+      };
+      mkdirSync(join(file, '..'), { recursive: true });
+      appendFileSync(file, `${JSON.stringify(line)}\n`);
+    } catch (e) {
+      console.error(`${c.key}: a reply was not counted: ${(e as Error).message}`);
+    }
     return reply;
   }) as typeof fetch;
 }

@@ -28,7 +28,7 @@ function fake() {
   return { transport, sent };
 }
 
-test('every structured staff call on the light tier is asked, each at the cap its function gives it', () => {
+test('every structured staff call on the light tier is asked, each at CHATTER_TOKENS', () => {
   assert.equal(cases.length, 24);
   assert.deepEqual([...new Set(cases.map((c) => c.call))].sort(), [...CAP_CALLS].sort());
   for (const c of cases) {
@@ -84,6 +84,17 @@ test('what was spent here counts, and no call is made past $0.30', async () => {
   assert.equal(await main(['--run', 'one'], { env, root: dir, log: (l) => { lines.push(l); }, transport: f.transport }), 1);
   assert.equal(f.sent.length, 0);
   assert.match(lines.join('\n'), /Not asked in full, for the cap: quality-control-filing-long/);
+});
+
+test('a reply that cannot be counted is not asked for again', async () => {
+  const f = fake();
+  const unpriced = (async (url: string, init: RequestInit) => {
+    const body = await (await f.transport(url, init)).json() as { usage: object };
+    return new Response(JSON.stringify({ ...body, usage: { ...body.usage, service_tier: 'unheard-of' } }), { status: 200 });
+  }) as typeof fetch;
+  await main(['--run', 'one'], { env, root: root(), log: () => {}, transport: unpriced });
+  const sends = Map.groupBy(f.sent, (s) => s.body.system + s.body.messages[0].content);
+  assert.equal(Math.max(...[...sends.values()].map((s) => s.length)), 3, 'a case is sent once for each of its three asks');
 });
 
 test('the least, the median and the most', () => {
