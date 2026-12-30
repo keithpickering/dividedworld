@@ -40,6 +40,8 @@ const calls = (p: ShownPost, name: string): boolean => [p.name, p.name.slice(0, 
 /**
  * The id of the character a group move names, or null where no post shown is by somebody of that name, or two of them are. A name is read as the prompt shows it with a post, with its pronouns or without.
  *
+ * It is matched as given first, and an "@" before it is taken off only where that finds nobody shown: `@Dee` and `Dee` may both post.
+ *
  * A tag shows the name its writer typed, which may be anybody's (issue #2923): so one who is only tagged is nobody here, an answer that copies a tag
  * counts only where the name typed on it is the writer's own, and an id alone is no name: a prompt shows one only in a tag.
  */
@@ -47,10 +49,15 @@ export function shownCharacter(raw: unknown, shown: readonly ShownPost[]): strin
   if (typeof raw !== 'string') return null;
   const given = raw.trim();
   const posts = shown.flatMap((p) => (p.originPost ? [p.originPost, p] : [p]));
-  const written = posts.filter((p) => p.author !== null);
   // A tag is read only where it is the whole answer, with its pronouns or without: one inside a sentence may be the character who is not meant.
   const [tag] = TAG_ALONE.test(given) ? mentionsOf(given) : [];
-  const found = new Set(written.filter((p) => (tag ? p.author!.toLowerCase() === tag.id && calls(p, tag.name) : calls(p, given.replace(/^@/, '')))).map((p) => p.author!.toLowerCase()));
+  const named = (name: string): ShownPost[] => posts.filter((p) => calls(p, name));
+  // A name may begin with "@" itself, so one is taken off only where nobody shown has the name as given (issue #2924).
+  const asGiven = named(given);
+  const hits = tag ? posts.filter((p) => p.author?.toLowerCase() === tag.id && calls(p, tag.name)) : asGiven.length > 0 ? asGiven : named(given.replace(/^@/, ''));
+  // A post whose writer is not known is by whoever else here has exactly its name, or else by somebody nobody can tell: two names may read as one, and then the move is on neither.
+  const writer = (p: ShownPost): string | null => (p.author ?? hits.find((h) => h.author !== null && h.name === p.name)?.author ?? null)?.toLowerCase() ?? null;
+  const found = new Set(hits.map(writer));
   return found.size === 1 ? [...found][0]! : null;
 }
 
