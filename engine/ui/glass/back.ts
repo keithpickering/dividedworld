@@ -176,9 +176,9 @@ const unsettled = (doc: Document): boolean => doc.querySelector('main [data-kb-e
  * nothing in it is still loading or leaving. It stops there; at the reader's first wheel, touch, press or key, which leaves the scroll
  * theirs (heard from its first frame, since the key that pressed Back, Escape, is still on its way up to the window as this starts); when
  * the route changes away from the page once it was there; on a page that has held one height for a second without reaching `y` and with
- * nothing in it still loading, which it leaves at its bottom; and after ten seconds in any case, the wait for the page counted in them. It
- * lives outside any component, since the menu bar that starts it unmounts as Back leaves the glass. It returns a function that calls it
- * off.
+ * nothing in it still loading, which it leaves at its bottom; once the window has moved with no change of height, which is a scroll the
+ * page did not cause; and after ten seconds in any case, the wait for the page counted in them. It lives outside any component, since the
+ * menu bar's Back, which starts it for a board, unmounts as it leaves the glass. It returns a function that calls it off.
  */
 export function restoreScroll(win: Window, y: number, path: string = win.location.pathname): () => void {
   let arrived = win.location.pathname === path;

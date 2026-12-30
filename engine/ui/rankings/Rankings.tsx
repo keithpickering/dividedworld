@@ -168,7 +168,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, placeme
     if (highlighted === null || restored !== undefined) return;
     const row = root.current?.querySelector('tr[data-kb-highlight]');
     if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'center' });
-    // As the table was reached: the address is read, not followed.
+    // `restored` is left out on purpose: it says how the page was reached, and a change of it alone is no reason to scroll.
   }, [highlighted, page, finalSeason]);
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
   const own = new Map(mine.map((c) => [c.id, c]));

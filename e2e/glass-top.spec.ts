@@ -198,7 +198,7 @@ for (const { name, viewport } of [{ name: 'at a desk', viewport: { width: 1440, 
     await awayAndBack(page, '/wardrobe', '/alerts');
     await expect(wardrobe(page)).toBeVisible();
     await heightAtRest(page);
-    expect(await scrollY(page), 'Back finds the page where it was read').toBe(read);
+    await expect.poll(() => scrollY(page), 'Back finds the page where it was read').toBe(read);
   });
 }
 
@@ -211,7 +211,7 @@ test('Back to the Wardrobe on a slow line, from a page far longer than it, finds
   await expect(page.getByText('Loading the wardrobe.')).toBeVisible();
   await expect(wardrobe(page)).toBeVisible();
   await heightAtRest(page);
-  expect(await scrollY(page), 'Back finds the page where it was read').toBe(read);
+  await expect.poll(() => scrollY(page), 'Back finds the page where it was read').toBe(read);
 });
 
 test('a reader who scrolls while the Wardrobe loads keeps their own place', async ({ page }) => {
@@ -234,7 +234,7 @@ test('Back to the welcome letter finds it where it was read', async ({ page }) =
   const read = await toFoot(page);
   await awayAndBack(page, '/welcome', '/alerts');
   await heightAtRest(page);
-  expect(await scrollY(page), 'Back finds the page where it was read').toBe(read);
+  await expect.poll(() => scrollY(page), 'Back finds the page where it was read').toBe(read);
 });
 
 /*
@@ -253,7 +253,7 @@ test('Back to the Guide at a section finds it where it was read, and a link to a
   await expect.poll(() => scrollY(page)).toBe(heading + 282);
   await awayAndBack(page, '/guide#classes', '/alerts');
   await heightAtRest(page);
-  expect(await scrollY(page), 'Back finds the Guide where it was read').toBe(heading + 282);
+  await expect.poll(() => scrollY(page), 'Back finds the Guide where it was read').toBe(heading + 282);
   /* Off to another section by the contents, and Back: the same place again, within the one page. */
   await page.locator('.kb-guide-toc a').last().evaluate((el: HTMLElement) => el.click());
   await expect.poll(() => scrollY(page)).toBeGreaterThan(heading + 1000);

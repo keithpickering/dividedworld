@@ -152,6 +152,34 @@ describe('Back to a glass page that gets its height late', () => {
     await frames(3);
     expect(y).toBe(0);
   });
+  test('the glass held for its exit does not bring its own scroll back on the board it was left for', async () => {
+    function World() {
+      const glass = useLocation().path.startsWith('/settings');
+      return (
+        <AnimatePresence initial={false}>
+          {glass
+            ? <Leaving key="glass" holdUntil={() => () => {}}><Page surface="settings"><Link to="/">out</Link></Page></Leaving>
+            : <Leaving key="board"><Link to="/settings">in</Link></Leaving>}
+        </AnimatePresence>
+      );
+    }
+    renderInWorld(<World />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'out' });
+    y = 700;
+    await userEvent.click(screen.getByRole('link', { name: 'out' }));
+    await screen.findByRole('link', { name: 'in' });
+    act(() => window.history.back());
+    await screen.findByRole('link', { name: 'out' });
+    await frames(3);
+    expect(y).toBe(700);
+    const to: number[] = [];
+    vi.stubGlobal('scrollTo', (_x: number, at: number) => { to.push(at); });
+    await userEvent.click(screen.getByRole('link', { name: 'out' }));
+    await screen.findByRole('link', { name: 'in' });
+    expect(document.querySelector('[data-kb-exiting] .kb-glass-page'), 'the glass is held for its exit').not.toBeNull();
+    await frames(4);
+    expect(to, 'the window is the board\'s to scroll').toEqual([]);
+  });
   test('a move away lets it go, to the same path too', async () => {
     await back();
     await act(async () => { screen.getByRole('link', { name: 'to settings' }).click(); });
