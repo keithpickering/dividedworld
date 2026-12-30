@@ -282,6 +282,18 @@ describe('the column', () => {
   });
 });
 
+describe('season news', () => {
+  test('new Turns, announced as a tally with no count, toast in the words of their Alerts row (#2973)', async () => {
+    const b = backend();
+    mount(b, { toastDefaults: ['seasonNews'] });
+    await act(async () => { b.heard.reach?.onNews?.({ kind: 'seasonNews', sub: 'tally', act: 't1', at: NOW }); });
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()[0]).toHaveTextContent('New Turns are in');
+    expect(toasts()[0]).not.toHaveTextContent(/debut|Turned/u);
+    expect(within(toasts()[0]!).getByRole('link', { name: 'Read it on the Season page' })).toHaveAttribute('href', '/season?tab=news');
+  });
+});
+
 describe('a settlement', () => {
   const moved = (count = 2) => ({ count, at: '2026-11-02T08:00:01Z' });
   const settled = (b: ReturnType<typeof backend>, id: string) => act(async () => { b.heard.reach?.onSettled?.({ id, at: '2026-11-02T08:00:01Z' }); });
