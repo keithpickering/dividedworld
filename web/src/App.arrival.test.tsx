@@ -117,6 +117,27 @@ describe('a boot that is not to be used again', () => {
     expect(boot).toHaveBeenCalledTimes(2);
   });
 
+  test('one whose account is not the session\'s is asked for once, not again after every answer, and again when the session has its account (#2869)', async () => {
+    const { fake, demo } = await world();
+    fake.signInAs(demo.me);
+    const listeners: ((s: Session) => void)[] = [];
+    const real = fake.onSession.bind(fake);
+    vi.spyOn(fake, 'onSession').mockImplementation((l) => { listeners.push(l); return real(l); });
+    render(<App api={fake} />);
+    await landed();
+    const whole = await fake.session();
+    const answer = fake.boot.bind(fake);
+    /* A page that asks without end is let go at the cap, so a red run ends. */
+    const boot = vi.spyOn(fake, 'boot').mockImplementation(() => (boot.mock.calls.length > 30 ? new Promise<never>(() => {}) : answer()));
+    await act(async () => { for (const l of listeners) l({ ...whole, account: null }); });
+    await settle(400);
+    expect(boot).toHaveBeenCalledTimes(1);
+    await act(async () => { for (const l of listeners) l(whole); });
+    await landed();
+    await settle();
+    expect(boot).toHaveBeenCalledTimes(2);
+  });
+
   test('one read before the session lost its account for a moment is not the arrival\'s', async () => {
     const { fake, demo } = await world();
     fake.signInAs(demo.me);

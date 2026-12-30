@@ -555,7 +555,8 @@ function Booted({ api, known, boot, setBoot, children }: { readonly api: KayfaAp
     if (!session.signedIn) { known.boot = null; if (boot !== null) setBoot(null); return; }
     if (boot !== null && boot.account === session.account) return;
     let live = true;
-    void bootFor(api, known, session.account).then((b) => { if (live) setBoot(b); }, () => { /* each piece reads for itself until boot can be read */ });
+    /* A boot for another account than the session's (a whoami that failed beside it) is left: held, it would never match, and be asked for again after every answer. The session's next account asks. */
+    void bootFor(api, known, session.account).then((b) => { if (live && b.account === session.account) setBoot(b); }, () => { /* each piece reads for itself until boot can be read */ });
     return () => { live = false; };
   }, [api, known, session.signedIn, session.account, boot, setBoot]);
   /* Boot is drawn only for the account it was read for: after a switch it is null until it is read again. */

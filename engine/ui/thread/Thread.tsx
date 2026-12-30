@@ -78,16 +78,14 @@ import { postLandings } from './post-landing.ts';
 import { useStamp } from './use-stamp.ts';
 import './thread.css';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { askAgain, GAP_FILL_MS, GAP_RETRY_MAX_MS } from './ask-again.ts';
 
 /** The casters of the cards in these rewinds' pictures: people the screen must know by name, though no page may hold their play. */
 const picturedBy = (rewinds: readonly Rewind[]): (Id | null)[] => rewinds.flatMap((r) => r.picture?.layers.map((l) => l.act.character) ?? []);
 
 /** How long a reader's position settles before it is sent. */
 export const READ_DEBOUNCE_MS = 400;
-/** How long a live Act waits for the one before it before the gap is read from the server. */
-export const GAP_FILL_MS = 1500;
-/** The longest wait between two tries at reading a gap that will not fill. */
-export const GAP_RETRY_MAX_MS = 30_000;
+export { GAP_FILL_MS, GAP_RETRY_MAX_MS };
 /** The announcer keeps the last few lines; a screen reader hears what is added. */
 const ANNOUNCED = 4;
 
@@ -1286,20 +1284,11 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   }, [P, readPage]);
   useEffect(() => {
     if (gapStart === null) { setGapWaited(null); return; }
-    let live = true;
-    let tries = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const attempt = () => {
+    /* One that came back short is asked again; leaving or filling the gap ends it. One the server refuses is left (`askAgain`): the bar still offers the held posts, and pressing it, or the next join, reads the gap. */
+    return askAgain(() => {
       setGapWaited(gapStart);
-      /* Whether it failed or came back short, ask again later and less often; leaving or filling the gap ends it. */
-      readGap(gapStart).catch(() => { /* asked again below */ }).finally(() => {
-        if (!live) return;
-        tries += 1;
-        timer = setTimeout(attempt, Math.min(GAP_FILL_MS * 2 ** (tries - 1), GAP_RETRY_MAX_MS));
-      });
-    };
-    timer = setTimeout(attempt, GAP_FILL_MS);
-    return () => { live = false; clearTimeout(timer); };
+      return readGap(gapStart).then(() => false);
+    }, GAP_FILL_MS);
   }, [gapStart, readGap]);
 
   /* ---------------------------------------------------------------- derived things ---- */
@@ -1329,26 +1318,22 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   /* What the bands draw from: the moves held, as a map made again when one moves. Made after the first page is absorbed (the reducer's initializer), so the first frame holds the moves it carried. */
   const moves = useMemo<ReadonlyMap<Id, MoveNow>>(() => new Map(movesHeld.current), [moveTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const holdsMoves = moves.size > 0;
-  /* A read that failed is asked again after a pause, until the names are read: a sentence names its boards by them. */
-  const [namesTry, setNamesTry] = useState(0);
+  /* A sentence names its boards by these; left unread (`askAgain`), it says "a board". */
   useEffect(() => {
     if (!holdsMoves) return;
     let live = true;
-    let again: ReturnType<typeof setTimeout> | undefined;
-    void api.boardNames().then((names) => { if (live) setBoardNames(names); }, () => { if (live) again = setTimeout(() => setNamesTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** namesTry, GAP_RETRY_MAX_MS)); /* as a gap's fill backs off */ });
-    return () => { live = false; clearTimeout(again); };
-  }, [api, holdsMoves, namesTry]);
-  /* The debuted staff's names, which a nomination's sentence names its nominee by: read once, when the screen first holds a nomination, and asked again as the boards' names are. */
+    const stop = askAgain(() => api.boardNames().then((names) => { if (live) setBoardNames(names); return true; }));
+    return () => { live = false; stop(); };
+  }, [api, holdsMoves]);
+  /* The debuted staff's names, which a nomination's sentence names its nominee by: read once, when the screen first holds a nomination, and asked again as the boards' names are. Left unread, the band says no sentence. */
   const holdsNomination = [...moves.values()].some((m) => m.kind === 'nameSuccessor');
   const [staffNames, setStaffNames] = useState<ThreadContext['staffNames']>(undefined);
-  const [staffTry, setStaffTry] = useState(0);
   useEffect(() => {
     if (!holdsNomination) return;
     let live = true;
-    let again: ReturnType<typeof setTimeout> | undefined;
-    void api.staffNames().then((names) => { if (live) setStaffNames(names); }, () => { if (live) again = setTimeout(() => setStaffTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** staffTry, GAP_RETRY_MAX_MS)); });
-    return () => { live = false; clearTimeout(again); };
-  }, [api, holdsNomination, staffTry]);
+    const stop = askAgain(() => api.staffNames().then((names) => { if (live) setStaffNames(names); return true; }));
+    return () => { live = false; stop(); };
+  }, [api, holdsNomination]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
     () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, seen: seenByPost, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, catchUp, observer, quote: canReply ? quote : null, changed } : null),

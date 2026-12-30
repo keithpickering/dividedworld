@@ -192,6 +192,8 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
   /* The session heard last, as state, for the screens that wait on one. */
   const [heard, setHeard] = useState<Session | null>(null);
   const [arriving, setArriving] = useState(false);
+  /* The account last on the page and not yet forgotten: it stays through a session told with no account, so a sign-out that follows one still finds whose drafts to take. */
+  const last = useRef<Id | null>(initial?.session.account ?? null);
   /* The arrival out, if one is, with the newest session heard for its account. */
   const out = useRef<{ readonly account: Id; session: Session; readonly controller: AbortController } | null>(null);
   /* The session taken, as the listener reads it: it runs outside render. */
@@ -261,6 +263,7 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
 
   const take = useCallback((s: Session) => {
     taken.current = s;
+    if (s.account !== null) last.current = s.account;
     setSession(s);
     setSessionKnown(true);
   }, []);
@@ -299,8 +302,10 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
   const hear = useCallback((s: Session) => {
     setHeard(s);
     /* Signed in with no account for a moment (a token refresh, a whoami that failed) keeps what the device holds. An account still arriving was signed in on this device too. */
-    for (const was of new Set([current.current, out.current?.account ?? null])) {
-      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) forgetOnDevice(was);
+    for (const was of new Set([last.current, out.current?.account ?? null])) {
+      if (!was || (s.signedIn && (s.account === null || s.account === was))) continue;
+      forgetOnDevice(was);
+      if (last.current === was) last.current = null;
     }
     const arriver = arriveNow.current;
     const now = api.now();
