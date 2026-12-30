@@ -10,7 +10,8 @@ import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER, SIGN_OUT_FAILED } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
-import { useSession, useWhy } from './session.ts';
+import { useSession, useUnchecked, useWhy } from './session.ts';
+import { WhoseSignIn } from './WhoseSignIn.tsx';
 import './account.css';
 import { usePlayerIfAny } from '../player.tsx';
 import { useLanding } from './landing.ts';
@@ -90,15 +91,18 @@ export function OpenAccount() {
 }
 
 /**
- * Shows the bar, or the code to accept, in place of every page for an account that has one; and the open-account path in place of a page while the player is signed in with no account; the sign-in pages are let through, and so is Reach a person
+ * Shows the bar, whose sign-in the emailed link was, or the code to accept, in place of every page for an account that has one; and the open-account path in place of a page while the player is signed in with no account; the sign-in pages are let through, and so is Reach a person
  * (/contact), since a player stuck here is the one who most needs a way to reach an admin.
  */
 export function AccountGate({ children }: { readonly children: ReactNode }) {
   const session = useSession();
   const { path } = useLocation();
   const { api } = useKayfa();
+  const unchecked = useUnchecked();
   /* A bar comes first, then the code; neither lets any page through, and a stale suspension (its date passed on this clock) is no bar. */
   if (path !== CONTACT_PATH && session && (!session.signedIn || session.account !== null) && barHolds(session.bar, api.now())) return <Barred until={session.bar.unknown ? undefined : session.bar.until} signedIn={session.signedIn} />;
+  /* A sign-in the emailed link's panel made by itself is no one's to go on with until its address is the one asked for, or is said. */
+  if (session?.signedIn && unchecked !== null && path !== CONTACT_PATH) return <WhoseSignIn asked={unchecked} />;
   if (session?.signedIn && session.account && !session.conductAccepted) return <Accept />;
   if (session?.signedIn && !session.account && path !== '/sign-in' && path !== '/register' && path !== CONTACT_PATH) {
     return <div className="kb-acct"><CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;

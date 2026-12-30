@@ -31,7 +31,7 @@ import { tokenHashOf } from './link.ts';
 import { safeNext } from './next.ts';
 import { Barred } from './Barred.tsx';
 import { OpenAccount } from './OpenAccount.tsx';
-import { setWhy, useSession } from './session.ts';
+import { clearUnchecked, setWhy, useSession } from './session.ts';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -158,6 +158,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
       }
       if (r.value.barred) { setBarred(r.value.barred); return; }
       forgetAsked(deviceStorage());
+      clearUnchecked();
       /* An open account moves this screen on through the session; one that is not open shows the way on, with its reason. */
       if (!r.value.account) setWhy(r.value.why ?? null);
       else landed();

@@ -18,6 +18,21 @@ export function useWhy(): string | null {
   return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => why);
 }
 
+/*
+ * The address this browser asked for, from a link its panel used by itself until the address that signed in is known to be it (asked.ts), or
+ * the player goes on from the notice that says whose it is. It is kept here, as the reason is, because the session the link brings can take
+ * the sign-in screen away before the two are compared: the gate (OpenAccount.tsx) then compares them, before any page it would show.
+ */
+let unchecked: string | null = null;
+export function setUnchecked(asked: string | null): void {
+  unchecked = asked;
+  for (const l of [...listeners]) l();
+}
+export const clearUnchecked = (): void => setUnchecked(null);
+export function useUnchecked(): string | null {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unchecked);
+}
+
 /**
  * The session as the player's provider holds it (engine/ui/player.tsx), which the first load read: null until it is known, so the screens that
  * ask are drawn from it on their first frame and read nothing of their own. A reason is cleared as it always was: when the session has no

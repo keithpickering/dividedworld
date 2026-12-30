@@ -21,9 +21,10 @@ import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayerIfAny } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { askedFor, deviceStorage, forgetAsked, sameAddress } from './asked.ts';
+import { addressSignedIn } from './WhoseSignIn.tsx';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
-import { setWhy, useSession } from './session.ts';
+import { clearUnchecked, setUnchecked, setWhy, useSession } from './session.ts';
 
 type Props = {
   readonly tokenHash: string;
@@ -37,9 +38,6 @@ type Props = {
 };
 /** `auto`: the panel presses for itself, in the browser that asked for the code. */
 type Phase = 'auto' | 'ready' | 'done';
-
-/** The longest a sign-in waits to read its address before it says so without it. */
-const ADDRESS_WAIT_MS = 3_000;
 
 export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, onRefused, onBarred }: Props) {
   const { api } = useKayfa();
@@ -82,6 +80,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     if (continuing) return;
     /* Read before the release: a session taken already (a switch from a signed-in account) moves on as it always did. */
     const taken = latest.current !== null && latest.current.account !== null;
+    clearUnchecked();
     free();
     if (taken) { onAside(); return; }
     landed.current();
@@ -101,17 +100,12 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   const stateKey = phase === 'auto' ? 'auto' : phase === 'done' ? (waiting ? 'pending' : 'done') : wasSignedIn ? (waiting ? 'pending' : 'already') : 'ready';
   useEffect(() => { if (stateKey !== 'pending') lead.current?.focus(); }, [stateKey]);
 
-  /* The address signed in, or null where it cannot be read within ADDRESS_WAIT_MS. */
-  const addressSignedIn = async () => {
-    let limit: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<null>((resolve) => { limit = setTimeout(() => resolve(null), ADDRESS_WAIT_MS); });
-    try { return await Promise.race([api.signInAddress(), late]); } catch { return null; } finally { clearTimeout(limit); }
-  };
-
   const press = async () => {
     if (busy || continuing) return;
     setBusy(true);
     setLost(false);
+    /* The gate compares the address where the session takes this panel away first (WhoseSignIn.tsx). */
+    if (asked.current !== null) setUnchecked(asked.current);
     /* Marked before the answer: it changes the session, and the screen may start afresh before this function resumes. */
     markPressed(true);
     free();
@@ -122,14 +116,16 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       const r = await api.verifyLink(tokenHash);
       clearTimeout(limit);
       if (r.ok && !r.value.barred) forgetAsked(deviceStorage());
+      if (!r.ok || r.value.barred) clearUnchecked();
+      else if (!r.value.account) setWhy(r.value.why ?? null);
       /* The player took the way out, or the screen started afresh: what is here now is not this press's to change. */
       if (!mounted.current) return;
       if (!r.ok) { free(); markPressed(false); onRefused(r.error); return; }
       if (r.value.barred) { free(); markPressed(false); onBarred(r.value.barred); return; }
-      if (!r.value.account) { free(); markPressed(false); setWhy(r.value.why ?? null); onAside(); return; }
+      if (!r.value.account) { free(); markPressed(false); onAside(); return; }
       let read: string | null = null;
       if (asked.current !== null) {
-        read = await addressSignedIn();
+        read = await addressSignedIn(api);
         if (!mounted.current) return;
         if (read !== null && sameAddress(read, asked.current)) { proceed(); return; }
       }
@@ -190,6 +186,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       return;
     }
     player?.dropArrival();
+    clearUnchecked();
     free();
     onAside();
   };
