@@ -10,8 +10,11 @@
  *      (the instance's first) grants it in its meeting; its reply is in the thread beneath the request, and once the tick lands the move, the thread is on A. The Boss's bank is debited once.
  *   c. Cy asks for his thread on C to go to B and its turn confers outright; the meeting leaves it out. Its age is stepped over to the days staffRequests.daysMost allows, the tick lapses it, and the stock
  *      line `requestLapsed` is the reply in the thread; the thread has not moved.
- *   d. moves_log shows each, in facts: the Mod's grant, the Mod's two confers, how each confer ended (fulfill, none while waiting before the meeting, lapsed), and the moves that landed. Nothing the persona
+ *   d. Di asks for Eve, who posted in the thread, to go in a punishment group: its turn grants it, naming Eve as the thread shows them, and the group move that lands is on Eve's character.
+ *   e. moves_log shows each, in facts: the Mod's grant, the Mod's two confers, how each confer ended (fulfill, none while waiting before the meeting, lapsed), and the moves that landed. Nothing the persona
  *      or the Boss wrote is in a row, and no asker.
+ *
+ * What a Mod's fake answers is read out of the prompt it was sent (`shownIn`): the post's number, the boards' ids, the group's key and the character's name (#2910). An id the prompt does not show fails the test there.
  *
  * Stepped over, as 0017 and 0034 step over theirs: the Mod's order (a finished meeting row and a staff_orders row, written by the superuser) and office, the day's session (written for the whole day), the Mod's pace (`atOnce`, psql-db.ts), the open season's Boss (the instance's first, with a bank) and the age of the waiting request
  * c (the queue's row is back-dated; an Act is never edited, and the queue is a state row). Reads only the scratch database tools/test-sql.mjs made; run by tools/test-sql.mjs. It commits what it sets and leaves it,
@@ -71,29 +74,41 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
     return sql(`with c as (insert into characters (owner, name, created_at, debuted_at) values ('${account}', 'Req ${n} ${tag}', now() - interval '2 days', now() - interval '2 days') returning id),
       h as (insert into class_history (character, class_key, started_at) select id, 'face', now() - interval '2 days' from c returning 1) select id from c`);
   };
-  const scene = (n: string, on: string, asks: string) => {
+  const scene = (n: string, on: string, asks: string, bystander?: string) => {
     const thread = sql(`insert into threads (board, title) values ('${on}', 'Req thread ${n} ${tag}') returning id`);
     const asker = player(n);
     const opening = json<{ id: string }>(sql(`select write_staff_act('${MOD.key}', 'post', '${thread}', null, '${JSON.stringify({ body: `The Mod opens thread ${n}.` })}')`)).id;
+    if (bystander) sql(`insert into acts (character, kind, thread, payload, created_at) values ('${bystander}', 'post', '${thread}', '{"body": "I will not stop."}', now() + interval '30 seconds')`);
     const request = sql(`insert into acts (character, kind, thread, target_act_id, payload, created_at) values ('${asker}', 'post', '${thread}', '${opening}', '${JSON.stringify({ body: asks }).replace(/'/g, "''")}', now() + interval '1 minute') returning id`);
     return { thread, asker, opening, request, asks };
   };
   const a = scene('Ann', boardA, 'MARK-ANN please move this thread to the other board.');
   const b = scene('Bo', boardC, 'MARK-BO please move this thread to Req A.');
   const c = scene('Cy', boardC, 'MARK-CY please move this thread to Req B.');
+  // Eve posts in Di's thread before Di asks: the persona is shown Eve's name above the post, and no id.
+  const eve = player('Eve');
+  const d = scene('Di', boardA, 'MARK-DI please do something about Eve.', eve);
   const place = (thread: string) => db.rpc<string>('thread_place', { in_thread: thread });
   const nameOf = (character: string) => sql(`select name from characters where id = '${character}'`);
   assert.equal(await place(a.thread), boardA);
   assert.equal(await place(b.thread), boardC);
 
   // ---- The fake model: a Mod's chat turn answers by the marker of the request it is shown; the meeting's staff part rules on the one the scenario sets. ----
-  const turnAnswer: Record<string, unknown> = {
-    // The turn is asked for no thread, so the model names none: the one it answers in is what moves (#2902).
-    'MARK-ANN': { words: 'Moving it.', request: { reply: a.request, ruling: 'fulfill', move: { kind: 'moveThread', params: { board: boardB }, expires_in_hours: 0, why: 'It belongs on B.' } } },
-    // The model says fulfill; the thread is off the Mod's beat, so the engine's repair turns it into a confer.
-    'MARK-BO': { words: 'Not my beat, so I will pass it on.', request: { reply: b.request, ruling: 'fulfill', move: { kind: 'moveThread', params: { thread: b.thread, board: boardA }, expires_in_hours: 0, why: 'It belongs on A.' } } },
-    'MARK-CY': { words: 'This is above me.', request: { reply: c.request, ruling: 'confer' } },
+  const shownIn = (text: string, pattern: RegExp): string => {
+    const m = [...text.matchAll(pattern)].at(-1);
+    assert.ok(m, `the prompt shows ${pattern}: ${text}`);
+    return m[1]!;
   };
+  const turnAnswer: Record<string, (system: string, message: string) => unknown> = {
+    // The turn is asked for no thread, so the model names none: the one it answers in is what moves (#2902).
+    'MARK-ANN': (system, message) => ({ words: 'Moving it.', request: { reply: numberOf(message), ruling: 'fulfill', move: { kind: 'moveThread', params: { board: boardIn(system, 'b') }, expires_in_hours: 0, why: 'It belongs on B.' } } }),
+    // The model says fulfill; the thread is off the Mod's beat, so the engine's repair turns it into a confer.
+    'MARK-BO': (system, message) => ({ words: 'Not my beat, so I will pass it on.', request: { reply: `#${numberOf(message)}`, ruling: 'fulfill', move: { kind: 'moveThread', params: { board: boardIn(system, 'a') }, expires_in_hours: 0, why: 'It belongs on A.' } } }),
+    'MARK-CY': (_, message) => ({ words: 'This is above me.', request: { reply: `post #${numberOf(message)}`, ruling: 'confer' } }),
+    'MARK-DI': (system, message) => ({ words: 'Eve is on trial.', request: { reply: numberOf(message), ruling: 'fulfill', move: { kind: 'conferGroup', params: { character: shownIn(message, /^(Req Eve [^\n]*?)(?: \([^)]*\))? \[post #\d+\]/gm), group: shownIn(system, /punishment group, named by its key: (\w+) \(/g), board: boardIn(system, 'a') }, expires_in_hours: 48, why: 'Eve would not stop.' } } }),
+  };
+  const numberOf = (message: string) => shownIn(message, /\[post #(\d+)\][^\n]*\(answering\)/g);
+  const boardIn = (system: string, n: string) => shownIn(system, new RegExp(`Req ${n} ${tag} \\(([0-9a-f-]{36})\\)`, 'g'));
   const scripted: { meeting: Record<string, unknown> | null } = { meeting: null };
   const BOSS_LINE = 'Granted by the Boss, with great reluctance.';
   const calls: { duty: string }[] = [];
@@ -116,7 +131,7 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
     const shown = (body.messages ?? []).map((m: { content: unknown }) => String(m.content)).join('');
     const mark = Object.keys(turnAnswer).find((k) => shown.includes(k));
     assert.ok(mark, `a Mod's turn was shown one of the requests: ${shown.slice(0, 300)}`);
-    return new Response(JSON.stringify({ model: tiers.light, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(turnAnswer[mark]) }], usage: { input_tokens: 1200, output_tokens: 60, service_tier: 'standard' } }), { status: 200 });
+    return new Response(JSON.stringify({ model: tiers.light, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(turnAnswer[mark]!(typeof body.system === 'string' ? body.system : body.system.map((x: { text: string }) => x.text).join('\n'), shown)) }], usage: { input_tokens: 1200, output_tokens: 60, service_tier: 'standard' } }), { status: 200 });
   }) as unknown as typeof fetch;
   const env = (name: string) => ({ ANTHROPIC_API_KEY: 'test-key', SYSTEM_COMPLETIONS_URL: 'https://completions.test' } as Record<string, string>)[name];
   const real = models(env, ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (x: string) => x.length }, fetch: fake });
@@ -125,7 +140,7 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   const out = await runSummons(db, real, atOnce(instance), slot);
   assert.equal(out.status, 'ok', JSON.stringify(out));
   const turn = (s: { thread: string }) => out.turns.find((x) => x.thread === s.thread)!;
-  for (const s of [a, b, c]) assert.ok(turn(s) && turn(s).status === 'taken', `the Mod took a turn in ${s.thread}: ${JSON.stringify(out.turns)}`);
+  for (const s of [a, b, c, d]) assert.ok(turn(s) && turn(s).status === 'taken', `the Mod took a turn in ${s.thread}: ${JSON.stringify(out.turns)}`);
 
   // a. The grant: the turn says fulfill and names the move; the thread is still where it was until the move lands.
   assert.equal(turn(a).ruling?.written?.ruling, 'fulfill', JSON.stringify(turn(a).ruling));
@@ -139,6 +154,12 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   assert.equal(Number(sql(`select count(*) from acts where thread = '${a.thread}' and character = (select id from characters where staff = '${BOSS}')`)), 0, 'a Mod\'s grant has no Boss reply');
   sql(`select system_tick()`);
   assert.equal(await place(a.thread), boardB, 'once the move lands the thread is on the other board');
+
+  // d. The group move: the model named Eve as the thread shows them, and the move is on Eve's character, queued by the grant and landed by the tick.
+  assert.equal(turn(d).ruling?.written?.ruling, 'fulfill', JSON.stringify([turn(d).ruling, turn(d).trims]));
+  const trial = json(sql(`select to_jsonb(q) from queued_moves q where q.staff = '${MOD.key}' and q.cause_act = '${d.request}'`));
+  assert.deepEqual([trial.kind, trial.params.character, trial.params.board], ['conferGroup', eve, boardA]);
+  assert.deepEqual(rows(`select kind, params ->> 'character' as who from moves_log where staff = '${MOD.key}' and kind = 'conferGroup'`), [{ kind: 'conferGroup', who: eve }], 'the landed move is in the log, on Eve');
 
   // b. The confer: the model said fulfill, the turn's ruling is confer with the engine's reason, and the request waits for the meeting; no move was queued.
   assert.equal(turn(b).ruling?.ruling, 'confer', `the turn's ruling is the repaired one: ${JSON.stringify(turn(b).ruling)}`);
@@ -204,7 +225,7 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   const again = json<{ requestsLapsed: number }>(sql(`select system_tick()`));
   assert.equal(again.requestsLapsed, 0, 'a lapsed request lapses once');
 
-  // d. The log: a row for each request the persona ruled on, in facts, and the moves that landed.
+  // e. The log: a row for each request the persona ruled on, in facts, and the moves that landed.
   const log = rows(`select kind, params, ended_why, thread from moves_log where staff = '${MOD.key}' and thread in ('${a.thread}', '${b.thread}', '${c.thread}') order by at, kind`);
   const reqRow = (s: { thread: string }) => log.find((r) => r.kind === 'request' && r.thread === s.thread)!;
   assert.deepEqual([reqRow(a).params.ruling, reqRow(a).params.by, reqRow(a).params.move_kind, reqRow(a).params.ruled, reqRow(a).ended_why], ['fulfill', 'mod', 'moveThread', 'fulfill', null], 'the grant');
@@ -218,5 +239,5 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   for (const secret of ['Moving it', 'Not my beat', 'This is above me', BOSS_LINE, 'MARK-']) assert.ok(!serialized.includes(secret), `the log carries none of the persona's or the Boss's words: ${secret}`);
   for (const s of [a, b, c]) assert.ok(!serialized.includes(s.asker) && !serialized.includes(nameOf(s.asker)), 'and no asker');
   const count = (duty: string) => calls.filter((x) => x.duty === duty).length;
-  assert.deepEqual([count('turn'), count('recap'), count('meeting') > 0], [3, 1, true], `three turns, the Mod's recap and a meeting made the model calls: ${JSON.stringify(calls)}`);
+  assert.deepEqual([count('turn'), count('recap'), count('meeting') > 0], [4, 1, true], `four turns, the Mod's recap and a meeting made the model calls: ${JSON.stringify(calls)}`);
 });

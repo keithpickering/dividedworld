@@ -18,6 +18,7 @@
     "meetings": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/meetings.ts",
     "quotes": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/quotes.ts",
     "passes": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/passes.ts",
+    "rulings": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/rulings.ts",
     "test:release-db": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tools/release/database/*.test.ts\"",
     "test:rehearse": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tools/rehearse/database/*.test.ts\"",
     "test:sql": "node tools/test-sql.mjs",
