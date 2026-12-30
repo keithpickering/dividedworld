@@ -89,12 +89,6 @@ const fresh = (doc: TradingDoc): View => ({
   traded: doc.traded ?? [], tradedNext: doc.tradedNext, tradedShown: TRADED_FIRST, tradedLoading: false, tradedFailed: doc.traded === null,
 });
 
-/** A page's rows after the ones before it, without any already there. */
-const joined = (before: readonly TradeOffer[], after: readonly TradeOffer[]): readonly TradeOffer[] => {
-  const known = new Set(before.map((o) => o.id));
-  return [...before, ...after.filter((o) => !known.has(o.id))];
-};
-
 /** How long an offer has left, as a line says it ("7 days", "3 hours", "12 min"). */
 export function timeLeft(endsAt: string, nowMs: number): string {
   const ms = Date.parse(endsAt) - nowMs;
@@ -307,7 +301,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
       let got = page.rows;
       while (mine === mineGen.current && page.next !== null && got.length < mineShown.current) {
         page = await api.tradingPage('mine', null, false, page.next);
-        got = joined(got, page.rows);
+        got = [...got, ...page.rows];
       }
       if (mine !== mineGen.current) return;
       setView((v) => ({ ...v, mine: got, mineNext: page.next, open: page.open, openMost: page.openMost, mineLoading: false }));
@@ -326,8 +320,8 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
       const page = await api.tradingPage('mine', null, false, view.mineNext);
       if (mine !== mineGen.current) return;
       /* The last page takes the button with it: focus that was on it goes to the first row it brought. */
-      if (page.next === null && mineMore.current !== null && mineMore.current === document.activeElement) refocus.current = from;
-      setView((v) => ({ ...v, mine: joined(v.mine, page.rows), mineNext: page.next, open: page.open, openMost: page.openMost, mineLoading: false }));
+      if (page.next === null && mineMore.current === document.activeElement) refocus.current = from;
+      setView((v) => ({ ...v, mine: [...v.mine, ...page.rows], mineNext: page.next, open: page.open, openMost: page.openMost, mineLoading: false }));
     } catch {
       if (mine === mineGen.current) setView((v) => ({ ...v, mineLoading: false, mineMoreFailed: true }));
     }

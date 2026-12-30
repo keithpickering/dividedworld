@@ -380,7 +380,12 @@ describe('an apology ruled on while the box is open', () => {
   });
 
   test('a page brought back by Back reads the state again', async () => {
-    const { rule } = await waiting();
+    const { read, rule } = await waiting();
+    const reads = read.mock.calls.length;
+    /* A page's own first showing is no return. */
+    fireEvent(window, new Event('pageshow'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(read).toHaveBeenCalledTimes(reads);
     rule('returned');
     const restored = new Event('pageshow');
     Object.defineProperty(restored, 'persisted', { value: true });
@@ -410,6 +415,21 @@ describe('an apology ruled on while the box is open', () => {
     const reads = read.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(180_000); });
     expect(read).toHaveBeenCalledTimes(reads);
+  });
+
+  test('the box leaves nothing listening once it is gone', async () => {
+    const on = { page: vi.spyOn(document, 'addEventListener'), window: vi.spyOn(window, 'addEventListener') };
+    const off = { page: vi.spyOn(document, 'removeEventListener'), window: vi.spyOn(window, 'removeEventListener') };
+    await waiting();
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to Zed' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /can't post on General/u })).toBeNull());
+    cleanup();
+    for (const [where, kind] of [['page', 'visibilitychange'], ['window', 'pageshow']] as const) {
+      const added = on[where].mock.calls.filter((c) => c[0] === kind).map((c) => c[1]);
+      const gone = off[where].mock.calls.filter((c) => c[0] === kind).map((c) => c[1]);
+      expect(added.length).toBeGreaterThan(0);
+      expect(added.filter((l) => !gone.includes(l))).toEqual([]);
+    }
   });
 
   test('a read that fails keeps what the box says', async () => {

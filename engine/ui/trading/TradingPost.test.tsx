@@ -244,6 +244,48 @@ describe('Your offers past one page', () => {
     expect(more()).toBeNull();
   }, 20_000);
 
+  test('a second press while the page is on its way asks nothing more, and the pane is busy meanwhile', async () => {
+    const { p, pane, more } = await holding(26);
+    const real = p.fake.tradingPage.bind(p.fake);
+    let answer = () => {};
+    const gate = new Promise<void>((r) => { answer = r; });
+    const read = vi.spyOn(p.fake, 'tradingPage').mockImplementation(async (...a) => { await gate; return real(...a); });
+    expect(pane).not.toHaveAttribute('aria-busy');
+    await userEvent.click(more()!);
+    expect(pane).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(more()!);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith('mine', null, false, expect.objectContaining({ id: expect.any(String) }));
+    answer();
+    await waitFor(async () => expect(await mine()).toHaveLength(26));
+    expect(pane).not.toHaveAttribute('aria-busy');
+  }, 20_000);
+
+  test('a withdrawal with only the first page shown reads only the first page back, and marks the pane busy', async () => {
+    const { p, pane, more } = await holding(28);
+    const real = p.fake.tradingPage.bind(p.fake);
+    let answer = () => {};
+    const gate = new Promise<void>((r) => { answer = r; });
+    const read = vi.spyOn(p.fake, 'tradingPage').mockImplementation(async (...a) => { await gate; return real(...a); });
+    await withdraw((await mine())[0]!);
+    await waitFor(() => expect(pane).toHaveAttribute('aria-busy', 'true'));
+    answer();
+    expect(await within(pane).findByText('27 of 50 open')).toBeInTheDocument();
+    expect(await mine()).toHaveLength(25);
+    expect(more()).toBeInTheDocument();
+    expect(read.mock.calls.filter((c) => c[0] === 'mine')).toEqual([['mine', null, false, null]]);
+  }, 20_000);
+
+  test('a withdrawal past the first page asks for the second by the first one\'s cursor', async () => {
+    const { p, more } = await holding(28);
+    await userEvent.click(more()!);
+    await waitFor(async () => expect(await mine()).toHaveLength(28));
+    const read = vi.spyOn(p.fake, 'tradingPage');
+    await withdraw((await mine())[27]!);
+    await waitFor(async () => expect(await mine()).toHaveLength(27));
+    expect(read.mock.calls.filter((c) => c[0] === 'mine')).toEqual([['mine', null, false, null], ['mine', null, false, expect.objectContaining({ id: expect.any(String) })]]);
+  }, 20_000);
+
   test('a Show more that fails keeps the rows read, says so, and Try again reads on', async () => {
     const { p, pane, more } = await holding(26);
     const real = p.fake.tradingPage.bind(p.fake);

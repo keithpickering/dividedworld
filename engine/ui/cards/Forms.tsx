@@ -395,12 +395,12 @@ export function BanAppeal({ character, ban, onSpin, glass }: { readonly characte
  * facts of which the box already holds; the staff member who made the move hears it. `onUsed` is called when the form is closed after an appeal was taken, so the box can say the move
  * has been appealed (one appeal per move) instead of offering it again. `onOpen` tells the box when the form opens and closes, so the box keeps it up while it is read.
  */
-export function MoveAppeal({ move, onUsed, onOpen }: { readonly move: MoveAppealFacts; readonly onUsed: () => void; readonly onOpen?: (open: boolean) => void }) {
+export function MoveAppeal({ move, onUsed, onOpen }: { readonly move: MoveAppealFacts; readonly onUsed: () => void; readonly onOpen: (open: boolean) => void }) {
   const { instance } = useKayfa();
   const [open, setOpen] = useState(false);
   const made = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const show = (next: boolean) => { setOpen(next); onOpen?.(next); };
+  const show = (next: boolean) => { setOpen(next); onOpen(next); };
   const close = () => { show(false); if (made.current) onUsed(); };
   return (
     <>
