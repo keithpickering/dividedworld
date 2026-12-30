@@ -46,6 +46,10 @@ test('what an answer gives is counted kept, on whom and whether they are new, or
     ['favorite', 'Goomba Gary', true, 'Goomba Gary', true, null],
   ]);
   assert.deepEqual(tally(j.named), { given: 8, kept: 4, dropped: 4, keptNew: 3 });
+  const twice = await judged(d, answer({
+    changes: { grudges: [{ character: 'Peach', note: 'The same.' }, { character: 'Goomba Garry', note: 'The same.' }] }, profile: { interests: [], favorites: ['Goomba Gary', 'Goomba Gary', 'Toadette Tess'], mood: 'm', signature: '' },
+  }));
+  assert.deepEqual(twice.named.map((n) => n.on), [null, 'Goomba Garry', 'Goomba Gary', 'Goomba Gary', 'Toadette Tess'], 'a repeat or a like note is not taken for another');
   const gone = await judged(d, answer({ changes: { dropOpinions: ['Koopa Kurt'] } }));
   assert.deepEqual(gone.named.map((n) => [n.kept, n.on, n.isNew]), [[true, 'Koopa Kurt', false]]);
   const cast = await judged(by('card'), answer({ changes: { grudges: [{ character: 'Lakitu Lou', note: 'My board!' }] } }));

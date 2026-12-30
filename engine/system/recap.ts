@@ -591,8 +591,8 @@ export interface ShownInput {
   readonly self: string;
   /** A held character's name and pronouns as the prompt writes them, or null where the board shows none. */
   readonly face: (id: string) => { readonly name: string; readonly pronouns: PronounSet } | null;
-  /** Who played each play of the record, by its Act, where the caller has read it (`castersOf`): the record names a card's player and gives no id. */
-  readonly casters?: ReadonlyMap<string, string | null>;
+  /** Who played each play of the record as the board shows it, by the play's Act: the record names a card's player and gives no id. */
+  readonly casters: ReadonlyMap<string, string | null>;
 }
 
 /** Each play the record shows whose own line names its player, with the post it is on. A card whose line names nobody shows nobody, and the persona's own (`self`) are left out. */
@@ -601,7 +601,7 @@ export const namedPlays = (r: DayRecord, o: SeeOptions, self: string): { readonl
 
 /**
  * The characters a recap's prompt shows by name: who answered the persona, who wrote a post shown, who played a card, who is in its last entries, and who it holds an opinion of or a grudge against. A name only in a tag or in
- * somebody's words is not one of them (`shownCharacter`), and nothing here reads who owns a character.
+ * somebody's words is not one of them (`shownCharacter`), nor is one who only answered a loose end, whose facts give a name and no id; and nothing here reads who owns a character.
  */
 export function shownIn(i: ShownInput): ShownPost[] {
   const named = (author: string | null, name: string, pronouns: PronounSet | null = null): ShownPost => ({ author, name, pronouns, body: '' });
@@ -618,7 +618,7 @@ export function shownIn(i: ShownInput): ShownPost[] {
   return [
     ...i.record.acts.flatMap((a) => a.answers.map((n) => named(n.character, n.name))),
     ...i.record.threads.flatMap((t) => t.shown.map((p) => named(p.character, p.name))),
-    ...namedPlays(i.record, i.see, i.self).map((p) => named(i.casters?.get(p.play) ?? null, p.by)),
+    ...namedPlays(i.record, i.see, i.self).map((p) => named(i.casters.get(p.play) ?? null, p.by)),
     ...entries,
     ...held,
   ];
@@ -626,12 +626,12 @@ export function shownIn(i: ShownInput): ShownPost[] {
 
 const HELD_ID = /^(?:(.*\S)\s+)?\[?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]?$/i;
 
-/** The id of the character one string of an answer names, or null for nobody: an id the prompt showed beside a memory, alone or with the name it was shown by, or a name (`shownCharacter`, the one rule). */
+/** The id of the character one string of an answer names, or null for nobody: an id the prompt showed beside a memory, alone or with the name it was shown by, or a name (`shownCharacter`, the one rule). One held whom the board no longer shows has no name there but a stand-in, so the id beside it is enough. */
 export function characterNamed(raw: string, shown: readonly ShownPost[], memory: Memory | null): string | null {
   const [, name, id] = HELD_ID.exec(raw.trim()) ?? [];
   if (id === undefined) return shownCharacter(raw, shown);
   const held = [...(memory?.opinions ?? []), ...(memory?.grudges ?? [])].find((e) => e.character.toLowerCase() === id.toLowerCase());
-  return held && (name === undefined || shownCharacter(name, shown) === id.toLowerCase()) ? held.character : null;
+  return held && (name === undefined || shownCharacter(name, shown) === id.toLowerCase() || !shown.some((p) => p.author === held.character)) ? held.character : null;
 }
 
 /**

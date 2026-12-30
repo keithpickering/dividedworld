@@ -50,7 +50,6 @@ import {
   type SeeOptions,
   type WeightFacts,
 } from '../../../engine/system/recap.ts';
-import type { ShownPost } from '../../../engine/system/shown.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
@@ -236,6 +235,10 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
       stance: diary.at(-1) ?? null, history, notes, notesRead: settings.pool.notesRead, limits: settings.recap, names, word,
     });
 
+    // The record names a card's player and gives no id, so who played its cards is read here, before the call: a read that fails after it would lose a paid answer, and a play may leave the board while the model answers.
+    const plays = namedPlays(record, see, persona.name);
+    const showed = shownIn({ record, diary, memory, see, self: persona.name, face, casters: plays.length ? await castersOf(db, [...new Set(plays.map((p) => p.post))]) : new Map() });
+
     const failed = (predicate: string): RecapRun => ({ staff: key, weight, outcome: 'failed', predicate });
     let answered;
     try {
@@ -252,12 +255,8 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
       throw e;
     }
 
-    // Each character the answer names is looked for among those its prompt showed. A card's player is shown by name alone, so who played the record's cards is read only when a name is nobody else's.
-    const showed = { record, diary, memory, see, self: persona.name, face };
-    const read = (shown: readonly ShownPost[]) => withCharacters(answered.value, (raw) => characterNamed(raw, shown, memory));
-    let answer = read(shownIn(showed));
-    const plays = answer.named.some((n) => n.id === null) ? namedPlays(record, see, persona.name) : [];
-    if (plays.length) answer = read(shownIn({ ...showed, casters: await castersOf(db, [...new Set(plays.map((p) => p.post))]) }));
+    // Each character the answer names is looked for among those its prompt showed.
+    const answer = withCharacters(answered.value, (raw) => characterNamed(raw, showed, memory));
     const ids = [...new Set(answer.named.flatMap((n) => (n.id === null ? [] : [n.id.toLowerCase()])))];
     const publicNow = new Set(ids.length ? (await db.rpc<string[]>('public_characters', { ids })).map((x) => x.toLowerCase()) : []);
     // A loose end's Act is the persona's own, and so is an `about` (apply_recap refuses any other): the repair holds that one rule, and the loose ends' Acts count as shown, so a persona that carries one may cite it too.

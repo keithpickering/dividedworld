@@ -57,6 +57,8 @@ interface World {
   diaries?: Record<string, DiaryDay[]>;
   /** A character's name by id, where it is neither Ann's nor Bob's. */
   names?: Record<string, string>;
+  /** Characters the board no longer shows, so character_faces has none. */
+  faceless?: string[];
   /** What post_plays answers of the plays on the posts asked about. */
   plays?: { id: string; character: string | null }[];
 }
@@ -85,7 +87,7 @@ function fakeDb(w: World = {}) {
         case 'staff_loose_ends': return (w.loose?.[String(args.of_staff)] ?? []) as T;
         case 'staff_notes_recent': return (w.notes ?? []) as T;
         case 'staff_career': return { led: [], offices: [] } as T;
-        case 'character_faces': return Object.fromEntries((args.ids as string[]).map((id) => [id, { name: w.names?.[id] ?? (id === ANN ? 'Ann' : 'Bob'), pronouns: null }])) as T;
+        case 'character_faces': return Object.fromEntries((args.ids as string[]).filter((id) => !w.faceless?.includes(id)).map((id) => [id, { name: w.names?.[id] ?? (id === ANN ? 'Ann' : 'Bob'), pronouns: null }])) as T;
         case 'post_plays': return { plays: w.plays ?? [], counts: [] } as T;
         case 'public_characters': return (args.ids as string[]).filter((id) => (w.publicIds ?? [ANN]).includes(id)) as T;
         case 'apply_recap': {
@@ -580,6 +582,9 @@ test('a character already held is taken by the id in brackets, by the whole line
     const dropped = await recapOf(held, (p) => ({ changes: { dropOpinions: [read(p, show)] } }));
     assert.deepEqual(dropped.memory?.opinions, [], `let go by ${show}`);
   }
+  // One the board no longer shows has a stand-in for a name, and can still be let go by the line as it stands.
+  const gone = await recapOf({ ...held, faceless: [BOB] }, (p) => ({ changes: { dropOpinions: [read(p, /Opinion of (someone \[[0-9a-f-]{36}\]):/)] } }));
+  assert.deepEqual(gone.memory?.opinions, []);
   // Another's name beside the id is no name of theirs.
   const mixed = await recapOf(held, (p) => ({ changes: { opinions: [opinion(`Ann [${read(p, shows[0]!)}]`, -3)] } }));
   assert.deepEqual(mixed.memory?.opinions.map((o) => o.score), [2]);
@@ -616,7 +621,7 @@ test('a false tag names the one whose name it borrows only where they posted, an
   assert.deepEqual(run.trims?.map((t) => [t.path, t.predicate]), [['changes.opinions[1]', 'publicCharacter']]);
 });
 
-test('one who only played a card is named as the card\'s own sentence does, and is looked up after the answer and only when it names one the posts do not', async () => {
+test('one who only played a card is named as the card\'s own sentence does, and who played is read before the paid call, on a day with such a card alone', async () => {
   const card = world.cards.find((c) => c.seen?.({ config: {}, state: {}, text: null, covered: null, by: 'Zed', ago: 'today', amountWords: () => '' } as never)?.startsWith('Zed '))!;
   const play = { play: PLAY, card: card.key, at: '2026-10-31T21:00:00.000Z', by: 'Dot', config: {}, state: {}, text: null, covered: null };
   const record = busy({ acts: [{ ...busy().acts[0]!, plays: [play] }] });
@@ -626,10 +631,11 @@ test('one who only played a card is named as the card\'s own sentence does, and 
   assert.deepEqual(d.calls.filter((c) => c.fn === 'post_plays').map((c) => c.args), [{ posts: [ACT] }]);
   // A play the read no longer gives, or gives nobody for, names nobody.
   for (const plays of [[], [{ id: PLAY, character: null }]]) assert.deepEqual((await recapOf({ records: { [MOD!]: record }, plays }, (p) => ({ changes: { grudges: [{ character: caster(p), note: 'No.' }] } }))).memory?.grudges, []);
-  const writer = await recapOf({ records: { [MOD!]: record }, plays: [{ id: PLAY, character: DOT }] }, (p) => ({ changes: { opinions: [opinion(read(p, /\] (.+)'s post #4/))] } }));
-  assert.equal(writer.d.count('post_plays'), 0, 'a writer\'s name needs no read');
+  const down = fakeModels(() => written());
+  await assert.rejects(go(fakeDb({ records: { [MOD!]: record }, failOn: ['post_plays'] }), down, { offices: { [MOD!]: 'mod' } }), DatabaseError);
+  assert.equal(down.chats.length, 0, 'a read that fails costs no answer');
   const none = await recapOf({ records: { [MOD!]: busy() } }, () => ({ changes: { opinions: [opinion('Dot')] } }));
-  assert.equal(none.d.count('post_plays'), 0, 'nor does a day with no card in it');
+  assert.equal(none.d.count('post_plays'), 0, 'a day with no card in it reads none');
   // A card whose line names nobody shows nobody, whoever played it.
   const unnamed = await recapOf({ records: { [MOD!]: busy({ acts: [{ ...busy().acts[0]!, plays: [{ ...play, card: null }] }] }) }, plays: [{ id: PLAY, character: DOT }] }, () => ({ changes: { opinions: [opinion('Dot')] } }));
   assert.deepEqual([unnamed.memory?.opinions, unnamed.d.count('post_plays')], [[], 0]);

@@ -144,16 +144,21 @@ export async function judged(d: WrittenDay, value: unknown): Promise<Judged> {
   /** The one let go that this name is of; the prompt's name for a character begins with the name itself. */
   const letGo = (list: readonly string[], given: string): string | undefined => list.find((x) => given.includes(x) || given.trim().toLowerCase().startsWith(d.nameOf(x)!.toLowerCase()));
   const [opinionsGone, grudgesGone] = [gone(d.memory.opinions, memory?.opinions), gone(d.memory.grudges, memory?.grudges)];
-  // The favorites are stored in the order they were given, less those dropped.
-  const stay = [...favorites];
+  /** Who one name is on: the run is asked again with that name alone, so a repeat or a like note beside it cannot be taken for it. */
+  const whose = async (name: string): Promise<string | undefined> => (await d.applied({ ...(value as object), changes: undefined, profile: { interests: [], favorites: [name], mood: '', signature: '' } })).favorites[0];
+  const on = async (name: string, path: string, list: readonly string[] | undefined): Promise<string | undefined> => {
+    const who = trims.some((t) => t.path === path) ? undefined : await whose(name);
+    return who !== undefined && list?.includes(who) ? who : undefined;
+  };
+  const withNote = (list: readonly { character: string; note: string }[] | undefined, note: string): string[] => (list ?? []).filter((e) => e.note === note).map((e) => e.character);
   return {
     outcome: run.outcome === 'written' ? 'written' : `${run.outcome}${run.predicate ? `, ${run.predicate}` : ''}`, given: value, trims: trims.map((t) => `${t.path} ${t.predicate}`),
     named: [
-      ...(changes.opinions ?? []).map((o, i) => named('opinion', o.character, `changes.opinions[${i}]`, memory?.opinions.find((e) => e.note === o.note)?.character)),
-      ...(changes.grudges ?? []).map((g, i) => named('grudge', g.character, `changes.grudges[${i}]`, memory?.grudges.find((e) => e.note === g.note)?.character)),
+      ...(await Promise.all((changes.opinions ?? []).map(async (o, i) => named('opinion', o.character, `changes.opinions[${i}]`, await on(o.character, `changes.opinions[${i}]`, withNote(memory?.opinions, o.note)))))),
+      ...(await Promise.all((changes.grudges ?? []).map(async (g, i) => named('grudge', g.character, `changes.grudges[${i}]`, await on(g.character, `changes.grudges[${i}]`, withNote(memory?.grudges, g.note)))))),
       ...(changes.dropOpinions ?? []).map((g) => named('let go', g, '', letGo(opinionsGone, g))),
       ...(changes.dropGrudges ?? []).map((g) => named('let go', g, '', letGo(grudgesGone, g))),
-      ...(profile?.favorites ?? []).map((g, i) => named('favorite', g, `profile.favorites[${i}]`, trims.some((t) => t.path === `profile.favorites[${i}]`) ? undefined : stay.shift())),
+      ...(await Promise.all((profile?.favorites ?? []).map(async (g, i) => named('favorite', g, `profile.favorites[${i}]`, await on(g, `profile.favorites[${i}]`, favorites))))),
     ],
   };
 }
