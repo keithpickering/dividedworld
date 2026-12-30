@@ -10,7 +10,8 @@ import { phaseAt } from '../../../engine/system/phases.ts';
 import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
-import type { DayRecord } from '../../../engine/system/recap.ts';
+import { RECAP_RULE, type DayRecord, type DiaryDay } from '../../../engine/system/recap.ts';
+import { repair } from '../../../engine/system/validate.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
 
 const world: Instance = placeholderWorld(realInstance);
@@ -53,6 +54,11 @@ interface World {
   dealings?: Record<string, unknown>;
   failOn?: string[];
   publicIds?: string[];
+  diaries?: Record<string, DiaryDay[]>;
+  /** A character's name by id, where it is neither Ann's nor Bob's. */
+  names?: Record<string, string>;
+  /** What post_plays answers of the plays on the posts asked about. */
+  plays?: { id: string; character: string | null }[];
 }
 
 function fakeDb(w: World = {}) {
@@ -75,11 +81,12 @@ function fakeDb(w: World = {}) {
         case 'site_activity': return (w.site ?? { posts: 10, medianDay: 10 }) as T;
         case 'staff_days_recent': return [] as T;
         case 'staff_memory_latest': return (w.memories?.[String(args.staff)] ?? null) as T;
-        case 'staff_diary': return [] as T;
+        case 'staff_diary': return (w.diaries?.[String(args.of_staff)] ?? []) as T;
         case 'staff_loose_ends': return (w.loose?.[String(args.of_staff)] ?? []) as T;
         case 'staff_notes_recent': return (w.notes ?? []) as T;
         case 'staff_career': return { led: [], offices: [] } as T;
-        case 'character_faces': return Object.fromEntries((args.ids as string[]).map((id) => [id, { name: id === ANN ? 'Ann' : 'Bob', pronouns: null }])) as T;
+        case 'character_faces': return Object.fromEntries((args.ids as string[]).map((id) => [id, { name: w.names?.[id] ?? (id === ANN ? 'Ann' : 'Bob'), pronouns: null }])) as T;
+        case 'post_plays': return { plays: w.plays ?? [], counts: [] } as T;
         case 'public_characters': return (args.ids as string[]).filter((id) => (w.publicIds ?? [ANN]).includes(id)) as T;
         case 'apply_recap': {
           const day = args.day as Record<string, any>;
@@ -222,14 +229,15 @@ test('a written day is applied with its entry, loose ends, stance, reason and pr
   assert.deepEqual(a.profile, { interests: ['pizza'], favorites: [], mood: 'smug', signature: 'Mama mia' });
 });
 
-test('every character the changes name is checked against public_characters: a masked one is left out of the new memory', async () => {
-  const d = fakeDb({ records: { [MOD!]: busy() }, publicIds: [ANN] });
-  const changes = { opinions: [{ character: ANN, score: 3, note: 'Fair.', act: OTHER_ACT }, { character: BOB, score: -2, note: 'Rude.', act: OTHER_ACT }] };
-  const m = fakeModels(() => written({ changes }));
+test('every character the changes name is checked against public_characters: one who is not public is left out of the new memory', async () => {
+  const d = fakeDb({ records: { [MOD!]: busy({ acts: [{ ...busy().acts[0]!, answers: [{ act: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1', character: BOB, name: 'Bob', at: '2026-10-31T22:00:00.000Z', text: 'Nope.', quotes: false }] }] }) }, publicIds: [ANN] });
+  const changes = { opinions: [{ character: 'Ann', score: 3, note: 'Fair.', act: OTHER_ACT }, { character: 'Bob', score: -2, note: 'Rude.', act: OTHER_ACT }] };
+  const m = fakeModels(() => written({ changes, profile: { ...written().profile, favorites: ['Bob', 'Ann'] } }));
   await go(d, m, { offices: { [MOD!]: 'mod' } });
-  assert.deepEqual(d.calls.find((c) => c.fn === 'public_characters')!.args.ids.sort(), [ANN, BOB]);
+  assert.deepEqual(d.calls.filter((c) => c.fn === 'public_characters').map((c) => [...c.args.ids].sort()), [[ANN, BOB]]);
   const memory = d.applied[0]!.memory as Memory;
   assert.deepEqual(memory.opinions.map((o) => o.character), [ANN]);
+  assert.deepEqual(d.applied[0]!.profile.favorites, [ANN]);
 });
 
 test('an about that is not the persona\'s own Act is dropped before apply_recap (which would refuse it), the entry standing', async () => {
@@ -510,4 +518,132 @@ test('never-amplify, the recap: the persona asked is told the never-amplify list
   const m = fakeModels(() => written());
   await runRecaps(d.db, m.models, realStaff(), args({ offices: { [MOD!]: 'mod' } }), []);
   assertNeverAmplify(m.chats);
+});
+
+/* ---- A character is named as the prompt shows them (issue #2920). Each answer below is read out of the prompt it answers: an id the prompt does not show can never be in one. ---- */
+
+const CAT = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3';
+const DOT = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4';
+const PLAY = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
+const LONG = 'Baron Reginald Thistlewick Koopa the 2nd';
+const shownPost = busy().threads[0]!.shown[0]!;
+const inThread = (...shown: Partial<typeof shownPost>[]) => busy({ threads: [{ ...busy().threads[0]!, shown: shown.map((x, i) => ({ ...shownPost, act: `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaab0${i}`, ...x })) }] });
+const holding = (...characters: string[]): Memory => ({ hobby: { name: 'chess', since: '2026-10-01', from: 'Ann' }, opinions: characters.map((character) => ({ character, score: 2, note: 'Kind.', at: '2026-10-20' })), grudges: [], realWorld: [], marks: [] });
+/** What a prompt shows, by its pattern; one it does not show fails the test there. */
+const read = (prompt: string, pattern: RegExp): string => {
+  const m = pattern.exec(prompt);
+  assert.ok(m, `the prompt shows ${pattern}: ${prompt}`);
+  return m[1]!;
+};
+/** A Mod's day whose answer is made from the prompt's own text and bounded as the models layer bounds it. What is stored, and what the run says of it. */
+async function recapOf(w: World, made: (prompt: string) => Record<string, unknown>) {
+  const d = fakeDb({ publicIds: [ANN, BOB, CAT, DOT], ...w });
+  let prompt = '';
+  const m = fakeModels((r) => {
+    prompt = r.messages[0]!.content;
+    const kept = repair(written(made(prompt)), RECAP_RULE);
+    assert.ok(kept.ok);
+    return kept.value;
+  });
+  const [run] = await go(d, m, { offices: { [MOD!]: 'mod' } });
+  return { d, run: run!, prompt, memory: d.applied[0]!.memory as Memory | null, favorites: d.applied[0]!.profile.favorites as string[] };
+}
+const opinion = (character: string, score = 4) => ({ character, score, note: 'Won me over.' });
+
+test('a persona forms an opinion, a grudge and a favorite of characters it never met, by the names the record shows with a post and an answer', async () => {
+  const record = busy({ acts: [{ ...busy().acts[0]!, answers: [{ act: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1', character: BOB, name: 'Bob', at: '2026-10-31T22:00:00.000Z', text: 'You rusty calculator.', quotes: true }] }] });
+  const { memory, favorites, prompt, run } = await recapOf({ records: { [MOD!]: record } }, (p) => {
+    const ann = read(p, /^\[act [0-9a-f-]+\] (.+)'s post #4/m);
+    const bob = read(p, /^(.+) quoted you, /m);
+    return { changes: { opinions: [opinion(ann)], grudges: [{ character: bob, note: 'He called me a calculator.' }] }, profile: { ...written().profile, favorites: [ann] } };
+  });
+  assert.ok(!prompt.includes(ANN) && !prompt.includes(BOB), 'the prompt shows neither one\'s id');
+  assert.deepEqual([memory?.opinions.map((o) => o.character), memory?.grudges.map((g) => g.character), favorites], [[ANN], [BOB], [ANN]]);
+  assert.equal(run.trims, undefined);
+});
+
+test('the ask says to name a character as the record does, and asks for no id it does not show', async () => {
+  const { prompt } = await recapOf({ records: { [MOD!]: busy() } }, () => ({}));
+  const ask = prompt.slice(prompt.indexOf('Write your recap:'));
+  assert.match(ask, /Name a character as the record names them/);
+  assert.match(ask, /A name that is only in a tag \(@\) or in somebody's words is nobody's/);
+  assert.doesNotMatch(ask, /character by its id|\(their ids\)/);
+});
+
+test('a character already held is taken by the id in brackets, by the whole line\'s name and id, and by name', async () => {
+  const held = { records: { [MOD!]: busy() }, memories: { [MOD!]: holding(BOB) }, names: { [BOB]: LONG } };
+  const shows = [/Opinion of .* \[([0-9a-f-]{36})\]:/, /Opinion of .* (\[[0-9a-f-]{36}\]):/, /Opinion of (.* \[[0-9a-f-]{36}\]):/, /Opinion of (.*) \[[0-9a-f-]{36}\]:/, /Opinion of (.*) \([^)]*\) \[/];
+  for (const show of shows) {
+    const { memory, favorites } = await recapOf(held, (p) => ({ changes: { opinions: [opinion(read(p, show), -3)] }, profile: { ...written().profile, favorites: [read(p, show)] } }));
+    assert.deepEqual(memory?.opinions.map((o) => [o.character, o.score]), [[BOB, -3]], String(show));
+    assert.deepEqual(favorites, [BOB], String(show));
+    const dropped = await recapOf(held, (p) => ({ changes: { dropOpinions: [read(p, show)] } }));
+    assert.deepEqual(dropped.memory?.opinions, [], `let go by ${show}`);
+  }
+  // Another's name beside the id is no name of theirs.
+  const mixed = await recapOf(held, (p) => ({ changes: { opinions: [opinion(`Ann [${read(p, shows[0]!)}]`, -3)] } }));
+  assert.deepEqual(mixed.memory?.opinions.map((o) => o.score), [2]);
+});
+
+test('one character named two ways is one opinion', async () => {
+  const { memory, run } = await recapOf({ records: { [MOD!]: busy() }, memories: { [MOD!]: holding(ANN) } }, (p) => ({ changes: { opinions: [opinion(read(p, /\] (.+)'s post #4/), 5), opinion(read(p, /\[([0-9a-f-]{36})\]:/), -5)] } }));
+  assert.deepEqual(memory?.opinions.map((o) => [o.character, o.score]), [[ANN, 5]]);
+  assert.deepEqual(run.trims?.map((t) => [t.path, t.predicate]), [['changes.opinions[1]', 'uniqueCharacter']]);
+});
+
+test('a name of nobody, of two, only in a tag or in somebody\'s words is dropped as an unknown character is, and says no name', async () => {
+  const records = { [MOD!]: inThread({ name: 'Ann', text: `@[Goomba Gus](${CAT}) started it, and so did Dot.` }, { name: 'ann', character: BOB, text: 'Copycat.' }) };
+  const names: ((p: string) => string)[] = [
+    () => 'Nobody At All',
+    (p) => read(p, /\] (.+)'s post #4/),
+    (p) => read(p, /@\[(.+?)\]/),
+    (p) => read(p, /(@\[.+?\]\([0-9a-f-]{36}\))/),
+    (p) => read(p, /@\[.+?\]\(([0-9a-f-]{36})\)/),
+    (p) => read(p, /so did (Dot)\./),
+  ];
+  for (const [i, name] of names.entries()) {
+    const { memory, favorites, run, d } = await recapOf({ records }, (p) => ({ changes: { opinions: [opinion(name(p))], grudges: [{ character: name(p), note: 'No.' }] }, profile: { ...written().profile, favorites: [name(p)] } }));
+    assert.deepEqual([memory?.opinions, memory?.grudges, favorites], [[], [], []], `name ${i}`);
+    assert.deepEqual(run.trims, ['changes.opinions[0]', 'changes.grudges[0]', 'profile.favorites[0]'].map((path) => ({ path, predicate: 'publicCharacter', before: 1, after: 0 })), `name ${i}`);
+    assert.equal(d.count('public_characters'), 0, 'nobody is asked about');
+  }
+});
+
+test('a false tag names the one whose name it borrows only where they posted, and an id copied out of it is nobody\'s though its owner is named beside it', async () => {
+  const records = { [MOD!]: inThread({ name: 'Goomba Gus' }, { name: 'Cat', character: CAT, text: `It was @[Goomba Gus](${CAT}).` }) };
+  const { memory, run } = await recapOf({ records }, (p) => ({ changes: { opinions: [opinion(read(p, /@\[(.+?)\]/)), opinion(read(p, /\(([0-9a-f-]{36})\)/)), opinion(read(p, /\] (Cat)'s post/), 1)] } }));
+  assert.deepEqual(memory?.opinions.map((o) => [o.character, o.score]), [[ANN, 4], [CAT, 1]]);
+  assert.deepEqual(run.trims?.map((t) => [t.path, t.predicate]), [['changes.opinions[1]', 'publicCharacter']]);
+});
+
+test('one who only played a card is named as the card\'s own sentence does, and is looked up after the answer and only when it names one the posts do not', async () => {
+  const card = world.cards.find((c) => c.seen?.({ config: {}, state: {}, text: null, covered: null, by: 'Zed', ago: 'today', amountWords: () => '' } as never)?.startsWith('Zed '))!;
+  const play = { play: PLAY, card: card.key, at: '2026-10-31T21:00:00.000Z', by: 'Dot', config: {}, state: {}, text: null, covered: null };
+  const record = busy({ acts: [{ ...busy().acts[0]!, plays: [play] }] });
+  const caster = (p: string) => read(p, /^\[act d{8}-[0-9a-f-]+\] \[(\w+) /m);
+  const { memory, favorites, d } = await recapOf({ records: { [MOD!]: record }, plays: [{ id: PLAY, character: DOT }] }, (p) => ({ changes: { grudges: [{ character: caster(p), note: 'On my own post.' }] }, profile: { ...written().profile, favorites: [caster(p)] } }));
+  assert.deepEqual([memory?.grudges.map((g) => g.character), favorites], [[DOT], [DOT]]);
+  assert.deepEqual(d.calls.filter((c) => c.fn === 'post_plays').map((c) => c.args), [{ posts: [ACT] }]);
+  // A play the read no longer gives, or gives nobody for, names nobody.
+  for (const plays of [[], [{ id: PLAY, character: null }]]) assert.deepEqual((await recapOf({ records: { [MOD!]: record }, plays }, (p) => ({ changes: { grudges: [{ character: caster(p), note: 'No.' }] } }))).memory?.grudges, []);
+  const writer = await recapOf({ records: { [MOD!]: record }, plays: [{ id: PLAY, character: DOT }] }, (p) => ({ changes: { opinions: [opinion(read(p, /\] (.+)'s post #4/))] } }));
+  assert.equal(writer.d.count('post_plays'), 0, 'a writer\'s name needs no read');
+  const none = await recapOf({ records: { [MOD!]: busy() } }, () => ({ changes: { opinions: [opinion('Dot')] } }));
+  assert.equal(none.d.count('post_plays'), 0, 'nor does a day with no card in it');
+  // A card whose line names nobody shows nobody, whoever played it.
+  const unnamed = await recapOf({ records: { [MOD!]: busy({ acts: [{ ...busy().acts[0]!, plays: [{ ...play, card: null }] }] }) }, plays: [{ id: PLAY, character: DOT }] }, () => ({ changes: { opinions: [opinion('Dot')] } }));
+  assert.deepEqual([unnamed.memory?.opinions, unnamed.d.count('post_plays')], [[], 0]);
+});
+
+test('one shown in the persona\'s own last entries can be named, by a post or by a card played, and the persona itself cannot', async () => {
+  const me = world.system.roster.find((p) => p.key === MOD)!.name;
+  assert.match(me, /^Hall Monitor/);
+  const said = (character: string, name: string, over: Record<string, unknown> = {}) => ({ line: 'It happened.', act: { kind: 'post', character, name, staff: false, thread: null, title: 'Pineapple', seq: 1, at: '2026-10-30T20:00:00.000Z', text: 'Hello.', ...over } });
+  const card = world.cards.find((c) => c.seen?.({ config: {}, state: {}, text: null, covered: null, by: 'Zed', ago: 'today', amountWords: () => '' } as never)?.startsWith('Zed '))!;
+  const play = { play: PLAY, card: card.key, at: '2026-10-30T20:00:00.000Z', by: 'Dot', config: {}, state: {}, text: null, covered: null };
+  const diaries = { [MOD!]: [{ slot: '2026-10-31T09:23:00.000Z', stance: 'shrug', about: null, reason: 'So.', feeling: null, items: [said(CAT, 'Cat'), said(BOB, me, { staff: true }), said(DOT, 'Dot', { kind: 'card', play }), { line: 'Gone.', act: null }] }] as DiaryDay[] };
+  const { memory, favorites } = await recapOf({ records: { [MOD!]: busy() }, diaries }, (p) => ({
+    changes: { opinions: [opinion(read(p, /^ {2}(.+)'s post in "Pineapple": “Hello/m)), opinion(read(p, /^ {2}(Hall Monitor.*)'s post/m))] }, profile: { ...written().profile, favorites: [read(p, /^ {2}\[(\w+) /m)] },
+  }));
+  assert.deepEqual([memory?.opinions.map((o) => o.character), favorites], [[CAT], [DOT]]);
 });

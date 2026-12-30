@@ -14,7 +14,8 @@
  * **A failure.** An answer the repair cannot save, a schema the provider refused, a prompt too long for the window and a transport failure after the models layer's own retries write the row `failed` (the persona's diary,
  * memory, stance and profile stay as they were) and the run goes on. A database error, a transport error and an unrecorded model call are facts about the infrastructure: thrown at once, as the meeting's parts loop throws them.
  *
- * Nothing private reaches a model: the record is built by a role that reads public relations only, and every character the answer names is checked against `public_characters`.
+ * Nothing private reaches a model: the record is built by a role that reads public relations only, and every character the answer names, by the
+ * name its prompt showed, is checked against `public_characters`.
  */
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName, type PronounSet } from '../../../engine/rules/pronouns.ts';
@@ -30,12 +31,16 @@ import {
   HISTORY_DAYS,
   RECAP_RULE,
   bossDid,
+  characterNamed,
   dayWeight,
+  namedPlays,
   ownActs,
   recapPrompt,
   recapSchema,
   repairRecap,
   shownActs,
+  shownIn,
+  withCharacters,
   type BossDealings,
   type CrowdCounts,
   type DayRecord,
@@ -45,6 +50,7 @@ import {
   type SeeOptions,
   type WeightFacts,
 } from '../../../engine/system/recap.ts';
+import type { ShownPost } from '../../../engine/system/shown.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
@@ -68,7 +74,6 @@ export const RECAP_BUDGET_MS = 60_000;
 export const RECAP_DEADLINE_MS = RECAP_BUDGET_MS + LEAST_ATTEMPT_MS;
 /** A persona's newest row that is not failed, as `staff_day_last` answers. */
 type LastRow = { until: string; at: string };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Errors that are facts about the database or the ledger, never about the model: thrown at once. */
 export const isInfrastructure = (e: unknown): boolean => e instanceof DatabaseError || e instanceof TransportError || e instanceof LedgerWriteFailed;
@@ -141,19 +146,11 @@ export async function readDayAndMood(db: Db, key: string, at: string): Promise<{
 
 const totalOf = (c: CrowdCounts): number => c.excitedPositive + c.excitedNegative + c.calmPositive + c.boredNegative;
 
-/** Every character id a raw answer names where the repair asks if it is public: its opinions and grudges and its profile's favorites. */
-function namedInAnswer(raw: unknown): string[] {
-  const a = (raw !== null && typeof raw === 'object' ? raw : {}) as { changes?: { opinions?: unknown; grudges?: unknown }; profile?: { favorites?: unknown } };
-  const ids = new Set<string>();
-  for (const list of [a.changes?.opinions, a.changes?.grudges]) {
-    if (!Array.isArray(list)) continue;
-    for (const e of list) {
-      const c = (e as { character?: unknown } | null)?.character;
-      if (typeof c === 'string' && UUID.test(c)) ids.add(c.toLowerCase());
-    }
-  }
-  if (Array.isArray(a.profile?.favorites)) for (const f of a.profile.favorites) if (typeof f === 'string' && UUID.test(f)) ids.add(f.toLowerCase());
-  return [...ids];
+/** Who played each play on these posts, by the play's Act, as the board shows it (`post_plays`, at most 200 posts a call): the record names a card's player and gives no id. */
+async function castersOf(db: Db, posts: readonly string[]): Promise<ReadonlyMap<string, string | null>> {
+  const casters = new Map<string, string | null>();
+  for (let i = 0; i < posts.length; i += 200) for (const p of (await db.rpc<{ plays: { id: string; character: string | null }[] }>('post_plays', { posts: posts.slice(i, i + 200) })).plays) casters.set(p.id, p.character);
+  return casters;
 }
 
 /**
@@ -230,7 +227,8 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
       ...record.threads.flatMap((t) => t.shown.map((p) => p.character)),
     ])];
     const faces = mentioned.length ? await db.rpc<Record<string, { name: string; pronouns: PronounSet | null }>>('character_faces', { ids: mentioned }) : {};
-    const names = (id: string): string => { const f = faces[id] ?? faces[id.toLowerCase()]; return f ? taggedName(f.name.slice(0, 60), pronounsOr(f.pronouns, instanceSet)) : 'someone'; };
+    const face = (id: string) => { const f = faces[id] ?? faces[id.toLowerCase()]; return f ? { name: f.name.slice(0, 60), pronouns: pronounsOr(f.pronouns, instanceSet) } : null; };
+    const names = (id: string): string => { const f = face(id); return f ? taggedName(f.name, f.pronouns) : 'someone'; };
 
     const { system, message } = recapPrompt({
       ...see,
@@ -254,11 +252,17 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
       throw e;
     }
 
-    const ids = namedInAnswer(answered.value);
+    // Each character the answer names is looked for among those its prompt showed. A card's player is shown by name alone, so who played the record's cards is read only when a name is nobody else's.
+    const showed = { record, diary, memory, see, self: persona.name, face };
+    const read = (shown: readonly ShownPost[]) => withCharacters(answered.value, (raw) => characterNamed(raw, shown, memory));
+    let answer = read(shownIn(showed));
+    const plays = answer.named.some((n) => n.id === null) ? namedPlays(record, see, persona.name) : [];
+    if (plays.length) answer = read(shownIn({ ...showed, casters: await castersOf(db, [...new Set(plays.map((p) => p.post))]) }));
+    const ids = [...new Set(answer.named.flatMap((n) => (n.id === null ? [] : [n.id.toLowerCase()])))];
     const publicNow = new Set(ids.length ? (await db.rpc<string[]>('public_characters', { ids })).map((x) => x.toLowerCase()) : []);
     // A loose end's Act is the persona's own, and so is an `about` (apply_recap refuses any other): the repair holds that one rule, and the loose ends' Acts count as shown, so a persona that carries one may cite it too.
     const carried = new Set(loose.map((e) => e.act));
-    const repaired = repairRecap(answered.value, {
+    const repaired = repairRecap(answer.value, {
       shown: new Set([...shownActs(record), ...carried]), own: ownActs(record), carried, isPublic: (id) => publicNow.has(id.toLowerCase()),
       settings, day: slotIso.slice(0, 10), memory, word,
     });
