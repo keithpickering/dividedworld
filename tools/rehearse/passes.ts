@@ -89,11 +89,11 @@ export function passAsk(c: PassCase): ChatRequest {
 
 /** One billed attempt at its most, in microdollars: the whole prompt over-counted and an answer as long as it may be, at the standard rate. */
 function attemptMicrodollars(r: ChatRequest, instance: Instance): number {
-  const inputTokens = Math.ceil(Buffer.byteLength(r.system + r.messages[0]!.content + JSON.stringify(r.schema)) / BYTES_A_TOKEN);
+  const inputTokens = Math.ceil(Buffer.byteLength(r.system + r.messages.map((m) => m.content).join('') + JSON.stringify(r.schema)) / BYTES_A_TOKEN);
   return price('anthropic', instance.settings.modelTiers[r.tier], { serviceTier: 'standard', inputTokens, outputTokens: r.maxTokens });
 }
-/** What is held under the cap for one call: the first attempt and every transport retry, each at its most. */
-export const reservedMicrodollars = (r: ChatRequest, instance: Instance): number => (MAX_RETRIES + 1) * attemptMicrodollars(r, instance);
+/** What is held under the cap for one call: every attempt it may make (the first and each transport retry), each at its most. */
+export const reservedMicrodollars = (r: ChatRequest, instance: Instance, attempts = MAX_RETRIES + 1): number => attempts * attemptMicrodollars(r, instance);
 
 const read = (file: string): string => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 
@@ -157,6 +157,10 @@ export interface RunInput<C = PassCase> {
   readonly transport?: typeof fetch;
   /** Only ever lowers `CAP_DOLLARS`. */
   readonly capDollars?: number;
+  /** How many times each case is asked; `ASKS` where it is not said. */
+  readonly asks?: number;
+  /** Send each call once, with no transport retry, and hold only that one attempt under the cap: for a call so dear that its retries would fill the cap by themselves. */
+  readonly once?: boolean;
 }
 
 /** What a trial asks for a case, and what it makes of an answer or of a call that came to none. */
@@ -166,9 +170,10 @@ export interface Asking<C, A> {
   readonly none: (error: string) => A;
 }
 
-/** Asks every case `ASKS` times, `AT_ONCE` calls at a time, and answers with each case's asks, in the cases' order. Once a call is refused by the cap none follows. */
+/** Asks every case `ASKS` times (or `asks`), `AT_ONCE` calls at a time, and answers with each case's asks, in the cases' order. Once a call is refused by the cap none follows. */
 export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, none }: Asking<C, A>): Promise<A[][]> {
   const { instance, root } = o;
+  const times = o.asks ?? ASKS;
   const cap = Math.min(o.capDollars ?? CAP_DOLLARS, CAP_DOLLARS) * 1e6;
   mkdirSync(root, { recursive: true });
   const ledger = join(root, LEDGER);
@@ -196,11 +201,17 @@ export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, 
     const ask = async (c: C, n: number): Promise<A> => {
       if (capped) return none(NOT_ASKED);
       const request = requestOf(c);
-      const reserved = reservedMicrodollars(request, instance);
+      const reserved = reservedMicrodollars(request, instance, o.once ? 1 : undefined);
+      const send = o.transport ?? ((input: Parameters<typeof fetch>[0], init?: RequestInit) => globalThis.fetch(input, init));
+      let sent = 0;
+      const single = (async (input, init) => {
+        if (++sent > 1) throw new Error('not sent again: each call here is sent once');
+        return send(input, init);
+      }) as typeof fetch;
       const factory = rehearsalModels({
         mode: o.mode, dir: join(root, o.name, 'cassette', String(n)), cap: { dollars: cap / 1e6 }, spendLedger: ledger,
         unpriced: { microdollars: reserved, seen: () => {} },
-        ...(o.transport ? { transport: o.transport } : {}),
+        ...(o.once ? { transport: single } : o.transport ? { transport: o.transport } : {}),
         admit: () => {
           if (spentMicrodollars(root) + held + reserved > cap) {
             capped = true;
@@ -228,7 +239,7 @@ export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, 
         return none(said(e));
       }
     };
-    const queue = o.cases.flatMap((c) => Array.from({ length: ASKS }, (_, i) => ({ c, n: i + 1 })));
+    const queue = o.cases.flatMap((c) => Array.from({ length: times }, (_, i) => ({ c, n: i + 1 })));
     const answers: A[] = [];
     let next = 0;
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
@@ -237,7 +248,7 @@ export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, 
         answers[at] = await ask(queue[at]!.c, queue[at]!.n);
       }
     }));
-    return o.cases.map((_, i) => answers.slice(i * ASKS, (i + 1) * ASKS));
+    return o.cases.map((_, i) => answers.slice(i * times, (i + 1) * times));
   } finally {
     rmSync(lock, { force: true });
   }
