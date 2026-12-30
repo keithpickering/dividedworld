@@ -106,9 +106,24 @@ test('a call is held at what all its sends could cost: the first and each retry 
 });
 
 test('the command takes a mode, --only and a run name, or --record with --out', () => {
-  assert.deepEqual(parseArgs(['--run', 'one']), { ok: true, mode: 'record', only: null, run: 'one', record: null, out: null });
-  assert.deepEqual(parseArgs(['--record', 'one,two', '--out', 'x.md']), { ok: true, mode: 'record', only: null, run: null, record: ['one', 'two'], out: 'x.md' });
-  for (const argv of [[], ['--run', '../up'], ['--run', 'one', '--only', 'nobody'], ['--record', 'one'], ['--run', 'one', '--fresh']]) assert.equal(parseArgs(argv).ok, false, argv.join(' '));
+  assert.deepEqual(parseArgs(['--run', 'one']), { ok: true, mode: 'record', only: null, cap: null, run: 'one', record: null, out: null });
+  assert.deepEqual(parseArgs(['--record', 'one,two', '--out', 'x.md']), { ok: true, mode: 'record', only: null, cap: null, run: null, record: ['one', 'two'], out: 'x.md' });
+  for (const argv of [[], ['--run', '../up'], ['--run', 'one', '--only', 'nobody'], ['--record', 'one'], ['--run', 'one', '--fresh'], ['--run', 'one', '--cap', '0'], ['--run', 'one', '--cap', '2'], ['--run', 'one', '--cap', 'x'], ['--stub', '--cap', '0.3'], ['--offline', '--run', 'one', '--cap', '0.3']]) assert.equal(parseArgs(argv).ok, false, argv.join(' '));
+});
+
+test('--only several asks the summonses with two callers and no other, and --cap holds a run under less than $1', async () => {
+  const lines: string[] = [];
+  const f = fake();
+  const o = { env: { DIVIDED_ANTHROPIC_KEY: KEY }, root: root(), log: (l: string) => { lines.push(l); }, transport: f.transport };
+  assert.equal(await main(['--run', 'one', '--only', 'several', '--cap', '0.3'], o), 0);
+  const several = cases.filter((c) => c.answers > 1);
+  assert.deepEqual((JSON.parse(readFileSync(join(o.root, 'one', 'result.json'), 'utf8')) as { cases: Item[] }).cases.map((i) => [i.key, i.answers]), several.map((c) => [c.key, 2]));
+  assert.equal(f.sent.length, 3 * several.length);
+  assert.match(lines.join('\n'), /of \$0\.30/);
+  // Under a dollar spent, and over the lower cap.
+  appendFileSync(join(o.root, 'spend.jsonl'), `${JSON.stringify({ microdollars: 300_000 })}\n`);
+  assert.equal(await main(['--run', 'two', '--only', 'several', '--cap', '0.3'], o), 1);
+  assert.equal(f.sent.length, 3 * several.length);
 });
 
 test('a live run needs DIVIDED_ANTHROPIC_KEY and takes no other key, and the key reaches no file and no log', async () => {
@@ -158,6 +173,15 @@ test('the record counts by persona and label, keeps requests on their own row, a
   assert.match(text, /> Line one\.\n> # two/);
   assert.match(text, /> hi @QC-1000/);
   assert.ok(!text.includes(String.fromCodePoint(0x2014)));
+});
+
+test('the record marks the posts a turn answers where there is more than one', () => {
+  const posts = [{ name: 'Gary', body: 'one' }, { name: 'Lou', body: 'two' }, { name: 'Tina', body: 'three' }];
+  const two = recordText([{ name: 'one', items: [item({ posts, answers: 2, choices: ['passed'] })] }]);
+  assert.match(two, /\*\*Gary\*\*\n/);
+  assert.match(two, /\*\*Lou\*\* \(answering\)\n/);
+  assert.match(two, /\*\*Tina\*\* \(answering\)\n/);
+  assert.ok(!recordText([{ name: 'one', items: [item({ posts, answers: 1, choices: ['passed'] })] }]).includes('(answering)'));
 });
 
 /** A provider that holds every call until it is let go. */

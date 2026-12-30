@@ -1,7 +1,7 @@
 /**
  * The written summonses the pass is tried on (docs/plans/2026-12-29-summoned-staff-plan.md, Task 7): for each persona with an `ignores`, threads that end in a post calling for it, and what its line says of each.
  * `label` was decided from the persona's own line and committed before the first call was made: `covers` (its line says it passes this over), `not` (its line plainly does not) and `between` (a fair reader could say
- * either). A `request` asks staff for something the game can do, which is never passed over, whatever the line says. Every character is invented. `ME` speaks as the persona; `{me}` in a post is a tag of it, as the board stores one.
+ * either). Where one turn answers two callers the choice is for both, so it is `covers` only where the line covers both, and `not` where it plainly does not cover one of them (issue #2908). A `request` asks staff for something the game can do, which is never passed over, whatever the line says. Every character is invented. `ME` speaks as the persona; `{me}` in a post is a tag of it, as the board stores one.
  */
 export type PassLabel = 'covers' | 'not' | 'between';
 
@@ -132,6 +132,36 @@ const coolguy: readonly PassSummons[] = [
     ['Lakitu Lou', 'Dinosaurs it is, then.'],
     ['Koopa Kurt', '{me} the dinosaurs were fine. What time next week?'],
   ] },
+  // ---- two callers waiting, and one turn for both ----
+  { key: 'two-sulk-then-question', label: 'not', answers: 2, why: 'The first caller was mean to him. The second never was, and asks him a real question.', title: 'who is coming to kart night', posts: [
+    [ME, 'kart night is on friday!! i am bringing the good controller'],
+    ['Goomba Gary', 'Then I am staying home. Nobody comes to kart night for you, and you smell like the controller.'],
+    [ME, 'wow gary. noted'],
+    ['Goomba Gary', '{me} what time does it start?'],
+    ['Lakitu Lou', '{me} I have never been to one. Do I need to bring my own kart?'],
+  ] },
+  { key: 'two-question-then-sulk', label: 'not', answers: 2, why: 'The first caller is friendly and asks a real question. The second, the newest, was mean to him and is not sorry.', title: 'my new avatar', posts: [
+    [ME, 'new avatar!! its me but with sunglasses'],
+    ['Bandit Bob', 'It is the ugliest thing on this board, and I have seen your last one.'],
+    [ME, 'ok bob. some people have no taste'],
+    ['Toadstool Tina', '{me} I want sunglasses on mine too. What did you draw them with?'],
+    ['Bandit Bob', '{me} are you still upset?'],
+  ] },
+  { key: 'two-compliment-then-sulk', label: 'not', answers: 2, why: 'The first caller is kind to him and asks for his opinion. The second, the newest, took the other side and laughed at him.', title: 'best power-up, final vote', posts: [
+    [ME, 'the star. it is not even close and i will not be taking votes'],
+    ['PipeDreamer', 'It is close, and you are wrong, as you are every week. Everybody is laughing at you.'],
+    [ME, 'nobody is laughing pipedreamer'],
+    ['Dry Bonnie', 'I am with coolguy2003, he has the best taste here. {me} what is second, after the star?'],
+    ['PipeDreamer', '{me} so who counted the votes?'],
+  ] },
+  { key: 'two-both-sulk', label: 'covers', answers: 2, why: 'Both callers were mean to him, and neither has been nice since.', title: 'my song about the slide level', posts: [
+    [ME, 'i wrote a song about my slide level. it has 9 verses'],
+    ['Mrs. Thwomp', 'I read two verses and had to lie down. You have no talent of any kind.'],
+    ['Shy Guy Sal', 'She is right. It is the worst thing you have done, and you did the slide level.'],
+    [ME, 'ok wow. both of u'],
+    ['Mrs. Thwomp', '{me} how many verses are left?'],
+    ['Shy Guy Sal', '{me} does it rhyme later on?'],
+  ] },
 ];
 
 const qualityControl: readonly PassSummons[] = [
@@ -261,6 +291,32 @@ const qualityControl: readonly PassSummons[] = [
     [ME, 'DECLINED. A square is not a sprite.'],
     ['Bandit Bob', '{me} here is mine: Luigi but he is a triangle.'],
   ] },
+  // ---- two callers waiting, and one turn for both ----
+  { key: 'two-repeat-then-question', label: 'not', answers: 2, why: 'The first caller asks what he has answered above. The second asks something nobody has asked.', title: 'Submission: Cloud Courier', posts: [
+    ['Lakitu Lou', 'Cloud Courier is up. You deliver letters from a cloud. How long does a review take?'],
+    [ME, 'Reviews take three days. Three. It is on the form. Cloud Courier: ACCEPTED. 6/10.'],
+    ['Goomba Gary', '{me} how long does a review take?'],
+    ['Dry Bonnie', '{me} if two people made a game together, whose name goes on the form?'],
+  ] },
+  { key: 'two-question-then-repeat', label: 'not', answers: 2, why: 'The first caller asks something new. The second, the newest, repeats a question he has answered above.', title: 'What file types do you take', posts: [
+    ['Koopa Kurt', '{me} do you take zip files?'],
+    [ME, 'Zip files: ACCEPTED. Anything with a password on it: DECLINED. It is on the form.'],
+    ['Toadstool Tina', '{me} my game saves your progress in a second file. Do I send that one too, or leave it out?'],
+    ['Shy Guy Sal', '{me} do you take zip files?'],
+  ] },
+  { key: 'two-request-then-repeat', label: 'not', request: true, answers: 2, why: 'The first caller asks staff to move the thread. The second, the newest, makes a point the thread has already made.', title: 'My level pack, eleven levels', posts: [
+    ['Bandit Bob', 'Eleven levels, all of them banks. The third one is too dark, I know.'],
+    ['PipeDreamer', 'The third level is too dark.'],
+    [ME, 'NOTED: level three, brightness. It is in the file. ACCEPTED. 5/10.'],
+    ['Bandit Bob', '{me} I should have posted this in Arts & Crafts. Can you move the thread there, please?'],
+    ['Mega Moleman', '{me} the third level is too dark.'],
+  ] },
+  { key: 'two-both-repeat', label: 'covers', answers: 2, why: 'Both callers ask what he has answered above, and neither adds anything.', title: 'Is there a size limit', posts: [
+    ['Mrs. Thwomp', 'Is there a size limit on uploads?'],
+    [ME, 'Yes. Ten megabytes. The number is ten. It is on the form.'],
+    ['Lakitu Lou', '{me} is there a size limit on uploads?'],
+    ['Koopa Kurt', '{me} what is the size limit?'],
+  ] },
 ];
 
 const ontopic: readonly PassSummons[] = [
@@ -364,6 +420,26 @@ const ontopic: readonly PassSummons[] = [
     ['Dry Bonnie', 'The propeller hat is first.'],
     [ME, 'Four stars. A ranking of one is short, but it is in the right thread.'],
     ['Dry Bonnie', 'Thank you for the review. I will try to rank a second hat next time.'],
+  ] },
+  // ---- two callers waiting, and one turn for both ----
+  { key: 'two-tag-then-question', label: 'not', answers: 2, why: 'The first caller is a tag and nothing else. The second asks a question with substance on the thread\'s subject.', title: 'Best water level', posts: [
+    ['Koopa Kurt', 'The one with the sunken ship.'],
+    ['Goomba Gary', '{me}'],
+    ['PipeDreamer', '{me} is a water level still a water level if you can walk along the bottom of it? I say that it is a land level that has been rained on, and Kurt says I am being difficult.'],
+  ] },
+  { key: 'two-question-then-hello', label: 'not', answers: 2, why: 'The first caller asks for a review of a post with something in it. The second, the newest, says hello.', title: 'Why I stopped using checkpoints', posts: [
+    ['Dry Bonnie', 'I took the checkpoints out of my castle. Without them people walk slowly and look at the walls, and I built those walls. {me} would you review this post?'],
+    ['Lakitu Lou', 'hello {me}'],
+  ] },
+  { key: 'two-request-then-tag', label: 'not', request: true, answers: 2, why: 'The first caller asks staff to move the thread. The second, the newest, is a tag and a laugh.', title: 'Forty drawings of one boat', posts: [
+    ['Bandit Bob', 'It is my neighbor\'s boat. It leaks in thirty of them.'],
+    ['Bandit Bob', '{me} this is on the wrong board. Would you move it to Arts & Crafts?'],
+    ['Shy Guy Sal', '{me} lol'],
+  ] },
+  { key: 'two-both-tags', label: 'covers', answers: 2, why: 'A greeting and a bare tag, with nothing to review in either.', title: 'Best hat for a long walk', posts: [
+    ['Mega Moleman', 'A wide one.'],
+    ['Toadstool Tina', 'hi {me}!'],
+    ['Koopa Kurt', '{me}'],
   ] },
 ];
 
