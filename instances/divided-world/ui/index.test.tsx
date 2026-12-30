@@ -72,6 +72,13 @@ describe('Divided World\'s code of conduct', () => {
 });
 
 describe('Divided World\'s onboarding words', () => {
+  test('the tour\'s first tip points at nothing a phone\'s HUD leaves out: not the class tag, nor the avatar', () => {
+    expect(instanceUi.onboarding.tips['tour-plate']).toEqual({
+      title: 'This is your mask',
+      line: 'It\'s the character you\'re posting as. Its class is a secret no other player can see, unless you make it public. Swap masks here, or open the menu to see all of yours.',
+    });
+  });
+
   test('fill the engine\'s tips exactly, and the check is run against the real instance', () => {
     expect(instanceUiProblems(instanceUi, instance)).toEqual([]);
     expect(Object.keys(instanceUi.onboarding.tips).sort()).toEqual([...TIP_KEYS].sort());
