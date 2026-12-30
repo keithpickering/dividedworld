@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Character, ShownTrophy } from '../data/api.ts';
@@ -6,6 +6,7 @@ import { widthOf } from '../test-width.ts';
 import { buildWorld, renderIn, renderInWorld, testGlass } from '../test-world.tsx';
 import { monthYear, shortDate } from './dates.ts';
 import { Postbit, Signature, SquareAvatar, type PostbitPerson } from './Postbit.tsx';
+import { WarnMeter } from './WarnMeter.tsx';
 import { reveals } from './reveals.ts';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
@@ -271,29 +272,43 @@ describe('a staff character\'s postbit', () => {
 describe('the warn meter and BANNED (the Mod Bots design, section 9)', () => {
   const meter = (n: number) => screen.queryByRole('img', { name: `Warnings: ${n}/10` });
 
-  test('"Warnings: 6/10" is the meter\'s accessible name, over an 84 by 16 thermometer filled to 6 of 10', () => {
+  const thermo = () => document.querySelector<HTMLElement>('.kb-postbit-thermo')!;
+  const share = () => Number(thermo().style.getPropertyValue('--kb-warn-share'));
+
+  test('"Warnings: 6/10" is the meter\'s accessible name, over an empty thermometer, hidden from a screen reader, with a share of 0.6', () => {
     show(person({}, { warnPoints: 6 }));
     const m = meter(6)!;
     expect(m).toBeInTheDocument();
     expect(m).toHaveTextContent('Warnings: 6/10');
-    const svg = m.querySelector('svg')!;
-    expect([svg.getAttribute('width'), svg.getAttribute('height'), svg.getAttribute('viewBox')]).toEqual(['84', '16', '0 0 84 16']);
-    /* The tube is white with a black outline, the bulb and the fill are the house red token, and the fill reaches 6 of 10 of the tube. */
-    const [tube, fill, bulb] = [...svg.querySelectorAll('rect, circle')] as SVGElement[];
-    expect(tube!.getAttribute('style')).toContain('var(--kb-warn-tube)');
-    expect(tube!.getAttribute('style')).toContain('var(--kb-warn-outline)');
-    expect(fill!.getAttribute('style')).toContain('var(--kb-warn-fill)');
-    expect(bulb!.getAttribute('style')).toContain('var(--kb-warn-fill)');
-    const tubeLength = Number(tube!.getAttribute('width')) - 1;
-    expect(Number(fill!.getAttribute('width'))).toBeCloseTo(tubeLength * 0.6, 1);
+    expect(m.querySelector('svg')).toBeNull();
+    expect(thermo().tagName).toBe('SPAN');
+    expect(thermo().childNodes).toHaveLength(0);
+    expect(thermo()).toHaveAttribute('aria-hidden', 'true');
+    expect(share()).toBeCloseTo(0.6, 6);
   });
 
-  test('the fill grows with the points, and a full bar fills the tube', () => {
+  test('the share grows with the points', () => {
     const { unmount } = show(person({}, { warnPoints: 2 }));
-    const two = Number(meter(2)!.querySelectorAll('rect')[1]!.getAttribute('width'));
+    expect(share()).toBeCloseTo(0.2, 6);
     unmount();
     show(person({}, { warnPoints: 9 }));
-    expect(Number(meter(9)!.querySelectorAll('rect')[1]!.getAttribute('width'))).toBeGreaterThan(two * 4);
+    expect(share()).toBeCloseTo(0.9, 6);
+  });
+
+  test('a share is held to 0 to 1', () => {
+    const { unmount } = renderInWorld(<WarnMeter points={-2} size={10} />);
+    expect(thermo().style.getPropertyValue('--kb-warn-share')).toBe('0');
+    unmount();
+    renderInWorld(<WarnMeter points={14} size={10} />);
+    expect(thermo().style.getPropertyValue('--kb-warn-share')).toBe('1');
+  });
+
+  test('passes axe with the burst and BANNED drawn', async () => {
+    const hour = new Date(START + 3_600_000).toISOString();
+    show(person({}, { bannedUntil: hour, barFullUntil: hour }));
+    expect(screen.getByRole('img', { name: 'Warnings: full' })).toBeInTheDocument();
+    const bad = await axeViolations(screen.getByRole('group', { name: 'About Pipewrench' }));
+    expect(bad, describeViolations(bad)).toEqual([]);
   });
 
   test('a character with no points shows no meter', () => {
@@ -512,6 +527,71 @@ describe('the postbit\'s phone block', () => {
     const phone = css.indexOf('@media (max-width: 40em)');
     expect(wide).toBeGreaterThan(-1);
     expect(phone).toBeGreaterThan(wide);
+  });
+});
+
+describe('the warn thermometer, in the stylesheet', () => {
+  const css = readFileSync('engine/ui/postbit/postbit.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+  const CONTRAST = '@media (prefers-contrast: more)';
+  /* Every rule as its selectors, its declarations and the at-rules it sits in. */
+  const rules = (() => {
+    const out: { readonly in: string; readonly selectors: readonly string[]; readonly decls: string }[] = [];
+    const open: string[] = [];
+    let text = '';
+    for (const ch of css) {
+      if (ch === '{') { open.push(text.trim()); text = ''; continue; }
+      if (ch !== '}') { text += ch; continue; }
+      const head = open.pop()!;
+      if (!head.startsWith('@')) out.push({ in: open.join(' '), selectors: head.split(/,(?![^()]*\))/u).map((x) => x.trim()), decls: text });
+      text = '';
+    }
+    return out;
+  })();
+  const decls = (selector: string, within = '') => rules.filter((r) => r.in === within && r.selectors.includes(selector)).map((r) => r.decls).join(';');
+  const STYLES = {
+    gel: ':root:not([data-kb-bars="pixel"], [data-kb-bars="flat"])',
+    flat: ':root[data-kb-bars="flat"]',
+    pixel: ':root[data-kb-bars="pixel"]',
+  };
+  const PARTS = { empty: '.kb-postbit-thermo', full: '.kb-postbit-thermo::before', burst: '.kb-postbit-thermo[data-kb-burst]' };
+  const picture = (d: string) => /url\("([^"]+)"\)/u.exec(d)?.[1];
+
+  test.each(Object.entries(STYLES))('%s names its own empty, full and burst pictures, and each is on disk', (style, root) => {
+    for (const [part, sel] of Object.entries(PARTS)) {
+      const file = picture(decls(`${root} ${sel}`));
+      expect(file, part).toBe(`art/warn-${style}-${part}.svg`);
+      expect(existsSync(`engine/ui/postbit/${file}`), file).toBe(true);
+    }
+  });
+
+  test('gel and flat reach 24px and 115px of the share, pixel 40px and 100px, rounded to 2px over the plain calc', () => {
+    const smooth = /width:\s*calc\(24px \+ 115px \* var\(--kb-warn-share\)\)/u;
+    expect(decls(PARTS.full)).toMatch(smooth);
+    const pixel = `${STYLES.pixel} ${PARTS.full}`;
+    expect(decls(pixel)).toMatch(/width:\s*calc\(40px \+ 100px \* var\(--kb-warn-share\)\)/u);
+    /* A declaration holding var() is never dropped at parsing, so the fallback stands only where the round() is behind @supports. */
+    expect(decls(pixel)).not.toMatch(/round\(/u);
+    expect(decls(pixel, '@supports (width: round(3px, 2px))')).toMatch(/width:\s*round\(40px \+ 100px \* var\(--kb-warn-share\), 2px\)/u);
+    for (const root of [STYLES.gel, STYLES.flat]) expect(decls(`${root} ${PARTS.full}`), root).not.toMatch(/width/u);
+  });
+
+  test('it is 144 by 26, never wider than its column, and the fill never wider than it', () => {
+    expect(decls(PARTS.empty)).toMatch(/width:\s*144px[\s\S]*max-width:\s*100%[\s\S]*height:\s*26px/u);
+    expect(decls(PARTS.full)).toMatch(/max-width:\s*100%/u);
+  });
+
+  test('the burst has no ::before; the pixel one is 36 tall and every pixel picture is drawn hard-edged', () => {
+    expect(decls(`${PARTS.burst}::before`)).toMatch(/content:\s*none/u);
+    expect(decls(`${STYLES.pixel} ${PARTS.burst}`)).toMatch(/height:\s*36px/u);
+    expect(decls(`${STYLES.pixel} ${PARTS.empty}`)).toMatch(/image-rendering:\s*pixelated/u);
+  });
+
+  test('more contrast takes the flat pictures in gel and flat, and leaves pixel', () => {
+    for (const [part, sel] of Object.entries(PARTS)) expect(picture(decls(`:root:not([data-kb-bars="pixel"]) ${sel}`, CONTRAST)), part).toBe(`art/warn-flat-${part}.svg`);
+    expect(rules.filter((r) => r.in === CONTRAST && r.selectors.some((s) => s.includes('kb-postbit-thermo') && !s.includes(':not([data-kb-bars="pixel"])')))).toEqual([]);
+    /* The same specificity as gel's own rules, so it has to come after them. */
+    expect(css.lastIndexOf('warn-gel-')).toBeLessThan(css.lastIndexOf('warn-flat-'));
+    expect(css.lastIndexOf('warn-gel-')).toBeLessThan(css.indexOf(':root:not([data-kb-bars="pixel"]) .kb-postbit-thermo'));
   });
 });
 
