@@ -1,6 +1,6 @@
 /** The note a browser keeps of the code it asked for (asked.ts): what counts, what is removed, and a storage that will not answer. */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { ASKED_MS, askedFor, deviceStorage, forgetAsked, noteAsked, sameAddress } from './asked.ts';
+import { ASKED_MS, askedFor, askedOn, deviceStorage, forgetAsked, noteAsked, sameAddress } from './asked.ts';
 
 const AT = Date.parse('2026-12-30T12:00:00Z');
 const kept = () => localStorage.getItem('kb-asked');
@@ -36,11 +36,21 @@ describe('the note', () => {
     forgetAsked(localStorage);
     expect(kept()).toBeNull();
   });
+  test('is found again only on the page it was asked on, while it stands', () => {
+    noteAsked(localStorage, 'a@example.test', AT, 'register');
+    expect(askedOn(localStorage, AT + ASKED_MS, 'register')).toBe('a@example.test');
+    expect(askedOn(localStorage, AT, 'sign-in')).toBeNull();
+    expect(askedFor(localStorage, AT)).toBe('a@example.test');
+    expect(askedOn(localStorage, AT + ASKED_MS + 1, 'register')).toBeNull();
+    noteAsked(localStorage, 'a@example.test', AT);
+    expect(askedOn(localStorage, AT, 'register')).toBeNull();
+  });
   test('storage that throws, or none, is no note', () => {
     const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); }, removeItem: () => { throw new Error('blocked'); } } as unknown as Storage;
     for (const storage of [broken, null]) {
       expect(() => noteAsked(storage, 'a@example.test', AT)).not.toThrow();
       expect(askedFor(storage, AT)).toBeNull();
+      expect(askedOn(storage, AT, 'sign-in')).toBeNull();
       expect(() => forgetAsked(storage)).not.toThrow();
     }
   });

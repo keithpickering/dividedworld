@@ -4,7 +4,8 @@
  * given and opens nothing otherwise, so the two screens differ only in what they ask for (an
  * invite while the instance is invite-only, and the 18+ acknowledgement on registration).
  *
- * A code asked for leaves a note in this browser (asked.ts), so the email's link needs no press here.
+ * A code asked for leaves a note in this browser (asked.ts), so the email's link needs no press here, and the page comes back at the code
+ * where it was closed or dropped meanwhile.
  *
  * On the glass, in the Settings board's parts (the glass plan, section 8): its heading, its fields and its
  * buttons; signed out the menu bar holds Back to the board alone. The form stands in a 680px column and the
@@ -28,7 +29,7 @@ import { addressOf, Link, useLocation, useNavigate } from '../router.tsx';
 import { useLanding } from './landing.ts';
 import { LinkPanel } from './LinkPanel.tsx';
 import { useLinkHand } from './LinkHand.tsx';
-import { deviceStorage, forgetAsked, noteAsked } from './asked.ts';
+import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
 import { tokenHashOf } from './link.ts';
 import { safeNext } from './next.ts';
 import { Barred } from './Barred.tsx';
@@ -76,8 +77,13 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   const toOther = (path: string) => (query.get('next') ? `${path}?next=${encodeURIComponent(next)}` : path);
   const errId = 'kb-sign-in-error';
 
-  const [step, setStep] = useState<'email' | 'code'>('email');
-  const [email, setEmail] = useState('');
+  /* The emailed link's token, held in memory only: the address loses its fragment as the screen stands (the query stays, `next` with it), so no history entry holds it. A provider above (link hand, LinkHand.tsx) keeps it, and whether this page's press signed in, across the screen starting afresh under the account the press signed in; with none the screen's own state holds it. */
+  const hand = useLinkHand();
+  const [start] = useState(() => hand ? hand.read(location.hash, location.path) : { tokenHash: tokenHashOf(location.hash), pressed: false });
+  /* The code this browser asked for here within the hour is still awaited: the screen opens at the code, for that address, which it never shows. */
+  const [awaited, setAwaited] = useState(() => (start.tokenHash === null ? askedOn(deviceStorage(), api.now(), mode) : null));
+  const [step, setStep] = useState<'email' | 'code'>(awaited === null ? 'email' : 'code');
+  const [email, setEmail] = useState(awaited ?? '');
   const [invite, setInvite] = useState(query.get('invite') ?? '');
   const [ack, setAck] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -98,9 +104,6 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   /* Whether the screen still stands, so an ask that waited for the door is not sent once the player has left. */
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  /* The emailed link's token, held in memory only: the address loses its fragment as the screen stands (the query stays, `next` with it), so no history entry holds it. A provider above (link hand, LinkHand.tsx) keeps it, and whether this page's press signed in, across the screen starting afresh under the account the press signed in; with none the screen's own state holds it. */
-  const hand = useLinkHand();
-  const [start] = useState(() => hand ? hand.read(location.hash, location.path) : { tokenHash: tokenHashOf(location.hash), pressed: false });
   const [link, setLinkState] = useState<string | null>(start.tokenHash);
   const setLink = (value: string | null) => { hand?.hold(value, location.path); setLinkState(value); };
   useEffect(() => { hand?.hold(link, location.path); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once: the link this screen started with is held for this page
@@ -124,12 +127,21 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   if (session === null) return <div className="kb-acct" aria-busy="true" />;
   if (link === null && session.signedIn && !session.account) return <div className="kb-acct">{title}<CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
 
-  const leaveBar = () => { setBarred(null); setStep('email'); setCode(''); setSent(null); };
+  /* The address is given up: nothing of it is come back to. One the browser kept is not shown either, since whoever is here now may not have typed it. */
+  const another = () => {
+    forgetAsked(deviceStorage());
+    if (awaited !== null) { setEmail(''); setAwaited(null); }
+    setStep('email');
+    setRefusal(null);
+  };
+  const leaveBar = () => { setBarred(null); another(); setCode(''); setSent(null); };
   if (barred) return <Barred until={barred.until} signedIn={false} onLeave={leaveBar} />;
 
   const ask = async (e?: FormEvent, again = false) => {
     e?.preventDefault();
     if (busy || landing.busy) return;
+    /* The boxes are the email step's: a page come back to at the code, which knows neither, goes back to them for a new one. */
+    if (registering && !(ack && agreed)) setStep('email');
     if (registering && !ack) { setRefusal({ text: 'Check the box to say you are 18 or older; then ask for a code.', field: 'ack' }); return; }
     if (registering && !agreed) { setRefusal({ text: 'Check the box to agree to the code of conduct; then ask for a code.', field: 'conduct' }); return; }
     setBusy('sending');
@@ -152,7 +164,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
       const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version, door) : api.requestCode(email.trim(), who, kept, null, door));
       if (!r.ok) { setRefusal({ text: sentence(r.field, r.error), field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
       /* The same for every address: it says only what this browser typed. */
-      noteAsked(deviceStorage(), email.trim(), api.now());
+      noteAsked(deviceStorage(), email.trim(), api.now(), mode);
       setSent(r.value);
       setCode('');
       if (again) setAsked((n) => n + 1);
@@ -276,7 +288,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
           </form>
         ) : (
           <form aria-label="Enter the code" aria-busy={busy !== null} onSubmit={(e) => void verify(e)} noValidate>
-            <p className="kb-acct-notice">{sent?.message}</p>
+            {sent && <p className="kb-acct-notice">{sent.message}</p>}
             {sent?.invite && <p className="kb-acct-notice">{sent.invite}</p>}
             <label className="kb-acct-row kb-acct-field">
               <span className="kb-acct-row-label">Code from the email</span>
@@ -286,7 +298,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
             <ButtonRow>
               <GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Sign in</GlassButton>
               <GlassButton busy={busy !== null || landing.busy} onClick={() => void ask(undefined, true)}>Send a new code</GlassButton>
-              <GlassButton onClick={() => { setStep('email'); setRefusal(null); }}>Use another address</GlassButton>
+              <GlassButton onClick={another}>Use another address</GlassButton>
               {stay}
             </ButtonRow>
             <p role="status" className="kb-acct-note" data-kb-enter="none">

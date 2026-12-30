@@ -376,6 +376,113 @@ describe('Register, the same for every address', () => {
   });
 });
 
+describe('coming back while a code is awaited', () => {
+  const EMAIL = 'Email address';
+  const CODE = 'Code from the email';
+  /** Asks on one page, then closes it: what the browser keeps stays. */
+  const askAndLeave = async (w: ReturnType<typeof world>, mode: 'sign-in' | 'register' = 'sign-in', address = 'known@example.test') => {
+    open(w, mode);
+    if (mode === 'register') await agree();
+    await ask(address);
+    await screen.findByLabelText(CODE);
+    cleanup();
+  };
+
+  test.each(['sign-in', 'register'] as const)('%s opens again at the code, for the address asked for, and the code signs in', async (mode) => {
+    const w = world();
+    await askAndLeave(w, mode);
+    const verify = vi.spyOn(w.fake, 'verifyCode');
+    const view = open(w, mode);
+    const field = await screen.findByLabelText(CODE);
+    expect(screen.queryByLabelText(EMAIL)).toBeNull();
+    expect(view.container.innerHTML).not.toContain('known@example.test');
+    expect(view.container.querySelector('.kb-acct-notice')).toBeNull();
+    await userEvent.type(field, TEST_CODE);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(verify).toHaveBeenCalledWith('known@example.test', TEST_CODE);
+    await waitFor(() => expect(localStorage.getItem('kb-asked')).toBeNull());
+  });
+
+  test('Use another address shows an empty form, and the address is not come back to', async () => {
+    const w = world();
+    await askAndLeave(w);
+    open(w, 'sign-in');
+    await userEvent.click(await screen.findByRole('button', { name: 'Use another address' }));
+    expect(screen.getByLabelText(EMAIL)).toHaveValue('');
+    cleanup();
+    open(w, 'sign-in');
+    expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
+  });
+
+  test('Use another address on the page that asked keeps what was typed, to correct it, and is not come back to either', async () => {
+    const w = world();
+    open(w, 'sign-in');
+    await ask('known@example.test');
+    await userEvent.click(await screen.findByRole('button', { name: 'Use another address' }));
+    expect(screen.getByLabelText(EMAIL)).toHaveValue('known@example.test');
+    cleanup();
+    open(w, 'sign-in');
+    expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
+  });
+
+  test('past the hour, and on the other of the two pages, the form asks for an address', async () => {
+    const w = world();
+    await askAndLeave(w);
+    open(w, 'register');
+    expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
+    cleanup();
+    const later = w.fake.now() + 60 * 60_000 + 1;
+    vi.spyOn(w.fake, 'now').mockReturnValue(later);
+    open(w, 'sign-in');
+    expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
+  });
+
+  test('a new code on Sign in is asked for at once; on Register, whose boxes are unchecked again, the form comes back for them with the address kept', async () => {
+    const w = world();
+    await askAndLeave(w);
+    open(w, 'sign-in');
+    await screen.findByLabelText(CODE);
+    const asked = vi.spyOn(w.fake, 'requestCode');
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+    expect(await screen.findByText('Another code was asked for.')).toBeInTheDocument();
+    expect(asked.mock.calls[0]![0]).toBe('known@example.test');
+    cleanup();
+    localStorage.clear();
+    await askAndLeave(w, 'register');
+    open(w, 'register');
+    await screen.findByLabelText(CODE);
+    asked.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to say you are 18 or older; then ask for a code.');
+    expect(screen.getByLabelText(EMAIL)).toHaveValue('known@example.test');
+    expect(asked).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('checkbox', { name: /18 or older/u }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to agree to the code of conduct; then ask for a code.');
+  });
+
+  test('an address whose login is barred is not come back to once its screen is left', async () => {
+    const w = world();
+    vi.spyOn(w.fake, 'verifyCode').mockResolvedValue({ ok: true, value: { account: false, barred: { until: null } } } as never);
+    open(w, 'sign-in');
+    await ask('known@example.test');
+    await userEvent.type(await screen.findByLabelText(CODE), TEST_CODE);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Use another address' }));
+    cleanup();
+    open(w, 'sign-in');
+    expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
+  });
+
+  test('an emailed link is used as before: its panel stands, not the code', async () => {
+    const w = world();
+    await askAndLeave(w);
+    open(w, 'sign-in', `/sign-in#token_hash=${TEST_LINK}`);
+    await screen.findByRole('status');
+    expect(screen.queryByLabelText(CODE)).toBeNull();
+  });
+});
+
 describe('Register', () => {
   test('asks for an invite while the instance is invite-only, prefilled from the link, and for the 18+ acknowledgement', async () => {
     const w = world();
