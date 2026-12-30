@@ -25,6 +25,16 @@
   cursor: pointer;
 }
 
+/* The board's focus ring, about the drawing the reader sees and not the larger target, which would reach a card's mark. */
+.kb-seen-button:focus-visible {
+  outline: none;
+}
+
+.kb-seen-button:focus-visible > .kb-icon {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: 2px;
+}
+
 /*
  * On the date row the eye hugs the number: the row's gap is cut to 6px, which keeps the target clear of the circle about a number of one digit. With no
  * marks strip it takes the row's free room itself, so it never floats to the middle; with one, the strip's anchor already has, and two would share it.
