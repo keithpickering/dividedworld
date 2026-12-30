@@ -410,7 +410,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       const bound = past ? (
         <pictured.Of
           {...(pictured.extra as PicturedExtra)}
-          key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
+          key={id} slot={id} on={post.id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
           post={picture!.version} {...(bodyText(picture!.version) !== undefined ? { body: bodyText(picture!.version)! } : {})} {...(redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={of.states} released={of.released}
           written={writtenOf(pastWritten, mine, writing)} {...(pastAt !== null ? { version: pastAt } : {})}
           {...(card.takeover && { released: releasedOf(rewindReleased, mine) })}
@@ -1135,12 +1135,14 @@ const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
  * handing the whole view to `onView`, which hears null when the effect is gone. Nothing it does is saved or sent: `save`, `release`, `give`
  * and a surface refuse without asking, `followed` and `holdScreen` do nothing, and it has no marks and no wallet.
  */
-function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, settles, slot, tallies, holds, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
+function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, settles, slot, on, tallies, holds, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
   /** What a takeover of a rewind's picture is given in place of a moment's refusals (`PicturedTakeover`). */
   readonly holds?: Pick<EffectProps, 'holdScreen' | 'release' | 'marks' | 'panel'>;
   readonly Effect: ComponentType<EffectProps>; /** The moment's own store, whose landings the moment's host runs. */ readonly store: Plays; readonly card: string; readonly at: number; /** The moment's walls and drives as they stood, by play (`pastsOf`). */ readonly pasts: ReadonlyMap<Id, SurfaceThen | DriveGifts>; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
   /** The name its covers and its busy marks go under, where it is not the card's own on its reach: a picture's card under a rewind, beside the same card played live. */
   readonly slot?: string;
+  /** The post a rewind's picture is drawn on, whose row takes back what a card not drawn held (undrawn.ts). None in a moment, whose post is not the one on the page. */
+  readonly on?: Id;
   /** Read the strokes of a rewind's pictured walls, which its page left out (`readRewindWalls`). None in a moment, which has no walls. */
   readonly near?: () => void;
   /** The thread's tallies, for a picture's card that reads them (`CardUi.readsTally`): the present's counts, as a live effect is given. None in a moment. */
@@ -1165,6 +1167,7 @@ function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, se
   const show = useCallback((view: CardView | null) => { if (own) latest.current(card, view); }, [card, own]);
   useEffect(() => () => { if (own) latest.current(card, null); }, [card, own]);
   const obscure = useObscure(covers, slot === undefined ? card : `${PAST_SLOT}${card}`, own);
+  const undrawn = useCallback(() => (on === undefined ? () => {} : undrawnOf(store).add(on, card)), [on, store, card]);
   const settling = useSettle(settles, slot ?? `${props.reach}:${card}`);
   const shown = ui.cards.find((c) => c.key === card);
   useWarmSounds(shown?.sounds);
@@ -1173,7 +1176,7 @@ function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, se
   /* The moment's own play lands on it as it does live ("As it landed"), so an effect that draws its own arrival is told where that run is. */
   const { landing } = useEntrance({ store, post: props.post.id, card, plays: props.plays, own, covered });
   const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} {...holds} /></Suspense>;
-  return <EffectGuard ui={shown} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children}>{drawn}</EffectGuard>;
+  return <EffectGuard ui={shown} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children} undrawn={on !== undefined && own ? undrawn : undefined}>{drawn}</EffectGuard>;
 }
 
 /** What a takeover of the picture is given that no other card of it is. */

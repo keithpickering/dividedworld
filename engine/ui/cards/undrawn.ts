@@ -13,16 +13,18 @@ export interface Undrawn {
 }
 
 export function createUndrawn(): Undrawn {
-  const names = new Set<string>();
+  /* One entry for each effect not drawn: under a rewind a card can be on a post twice, live and in the picture. */
+  const names = new Map<object, string>();
   const listeners = new Set<() => void>();
   const told = () => { for (const tell of listeners) tell(); };
   const nameOf = (post: Id, card: string) => `${post}:${card}`;
   return {
-    has: (post, card) => names.has(nameOf(post, card)),
+    has: (post, card) => [...names.values()].includes(nameOf(post, card)),
     add: (post, card) => {
-      names.add(nameOf(post, card));
+      const mine = {};
+      names.set(mine, nameOf(post, card));
       told();
-      return () => { names.delete(nameOf(post, card)); told(); };
+      return () => { names.delete(mine); told(); };
     },
     subscribe: (tell) => { listeners.add(tell); return () => { listeners.delete(tell); }; },
   };
