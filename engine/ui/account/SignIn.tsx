@@ -13,10 +13,12 @@
  * On the phone the aside stacks under the form.
  *
  * Every word about the address is the server's and is the same for every address: this screen
- * never says whether an address has an account, shows no different step, and adds no delay of
- * its own ("A response never proves a private fact").
+ * never says whether an address has an account, shows no different step, and waits only for the
+ * door's least time on the page (`DOOR_MS`), whatever the address ("A response never proves a
+ * private fact").
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { DEFAULT_DOOR } from '../../rules/instance.ts';
 import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
@@ -39,6 +41,13 @@ import { RefusalLine } from '../glass/RefusalLine.tsx';
 type Sent = { readonly message: string; readonly invite?: string };
 type Field = 'email' | 'invite' | 'ack' | 'conduct' | 'code';
 type Refusal = { readonly text: string; readonly field: Field | null };
+
+/**
+ * The least time the form is open before an ask that may make a login goes out. The account function drops a sooner one and still answers that a
+ * code is on its way (supabase/functions/account/core.ts), so the form waits out the rest rather than lose a person whose browser filled the
+ * address in. The engine's default: the screens are not told an instance's own `door.minSeconds`.
+ */
+const DOOR_MS = DEFAULT_DOOR.minSeconds * 1000;
 
 const NO_ANSWER = 'No answer came back; ask again in a moment.';
 
@@ -82,10 +91,13 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   /* Set when Auth refused the sign-in because the login is barred: shown plainly, the bar's own screen, while signed out. */
   const [barred, setBarred] = useState<{ readonly until: string | null | undefined } | null>(null);
   const codeField = useRef<HTMLInputElement>(null);
-  /* The door's two quiet tells: when the form first rendered (set once), and what the hidden website field holds. A person never fills that field and rarely sends in under a second; the account function reads both. */
+  /* The door's two quiet tells: when the form first rendered (set once), and what the hidden website field holds. A person never fills that field; the account function reads both. */
   const shownAt = useRef<number | null>(null);
   shownAt.current ??= Date.now();
   const [website, setWebsite] = useState('');
+  /* Whether the screen still stands, so an ask that waited for the door is not sent once the player has left. */
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   /* The emailed link's token, held in memory only: the address loses its fragment as the screen stands (the query stays, `next` with it), so no history entry holds it. A provider above (link hand, LinkHand.tsx) keeps it, and whether this page's press signed in, across the screen starting afresh under the account the press signed in; with none the screen's own state holds it. */
   const hand = useLinkHand();
   const [start] = useState(() => hand ? hand.read(location.hash, location.path) : { tokenHash: tokenHashOf(location.hash), pressed: false });
@@ -125,7 +137,18 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
     try {
       const who = registering && invite.trim() !== '' ? invite.trim() : null;
       const kept = next === '/' ? null : next;
-      const door = { shownFor: Math.max(0, Math.floor(Date.now() - shownAt.current!)), website };
+      const openFor = () => Math.max(0, Math.floor(Date.now() - shownAt.current!));
+      let shownFor = openFor();
+      /* The door times only an ask that may make a login: any where registration is open, else one with an invite. Never the address. */
+      const wait = settings.registrationMode === 'open' || who !== null ? DOOR_MS - shownFor : 0;
+      if (wait > 0) {
+        await new Promise((done) => { setTimeout(done, wait); });
+        /* Left, for another page or for the other of the two this screen draws: that ask is not wanted now. */
+        if (!here.current || mountedAt.current !== location.path) return;
+        /* At least what was waited for, whatever the device's clock did meanwhile. */
+        shownFor = Math.max(DOOR_MS, openFor());
+      }
+      const door = { shownFor, website };
       const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version, door) : api.requestCode(email.trim(), who, kept, null, door));
       if (!r.ok) { setRefusal({ text: sentence(r.field, r.error), field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
       /* The same for every address: it says only what this browser typed. */
@@ -217,12 +240,12 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
               : 'No password. We email you a code and a link; either one signs you in.'}</p>
             <label className="kb-acct-row kb-acct-field">
               <span className="kb-acct-row-label">Email address</span>
-              <input className="kb-acct-input" type="email" name="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} {...tie('email')} />
+              <input className="kb-acct-input" type="email" name="email" autoComplete="email" readOnly={busy === 'sending'} value={email} onChange={(e) => setEmail(e.target.value)} {...tie('email')} />
             </label>
             {asksInvite && (
               <label className="kb-acct-row kb-acct-field">
                 <span className="kb-acct-row-label">Invite</span>
-                <input className="kb-acct-input kb-door-invite" name="invite" autoComplete="off" spellCheck={false} value={invite} onChange={(e) => setInvite(e.target.value)} {...tie('invite', 'kb-invite-help')} />
+                <input className="kb-acct-input kb-door-invite" name="invite" autoComplete="off" spellCheck={false} readOnly={busy === 'sending'} value={invite} onChange={(e) => setInvite(e.target.value)} {...tie('invite', 'kb-invite-help')} />
               </label>
             )}
             {asksInvite && (
