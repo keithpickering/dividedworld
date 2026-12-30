@@ -110,6 +110,12 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   useEffect(() => { if (link !== null && location.hash !== '') navigate(addressOf(location), { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the screen stands: the fragment is read at mount and later changes of the address must not run it again
   /* A refusal of the link while a session already holds an account: the screen stays on the form with the sentence, and Stay signed in is the way on. */
   const [held, setHeld] = useState(false);
+  /* Back to the form, without an address the browser kept: whoever is here now may not have typed it. */
+  const toForm = () => {
+    if (awaited !== null) { setEmail(''); setAwaited(null); }
+    setStep('email');
+    setRefusal(null);
+  };
   /* Leaving the page the link came to sets it aside, though the routes keep this same screen across Sign in and Register: the next page shows its ordinary form. The provider drops its hand on the same move. */
   const mountedAt = useRef(location.path);
   useEffect(() => {
@@ -117,6 +123,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
     mountedAt.current = location.path;
     setLink(null);
     setHeld(false);
+    if (awaited !== null) toForm();
   }, [location.path]); // eslint-disable-line react-hooks/exhaustive-deps -- only a change of the page runs it
 
   /* While a link is held the screen stays: the link's panel says who is signed in, and its Continue is what moves on. */
@@ -127,13 +134,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   if (session === null) return <div className="kb-acct" aria-busy="true" />;
   if (link === null && session.signedIn && !session.account) return <div className="kb-acct">{title}<CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
 
-  /* The address is given up: nothing of it is come back to. One the browser kept is not shown either, since whoever is here now may not have typed it. */
-  const another = () => {
-    forgetAsked(deviceStorage());
-    if (awaited !== null) { setEmail(''); setAwaited(null); }
-    setStep('email');
-    setRefusal(null);
-  };
+  /* The address is given up: nothing of it is come back to. */
+  const another = () => { forgetAsked(deviceStorage()); toForm(); };
   const leaveBar = () => { setBarred(null); another(); setCode(''); setSent(null); };
   if (barred) return <Barred until={barred.until} signedIn={false} onLeave={leaveBar} />;
 
@@ -141,7 +143,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
     e?.preventDefault();
     if (busy || landing.busy) return;
     /* The boxes are the email step's: a page come back to at the code, which knows neither, goes back to them for a new one. */
-    if (registering && !(ack && agreed)) setStep('email');
+    if (registering && !(ack && agreed)) toForm();
     if (registering && !ack) { setRefusal({ text: 'Check the box to say you are 18 or older; then ask for a code.', field: 'ack' }); return; }
     if (registering && !agreed) { setRefusal({ text: 'Check the box to agree to the code of conduct; then ask for a code.', field: 'conduct' }); return; }
     setBusy('sending');

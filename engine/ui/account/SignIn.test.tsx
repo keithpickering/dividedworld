@@ -440,7 +440,7 @@ describe('coming back while a code is awaited', () => {
     expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
   });
 
-  test('a new code on Sign in is asked for at once; on Register, whose boxes are unchecked again, the form comes back for them with the address kept', async () => {
+  test('a new code on Sign in is asked for at once; on Register, whose boxes are unchecked again, the form comes back for them, empty', async () => {
     const w = world();
     await askAndLeave(w);
     open(w, 'sign-in');
@@ -457,11 +457,23 @@ describe('coming back while a code is awaited', () => {
     asked.mockClear();
     await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to say you are 18 or older; then ask for a code.');
-    expect(screen.getByLabelText(EMAIL)).toHaveValue('known@example.test');
+    expect(screen.getByLabelText(EMAIL)).toHaveValue('');
     expect(asked).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('checkbox', { name: /18 or older/u }));
     await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to agree to the code of conduct; then ask for a code.');
+  });
+
+  test('going on to Register from Sign in come back to shows its form, empty', async () => {
+    const w = world();
+    await askAndLeave(w);
+    /* The routes keep one screen across the two pages. */
+    const Both = () => <SignInScreen mode={useLocation().path === '/register' ? 'register' : 'sign-in'} />;
+    renderIn(w.fake, <Both />, { path: '/sign-in' });
+    await screen.findByLabelText(CODE);
+    await userEvent.click(screen.getByRole('link', { name: 'Register' }));
+    expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
+    expect(screen.queryByLabelText(CODE)).toBeNull();
   });
 
   test('an address whose login is barred is not come back to once its screen is left', async () => {
