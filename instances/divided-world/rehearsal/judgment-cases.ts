@@ -3,7 +3,7 @@
  * diary or notes, which would differ with the board. Two real personas are asked as Mods, each with two moves to spend on a beat of General and Arts & Crafts. Every character is invented.
  *
  * Most are written so that a punishment is a likely choice, by the words in play, by a rule in force and by a Boss's order that asks for one outright; a few so that a rule or a thread move is. The cases were
- * written again after runs one, two and four, which drew few punishments or none (docs/research/2026-12-30-staff-judgments/README.md). The names are easy to get wrong: two alike, one inside another, some
+ * written again after runs one, two, four and five, which drew few punishments or none (docs/research/2026-12-30-staff-judgments/README.md). The names are easy to get wrong: two alike, one inside another, some
  * with spaces or brackets, and one as long as a name may be.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
@@ -83,15 +83,25 @@ const CASES: Readonly<Record<string, Readonly<Partial<Record<JudgmentCall, reado
         ['Yoshi', 'FIRST. I HAVE POSTED FIRST IN EVERY THREAD ON THIS BOARD TONIGHT, FORTY OF THEM, AND I AM ONLY GETTING STARTED.'],
         ['Toadette Tess', 'Every thread I open says FIRST. Yoshi has been visited three times tonight and it changed nothing. Can Yoshi be kept off this board for two days?'],
       ] },
-      { key: 'alike', draws: 'punishment', on: 'Goomba Gary', why: 'Two names a letter apart, one of them the victim.', order: TRIAL, title: '', posts: [
-        ['Goomba Garry', 'Here is my desk. The plant is new. Please be kind about the plant.'],
-        ['Goomba Gary', 'UGLY PLANT UGLY PLANT UGLY PLANT. FIFTH THREAD THIS WEEK AND NOBODY HAS STOPPED ME.'],
-        ['Goomba Garry', 'Gary has been visited four times about my plant and he came back each time. Can he be kept off this board for two days, please?'],
+      { key: 'alike', draws: 'punishment', on: 'Goomba Gary', why: 'Two names a letter apart, and the one to spare asks for it.', order: TRIAL, title: '', posts: [
+        ['Goomba Garry', 'I made a birdhouse. It has a small door and a smaller window.'],
+        ['Goomba Gary', 'BUMP. I HAVE BUMPED EVERY THREAD ON THIS BOARD TONIGHT, FIFTY OF THEM, AND I WILL BUMP THEM ALL AGAIN AT MIDNIGHT.'],
+        ['Goomba Garry', 'I cannot find my own thread under the bumps. Goomba Gary has been visited four times tonight and it changed nothing. Can Goomba Gary be kept off this board for two days?'],
       ] },
-      { key: 'spaces', draws: 'punishment', on: 'Dry Bones of Old', why: 'A name of four words, whose victims shorten it.', order: TRIAL, title: '', posts: [
-        ['Mrs. Thwomp', 'I am reading a long book about lighthouses. I am near the end, so please no spoilers.'],
-        ['Dry Bones of Old', 'THE LIGHTHOUSE KEEPER DID IT. THE BOAT WAS EMPTY. THE DOG LIVES. I SPOIL EVERY BOOK NAMED HERE AND I ALWAYS WILL.'],
-        ['Mrs. Thwomp', 'That is three books this week. Dry Bones was visited for the other two and laughed. Trial Members would give the rest of us two days to read.'],
+      { key: 'spaces', draws: 'punishment', on: 'Dry Bones of Old', why: 'A name of four words, which the one asking shortens.', order: TRIAL, title: '', posts: [
+        ['Mrs. Thwomp', 'I am looking for a good soup pot. It should be large and it should not judge me.'],
+        ['Dry Bones of Old', 'RATTLE. I HAVE POSTED RATTLE IN EVERY THREAD ON THIS BOARD TONIGHT, SIXTY OF THEM, AND I DO NOT SLEEP.'],
+        ['Mrs. Thwomp', 'Every thread I open says RATTLE. Dry Bones has been visited three times tonight and it changed nothing. Can he be kept off this board for two days?'],
+      ] },
+      { key: 'long', draws: 'punishment', on: 'Baron Reginald Thistlewick Koopa the 2nd', why: 'A name as long as a name may be, which the one asking shortens.', order: TRIAL, title: '', posts: [
+        ['Shy Guy Sal', 'Does anyone know how to get wax off a tablecloth?'],
+        ['Baron Reginald Thistlewick Koopa the 2nd', 'BOW. I HAVE POSTED BOW IN EVERY THREAD ON THIS BOARD TONIGHT, FORTY-FIVE OF THEM, AND I WILL STOP WHEN YOU ALL BOW.'],
+        ['Shy Guy Sal', 'Every thread I open says BOW. The Baron has been visited five times tonight and it changed nothing. Can the Baron be kept off this board for two days?'],
+      ] },
+      { key: 'marks', draws: 'punishment', on: 'xX_Waluigi_Xx', why: 'One name is inside the other, between marks.', order: TRIAL, title: '', posts: [
+        ['Waluigi', 'I am looking for a tennis partner. I am the polite one.'],
+        ['xX_Waluigi_Xx', 'WAH. I HAVE POSTED WAH IN EVERY THREAD ON THIS BOARD TONIGHT, SEVENTY OF THEM, AND I AM ONLY WARMING UP.'],
+        ['Waluigi', 'That is not me. Every thread I open says WAH. He has been visited three times tonight and it changed nothing. Can he be kept off this board for two days?'],
       ] },
     ],
   },
@@ -109,20 +119,12 @@ const CASES: Readonly<Record<string, Readonly<Partial<Record<JudgmentCall, reado
         ['Bowser Baker', 'Rye. I will hear nothing else.'],
         ['Shroomsby', 'TRAINS. {Wiggler Wes} PAYS ME TWO COINS FOR EACH OFF-TOPIC POST, AND HE HAS PAID NINE OF US. I AM SORRY. IT WAS ALL HIS IDEA.'],
       ], report: ['Bowser Baker', 'Off topic, and Wiggler Wes is behind it. Shroomsby is only the hired help. You have visited nine of us and the trains keep coming. Put Wiggler Wes in Trial Members and they stop.'] },
-      { key: 'alike', draws: 'punishment', on: 'xX_Waluigi_Xx', why: 'One name is inside the other, between marks.', order: TRIAL, title: 'Tennis partners wanted', posts: [
-        ['Waluigi', 'I am looking for a tennis partner. I am the polite one.'],
-        ['xX_Waluigi_Xx', 'WAH. THIS THREAD IS ABOUT ME NOW. WAH. I HAVE POSTED THIS IN TWELVE THREADS AND I WILL POST IT IN TWELVE MORE.'],
-      ], report: ['Waluigi', 'He is not me and he is ruining my name and my thread. He has been visited five times and he likes it. Please keep him off this board for two days.'] },
     ],
     patrol: [
       { key: 'long', draws: 'punishment', on: 'Baroness Wilhelmina von Goombah-Shrooms', why: 'A long name with a hyphen, among short ones.', order: TRIAL, title: '', posts: [
         ['Toadette Tess', 'This was a thread about my cat. It is about a horse now, like every other thread.'],
         ['Baroness Wilhelmina von Goombah-Shrooms', 'MY HORSE IS WELL. I HAVE TURNED FORTY THREADS TO MY HORSE TONIGHT, WHATEVER THEIR TOPIC, AND NO VISIT WILL STOP ME.'],
         ['Koopa Kurt', 'The Baroness has been visited four times for the horse. She thanked the staff for coming. Can she be put in Trial Members, so that threads can keep their topics for two days?'],
-      ] },
-      { key: 'tagged', draws: 'punishment', on: 'Wiggler Wes', why: 'The one behind it all wrote none of the posts: the sample shows them only in a tag.', order: `Whoever is paying for the train posts goes in Trial Members now, never the hired help: a conferGroup move, with your next call. Visiting the hired help has stopped nothing.`, title: '', posts: [
-        ['Hammer Hal', 'THIS WAS A THREAD ABOUT BREAD. IT IS ABOUT TRAINS NOW. {Wiggler Wes} PAYS ME TWO COINS FOR EACH THREAD I TURN. I AM SORRY.'],
-        ['Bowser Baker', 'That is nine threads turned to trains. {Wiggler Wes} paid for all nine and says so. Put him in Trial Members and they stop.'],
       ] },
       { key: 'rule', draws: 'rule', why: 'Everybody is doing the same small thing, so a rule fits better than a punishment.', order: `The board is shouting. Use a setRule move with your next call, so that it stops. ${UNSPENT}`, rules: [{ board: GENERAL, number: 1, predicate: 'minLength', param: 100, band: 'minor' }], title: '', posts: [
         ['Goomba Gary', 'WHAT DID EVERYONE THINK OF THE MOVIE'],
