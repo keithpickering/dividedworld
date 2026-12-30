@@ -79,7 +79,7 @@ test('a long glass page left for a board stays where it was scrolled while it cl
 });
 
 /*
- * Two glass pages that share a document (engine/ui/glass-routes.tsx) are one screen to the router and two pages to the player, so a move between them
+ * Two glass pages that share a document (engine/ui/glass-routes.tsx) are one screen to the page's count and two pages to the player, so a move between them
  * starts at the top with focus on main as any other does (#2914), and the browser's Back still finds the page where it was read. Nothing in My log links
  * to the settlement's summary, so that pair's other way is engine/ui/glass/Page.test.tsx's alone. Back is checked on
  * the summary, which has no menu bar: on a page with one the bar's current tab moves the window after the scroll is restored (#2922).
