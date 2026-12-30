@@ -415,10 +415,77 @@ describe('an apology ruled on while the box is open', () => {
   test('a read that fails keeps what the box says', async () => {
     const { w, read, rule } = await waiting();
     rule('returned');
+    const reads = read.mock.calls.length;
     read.mockRejectedValueOnce(new Error('offline'));
     act(() => w.fake.seed.alert(w.me, { kind: 'ruling', sub: 'apologyReturned', act: w.move, character: w.pipe }));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(reads + 1));
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(screen.getByText('An apology is with the Boss.')).toBeInTheDocument();
+  });
+
+  test('the line is one status region that changes, so a screen reader hears the ruling', async () => {
+    const { w, rule } = await waiting();
+    const line = screen.getByText('An apology is with the Boss.');
+    expect(line).toHaveAttribute('role', 'status');
+    rule('returned');
+    act(() => w.fake.seed.alert(w.me, { kind: 'ruling', sub: 'apologyReturned', act: w.move, character: w.pipe }));
+    await waitFor(() => expect(line).toHaveTextContent(RETURNED));
+    expect(line).toBeInTheDocument();
+  });
+
+  test('asking again reads the state alone: the move and the boards\' names are read once', async () => {
+    const { w, read, rule } = await waiting();
+    const move = vi.spyOn(w.fake, 'act');
+    const names = vi.spyOn(w.fake, 'boardNames');
+    const reads = read.mock.calls.length;
+    rule('returned');
+    act(() => w.fake.seed.alert(w.me, { kind: 'ruling', sub: 'apologyReturned', act: w.move, character: w.pipe }));
+    await screen.findByText(RETURNED);
+    expect(read).toHaveBeenCalledTimes(reads + 1);
+    expect(move).not.toHaveBeenCalled();
+    expect(names).not.toHaveBeenCalled();
+  });
+});
+
+describe('an appeal settled while the box is open', () => {
+  const NOTE = 'This move has been appealed. Each move gets one judged appeal.';
+  /** The box, with an appeal just filed from it and its form still open; `settle` changes what the server says of it and sends the alert. */
+  async function filed() {
+    const w = barred();
+    w.fake.seed.judging({ appeal: 'upheld' });
+    let appealed = false;
+    vi.spyOn(w.fake, 'barState').mockImplementation(() => Promise.resolve({ appealed, apologies: [] }));
+    openThread(w, undefined, { settings: { groups: GROUPS } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Appeal to the Boss · 0.50 Aura' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Appeal the move' });
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Your plea (public)' }), 'Please.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
+    await waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent('heard it'));
+    appealed = true;
+    const settle = async (now: boolean, sub: string) => {
+      appealed = now;
+      act(() => w.fake.seed.alert(w.me, { kind: 'ruling', sub, act: w.move, character: w.pipe }));
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    };
+    return { settle };
+  }
+
+  test('the answer\'s alert does not close the form the player is reading; closing it then focuses the note', async () => {
+    const { settle } = await filed();
+    await settle(true, 'appealAnswered');
+    expect(screen.getByRole('dialog', { name: 'Appeal the move' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    const note = await screen.findByText(NOTE);
+    await waitFor(() => expect(note).toHaveFocus());
+  });
+
+  test('one refunded is offered again: "You can appeal again" is true of the box too', async () => {
+    const { settle } = await filed();
+    await userEvent.keyboard('{Escape}');
+    await screen.findByText(NOTE);
+    await settle(false, 'appealRefunded');
+    expect(await screen.findByRole('button', { name: 'Appeal to the Boss · 0.50 Aura' })).toBeInTheDocument();
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 });
 
