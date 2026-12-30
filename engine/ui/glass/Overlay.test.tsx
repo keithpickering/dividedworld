@@ -483,7 +483,7 @@ describe('placing a popover overlay', () => {
   describe('where the room is short (#2689)', () => {
     beforeEach(() => {
       geo.bar = 67;
-      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) { return this.getAttribute('role') === 'dialog' ? geo.height : 0; });
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) { return this.getAttribute('role') === 'dialog' ? geo.height : this.classList.contains('kb-glass-dialog-scroll') ? Math.max(geo.height - 40, this.clientHeight) : 0; });
       vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
         const box = this.closest<HTMLElement>('[role="dialog"]');
         if (!box) return 0;
@@ -525,6 +525,18 @@ describe('placing a popover overlay', () => {
       window.dispatchEvent(new Event('resize'));
       await frame();
       expect(d).toHaveAttribute('data-kb-place', 'sheet');
+      expect([px(d.style.bottom), px(d.style.maxHeight)]).toEqual([0, 386]);
+    });
+    test('a sheet as tall as what it holds stands on the HUD, however little that is; holding more than the room, it does not (#2981)', async () => {
+      windowOf(390, 390);
+      geo.hud = rect(0, 200, 390, 190);
+      geo.height = 170;
+      const d = await openIt();
+      expect(d).toHaveAttribute('data-kb-place', 'sheet');
+      expect([px(d.style.bottom), px(d.style.maxHeight)]).toEqual([190, 196]);
+      geo.height = 452;
+      window.dispatchEvent(new Event('resize'));
+      await frame();
       expect([px(d.style.bottom), px(d.style.maxHeight)]).toEqual([0, 386]);
     });
     test('is judged with the foot given way, which then has its room back: hints never turn a popover into a sheet', () => {

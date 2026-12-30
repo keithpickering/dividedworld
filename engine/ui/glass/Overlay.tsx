@@ -130,7 +130,7 @@ const FOOT_ROOM = 64;
 const SHORT = 94;
 
 /**
- * Whether `box`, as placed and capped, leaves less than SHORT under its title row. Measured with the foot given way, so hints that come or go never change where the box stands, and
+ * Whether `box`, as placed and capped, is cut and leaves less than SHORT under its title row: one that shows all it holds is never short, however little that is. Measured with the foot given way, so hints that come or go never change where the box stands, and
  * from the title row as it is laid out now, never from `--kb-dialog-bar-stuck`, which is written a moment after a placing and may still tell of the last one.
  * jsdom lays nothing out, so a title row of no height is never short.
  */
@@ -140,8 +140,9 @@ function short(box: HTMLElement): boolean {
   if (!part || !bar || bar.offsetHeight === 0) return false;
   box.setAttribute('data-kb-foot', 'yield');
   const left = part.clientHeight - (parseFloat(getComputedStyle(bar).top) || 0) - bar.offsetHeight;
+  const cut = part.scrollHeight > part.clientHeight;
   box.removeAttribute('data-kb-foot');
-  return left < SHORT;
+  return cut && left < SHORT;
 }
 
 /** Stands `box` as a sheet on `foot` (a height in the window), with the window's room above it. */

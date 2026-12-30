@@ -127,8 +127,6 @@ const wholeInScroll = (el: Element) => {
   return r.width > 0 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1 && r.left >= s.left - 1 && r.right <= s.right + 1;
 };
 
-/* The reaction picker on a phone: a sheet above the HUD, the width of the screen, with the page not scrolling sideways. A touch device, which has no
- * keyboard, so it has no control hint (engine/ui/glass/ControlHints.tsx). */
 /* A window wide enough for the popover and too short for it (#2689): the picker is the sheet, over the HUD where the room above it is short too, and it can be used. */
 for (const [width, height, sizes] of [[844, 390, [100, 150, 200]], [568, 320, [100]], [768, 560, [125]], [768, 600, [200]], [1440, 600, [200]]] as const) {
   test.describe(`a short room, ${width}×${height}`, () => {
@@ -151,6 +149,8 @@ for (const [width, height, sizes] of [[844, 390, [100, 150, 200]], [568, 320, [1
   });
 }
 
+/* The reaction picker on a phone: a sheet above the HUD, the width of the screen, with the page not scrolling sideways. A touch device, which has no
+ * keyboard, so it has no control hint (engine/ui/glass/ControlHints.tsx). */
 test.describe('a phone', () => {
   test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
 
@@ -192,6 +192,29 @@ test.describe('a phone', () => {
 /* On the Phone board's phone the picker is the sheet standing on the HUD: its bottom edge is the HUD's top edge. */
 test.describe('the Phone board\'s phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test('with no reactions left, the picker\'s sheet still stands on the HUD\'s top edge (#2981)', async ({ page }) => {
+    await page.goto('/?fixture=boards&moment=03-react');
+    const picker = page.getByRole('dialog', { name: /^React to / });
+    const react = page.locator('#post-42').getByRole('button', { name: 'React', exact: true });
+    for (const left of ['1 of 3 left', '0 of 3 left']) {
+      await react.click();
+      const tip = page.getByRole('button', { name: 'Got it' });
+      await expect(picker).toHaveAttribute('data-kb-place', 'sheet');
+      if (await tip.count()) await tip.click();
+      await picker.locator('.kb-picker-kind:not([data-kb-own])').first().click();
+      await expect(picker).toHaveCount(0);
+      await react.click();
+      await expect(picker.getByRole('status')).toHaveText(left);
+      if (left !== '0 of 3 left') { await page.keyboard.press('Escape'); await expect(picker).toHaveCount(0); }
+    }
+    await expect(picker).toContainText('You have left all 3 of your reactions on this post.');
+    const hud = page.getByRole('region', { name: 'Game HUD' });
+    await expect.poll(async () => {
+      const [p, h] = [await picker.boundingBox(), await hud.boundingBox()];
+      return p && h ? Math.abs(p.y + p.height - h.y) : null;
+    }).toBeLessThanOrEqual(1);
+  });
 
   test('the picker\'s sheet stands on the HUD\'s top edge', async ({ page }) => {
     await page.goto('/b/general');
