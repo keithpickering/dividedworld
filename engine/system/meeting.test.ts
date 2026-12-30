@@ -1897,6 +1897,30 @@ test('a fulfill that loses its move (none, a kind outside a request\'s, a board 
   assert.ok(nowhere.trims.some((t) => t.path === 'requests[0].move.params.board'), JSON.stringify(nowhere.trims));
 });
 
+test('a grant is paid from what the bundle leaves of the bank: past it a fulfill becomes a reject', () => {
+  const parts = [1, 2].map((i) => part({ role: `r${i}`, params: { name: `Pirate Puns Palace ${i}`, premise: 'p', description: 'd' } }));
+  const r = repairAnswer(withRequests([grant(7), grant(8)], { bundle: { name: 'Two', parts } }), requestsCtx({ bank: 3 }));
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual([r.bundles[0]!.cost, r.requests.map((x) => x.ruling)], [2, ['fulfill', 'reject']], JSON.stringify(r.trims));
+});
+
+test('a grant with a param that is no text becomes a reject, and the trim names the param', () => {
+  const r = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: { board: true }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
+  assert.deepEqual(r.ok && r.requests.map((x) => x.ruling), ['reject']);
+  assert.ok(r.trims.some((t) => t.path === 'requests[0].move.params.board' && t.predicate === 'isString'), JSON.stringify(r.trims));
+});
+
+test('what a request may be granted is offered by kind: every one, or all but those held back, with any other refused', () => {
+  const line = (heldBack: string[]) => meetingSystemPrompt(promptFacts({ beats: [], heldBack, requestsWaiting: 1 })).split('\n').filter((l) => /^- (fulfill|reject): /.test(l));
+  const [fulfill, reject] = line([]);
+  const kinds = (l: string) => /of a kind a request may carry: ([^.]*)\./.exec(l)?.[1]!.split(', ').sort();
+  assert.deepEqual(kinds(fulfill!), ['createBoard', 'mergeBoard', 'moveThread', 'renameBoard']);
+  assert.equal(reject, '- reject: refuse it. Give no move.');
+  const [fewer, refuse] = line(['moveThread', 'createBoard']);
+  assert.deepEqual(kinds(fewer!), ['mergeBoard', 'renameBoard']);
+  assert.equal(refuse, '- reject: refuse it. Give no move. A request that would need any other kind of move is refused: say no in your own words, and promise nothing for later.');
+});
+
 test('a fulfill\'s move names its own request\'s thread only: another shown request\'s thread is dropped with ownRequestThread, and its own is kept', () => {
   const ctxTwo = requestsCtx({ requests: { shown: new Map([[7, { thread: R_THREAD, board: OTHER_BOARD }], [8, { thread: OTHER_THREAD, board: OTHER_BOARD }]]), postMaxLength: 120 } });
   const move = (thread: string) => ({ kind: 'moveThread', params: { thread, board: BOARD, into: '', name: '', premise: '' }, expires_in_hours: 0, why: 'x' });

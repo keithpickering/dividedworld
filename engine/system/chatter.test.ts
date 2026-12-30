@@ -964,6 +964,43 @@ test('the ruling words name each offered kind\'s params, the expiry range and th
   assert.ok(!boss.includes('predicate ('), boss);
 });
 
+/* What the Boss holds back is offered in no turn (#2929). */
+
+const OTHERS_REFUSED = '- reject: refuse it. Give no move. A request that would need any other kind of move is refused, and not passed on: say no in your own words, and promise nothing for later.';
+
+test('the ruling words and the schema leave out each kind the Boss holds back, with what is said of it, and tell it to refuse any other kind', () => {
+  const f = { office: 'boss' as const, bank: 1, boards: [{ id: B1, slug: 'games' }], daysMost: 3, structuralHoldHours: 24, expiryLeastHours: 2, expiryMostHours: 168, nameStyleBrief: 'Names are puns.', boardNameMaxLength: 40 };
+  const said = {
+    moveThread: 'A moveThread takes the thread', renameBoard: 'A renameBoard gives board', createBoard: 'A createBoard gives name', mergeBoard: 'A mergeBoard folds board',
+  };
+  const kinds = Object.keys(said) as (keyof typeof said)[];
+  for (const only of kinds) {
+    const heldBack = kinds.filter((k) => k !== only);
+    const lines = rulingWords({ ...f, heldBack }).split('\n');
+    const words = lines.join('\n');
+    for (const k of heldBack) assert.ok(!words.includes(k) && !words.includes(said[k]), `${k}: ${words}`);
+    assert.ok(lines.some((l) => l.startsWith(said[only])) && lines.includes(OTHERS_REFUSED), words);
+    assert.equal(words.includes('Names are puns.'), only === 'renameBoard' || only === 'createBoard', words);
+    assert.equal(words.includes(`A ${only} waits 24 hours in the admin queue`), only !== 'moveThread', words);
+    assert.equal(/ waits 24 hours/.test(words), only !== 'moveThread', words);
+    const { move, ruling } = (chatterSchema({ askedTitle: false, offered: [], ruling: { office: 'boss', heldBack } }) as any).properties.request.properties;
+    assert.deepEqual([move.properties.kind.enum, ruling.enum], [[only], ['fulfill', 'reject', 'confer']]);
+  }
+  const two = rulingWords({ ...f, heldBack: ['mergeBoard'] });
+  assert.ok(two.includes('A renameBoard or createBoard waits 24 hours') && two.includes('if another thread is meant, reject, and say to ask in that thread. A renameBoard gives board (the id)'), two);
+  const none = rulingWords({ ...f, heldBack: [] });
+  assert.equal(none, rulingWords(f));
+  assert.ok(none.includes('A renameBoard, createBoard or mergeBoard waits 24 hours') && none.split('\n').includes('- reject: refuse it. Give no move.'), none);
+});
+
+test('a Boss that holds back every kind a request may carry is asked for no move: it refuses or passes on', () => {
+  const heldBack = ['moveThread', 'renameBoard', 'createBoard', 'mergeBoard'];
+  const words = rulingWords({ office: 'boss', heldBack, bank: 1, boards: [{ id: B1, slug: 'games' }], daysMost: 3, structuralHoldHours: 24, expiryLeastHours: 2, expiryMostHours: 168, nameStyleBrief: 'Names are puns.', boardNameMaxLength: 40 });
+  assert.deepEqual(words.split('\n').slice(1), [OTHERS_REFUSED.replace('any other kind of move', 'a move'), '- confer: pass it on: you rule on it at your next meeting; it lapses unanswered after 3 days. Give no move.', words.split('\n').at(-1)!]);
+  const request = (chatterSchema({ askedTitle: false, offered: [], ruling: { office: 'boss', heldBack } }) as any).properties.request;
+  assert.deepEqual([Object.keys(request.properties), request.properties.ruling.enum], [['reply', 'ruling'], ['reject', 'confer']]);
+});
+
 /* The thread a turn moves is the one it answers in: the code fills it in, and nothing asks a model for it (#2902). */
 
 test('a turn\'s moveThread asks for no thread, in the words or the schema, in either office', () => {

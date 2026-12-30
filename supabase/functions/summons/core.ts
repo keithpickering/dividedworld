@@ -164,7 +164,7 @@ interface RulingRead {
 
 /**
  * What a staff persona's turn needs to rule: its office (the run's `pool_context`), and for a Mod its standing (`mod_standing`: allowance and beat) and group catalog (`readModGroups`, as a judgment reads
- * it), for the Boss its bank now (`bank_now` over the phase's numbers) and the open boards the run read (`pool_context`); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
+ * it), for the Boss its bank now (`bank_now` over the phase's numbers), the kinds its arc holds back (`held_back_kinds` in the open season, where its persona holds any) and the open boards the run read (`pool_context`); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
  * nothing. A read the database cannot answer, or a season that is not a number, costs the turn its ruling only (the post stands, and the answer says why); a transport failure stops the run as everywhere.
  */
 async function readRuling(r: TurnRun, { answered: answering, posts }: ReturnType<typeof readOf>): Promise<RulingRead | { readonly unoffered: string } | null> {
@@ -198,12 +198,20 @@ async function readRuling(r: TurnRun, { answered: answering, posts }: ReturnType
     const { weeklyMoves, bankCap } = phase.numbers;
     const bank = kept.bank ?? Math.floor(Number(await db.rpc<number>('bank_now', { staff: planned.staff, weekly_moves: weeklyMoves, bank_cap: bankCap })));
     kept.bank = bank;
+    // A kind the Boss's arc holds back is offered to no request, and one that cannot be checked is not offered either. Asked only for a persona that holds a kind back, of the function the queue itself refuses by:
+    // never `meeting_context`, which holds the same and, near a season's end, counts the season's posts (#2941).
+    if (persona.holdsBack?.length && !r.held.has(planned.staff)) {
+      const season = await db.rpc<number | null>('standings_season', {});
+      if (season === null) return { unoffered: 'the run has no season' };
+      r.held.set(planned.staff, await db.rpc<string[]>('held_back_kinds', { in_staff: planned.staff, in_season: season }));
+    }
+    const heldBack = r.held.get(planned.staff);
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
     const boards = Object.entries(r.context.boards).map(([id, slug]) => ({ id, slug }));
     return {
-      facts: { answering, posts, boards: boards.map((b) => ({ id: b.id, name: b.slug })), office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
-      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, boards, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
-      schema: { office: 'boss', answering: answeringNumbers({ answering, posts }) },
+      facts: { answering, posts, boards: boards.map((b) => ({ id: b.id, name: b.slug })), office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours, heldBack } },
+      words: rulingWords({ office: 'boss', heldBack, daysMost, structuralHoldHours: settings.structuralHoldHours, bank, boards, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
+      schema: { office: 'boss', answering: answeringNumbers({ answering, posts }), heldBack },
       numbers: { weeklyMoves, bankCap },
     };
   } catch (e) {
@@ -319,6 +327,7 @@ async function takeTurns(db: Db, models: Models, instance: Instance, slot: strin
   const due = dueThreads(open, awake, (key) => roster.find((p) => p.key === key)?.pace ?? DEFAULT_PACE, slotAt);
   const records: TurnRecord[] = [];
   const readings = new Map<string, PersonaReading>();
+  const held = new Map<string, readonly string[]>();
   const turns = planTurns(due, awake, rules, slotAt);
   for (const [n, planned] of turns.entries()) {
     if (!pace.mayStart()) break;
@@ -336,7 +345,7 @@ async function takeTurns(db: Db, models: Models, instance: Instance, slot: strin
     // A persona says goodbye once: a turn with another of its visit still to come is asked only whether it is its thread's last, as if the visit could go on.
     const more = turns.slice(n + 1).some((t) => t.session === planned.session);
     const last = lastWord(planned, more ? { ...session, overtimeLeft: 1 } : session, taken, rules, persona.pace ?? DEFAULT_PACE, clock());
-    const turn = await oneTurn({ db, models, tuned, context, slotAt, clock, room, publish, persona, office: office as PostingOffice, planned, endsAt, last, readings });
+    const turn = await oneTurn({ db, models, tuned, context, slotAt, clock, room, publish, persona, office: office as PostingOffice, planned, endsAt, last, readings, held });
     records.push(turn);
     pace.charge(turn.chars ?? 0);
   }
@@ -353,6 +362,8 @@ interface TurnRun extends TurnsRun {
   readonly last: LastWord | null;
   /** What a persona's ruling reads of itself, kept for the run (see `readRuling`). */
   readonly readings: Map<string, PersonaReading>;
+  /** The kinds a Boss's arc holds back, by the Boss, kept for the whole run: no grant unlocks one. */
+  readonly held: Map<string, readonly string[]>;
 }
 
 /** The persona-level reads of a ruling (standing and groups for a Mod, the bank for the Boss), read once per persona per run and dropped after a turn that queued a move (which spends the allowance or the bank). */
