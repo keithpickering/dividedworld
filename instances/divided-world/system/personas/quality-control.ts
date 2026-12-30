@@ -174,6 +174,7 @@ export const qualityControl: Persona = {
   habits: { perDay: 2, minutes: { least: 75, most: 150 }, hours: [13, 14, 15, 16, 17, 18, 19, 20] },
   // How soon it answers a summons while online, in minutes (the summoned staff design, section 2).
   pace: { least: 3, most: 8 },
+  ignores: 'A repeat: a question you have already answered, or a point the thread has already made. It is closed.',
   // DRAFT for the owner: fangame-making trivia a regular answers without looking anything up, and two questions only the desk could ask.
   weakness: {
     kind: 'quiz',
