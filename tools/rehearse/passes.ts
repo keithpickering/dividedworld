@@ -88,12 +88,12 @@ export function passAsk(c: PassCase): ChatRequest {
 }
 
 /** One billed attempt at its most, in microdollars: the whole prompt over-counted and an answer as long as it may be, at the standard rate. */
-function attemptMicrodollars(r: ChatRequest, instance: Instance): number {
+export function attemptMicrodollars(r: ChatRequest, instance: Instance): number {
   const inputTokens = Math.ceil(Buffer.byteLength(r.system + r.messages.map((m) => m.content).join('') + JSON.stringify(r.schema)) / BYTES_A_TOKEN);
   return price('anthropic', instance.settings.modelTiers[r.tier], { serviceTier: 'standard', inputTokens, outputTokens: r.maxTokens });
 }
-/** What is held under the cap for one call: every attempt it may make (the first and each transport retry), each at its most. */
-export const reservedMicrodollars = (r: ChatRequest, instance: Instance, attempts = MAX_RETRIES + 1): number => attempts * attemptMicrodollars(r, instance);
+/** What is held under the cap for one call: the first attempt and every transport retry, each at its most. */
+export const reservedMicrodollars = (r: ChatRequest, instance: Instance): number => (MAX_RETRIES + 1) * attemptMicrodollars(r, instance);
 
 const read = (file: string): string => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 
@@ -157,23 +157,39 @@ export interface RunInput<C = PassCase> {
   readonly transport?: typeof fetch;
   /** Only ever lowers `CAP_DOLLARS`. */
   readonly capDollars?: number;
-  /** How many times each case is asked; `ASKS` where it is not said. */
+  /** How many times each case is asked; `ASKS` where it is not given. */
   readonly asks?: number;
-  /** Send each call once, with no transport retry, and hold only that one attempt under the cap: for a call so dear that its retries would fill the cap by themselves. */
+  /** Sends each call once and never again, so that one attempt is all that is held for it under the cap. */
   readonly once?: boolean;
 }
 
 /** What a trial asks for a case, and what it makes of an answer or of a call that came to none. */
 export interface Asking<C, A> {
   readonly request: (c: C) => ChatRequest;
-  readonly made: (c: C, value: unknown) => A;
+  readonly made: (c: C, value: unknown) => A | Promise<A>;
   readonly none: (error: string) => A;
+}
+
+/** A transport that sends one request and refuses every later one unsent, as a request the provider turns away, which is not tried again. The refusal says what came of the one that was sent. */
+function sentOnce(send: typeof fetch): typeof fetch {
+  let came: string | null = null;
+  return async (input, init) => {
+    if (came !== null) return new Response(`not sent again: ${came}`, { status: 400 });
+    came = 'no response';
+    try {
+      const response = await send(input, init);
+      came = `answered ${response.status}`;
+      return response;
+    } catch (e) {
+      came = said(e);
+      throw e;
+    }
+  };
 }
 
 /** Asks every case `ASKS` times (or `asks`), `AT_ONCE` calls at a time, and answers with each case's asks, in the cases' order. Once a call is refused by the cap none follows. */
 export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, none }: Asking<C, A>): Promise<A[][]> {
   const { instance, root } = o;
-  const times = o.asks ?? ASKS;
   const cap = Math.min(o.capDollars ?? CAP_DOLLARS, CAP_DOLLARS) * 1e6;
   mkdirSync(root, { recursive: true });
   const ledger = join(root, LEDGER);
@@ -201,26 +217,12 @@ export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, 
     const ask = async (c: C, n: number): Promise<A> => {
       if (capped) return none(NOT_ASKED);
       const request = requestOf(c);
-      const reserved = reservedMicrodollars(request, instance, o.once ? 1 : undefined);
-      const send = o.transport ?? ((input: Parameters<typeof fetch>[0], init?: RequestInit) => globalThis.fetch(input, init));
-      // What came of the one send, so that a retry held back says it in place of the first failure.
-      let came: string | null = null;
-      const single = (async (input, init) => {
-        if (came !== null) throw new Error(`not sent again, each call here is sent once: ${came}`);
-        came = 'no response';
-        try {
-          const response = await send(input, init);
-          came = `answered ${response.status}`;
-          return response;
-        } catch (e) {
-          came = said(e);
-          throw e;
-        }
-      }) as typeof fetch;
+      const reserved = o.once ? attemptMicrodollars(request, instance) : reservedMicrodollars(request, instance);
+      const transport = o.once ? sentOnce(o.transport ?? ((input, init) => globalThis.fetch(input, init))) : o.transport;
       const factory = rehearsalModels({
         mode: o.mode, dir: join(root, o.name, 'cassette', String(n)), cap: { dollars: cap / 1e6 }, spendLedger: ledger,
         unpriced: { microdollars: reserved, seen: () => {} },
-        ...(o.once ? { transport: single } : o.transport ? { transport: o.transport } : {}),
+        ...(transport ? { transport } : {}),
         admit: () => {
           if (spentMicrodollars(root) + held + reserved > cap) {
             capped = true;
@@ -243,12 +245,13 @@ export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, 
         // Where only the calls in flight stand in the way, wait: they cost less than was held for them. Nothing is awaited between here and `admit`.
         while (!capped && held > 0 && spentMicrodollars(root) + held + reserved > cap) await new Promise<void>((wake) => waiting.push(wake));
         if (capped) return none(NOT_ASKED);
-        return made(c, (await models.chat(request)).value);
+        return await made(c, (await models.chat(request)).value);
       } catch (e) {
         return none(said(e));
       }
     };
-    const queue = o.cases.flatMap((c) => Array.from({ length: times }, (_, i) => ({ c, n: i + 1 })));
+    const asks = o.asks ?? ASKS;
+    const queue = o.cases.flatMap((c) => Array.from({ length: asks }, (_, i) => ({ c, n: i + 1 })));
     const answers: A[] = [];
     let next = 0;
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
@@ -257,7 +260,7 @@ export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, 
         answers[at] = await ask(queue[at]!.c, queue[at]!.n);
       }
     }));
-    return o.cases.map((_, i) => answers.slice(i * times, (i + 1) * times));
+    return o.cases.map((_, i) => answers.slice(i * asks, (i + 1) * asks));
   } finally {
     rmSync(lock, { force: true });
   }

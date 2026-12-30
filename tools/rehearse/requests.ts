@@ -13,7 +13,7 @@ import type { Instance } from '../../engine/rules/types.ts';
 import { instance as dividedWorld } from '../../instances/divided-world/index.ts';
 import { requestCases, type RequestCase } from '../../instances/divided-world/rehearsal/request-cases.ts';
 import { boardFacts } from '../../instances/divided-world/rehearsal/situations.ts';
-import { askEach, NOT_ASKED, reservedMicrodollars, scrubbed, spentMicrodollars } from './passes.ts';
+import { askEach, attemptMicrodollars, NOT_ASKED, scrubbed, spentMicrodollars } from './passes.ts';
 import { playMeeting } from './situation.ts';
 
 export const USAGE = `Usage: npm run requests -- --run <name>
@@ -142,7 +142,7 @@ export async function main(argv: readonly string[], o: { readonly env?: Readonly
   }
   const cases = await askedOf(requestCases, dividedWorld);
   if (mode === '--stub') {
-    log(`${cases.length} meetings, one ask each. The most held for one call is $${(Math.max(...cases.map((c) => reservedMicrodollars(c.request, dividedWorld, 1))) / 1e6).toFixed(4)}. Spent so far $${(spentMicrodollars(root) / 1e6).toFixed(4)} of the $${REQUEST_CAP_DOLLARS.toFixed(2)} no run passes.`);
+    log(`${cases.length} meetings, one ask each. The most held for one call is $${(Math.max(...cases.map((c) => attemptMicrodollars(c.request, dividedWorld))) / 1e6).toFixed(4)}. Spent so far $${(spentMicrodollars(root) / 1e6).toFixed(4)} of the $${REQUEST_CAP_DOLLARS.toFixed(2)} no run passes.`);
     return 0;
   }
   const apiKey = (o.env ?? process.env)['DIVIDED_ANTHROPIC_KEY']?.trim();

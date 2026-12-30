@@ -6,6 +6,7 @@
  *   recordText(...)       the day's record as plain lines, each Act under its id, each play in its card's own sentence
  *   recapPrompt(...)      the system prompt and the one message
  *   RECAP_RULE            the shape the answer is repaired against; recapSchema() the provider's form of it
+ *   shownIn(...)          the characters a prompt showed, and withCharacters(...) an answer's names made their ids
  *   repairRecap(...)      every bound in one place: what can be repaired is, and recorded; what cannot is rejected by predicate
  *   diaryLines(...)       a later prompt's read of the diary, with each item's Act quoted from the board as it is now
  *   looseEndLines(...)    the loose ends with their facts
@@ -28,6 +29,7 @@ import { playLine, reactionLine, type ReadPlay, type Reactions } from './extras.
 import { applyChanges, CHANGES_RULE, noteMost, PROFILE_MOST, PROFILE_RULE, type Memory, type MemoryChanges } from './memory.ts';
 import { repairProfile, ruleSchema, type Profile } from './meeting.ts';
 import type { PostingOffice } from './pool.ts';
+import { shownCharacter, type ShownPost } from './shown.ts';
 import { personaPrompt } from './prompt.ts';
 import { cutAtWord, repair, type Rule, type Trim } from './validate.ts';
 import { amountWords, ago } from './when.ts';
@@ -569,12 +571,94 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
       `- entry: up to ${l.itemsMost} items, each a line of at most ${ITEM_MOST} characters in your own voice naming one Act of the record by its id, and a line of at most ${FEELING_MOST} characters on how you feel about the day.`,
       `- loose: the loose ends you carry or start, up to ${l.looseEndsMost}, each a line of at most ${LOOSE_MOST} characters naming one of your own Acts (from the record or from the loose ends above). Leave one out and it is let go. Leave the list out for none.`,
       `- stance: how you take the crowd's reaction to your Acts: ${STANCES.join(', ')}. about: one of your own Acts, from the record or from your loose ends, that your stance is about, or leave it out. reason: at most ${REASON_MOST} characters, in your voice.`,
-      `- changes: to your opinions and grudges, at most ${l.changesMost} in all. Name a character by its id; an opinion's score is -5 to 5; cite the Act it rests on. Leave out what the day gives no cause to change; what you do not name stays as it is.`,
+      `- changes: to your opinions and grudges, at most ${l.changesMost} in all. Name a character as the record names them, with their post, their answer or their card; one you hold already may be named by the id in brackets. A name that is only in a tag (@) or in somebody's words is nobody's. An opinion's score is -5 to 5; cite the Act it rests on. Leave out what the day gives no cause to change; what you do not name stays as it is.`,
       ...(i.word ? [`- word: what you did with the Boss's word: followed, ignored or defied, and why, in your own voice (reason at most ${REASON_MOST} characters).`] : []),
-      `- profile: up to ${PROFILE_MOST.interests} interests of at most ${PROFILE_MOST.interest} characters each, up to ${PROFILE_MOST.favorites} favorite characters (their ids), a mood (at most ${PROFILE_MOST.mood} characters) and a signature.`,
+      `- profile: up to ${PROFILE_MOST.interests} interests of at most ${PROFILE_MOST.interest} characters each, up to ${PROFILE_MOST.favorites} favorite characters (named the same way), a mood (at most ${PROFILE_MOST.mood} characters) and a signature.`,
     ].join('\n'),
   ].join('\n\n');
   return { system, message };
+}
+
+/* --------------------------------------------------------------------------------------- who an answer names ---- */
+
+/** What the names of a prompt are read from: what `recapPrompt` was given to show them. */
+export interface ShownInput {
+  readonly record: DayRecord;
+  readonly diary: readonly DiaryDay[];
+  readonly memory: Memory | null;
+  readonly see: SeeOptions;
+  /** The persona's own name, which no other character can have: its own Acts are in its entries and its cards under posts, and it forms no opinion of itself. */
+  readonly self: string;
+  /** A held character's name and pronouns as the prompt writes them, or null where the board shows none. */
+  readonly face: (id: string) => { readonly name: string; readonly pronouns: PronounSet } | null;
+  /** Who played each play of the record as the board shows it, by the play's Act: the record names a card's player and gives no id. */
+  readonly casters: ReadonlyMap<string, string | null>;
+}
+
+/** Each play the record shows whose own line names its player, with the post it is on. A card whose line names nobody shows nobody, and the persona's own (`self`) are left out. */
+export const namedPlays = (r: DayRecord, o: SeeOptions, self: string): { readonly play: string; readonly by: string; readonly post: string }[] =>
+  [...r.acts, ...r.crowd.top, ...r.threads.flatMap((t) => t.shown)].flatMap((x) => x.plays.flatMap((p) => (p.by !== null && p.by !== self && playText(p, o).includes(p.by) ? [{ play: p.play, by: p.by, post: x.act }] : [])));
+
+/**
+ * The characters a recap's prompt shows by name: who answered the persona, who wrote a post shown, who played a card, who is in its last entries, and who it holds an opinion of or a grudge against. A name only in a tag or in
+ * somebody's words is not one of them (`shownCharacter`), nor is one who only answered a loose end, whose facts give a name and no id; and nothing here reads who owns a character.
+ */
+export function shownIn(i: ShownInput): ShownPost[] {
+  const named = (author: string | null, name: string, pronouns: PronounSet | null = null): ShownPost => ({ author, name, pronouns, body: '' });
+  const entries = i.diary.flatMap((d) => d.items.flatMap(({ act }) => {
+    if (act === null || act.name === i.self) return [];
+    if (act.kind !== 'card') return [named(act.character, act.name)];
+    const by = act.play?.by ?? null;
+    return by !== null && actFacts(act, i.see).includes(by) ? [named(act.character, by)] : [];
+  }));
+  const held = [...(i.memory?.opinions ?? []), ...(i.memory?.grudges ?? [])].flatMap(({ character }) => {
+    const face = i.face(character);
+    return face === null ? [] : [named(character, face.name, face.pronouns)];
+  });
+  return [
+    ...i.record.acts.flatMap((a) => a.answers.map((n) => named(n.character, n.name))),
+    ...i.record.threads.flatMap((t) => t.shown.map((p) => named(p.character, p.name))),
+    ...namedPlays(i.record, i.see, i.self).map((p) => named(i.casters.get(p.play) ?? null, p.by)),
+    ...entries,
+    ...held,
+  ];
+}
+
+const HELD_ID = /^(?:(.*\S)\s+)?\[?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]?$/i;
+
+/** The id of the character one string of an answer names, or null for nobody: an id the prompt showed beside a memory, alone or with the name it was shown by, or a name (`shownCharacter`, the one rule). One held whom the board no longer shows has no name there but a stand-in, so the id beside it is enough. */
+export function characterNamed(raw: string, shown: readonly ShownPost[], memory: Memory | null): string | null {
+  const [, name, id] = HELD_ID.exec(raw.trim()) ?? [];
+  if (id === undefined) return shownCharacter(raw, shown);
+  const held = [...(memory?.opinions ?? []), ...(memory?.grudges ?? [])].find((e) => e.character.toLowerCase() === id.toLowerCase());
+  return held && (name === undefined || shownCharacter(name, shown) === id.toLowerCase() || !shown.some((p) => p.author === held.character)) ? held.character : null;
+}
+
+/**
+ * An answer with every character it names made its id (`changes`' opinions, grudges and drops, and the profile's favorites), and what became of each name. A name of nobody, or of two, is kept behind a `?`, which makes it no id,
+ * so the repair drops it where it stands as it drops any character who is not public. Pure: nothing given is changed.
+ */
+export function withCharacters(value: unknown, who: (raw: string) => string | null): { readonly value: unknown; readonly named: readonly { readonly given: string; readonly id: string | null }[] } {
+  const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+  const named: { given: string; id: string | null }[] = [];
+  const read = (raw: unknown): unknown => {
+    if (typeof raw !== 'string') return raw;
+    const id = who(raw);
+    named.push({ given: raw, id });
+    return id ?? `?${raw}`;
+  };
+  const within = (o: unknown, fields: Readonly<Record<string, (e: unknown) => unknown>>): unknown =>
+    (isRecord(o) ? { ...o, ...Object.fromEntries(Object.entries(fields).flatMap(([k, f]) => (Array.isArray(o[k]) ? [[k, o[k].map(f)]] : []))) } : o);
+  const entry = (e: unknown): unknown => (isRecord(e) ? { ...e, character: read(e['character']) } : e);
+  if (!isRecord(value)) return { value, named };
+  return {
+    value: {
+      ...value,
+      ...('changes' in value ? { changes: within(value['changes'], { opinions: entry, grudges: entry, dropOpinions: read, dropGrudges: read }) } : {}),
+      ...('profile' in value ? { profile: within(value['profile'], { favorites: read }) } : {}),
+    },
+    named,
+  };
 }
 
 /* ------------------------------------------------------------------------------------------ the rule, repair ---- */
@@ -614,7 +698,7 @@ export interface RecapRepairContext {
   readonly own: ReadonlySet<string>;
   /** The Acts of the loose ends it was shown, which it may carry again. */
   readonly carried: ReadonlySet<string>;
-  /** Whether a character id is a debuted, public character now: the caller reads it from `characters_public` for every id the answer names. */
+  /** Whether a character id is a debuted, public character now: the caller reads it from `characters_public` for every character the answer names (`withCharacters`). */
   readonly isPublic: (character: string) => boolean;
   readonly settings: Pick<Settings, 'recap' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld'>;
   /** The ISO day an entry set today is stamped with. */
