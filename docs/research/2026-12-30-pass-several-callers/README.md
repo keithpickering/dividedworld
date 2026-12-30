@@ -6,7 +6,8 @@ One staff turn may answer posts by several people, and one pass covers them all.
 `docs/research/2026-12-30-pass-trial/README.md` had more than one post waiting. This is twelve new ones with two callers each, asked with the words as they
 were and then with one sentence added.
 
-**No question and no request was passed over, with the old words or the new.** So the new sentence did not fix a snub seen here. It did no harm, and it says
+**Nobody was passed over because of the other caller, with the old words or the new: where one caller had a real question or a request, the persona always
+answered.** It passed only where its line covers both callers. So the new sentence did not fix a snub seen here. It did no harm, and it says
 plainly what the personas were already doing.
 
 | Passed over, of the times asked | Before | After |
@@ -39,6 +40,7 @@ summonses gave the same prompt before and after. The new sentence was not tuned.
 - **ONTOPIC 5.0 would not settle PipeDreamer's question about water levels with the old words, and answered it every time with the new.** That is three asks each
   way, so it may be chance.
 - **coolguy2003 once tagged Dry Bonnie as `@[Dry Bonnie](placeholder)`** ("best power-up, final vote", new words, ask 2), which is not a tag the board can read.
+  With the old words he once wrote @Lou for Lakitu Lou ("who is coming to kart night", ask 1), which is not the exact name.
   The personas are told to write only @ and the name.
 
 ## What was run
