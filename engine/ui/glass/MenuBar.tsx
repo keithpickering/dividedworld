@@ -232,13 +232,24 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
    * The current tab is scrolled into view as the page opens, and again whenever the tab changes size while the page settles (the
    * display face loading, the text size taking hold): a position worked out against the first sizes is past the window's edge at
    * the last, at large text. The strip is left alone from the first touch, wheel or key the reader gives it.
+   *
+   * The strip alone moves, by the least that brings the tab whole into it. `scrollIntoView` would move the window as well: the bar is stuck at the
+   * window's top, inside the scroll padding its own height sets (shell.css), so the browser takes the tab for hidden and scrolls the page up (#2922).
    */
   useEffect(() => {
     const current = list.current?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!current) return;
-    const show = (behavior: ScrollBehavior) => current.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior });
-    show(motionReduced() ? 'auto' : 'smooth');
     const strip = list.current!;
+    const show = (behavior: ScrollBehavior) => {
+      const tab = current.getBoundingClientRect();
+      const box = strip.getBoundingClientRect();
+      const start = tab.left - box.left;
+      const end = tab.right - box.right;
+      /* Whole in the strip, or wider than it and over both its edges: there is nothing to bring in. */
+      if ((start >= 0 && end <= 0) || (start <= 0 && end >= 0)) return;
+      strip.scrollTo?.({ left: strip.scrollLeft + (Math.abs(start) < Math.abs(end) ? start : end), behavior });
+    };
+    show(motionReduced() ? 'auto' : 'smooth');
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => show('auto')) : null;
     watch?.observe(current);
     watch?.observe(strip);
