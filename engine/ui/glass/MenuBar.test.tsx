@@ -30,7 +30,7 @@ const BACK = 'Back to the board';
 /* The bar's own links: a group's strip, inside the bar too, is no tab. */
 const tabs = () => within(bar()).getAllByRole('link').filter((a) => !a.closest('.kb-glass-menu-strip')).map((a) => a.textContent?.trim());
 
-/** The strip's geometry, which jsdom does not lay out: a strip 200 wide (or `width`) holding tabs 90 wide every 100, its scroll position kept in `at`. */
+/** The strip's geometry, which jsdom does not lay out: a strip 200 wide (or `width`) holding tabs 90 wide every 100, 50 from the window's edge, its scroll position kept in `at`. */
 function laidOut(width = 200) {
   const at = { left: 0 };
   const scrollTo = vi.fn((o: { left: number }) => { at.left = o.left; });
@@ -50,7 +50,7 @@ function laidOut(width = 200) {
   define('scrollLeft', { get(this: Element) { return isStrip(this) ? at.left : 0; }, set(this: Element, v: number) { if (isStrip(this)) at.left = v; } });
   define('scrollTo', { value: scrollTo, writable: true });
   define('scrollIntoView', { value: scrollIntoView, writable: true });
-  define('getBoundingClientRect', { value(this: Element): DOMRect { return isStrip(this) ? box(0, width) : this.closest('.kb-glass-menu-list') ? box(slot(this) * 100 - at.left, 90) : box(0, 0); } });
+  define('getBoundingClientRect', { value(this: Element): DOMRect { return isStrip(this) ? box(50, width) : this.closest('.kb-glass-menu-list') ? box(50 + slot(this) * 100 - at.left, 90) : box(0, 0); } });
   return { at, slot, scrollTo, scrollIntoView, scrollWindow, restore: () => { for (const r of restores.reverse()) r(); } };
 }
 
@@ -320,45 +320,42 @@ describe('from the Task 1.4 reviews', () => {
     } finally { g.restore(); }
   });
 
-  test('a tab before the strip\'s start is brought to its start, and one already whole in it leaves the strip where it is', async () => {
+  test('a tab before the strip\'s start is brought to its start', async () => {
     const g = laidOut();
     try {
-      const { unmount } = renderInWorld(<MenuBar />, { path: '/characters', seed: signedIn });
-      const mine = await within(bar()).findByRole('link', { name: 'Characters' });
-      const start = g.slot(mine) * 100;
-      unmount();
-      g.at.left = start + 40;
-      g.scrollTo.mockClear();
-      const again = renderInWorld(<MenuBar />, { path: '/characters', seed: signedIn });
-      await within(bar()).findByRole('link', { name: 'Characters' });
-      await waitFor(() => expect(g.at.left).toBe(start));
-      again.unmount();
-      g.at.left = start - 50;
-      g.scrollTo.mockClear();
-      renderInWorld(<MenuBar />, { path: '/characters', seed: signedIn });
-      await within(bar()).findByRole('link', { name: 'Characters' });
-      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-      expect(g.scrollTo).not.toHaveBeenCalled();
-      expect(g.at.left).toBe(start - 50);
+      g.at.left = 10_000;
+      renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+      const settings = await within(bar()).findByRole('link', { name: 'Settings' });
+      await waitFor(() => expect(g.at.left).toBe(g.slot(settings) * 100));
     } finally { g.restore(); }
   });
-});
 
-describe('a tab wider than the strip (large text on a narrow phone)', () => {
-  test('is brought to the strip\'s nearer edge, and is left alone where it already covers the strip', async () => {
+  test('a tab wider than the strip (large text on a narrow phone) is brought to the strip\'s nearer edge', async () => {
     const g = laidOut(60);
     try {
-      const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+      renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
       const settings = await within(bar()).findByRole('link', { name: 'Settings' });
-      const start = g.slot(settings) * 100;
-      await waitFor(() => expect(g.at.left, 'its start at the strip\'s start').toBe(start));
-      unmount();
-      g.at.left = start + 10;
+      await waitFor(() => expect(g.at.left, 'its start at the strip\'s start').toBe(g.slot(settings) * 100));
+    } finally { g.restore(); }
+  });
+
+  /* `past` is how far the strip is scrolled past the tab's start. */
+  test.each([
+    ['whole inside it', 200, -50], ['whole and at its start', 200, 0], ['whole and at its end', 200, -110],
+    ['wider and over both edges', 60, 10], ['wider and at its start', 60, 0], ['wider and at its end', 60, 30],
+  ])('the strip is left where it is with the tab %s', async (_, width, past) => {
+    const g = laidOut(width);
+    try {
+      const first = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+      const at = g.slot(await within(bar()).findByRole('link', { name: 'Settings' })) * 100 + past;
+      first.unmount();
+      g.at.left = at;
       g.scrollTo.mockClear();
       renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
       await within(bar()).findByRole('link', { name: 'Settings' });
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
       expect(g.scrollTo).not.toHaveBeenCalled();
+      expect(g.at.left).toBe(at);
     } finally { g.restore(); }
   });
 });
