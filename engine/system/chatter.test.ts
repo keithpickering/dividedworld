@@ -971,7 +971,10 @@ test('a turn\'s moveThread asks for no thread, in the words or the schema, in ei
     const schema = chatterSchema({ askedTitle: false, offered: [], ruling: { office, conferred: CATALOG } }) as any;
     const params = schema.properties.request.properties.move.properties.params.properties;
     assert.equal('thread' in params, false, `${office}: ${Object.keys(params)}`);
-    assert.deepEqual(params.board, { type: 'string' }, office);
+    const text = { type: 'string' };
+    assert.deepEqual(params, office === 'mod'
+      ? { board: text, predicate: text, param: text, character: text, group: { type: 'string', enum: ['timeout'] }, band: { type: 'string', enum: ['minor', 'moderate', 'severe'] } }
+      : { board: text, into: text, name: text, premise: text, description: text, fallback: text }, office);
     const words = rulingWords({ office, allowance: 1, bank: 1, beat: [{ id: B1, name: 'Games' }], boards: [{ id: B1, slug: 'games' }], daysMost: 3, structuralHoldHours: 24, conferred: CATALOG });
     assert.ok(!/thread \((this|text)|thread's id|, thread or/.test(words), `${office}: ${words}`);
   }
@@ -987,7 +990,9 @@ test('the Boss is given the ids of the boards its moves may name, by address and
   const said = `Boards your moves may name, each by its address and its id: games (${B1}); movies (${B2}). A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`;
   assert.ok(rulingWords({ ...f, office: 'boss', boards }).split('\n').includes(said), rulingWords({ ...f, office: 'boss', boards }));
   assert.ok(!rulingWords({ ...f, office: 'mod', boards }).includes('by its address'));
-  for (const none of [undefined, []]) assert.ok(!rulingWords({ ...f, office: 'boss', ...(none ? { boards: none } : {}) }).includes('by its address'));
+  const listed = rulingWords({ ...f, office: 'boss', boards });
+  for (const none of [undefined, []]) assert.equal(rulingWords({ ...f, office: 'boss', ...(none ? { boards: none } : {}) }), listed.replace(`${said}\n`, ''), 'with no board to list, the words are the same without the line');
+  assert.ok(listed.includes('A board is named by its id, as you were shown it; a field the kind does not use is written blank.'));
   const many = rulingWords({ ...f, office: 'boss', boards: Array.from({ length: 51 }, (_, i) => ({ id: B1, slug: `b${String(50 - i).padStart(2, '0')}` })) });
   assert.ok(many.includes(`b49 (${B1}). `) && !many.includes('b50'), many);
 });
