@@ -30,7 +30,7 @@ test('the pass rule keeps the choice and takes a pass with no words, and the pla
 
 test('the pass is worded once, and a staff turn is told a request is never passed over', () => {
   const plain = passWords('IGNORES.', false);
-  assert.ok(plain.startsWith('You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Most of the time you answer. Whom you pass over: IGNORES.'), plain);
+  assert.ok(plain.startsWith('You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Whom you pass over: IGNORES. When that fits'), plain);
   assert.ok(!plain.includes('request'));
   assert.ok(passWords('IGNORES.', true).includes('a request is always answered, never passed over'));
 });

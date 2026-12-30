@@ -706,7 +706,7 @@ const LAST_LINES: Readonly<Record<LastWord, string>> = {
 /** What a persona that may pass is told, in one place. `staff`: the turn is offered a ruling as well, so a request is never passed over. */
 export function passWords(ignores: string, staff: boolean): string {
   return [
-    `You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Most of the time you answer. Whom you pass over: ${ignores}`,
+    `You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Whom you pass over: ${ignores} When that fits whoever called for you, or what they said, pass. When it does not, or you are not sure, answer: most of the time you do.`,
     `Put "reply" or "pass" in "choice". On a pass, leave "words" empty.${staff ? ' A post that asks staff for something is a request, and a request is always answered, never passed over.' : ''}`,
   ].join('\n');
 }
