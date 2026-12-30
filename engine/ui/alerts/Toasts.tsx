@@ -88,7 +88,9 @@ async function read(api: KayfaApi, a: Arrival, base: Pick<WordsContext, 'instanc
   const acts = new Map<Id, Act>();
   const names = new Map<Id, string>();
   const staff = new Set<Id>();
-  let row: Alert = { kind: a.kind, sub: a.sub, act: a.act, character: a.character, at: a.at, thread: null, name: null, title: null, count: a.count ?? null };
+  /* New Turns are announced on `reach` as a `tally` (write_roster_entry, 0455), and their row in Alerts is a `roster`: the toast says that row's words. */
+  const sub = a.kind === 'seasonNews' && a.sub === 'tally' ? 'roster' : a.sub;
+  let row: Alert = { kind: a.kind, sub, act: a.act, character: a.character, at: a.at, thread: null, name: null, title: null, count: a.count ?? null };
   try {
     if (a.kind === 'update' && a.act !== null) {
       const update = (await api.updates()).find((u) => u.act === a.act);
