@@ -1004,6 +1004,20 @@ describe('the hidden website field and the time on the page', () => {
     });
   });
 
+  test('the address cannot be changed while a code is being asked for, so the code is checked against the address it went to', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      open(w, 'sign-in', '/sign-in', 'open');
+      await pass(500);
+      expect(screen.getByLabelText('Email address')).not.toHaveAttribute('readonly');
+      await press('known@example.test');
+      expect(screen.getByLabelText('Email address')).toHaveAttribute('readonly');
+      await pass(1500);
+      fireEvent.click(screen.getByRole('button', { name: 'Use another address' }));
+      expect(screen.getByLabelText('Email address')).not.toHaveAttribute('readonly');
+    });
+  });
+
   test('leaving the page during the wait sends nothing', async () => {
     await stilled(async (press, pass) => {
       const w = world('open');

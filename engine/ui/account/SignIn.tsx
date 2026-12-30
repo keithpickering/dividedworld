@@ -239,7 +239,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
               : 'No password. We email you a code and a link; either one signs you in.'}</p>
             <label className="kb-acct-row kb-acct-field">
               <span className="kb-acct-row-label">Email address</span>
-              <input className="kb-acct-input" type="email" name="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} {...tie('email')} />
+              <input className="kb-acct-input" type="email" name="email" autoComplete="email" readOnly={busy === 'sending'} value={email} onChange={(e) => setEmail(e.target.value)} {...tie('email')} />
             </label>
             {asksInvite && (
               <label className="kb-acct-row kb-acct-field">
