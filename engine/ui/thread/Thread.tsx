@@ -45,7 +45,7 @@ import { Composer, SystemBoardNote, type ComposerHandle } from '../composer/Comp
 import { useKayfa } from '../context.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { isPost } from '../../rules/types.ts';
-import type { Act, BoardName, Character, DemandProgress, EffectState, Id, MoveEnd, MoveNow, PageOrigin, Rewind, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
+import type { Act, BoardName, Character, DemandProgress, EffectState, Id, MoveEnd, MoveNow, PageOrigin, Rewind, ThreadListener, ThreadPage, ThreadSummary, Seen, Visit } from '../data/api.ts';
 import { pageList, useIsAdmin } from '../mini.tsx';
 import { useBoot } from '../boot.tsx';
 import { GlassHostCtx } from '../frame/glass-host.ts';
@@ -67,6 +67,7 @@ import { FollowControl } from './Follow.tsx';
 import { ActArticle, BoardCardLine, quoteStopped, ThreadHead } from './Post.tsx';
 import { SelectionQuote } from './SelectionQuote.tsx';
 import { ThreadCtx, type ThreadContext, type Under, type Veiled } from './context.ts';
+import { mergeSeen, seenOf } from './seen.tsx';
 import { text } from './lines.tsx';
 import { createMine } from '../reactions/mine.ts';
 import { spunCount, spunLoader, type Spun } from '../spin/spun.ts';
@@ -361,6 +362,18 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (moved) bump((n) => n + 1);
   }, []);
 
+  /* Who passed over each post, as the pages read so far and the channel said (thread/seen.tsx): only added to, by Act. A post whose rows did not change keeps its list. */
+  const seenHeld = useRef(new Map<Id, readonly Seen[]>());
+  const [seenTick, setSeenTick] = useState(0);
+  const takeSeen = useCallback((rows: readonly Seen[]) => {
+    let moved = false;
+    for (const row of rows) {
+      const held = seenHeld.current.get(row.post) ?? [];
+      const next = mergeSeen(held, [row]);
+      if (next !== held) { seenHeld.current.set(row.post, next); moved = true; }
+    }
+    if (moved && mounted.current) setSeenTick((n) => n + 1);
+  }, []);
   /* Each post's latest visit as the pages read so far carried it (Visit.tsx); a visit that changed on a page read again redraws the posts. */
   const visitsHeld = useRef(new Map<Id, Visit>());
   /* The same visits by the outcome posts that answer them (`Visit.answers`): an outcome post on this page carries the mark of a visit whose post may be on another. */
@@ -519,6 +532,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
    */
   const absorb = useCallback((page: ThreadPage, ticket: number): ThreadPage => {
     takeMoves(page.moves);
+    takeSeen(page.seen ?? []);
     const said = reveals(page.people.flatMap((p) => p.reveals), page.people.flatMap((p) => p.turns), [...page.people.flatMap((p) => p.placements), ...placedLive()]);
     const ownVeiled = new Set(page.veiled.map((v) => v.post));
     const shownAs = new Map([...page.acts, ...page.above.map((x) => x.act), ...page.kept.map((x) => x.act)].map((a) => [a.id, a.character] as const));
@@ -692,7 +706,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (back.size === 0) return page;
     const acts = [...page.acts, ...[...back.values()].filter((a) => !onPage.has(a.id))].sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0));
     return { ...page, acts, cut: page.cut.filter((c) => !back.has(c.seq)) };
-  }, [api, instance.cards, tallies, mine, plays, polls, originPlays, originPolls, veils, putNested, dropNested, latestLock, ensurePeople, takeMoves, placedLive, returnsFor]);
+  }, [api, instance.cards, tallies, mine, plays, polls, originPlays, originPolls, veils, putNested, dropNested, latestLock, ensurePeople, takeMoves, takeSeen, placedLive, returnsFor]);
 
   /* The first page: from the document, before the first render, so the first frame is whole. */
   /* What the thread showed and knew of when the reader left for the glass, when Back brought them here; the first page only. */
@@ -1066,6 +1080,12 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       onAct(a) {
         /* A draw or a wash is no post and no line of the thread: the surface it is on is told on its own event (`onSurface`). */
         if (a.kind === 'draw' || a.kind === 'wash') return;
+        /* A persona's pass is no place in the thread either: it joins the post's eye, once the persona is known by name. One for a post not on screen is held until it is. */
+        if (a.kind === 'seen') {
+          const row = seenOf(a);
+          if (row !== null) void ensurePeople([row.by]).then(() => takeSeen([row])).catch(quietly);
+          return;
+        }
         if (a.kind === 'announce' && a.character !== null) void relearnTurns(a.character).catch(quietly);
         if (a.kind === 'placement' && a.payload.verdict === 'placed' && a.targetActId !== null) void adopted(a.targetActId, a.createdAt, a.id).catch(quietly);
         /* A move landing, ending or kept is read into the moves the bands draw from (`heardMove`); the Act then goes its way into the thread. */
@@ -1200,7 +1220,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     };
     const off = api.subscribeThread(thread, listener);
     return () => { off(); joined.current.thread = false; };
-  }, [api, thread, ensurePeople, enter, hearReturn, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns, heardMove, adopted]);
+  }, [api, thread, ensurePeople, enter, hearReturn, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns, heardMove, adopted, takeSeen]);
 
   /* A play beyond a post is announced on `reach`, which every signed-in page hears, since it is played from a post in some other thread
      as often as this one (a character's) and on The System's announcements thread (a board's). This page keeps the plays whose target it
@@ -1302,6 +1322,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const canReply = systemBoard === false;
   /* The HUD's Reveal starts on this thread, except on The System's board (and until the board is known), where a meta act is not made. It is cleared when the screen goes. */
   useShowOpenThread(systemBoard === false && feed.summary ? { id: thread, title: feed.summary.title, board: feed.summary.board } : null);
+  const seenByPost = useMemo<ReadonlyMap<Id, readonly Seen[]>>(() => new Map(seenHeld.current), [seenTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const visits = useMemo<ReadonlyMap<Id, Visit>>(() => new Map(visitsHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const answered = useMemo<ReadonlyMap<Id, Visit>>(() => new Map(answersHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const authorOf = useMemo<ReadonlyMap<Id, Id | null>>(() => new Map(authorsHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1330,8 +1351,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   }, [api, holdsNomination, staffTry]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, catchUp, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, catchUp, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, seen: seenByPost, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, seenByPost, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
   /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */

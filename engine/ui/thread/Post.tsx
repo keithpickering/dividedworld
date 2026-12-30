@@ -42,6 +42,7 @@ import { SpunInto } from '../spin/SpunInto.tsx';
 import { ReactionRowScope, Reactions } from '../reactions/Reactions.tsx';
 import { useLooseReactions } from './loose.ts';
 import { useBylineNow } from './byline.ts';
+import { SeenEye } from './seen.tsx';
 import { lowerFirst } from '../copy-words.ts';
 import { cardNameOf } from '../../rules/card-names.ts';
 import { useKayfa } from '../context.tsx';
@@ -413,7 +414,7 @@ const PostArticle = memo(function PostArticle({ act, person, own: author, layout
   /** The post's own author's postbit, where `person` is the one it is drawn under (a rewind's stand-in). */
   readonly own: PostbitPerson | undefined; readonly cut?: Cut | undefined;
 }) {
-  const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, knowAgain, visits, answered, authorOf } = useThread();
+  const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, personOf, summary, know, knowAgain, seen, visits, answered, authorOf } = useThread();
   const { api, ui, instance, settings: { systemEnabled } } = useKayfa();
   const ref = useRef<HTMLElement>(null);
   const narrow = useNarrow();
@@ -587,6 +588,8 @@ const PostArticle = memo(function PostArticle({ act, person, own: author, layout
           <header className="kb-act-meta" data-kb-cell="line">
             <time dateTime={act.createdAt} title={when(act.createdAt)}>{when(act.createdAt, narrow, api.now())}</time>
             {!folding && <RowMarks />}
+            {/* The personas that passed over the post (thread/seen.tsx), just left of the number; only this row has it, so a post under a band holds one eye. */}
+            {(act.kind === 'post' || act.kind === 'spin') && <SeenEye plays={plays} post={act.id} rows={seen?.get(act.id)} person={person?.character} nameOf={(by) => personOf?.(by)?.character.name} />}
             <Link className="kb-act-number" to={href} aria-label={`Permalink to post #${seq}`}>#{seq}</Link>
           </header>
         )}

@@ -381,6 +381,8 @@
   --kb-icon-hi: var(--kb-bg);
   --kb-icon-line: var(--kb-fg);
   --kb-icon-hot: var(--kb-fg);
+  /* The seen mark's eye on a post's date row (thread/SeenMark.tsx): the row's own gray. */
+  --kb-icon-eye: var(--kb-muted);
   /* The footer's 80x15 badges. */
   --kb-badge-a: var(--kb-fg);
   --kb-badge-a-fg: var(--kb-bg);
