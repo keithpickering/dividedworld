@@ -15,8 +15,8 @@
  * One tab stop; the arrow keys call `step` over those boxes, so they move as the grid looks, into the quadrant
  * beside, above or below (the card kinds are reached like any kind), Home and End to the first and last. A held Enter
  * presses a kind once at most: its repeats do nothing until the key has been let go. Where the window has the popover's room (its
- * 540px with the phone's 16px gutters) the picker opens by its post; in a narrower window (a phone)
- * it is a sheet above the HUD. The overlay holds focus and Tab, closes on Esc, Close or a
+ * 540px with the phone's 16px gutters, and by its post the height for a whole row of reactions) the picker opens by its post; in a
+ * narrower or shorter window (a phone, either way up) it is a sheet above the HUD, or over it where the room above it is too short as well. The overlay holds focus and Tab, closes on Esc, Close or a
  * press on the dimmed page, and returns focus to React; a choice made closes it at once (it starts the row's grace, which sends nothing yet).
  * A kind the player has already sent is aria-disabled and not disabled: the arrow keys reach it, and a press shows the glass tooltip
  * "Reactions can't be taken back." and leaves the picker open. A pending kind is drawn as theirs, and a press on it undoes it. The first time it opens, the grid tip is drawn over it (engine/ui/tips).

@@ -348,6 +348,12 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
 }
 
 /**
+ * Whether a strip is the post's own, the one a form asked for opens on: it stands on the post's date row, or on its fold bar while the row folds
+ * (thread/fold.tsx `FoldedRow`). A card that lifts the post out of its thread draws the same strip again, and that one's Lens is its own.
+ */
+const takesAsk = (strip: Element | null): boolean => strip?.closest('header.kb-act-meta, .kb-fold-bar') != null;
+
+/**
  * The strip, where a post's date row holds it, and the Lens its marks open (Lens.tsx): a mark opens it on its tab, "+N" on the
  * first kind it hides, and the same mark again closes it. One Lens is open on a page, so a strip subscribes to whether it is
  * the one and is redrawn for its own opening and closing alone.
@@ -373,11 +379,11 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   readonly modPronouns?: PronounSet;
   /** Spin a thread from one of the visit's Acts: the Lens has closed. */
   readonly onSpinAct?: (act: Id, name: string, opener: HTMLElement) => void;
-  /** A form the post asked for (Report in its foot links, Appeal in its visit's tab): this strip's Lens opens on it, each new ask (`n`) once. */
+  /** A form the post asked for (Report in its foot links, Appeal in its visit's tab): this strip's Lens opens on it, each new ask (`n`) once, wherever the post holds the strip (`takesAsk`). */
   readonly ask?: FormAsk | null;
   /** The post's Report to admins, offered at the foot of its Lens (the conduct plan, Task 6). */
   readonly reportTo?: ReportTo;
-  /** Set to this strip's Lens owner while the strip is on the post's date row, the one strip a form asked for opens on, and null otherwise: the post reads it to sound a press as the store will toggle it. */
+  /** Set to this strip's Lens owner while the strip is on the post's date row or its fold bar, the one strip a form asked for opens on (`takesAsk`), and null otherwise: the post reads it to sound a press as the store will toggle it. */
   readonly askOwner?: { current: string | null };
 }) {
   const owner = useId();
@@ -396,18 +402,18 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
     store.toggle({ owner, card: kind, opener });
   }, [store, owner, cue]);
   const strip = useCallback(() => anchor.current, []);
-  /* A form asked for: only the strip on the post's date row opens it (a card that lifts the post out of its thread draws the same strip again, and its Lens is its own). */
+  /* A form asked for: only the post's own strip opens it (`takesAsk`). */
   const asked = useRef(0);
   /* Read on every draw, not once: the strip is one node that a row's fold moves between the date row and the bar (thread/fold.tsx `FoldedRow`), and the post draws it again as it moves. */
   useLayoutEffect(() => {
-    if (askOwner === undefined || anchor.current?.closest('header.kb-act-meta') == null) return;
+    if (askOwner === undefined || !takesAsk(anchor.current)) return;
     askOwner.current = owner;
     return () => { if (askOwner.current === owner) askOwner.current = null; };
   });
   useEffect(() => {
     if (ask === null || ask.n === asked.current) return;
     asked.current = ask.n;
-    if (anchor.current?.closest('header.kb-act-meta') == null) return;
+    if (!takesAsk(anchor.current)) return;
     store.toggle({ owner, card: ask.form.kind, opener: ask.opener });
   }, [ask, store, owner]);
   const form = ask !== null && open?.card === ask.form.kind ? ask.form : undefined;

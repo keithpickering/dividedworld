@@ -605,7 +605,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   padding: 0;
 }
 
-/* In a window without the popover's room (a phone): a sheet above the HUD (Overlay.tsx), the kinds two across. Its text takes the roles' phone sizes by itself. */
+/* In a window without the popover's room, across or down (a phone, either way up): a sheet above the HUD, or over it where that is too short (Overlay.tsx), the kinds two across. Its text takes the roles' phone sizes by itself. */
 .kb-glass-dialog.kb-picker[data-kb-place='sheet'] {
   width: auto;
   --kb-dialog-pad-x: 16px;

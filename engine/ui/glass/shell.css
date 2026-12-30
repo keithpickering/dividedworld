@@ -800,7 +800,7 @@
 :where(:root[data-kb-layout='phone']) :is(.kb-glass-dialog, .kb-glass-dialog-scroll) > .kb-glass-dialog-bar:has(> .kb-glass-dialog-titles) > .kb-glass-dialog-close { grid-column: 2; grid-row: 1 / span 2; z-index: 2; }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-kicker { font-size: var(--kb-glass-type-label-size); letter-spacing: var(--kb-glass-tracking-wide); }
 
-/* An overlay opened by an anchor (Overlay.tsx places it): out of the middle of the window, at the anchor on the Main board's layout, a sheet on the HUD on the Phone board's. */
+/* An overlay opened by an anchor (Overlay.tsx places it): out of the middle of the window, at the anchor where the window has the room, else a sheet on the HUD, or over it where the room above it is too short. */
 .kb-glass-overlay[data-kb-anchored] {
   display: block;
   padding: 0;
