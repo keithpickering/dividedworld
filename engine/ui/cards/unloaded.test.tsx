@@ -167,6 +167,7 @@ describe('an effect that covers the words and did not load', () => {
     act(() => { flip(); });
     expect(words(area)).not.toBe(before);
     await waitFor(() => expect(words(area)).toHaveAttribute('data-kb-unloaded'));
+    expect(before).not.toHaveAttribute('data-kb-unloaded');
   });
 
   test('one whose code arrived and then threw is covered too, and does not say that it did not load', async () => {

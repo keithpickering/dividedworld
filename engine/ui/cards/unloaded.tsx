@@ -159,7 +159,7 @@ export function EffectGuard({ ui, plays, released, reach, words, undrawn, childr
   /** Names the card as not drawn on its post, and answers what takes that back: for a live effect on the post's own reach alone. */
   readonly undrawn?: (() => () => void) | undefined;
 }) {
-  /* A play beyond the post covers none of its words, and a reader released from every play has nothing left to go around. A play that is over is not among `plays`. */
+  /* A play beyond the post covers none of its words, and a reader released from every play has nothing left to go around. A play an admin ended, a trap caught or another card cut is not among `plays`; a post play's own `ends` is the effect's to read. */
   const play = reach === 'post' && hidesWords(ui) ? plays.find((p) => !released.has(p.id)) : undefined;
   const bare = ui && undrawn ? <Bare card={ui.key} undrawn={undrawn}>{words}</Bare> : words;
   return <LoadGuard instead={ui && play ? <PostCover {...say} card={ui.key} play={play}>{words}</PostCover> : bare}>{children}</LoadGuard>;
