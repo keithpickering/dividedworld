@@ -175,3 +175,17 @@ test('a board given by the name or the address the prompt lists it by, or with i
   const twins = { ...t.facts, boards: [{ id: GENERAL, name: 'Twin' }, { id: ARTS, name: 'twin' }] };
   assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: moveTo('Twin') }, twins).request?.ruling, 'confer');
 });
+
+/* ---- what the second paid run found: every punishment a Mod granted came with no board ---- */
+
+test('a Mod\'s move cannot leave out its board, which every move of a Mod\'s needs; the Boss may, since a new board has none', () => {
+  const t = turn('mod', [GARY, LOU]);
+  assert.match(t.message + t.system, /A conferGroup move .* and board \(one of your beat\)/);
+  // The answer the second run gave four times: right in everything but the board, and passed up for it.
+  const { board: _, ...boardless } = (punish(t, 'Lakitu Lou') as any).params;
+  assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: { ...(punish(t, 'Lakitu Lou') as any), params: boardless } }, t.facts).request?.ruling, 'confer');
+  const params = (office: 'mod' | 'boss', conferred: typeof GROUPS | [] = GROUPS) => (chatterSchema({ askedTitle: false, offered: [], ruling: { office, conferred } }) as any).properties.request.properties.move.properties.params;
+  assert.deepEqual(params('mod').required, ['board']);
+  assert.deepEqual(params('mod', []).required, ['board']);
+  assert.equal(params('boss').required, undefined);
+});

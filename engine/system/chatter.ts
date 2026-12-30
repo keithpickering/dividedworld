@@ -169,7 +169,8 @@ function requestSchema({ office, conferred, answering }: OfferedRuling): Record<
         type: 'object',
         properties: {
           kind: { type: 'string', enum: [...requestKinds(office, conferring)] },
-          params: { type: 'object', properties: params, additionalProperties: false },
+          // Every move of a Mod's names a board, as its other schema has it (`MOVE_SCHEMA` in judgment.ts): left optional, a punishment came without one each time. A board the Boss creates has none to name.
+          params: { type: 'object', properties: params, ...(office === 'mod' ? { required: ['board'] } : {}), additionalProperties: false },
           expires_in_hours: { type: 'number' },
           why: text,
           // Optional: the post the move lands with, in the speaker's own voice; blank is none, and the move lands with the speaker's stock line (`repairLandingLine` trims it).
