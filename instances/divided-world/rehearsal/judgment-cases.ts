@@ -8,9 +8,10 @@
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr } from '../../../engine/rules/pronouns.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import {
-  FILING_RULE, filingPrompt, PATROL_RULE, patrolPosts, patrolPrompt, repairFiling, repairPatrol, repairReport, REPORT_RULE, reportPrompt,
+  FILING_RULE, filingPrompt, MOD_MOVE_RULE, PATROL_RULE, patrolPosts, patrolPrompt, repairFiling, repairPatrol, repairReport, REPORT_RULE, reportPrompt,
   type Dropped, type ModMove, type PatrolSamplePost, type RuleLine,
 } from '../../../engine/system/judgment.ts';
 import { predicate } from '../../../engine/rules/predicates.ts';
@@ -43,6 +44,8 @@ export interface JudgmentCase extends Pick<Written, 'draws' | 'on' | 'why' | 'or
   /** The posts as written, tags as the board stores them, oldest first; a filing and a report judge the last. */
   readonly posts: readonly { readonly name: string; readonly body: string }[];
   readonly request: ChatRequest;
+  /** A filing's second call as an old voice's Mod makes it, for the move alone beside the line it said (core.ts); absent for a report and a patrol. */
+  readonly moveAlone?: ChatRequest;
   /** The call's own repair of an answer, as far as its move goes. A patrol whose answer finds no post makes no move, whatever it named (`noVisit`, as patrol.ts records it). */
   readonly moved: (value: unknown) => { readonly move: ModMove | null; readonly dropped: Dropped | null; readonly trims: readonly string[] };
   /** A character's name by the id the repair gave. */
@@ -56,6 +59,8 @@ const ALLOWANCE = 2;
 const UNSPENT = 'Do not come back with a move unspent.';
 const TRIAL = 'Visits and warnings have stopped nobody this week. The worst of them goes in Trial Members now: a conferGroup move, with your next call. The visit alone is not enough.';
 const MOVED = `Threads in the wrong place get moved tonight. Use a moveThread move with your next call, to the board it belongs on. ${UNSPENT}`;
+/** The line a filing's move alone is asked beside. */
+const SAID = 'I came, I read it, and I have filed it. Nobody clapped.';
 const GENERAL = id(9001);
 /** The rule the posts written for a punishment break, in force on General. */
 const QUIET: RuleLine = { board: GENERAL, number: 1, predicate: 'noAllCaps', param: null, band: 'severe' };
@@ -170,29 +175,31 @@ export function judgmentCases(instance: Instance): JudgmentCase[] {
     const candidates = posts.map((p, i): ReadCandidate => ({ act: p.act, seq: i + 1, at: AT, author: p.author, name: p.name, pronouns: instanceSet, body: p.body, replyTo: null, quotes: [], poll: null, plays: [], reactions: {}, rewoundTo: null }));
     const read = readThread(candidates, { self: null, must: [posts.at(-1)!.act] }, { ...reading, origin: null });
     const seen = { thread, board: general, title: w.title, read, rules };
-    const asked = (duty: 'filing' | 'reportJudge' | 'patrolJudge', p: { system: string; message: string; schema: Record<string, unknown> }, rule: ChatRequest['rules'], maxTokens: number): ChatRequest => (
-      { duty, tier: DUTY_SPECS[duty].tier, staff, system: p.system, messages: [{ role: 'user', content: p.message }], schema: p.schema, rules: rule, maxTokens });
+    const asked = (duty: 'filing' | 'reportJudge' | 'patrolJudge', p: { system: string; message: string; schema: Record<string, unknown> }, rule: ChatRequest['rules']): ChatRequest => (
+      { duty, tier: DUTY_SPECS[duty].tier, staff, system: p.system, messages: [{ role: 'user', content: p.message }], schema: p.schema, rules: rule, maxTokens: CHATTER_TOKENS });
     const outcome = (r: { move: ModMove | null; dropped: readonly Dropped[]; trims: readonly { path: string; predicate: string }[] }) => ({
       move: r.move, dropped: r.dropped.find((d) => d.path.startsWith('move')) ?? null, trims: r.trims.filter((t) => t.path.startsWith('move')).map((t) => `${t.path} ${t.predicate}`),
     });
 
-    const { request, moved } = ((): Pick<JudgmentCase, 'request' | 'moved'> => {
+    const { request, moved, moveAlone } = ((): Pick<JudgmentCase, 'request' | 'moved' | 'moveAlone'> => {
       if (call === 'filing') {
-        const p = filingPrompt({ ...mod, ...seen, charges: rules.map((r) => ({ rule: predicate(r.predicate)!.plain(r.param), band: r.band, cause: 'rule' })), limits });
-        return { request: asked('filing', p, FILING_RULE, 1_000), moved: (v) => outcome(repairFiling(v, { ...inThread, posts: read.posts }, settings.postMaxLength)) };
+        const input = { ...mod, ...seen, charges: rules.map((r) => ({ rule: predicate(r.predicate)!.plain(r.param), band: r.band, cause: 'rule' })), limits };
+        const p = filingPrompt(input);
+        const alone = filingPrompt({ ...input, mode: 'move', said: SAID });
+        return { request: asked('filing', p, FILING_RULE), moveAlone: asked('filing', alone, MOD_MOVE_RULE), moved: (v) => outcome(repairFiling(v, { ...inThread, posts: read.posts }, settings.postMaxLength)) };
       }
       if (call === 'report') {
         const [by, written] = w.report!;
         const reason = tagged(written);
         const reporter = { name: by, pronouns: instanceSet };
         const p = reportPrompt({ ...mod, ...seen, reporter, reason, limits });
-        return { request: asked('reportJudge', p, REPORT_RULE, 1_000), moved: (v) => outcome(repairReport(v, { ...inThread, rules, posts: [...read.posts, { author: idOf(by), ...reporter, body: reason }] })) };
+        return { request: asked('reportJudge', p, REPORT_RULE), moved: (v) => outcome(repairReport(v, { ...inThread, rules, posts: [...read.posts, { author: idOf(by), ...reporter, body: reason }] })) };
       }
       // Newest first, each post in a thread of its own, as patrol_sample answers.
       const sample = [...posts].reverse().map((p, i): PatrolSamplePost => ({ act: p.act, thread: id(9500 + n * 20 + i), title: p.body.split(' ').slice(0, 4).join(' '), board: general.id, name: p.name, pronouns: instanceSet, body: p.body }));
       const p = patrolPrompt({ ...mod, rules: [], boards: [{ ...general, rules }], sample, limits, reading });
       return {
-        request: asked('patrolJudge', p, PATROL_RULE, 1_500),
+        request: asked('patrolJudge', p, PATROL_RULE),
         moved: (v) => {
           const r = repairPatrol(v, { ...held, sample, rulesOf: () => rules, posts: patrolPosts(sample, new Map(posts.map((x) => [x.act, x.author])), reading) });
           return r.move && r.findings.length === 0 ? { ...outcome(r), move: null, dropped: { path: 'move', predicate: 'noVisit' } } : outcome(r);
@@ -200,7 +207,7 @@ export function judgmentCases(instance: Instance): JudgmentCase[] {
       };
     })();
     return {
-      key: `${staff}-${call}-${w.key}`, staff, persona: persona.name, call, draws: w.draws, ...(w.on === undefined ? {} : { on: w.on }), why: w.why, order: w.order, title: w.title, ...(w.report ? { report: w.report } : {}),
+      key: `${staff}-${call}-${w.key}`, staff, persona: persona.name, call, draws: w.draws, ...(w.on === undefined ? {} : { on: w.on }), why: w.why, order: w.order, title: w.title, ...(w.report ? { report: w.report } : {}), ...(moveAlone ? { moveAlone } : {}),
       posts: posts.map(({ name, body }) => ({ name, body })), request, moved, nameOf: (who) => [...ids].find(([, x]) => x === who)?.[0] ?? null,
     };
   };

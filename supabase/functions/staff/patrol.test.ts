@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { PATROLS_PER_RUN, runPatrols, runPatrolsAfterFilings } from './patrol.ts';
 import { RUN_BUDGET_MS } from './core.ts';
 import { TransportError } from '../_shared/rpc.ts';
@@ -129,6 +130,7 @@ test('a due patrol is judged once on the patrolJudge duty, light tier, as the Mo
   const c = m.chats[0]!;
   assert.equal(c.duty, 'patrolJudge');
   assert.equal(c.tier, 'light');
+  assert.equal(c.maxTokens, CHATTER_TOKENS);
   assert.equal(c.staff, MON);
   assert.ok(c.rules);
   assert.deepEqual(d.of('patrol_sample'), [{ boards: [GAMES], most: dividedWorld.settings.modBots.patrolSample, pool: dividedWorld.settings.modBots.patrolPool, seed: 1 }], 'the call carries the pool and the claimed patrol\'s id, so a retry of the patrol draws the same sample');

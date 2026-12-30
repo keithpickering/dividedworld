@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { FILINGS_PER_RUN, RUN_BUDGET_MS, learnMod, runFilings } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
@@ -173,7 +174,7 @@ test('a due visit is filed with the Mod\'s line: one light-tier filing call nami
   const c = m.chats[0]!;
   assert.equal(c.duty, 'filing');
   assert.equal(c.tier, 'light');
-  assert.equal(c.maxTokens, 1_000, 'a chat filing keeps its cap');
+  assert.equal(c.maxTokens, CHATTER_TOKENS, 'the model\'s thinking counts against the cap, so the answer has the room a post has');
   assert.equal(c.staff, MON);
   assert.ok(c.rules);
   assert.match(c.system, /Crack down on bumping in Games\./, 'the Boss\'s order');
@@ -355,6 +356,7 @@ test('an old-voice persona\'s line is a raw completion, and its move a chat call
   assert.equal(m.completions[0]!.maxTokens, 400);
   assert.equal(m.chats.length, 1, 'the move is a second, chat call');
   assert.equal(m.chats[0]!.duty, 'filing');
+  assert.equal(m.chats[0]!.maxTokens, CHATTER_TOKENS);
   assert.match(m.chats[0]!.messages[0]!.content, /Hey, quit it with the double posting/, 'it is shown the line it said');
   assert.deepEqual(Object.keys((m.chats[0]!.schema as { properties: object }).properties), ['move']);
   assert.deepEqual(d.of('file_visit'), [{ visit_act: V1, line: 'Hey, quit it with the double posting' }]);

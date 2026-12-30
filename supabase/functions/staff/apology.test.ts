@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { runApologies, runApologiesAfterFilings } from './apology.ts';
 import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
@@ -60,6 +61,7 @@ test('one call is made (models.chat retries transport itself): an answer is acce
   assert.equal(m.chats.length, 1);
   assert.equal(m.chats[0]!.duty, 'apologyJudge');
   assert.equal(m.chats[0]!.staff, MON);
+  assert.equal(m.chats[0]!.maxTokens, CHATTER_TOKENS);
   assert.deepEqual(ruled(d), [{ in_apology: 7, verdict: 'accepted', ruling: 'Fine. Go.' }]);
   assert.equal(d.calls.find((c) => c.fn === 'record_staff_call')!.args.record.calls, 1);
   assert.equal(out.status, 'ok');

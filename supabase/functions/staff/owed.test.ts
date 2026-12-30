@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { runOwedLines, runOwedLinesAfterFilings } from './owed.ts';
 import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
@@ -65,6 +66,7 @@ test('a line is voiced: one light call with staff set, recorded, then paid with 
   assert.equal(m.chats.length, 1);
   assert.equal(m.chats[0]!.duty, 'standingOrderLine');
   assert.equal(m.chats[0]!.staff, MON);
+  assert.equal(m.chats[0]!.maxTokens, CHATTER_TOKENS);
   assert.deepEqual(paid(d), [{ owed: 7, body: 'It is met. Moving on.' }]);
   const rec = d.calls.find((c) => c.fn === 'record_staff_call')!.args;
   assert.equal(rec.duty, 'standingOrderLine');

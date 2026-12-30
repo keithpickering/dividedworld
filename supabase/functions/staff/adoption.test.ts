@@ -4,6 +4,7 @@
  */
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { FILES_PER_RUN, STALE_PER_RUN, runAdoptions, runAdoptionsAfterFilings } from './adoption.ts';
 import { instance } from '../_shared/instance.ts';
 import { RUN_BUDGET_MS } from './core.ts';
@@ -115,6 +116,7 @@ test('the agency speaks in its own prompt with no office premise, and a Boss wit
   assert.ok(agency.chats[0]!.system.startsWith(AGENCY.selfPrompt));
   assert.ok(!agency.chats[0]!.system.includes(instance.system.offices.boss.premise));
   assert.equal(agency.chats[0]!.staff, AGENCY.key);
+  assert.equal(agency.chats[0]!.maxTokens, CHATTER_TOKENS);
 
   const boss = setup({ judge: BOSS.key });
   await boss.run();
