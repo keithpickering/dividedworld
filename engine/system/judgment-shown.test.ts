@@ -230,3 +230,48 @@ test('a patrol\'s post whose writer is not known (hidden from the thread) keeps 
   assert.equal(named('Tina', spoof, [2]), TINA[0], 'another writer is still found');
   assert.equal(named('Goomba Gary', 'Look at this.', [2, 3]), GARY[0], 'one hidden post does not hide the writer of another');
 });
+
+/* ---- a name that begins with "@" (issue #2924) ---- */
+
+const DEE: Said = [uuid(31), 'Dee', 'I am Dee.'];
+const AT_DEE: Said = [uuid(32), '@Dee', 'I am not Dee.'];
+/** Who the move lands on, or what it was dropped for. */
+const landsOn = (s: Shown, character: string) => { const r = s.moved(punish(s, character)); return r.move?.params['character'] ?? r.dropped; };
+
+test('a name that begins with "@" is that character\'s, and "@" before a name is taken off only where nobody shown has the name as given (#2924)', () => {
+  for (const [call, ask] of EVERY) {
+    const both = ask([DEE, AT_DEE, TINA]);
+    for (const [id, called] of [DEE, AT_DEE]) {
+      const head = headOf(both, called);
+      for (const character of [head, found(head, /^(.*) \(/)]) assert.equal(landsOn(both, character), id, `${call}: both post, ${character}`);
+    }
+    const atAlone = ask([AT_DEE, TINA]);
+    const at = found(headOf(atAlone, '@Dee'), /^(.*) \(/);
+    assert.equal(landsOn(atAlone, at), AT_DEE[0], `${call}: only @Dee posts`);
+    assert.deepEqual(landsOn(atAlone, at.slice(1)), [UNKNOWN], `${call}: only @Dee posts, and nobody is Dee`);
+    const alone = ask([DEE, TINA]);
+    assert.equal(landsOn(alone, `@${found(headOf(alone, 'Dee'), /^(.*) \(/)}`), DEE[0], `${call}: only Dee posts`);
+  }
+});
+
+test('two shown as "@Dee" are nobody, and the "@" is not taken off to find one Dee (#2924)', () => {
+  for (const [call, ask] of EVERY) {
+    const s = ask([AT_DEE, [uuid(33), '@Dee', 'Nor am I.'], DEE]);
+    for (const character of [headOf(s, '@Dee'), found(headOf(s, '@Dee'), /^(.*) \(/)]) assert.deepEqual(landsOn(s, character), [UNKNOWN], `${call}: ${character}`);
+    assert.equal(landsOn(s, found(headOf(s, 'Dee'), /^(.*) \(/)), DEE[0], call);
+  }
+});
+
+test('a hidden post\'s name that reads as another\'s is nobody\'s, never the other\'s: by its "@", its letters or its first 60 characters (#2924)', () => {
+  // Each pair is two names the board takes side by side and the match reads as one. A name is at most 40 characters, but an emoji is two units, and a long name is also matched by its first 60 units.
+  const cut = '😀'.repeat(30);
+  const pairs = [['@Dee', 'Dee'], ['Dee²', 'Dee2'], [cut, `${cut}😺`]] as const;
+  const landed = pairs.map(([hidden, other]) => {
+    const said: Said[] = [[uuid(34), hidden, 'Gone.'], [uuid(35), other, 'Still here.'], TINA];
+    const sample = said.map(([, name, body], n): PatrolSamplePost => ({ act: act(n + 1), thread: THREAD, title: 'Show your desk', board: GENERAL, name, pronouns: THEY, body, origin: null }));
+    const message = CALLS.patrol(said).message;
+    const name = found(message, /by (.*?) \(they\/them\)/);
+    return shownCharacter(name, patrolPosts(sample, new Map([2, 3].map((n) => [act(n), said[n - 1]![0]])), reading));
+  });
+  assert.deepEqual(landed, pairs.map(() => null));
+});

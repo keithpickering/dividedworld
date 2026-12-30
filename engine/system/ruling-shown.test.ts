@@ -213,3 +213,19 @@ test('two characters shown under one name are nobody', () => {
   const t = turn('mod', [GARY, [uuid(26), 'Goomba Gary', 'That was not me.'], LOU]);
   assert.equal(repairRuling({ reply: '3', ruling: 'fulfill', move: punish(t, 'Goomba Gary') }, t.facts).request?.ruling, 'confer');
 });
+
+test('a ruling\'s name that begins with "@" is that character\'s, and "@" before a name is taken off only where nobody shown has the name as given (#2924)', () => {
+  const DEE: Said = [uuid(31), 'Dee', 'I am Dee.'];
+  const AT_DEE: Said = [uuid(32), '@Dee', 'I am not Dee.'];
+  const nameIn = (t: { readonly message: string }, name: string): string => found(headOf(t, name), /^(.*) \(/);
+  const landsOn = (t: ReturnType<typeof turn>, character: string) => { const r = repairRuling({ reply: answered(t)[0], ruling: 'fulfill', move: punish(t, character) }, t.facts); return r.request?.move?.params['character'] ?? r.dropped?.predicate; };
+  const both = turn('mod', [DEE, AT_DEE, LOU]);
+  for (const [id, called] of [DEE, AT_DEE]) for (const character of [headOf(both, called), nameIn(both, called)]) assert.equal(landsOn(both, character), id, `both post, ${character}`);
+  const atAlone = turn('mod', [AT_DEE, LOU]);
+  assert.equal(landsOn(atAlone, nameIn(atAlone, '@Dee')), AT_DEE[0]);
+  assert.equal(landsOn(atAlone, nameIn(atAlone, '@Dee').slice(1)), 'knownCharacter');
+  const alone = turn('mod', [DEE, LOU]);
+  assert.equal(landsOn(alone, `@${nameIn(alone, 'Dee')}`), DEE[0]);
+  const twins = turn('mod', [AT_DEE, [uuid(33), '@Dee', 'Nor am I.'], DEE, LOU]);
+  assert.equal(landsOn(twins, nameIn(twins, '@Dee')), 'knownCharacter', 'the "@" is not taken off to find one Dee');
+});
