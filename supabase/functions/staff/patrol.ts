@@ -35,6 +35,7 @@
 import type { ReadOrigin, ReadOriginPost } from '../../../engine/system/extras.ts';
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
 import { predicate } from '../../../engine/rules/predicates.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { PATROL_RULE, patrolPosts, patrolPrompt, patrolShown, repairPatrol, type Dropped, type PatrolFinding, type PatrolSamplePost, type RuleLine } from '../../../engine/system/judgment.ts';
 import { namesCharacter } from '../../../engine/system/shown.ts';
@@ -217,7 +218,7 @@ export async function runPatrols(db: Db, models: Models, instance: Instance, clo
     try {
       const out = await models.chat({
         duty: 'patrolJudge', tier: DUTY_SPECS.patrolJudge.tier, staff: p.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-        schema: frame.schema, rules: PATROL_RULE, maxTokens: 1_500,
+        schema: frame.schema, rules: PATROL_RULE, maxTokens: CHATTER_TOKENS,
       });
       const named = groups !== null && namesCharacter((out.value as { move?: unknown } | null)?.move);
       repaired = repairPatrol(out.value, { ...context, ...(named ? { posts: patrolPosts(sample, await writersOf(db, sample), reading) } : {}) });

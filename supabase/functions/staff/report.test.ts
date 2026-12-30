@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { reportDoor, runReport } from './report.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
@@ -108,6 +109,7 @@ test('a visit verdict: the report is opened as the player, judged on the reportJ
   assert.equal(m.chats[0]!.duty, 'reportJudge');
   assert.equal(m.chats[0]!.staff, MON);
   assert.equal(m.chats[0]!.tier, 'light');
+  assert.equal(m.chats[0]!.maxTokens, CHATTER_TOKENS);
   assert.deepEqual(d.state.closed, [{ report_act: REPORT, verdict: 'visit', line: 'Rule 2, I think.', charge: { rule_number: 2, house: false, band: 'moderate' }, staff: MON }]);
   assert.equal(d.state.records.length, 1);
   assert.deepEqual([d.state.records[0].cause_act, d.state.records[0].duty, d.state.records[0].staff], [REPORT, 'reportJudge', MON]);

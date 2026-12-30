@@ -25,6 +25,7 @@
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { adoptionPrompt, repairAdoption, type AdoptionInput } from '../../../engine/system/adoption.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { neverAmplify, personaPrompt } from '../../../engine/system/prompt.ts';
@@ -40,9 +41,6 @@ export const FILES_PER_RUN = 10;
 
 /** The most stale files one run refunds, a call each: no model is asked, so more than it rules on. */
 export const STALE_PER_RUN = 50;
-
-/** The cap on the answer: a choice and a line of at most 280 characters, in JSON, with room to spare. */
-const ADOPTION_TOKENS = 600;
 
 /** A file whose day is over, as `files_due` lists it. */
 interface DueFile {
@@ -163,7 +161,7 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
       used++;
       callsMade = 1;
       const out = await models.chat({
-        duty: 'adoption', tier: DUTY_SPECS.adoption.tier, staff: judge, system: frame.system, messages: [{ role: 'user', content: frame.message }], schema: frame.schema, maxTokens: ADOPTION_TOKENS,
+        duty: 'adoption', tier: DUTY_SPECS.adoption.tier, staff: judge, system: frame.system, messages: [{ role: 'user', content: frame.message }], schema: frame.schema, maxTokens: CHATTER_TOKENS,
       });
       repaired = repairAdoption(out.value, { letters }, names, tuned.system.adoptionLines);
       trims = repaired.trims;

@@ -15,6 +15,7 @@
  * Cost does not grow with the instance: one call per apology, at most `apologyJudgeBatch` a run, and an apology needs a punishment move in force.
  */
 import type { Instance, Settings } from '../../../engine/rules/types.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { APOLOGY_RULE, apologyPrompt, repairApology } from '../../../engine/system/apology.ts';
 import type { Models } from '../../../engine/system/model.ts';
@@ -89,7 +90,7 @@ export async function runApologies(db: Db, models: Models, instance: Instance, c
     try {
       const out = await models.chat({
         duty: 'apologyJudge', tier: DUTY_SPECS.apologyJudge.tier, staff: p.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-        schema: frame.schema, rules: APOLOGY_RULE, maxTokens: 600,
+        schema: frame.schema, rules: APOLOGY_RULE, maxTokens: CHATTER_TOKENS,
       });
       repaired = repairApology(out.value, maxWords);
     } catch (e) {

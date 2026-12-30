@@ -16,6 +16,7 @@
  * Cost does not grow with the instance: one call per line, at most `perRun` a run and `perDay` a day.
  */
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { owedLineCompletion, owedLinePrompt, repairOwedLine, type Owed } from '../../../engine/system/owed.ts';
 import type { Models } from '../../../engine/system/model.ts';
@@ -108,7 +109,7 @@ export async function runOwedLines(db: Db, models: Models, instance: Instance, c
         const frame = owedLinePrompt(tuned.system, persona, office, owed);
         const out = await models.chat({
           duty: 'standingOrderLine', tier: DUTY_SPECS.standingOrderLine.tier, staff: d.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-          schema: frame.schema, maxTokens: 400,
+          schema: frame.schema, maxTokens: CHATTER_TOKENS,
         });
         ({ line, trims } = repairOwedLine((out.value as { line?: unknown } | null)?.line));
       }
