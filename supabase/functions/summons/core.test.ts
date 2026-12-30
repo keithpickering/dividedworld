@@ -536,7 +536,8 @@ test('once nothing is held the same turn may grant the kind, and what is held is
   const m = ruling({ reply: R1, ruling: 'reject' });
   assert.equal((await run(d, m, holding)).status, 'ok');
   assert.ok(offeredKinds(m).includes('moveThread') && m.chats[0]!.system.includes('- reject: refuse it. Give no move.\n'));
-  assert.deepEqual([d.count('write_staff_turn'), d.count('held_back_kinds')], [2, 1]);
+  assert.equal(d.count('write_staff_turn'), 2);
+  assert.deepEqual(d.of('held_back_kinds'), [{ in_staff: HYPE, in_season: 7 }], 'once, for the Boss, in the season that is open');
 });
 
 test('a grant that spends the bank has the bank read again and not what is held: a request unlocks no kind', async () => {

@@ -1905,9 +1905,9 @@ test('a grant is paid from what the bundle leaves of the bank: past it a fulfill
 });
 
 test('a grant with a param that is no text becomes a reject, and the trim names the param', () => {
-  const r = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: { board: {} }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
+  const r = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: { board: true }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
   assert.deepEqual(r.ok && r.requests.map((x) => x.ruling), ['reject']);
-  assert.ok(r.trims.some((t) => t.path === 'requests[0].move.params.board' && t.predicate === 'roleInsideBundle'), JSON.stringify(r.trims));
+  assert.ok(r.trims.some((t) => t.path === 'requests[0].move.params.board' && t.predicate === 'isString'), JSON.stringify(r.trims));
 });
 
 test('what a request may be granted is offered by kind: every one, or all but those held back, with any other refused', () => {
