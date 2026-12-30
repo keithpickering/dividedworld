@@ -144,6 +144,7 @@ test('an answer that names another thread the meeting was shown, by its id, its 
   assert.deepEqual(await naming((p) => found(p.message, new RegExp(`^(Request ${gopher.id} in "[^\\n]*?") on `, 'm'))), REFUSED);
   assert.deepEqual(await naming((p) => `${titleOf(p, gopher.id)}: ${gopher.thread}`), REFUSED);
   assert.deepEqual(await naming((p) => `${titleOf(p, gopher.id)} (${gopher.thread})`), REFUSED);
+  for (const said of [(t: string) => `${t}.`, (t: string) => `"${t}" on General`, (t: string) => `the thread: **${t}**`, (t: string) => `\u2018${t}\u2019`]) assert.deepEqual(await naming((p) => said(titleOf(p, gopher.id))), REFUSED, said('it'));
   assert.deepEqual(await naming((p) => `the thread of request ${numberOf(p, 'requesting a move in the other direction')}`), REFUSED);
   for (const number of [`${gopher.id}`, `request ${gopher.id}`, `#${gopher.id}`]) assert.deepEqual(await naming(() => number), REFUSED, number);
   // A thread listed by its id that no request is in.
@@ -165,6 +166,14 @@ test('a title too long for the list of ids is known as the list cuts it, whose r
   });
   assert.deepEqual(await naming(cut('Mine'), situation), ['fulfill', loam.thread, [SET]]);
   assert.deepEqual(await naming(cut('Yours'), situation), REFUSED);
+});
+
+test('a title inside a longer one is not the longer one, and a short title is only read where it is the whole answer', async () => {
+  const titles = (mine: string, theirs: string) => having({ requests: requests.map((r) => (r === loam ? { ...r, title: mine } : r === gopher ? { ...r, title: theirs } : r)), threads: [] });
+  assert.deepEqual(await naming((p) => titleOf(p, gopher.id), titles('The gopher thread', 'The gopher thread, part two')), REFUSED);
+  assert.deepEqual(await naming((p) => titleOf(p, loam.id), titles('The gopher thread', 'The gopher thread, part two')), ['fulfill', loam.thread, [SET]]);
+  assert.deepEqual(await naming(() => 'the thread it was asked in', titles('The gopher thread', 'Asked')), ['fulfill', loam.thread, [SET]]);
+  assert.deepEqual(await naming((p) => `"${titleOf(p, gopher.id)}"`, titles('The gopher thread', 'Asked')), REFUSED);
 });
 
 test('two requests in threads of one title each move their own', async () => {
@@ -220,7 +229,7 @@ test('a kind the Boss holds back is in neither the words nor the schema of what 
     assert.ok(words.includes('- reject: refuse it. Give no move. A request that would need any other kind of move is refused: say no in your own words, and promise nothing for later.'), words);
     assert.ok(!/if another thread is meant/.test(words), words);
     assert.ok(!/hold(s|ing)? back|held back|not yet|\bbeat\b|unlock/i.test(words), words);
-    for (const { until } of FIRST.holdsBack!) assert.ok(!p.system.includes(`"${until}"`), until);
+    for (const { until } of FIRST.holdsBack!) assert.ok(!words.includes(until), until);
     return [];
   }, PILE, HELD, FIRST.key);
 });

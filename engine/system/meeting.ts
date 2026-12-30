@@ -39,7 +39,7 @@ import type { PhaseAt } from './phases.ts';
 import { cutAtWord, repair, type Repaired, type Rule, type Trim } from './validate.ts';
 // judgment.ts and chatter.ts import this module back, and beats.ts, which this module imports, imports chatter.ts (cutAtSentence), so chatter -> meeting -> beats -> chatter is one too (a cycle, and safe: each side uses the other only inside functions, never while its module loads).
 import { repairBossMove, requestKinds } from './judgment.ts';
-import { sameName, withBoards, type ShownBoard } from './shown.ts';
+import { nameKey, withBoards, type ShownBoard } from './shown.ts';
 import { cutAtSentence } from './chatter.ts';
 import { repairLandingLine } from './stock.ts';
 
@@ -1336,21 +1336,23 @@ export function repairProfile(raw: unknown, isPublic: (character: string) => boo
   };
 }
 
-/** Every way a thread's title may be written back: as shown, and as the list of ids cuts it (`referenceText`). */
-const titled = (given: string, title: string): boolean => sameName(given, title) || sameName(given, oneLine(title, 80));
+/** The shortest title that is looked for inside an answer: a shorter one ("Help") may be there by chance, so it has to be the whole of it. */
+const TITLE_INSIDE_LEAST = 12;
 
 /**
- * The threads the meeting was shown that `given` names, each by its id: by an id in it, else by a title (in quotes or not, with an id beside it or not), else by a request's number. Empty where it names none.
+ * The threads the meeting was shown that `given` names, each by its id: by an id in it, else by a title (as the list of ids cuts it, with other words around it or not; of two titles in it, the longer, since one may hold the other),
+ * else by a request's number. Empty where it names none.
  */
 function threadsNamed(given: string, { shown, threads = [] }: RequestsAsked): readonly string[] {
-  const all = [...[...shown.values()].map((r) => ({ id: r.thread, title: r.title })), ...threads].map((t) => ({ ...t, id: t.id.toLowerCase() }));
-  const ids: readonly string[] = given.toLowerCase().match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g) ?? [];
-  const byId = all.filter((t) => ids.includes(t.id));
+  const all = [...[...shown.values()].map((r) => ({ id: r.thread, title: r.title ?? '' })), ...threads].map((t) => ({ id: t.id.toLowerCase(), title: nameKey(oneLine(t.title, 80)) }));
+  const text = nameKey(given);
+  const byId = all.filter((t) => text.includes(t.id));
   if (byId.length) return byId.map((t) => t.id);
-  const bare = given.replace(/^["'\u201c]+|["'\u201d]+$/g, '');
-  const byTitle = all.filter((t) => t.title !== undefined && [given, bare].some((g) => titled(g, t.title!)));
-  if (byTitle.length) return byTitle.map((t) => t.id);
-  const number = /\brequest #?(\d+)\b|^#?(\d+)$/i.exec(given);
+  const bare = text.replace(/^\W+|\W+$/g, '');
+  const byTitle = all.filter(({ title }) => title !== '' && (title === text || title === bare || (title.length >= TITLE_INSIDE_LEAST && text.includes(title))));
+  const longest = Math.max(...byTitle.map((t) => t.title.length));
+  if (byTitle.length) return byTitle.filter((t) => t.title.length === longest).map((t) => t.id);
+  const number = /\brequest #?(\d+)\b|^#?(\d+)$/.exec(text);
   const numbered = number ? shown.get(Number(number[1] ?? number[2])) : undefined;
   return numbered ? [numbered.thread.toLowerCase()] : [];
 }

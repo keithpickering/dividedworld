@@ -92,7 +92,7 @@ test('a request to move a thread is never told yes and then refused: the Boss is
   // ---- Before the beat. ----
   const [refused, slipped] = [ask('refused'), ask('slipped')];
   rulings = (message, move) => {
-    assert.ok(!move.kind.enum.includes('moveThread'), JSON.stringify(move.kind));
+    assert.deepEqual(move.kind.enum, ['renameBoard'], 'the one kind it may grant now');
     return [{ id: Number(shown(message, new RegExp(`^Request (\\d+) in "Held thread refused ${tag}"`, 'm'))), ruling: 'reject', line: NO }, granted(message, move, 'slipped')];
   };
   await meet(1);
@@ -107,7 +107,7 @@ test('a request to move a thread is never told yes and then refused: the Boss is
   sql(`insert into arc_beat_events (season, staff, beat, event) values ((select id from seasons where ends_at is null), '${BOSS}', '${UNTIL}', 'unlocked')`);
   const moved = ask('moved');
   rulings = (message, move) => {
-    assert.ok(move.kind.enum.includes('moveThread'), JSON.stringify(move.kind));
+    assert.deepEqual([...(move.kind.enum ?? [])].sort(), ['moveThread', 'renameBoard'], 'the beat unlocked thread moves alone');
     return [granted(message, move, 'moved')];
   };
   await meet(2);

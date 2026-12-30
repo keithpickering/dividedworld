@@ -29,9 +29,10 @@ export interface ShownBoard {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const TAG_ALONE = /^@\[[^\]\n]+\]\([0-9a-f-]{36}\)(?: \([^()]+\))?$/i;
-const nameKey = (name: string): string => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
-/** Whether two names are one name as a reader sees it: spacing, letter case and a letter's compatible forms aside. */
-export const sameName = (a: string, b: string): boolean => nameKey(a) === nameKey(b);
+/** A name as a reader sees it: spacing, letter case and a letter's compatible forms aside. */
+export const nameKey = (name: string): string => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+/** Whether two names are one name as a reader sees it (`nameKey`). */
+const sameName = (a: string, b: string): boolean => nameKey(a) === nameKey(b);
 
 /** What the board calls a post's writer, as a prompt writes it: the name, or the name with its pronouns. */
 const calls = (p: ShownPost, name: string): boolean => [p.name, p.name.slice(0, 60)].some((n) => [n, ...(p.pronouns ? [taggedName(n, p.pronouns)] : [])].some((shown) => sameName(shown, name)));
