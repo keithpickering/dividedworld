@@ -18,9 +18,17 @@ export function shortDate(iso: string): string {
   return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 }
 
-/** A stub: the days from one time to another, in words. */
-export function daySpan(_from: string, _to: string, _nowMs: number): string {
-  return 'unset';
+/**
+ * "Oct 18 – Oct 24": the days from one time to another in the reader's zone, one day said once. A day says its year where that is not the
+ * current year by the clock the page reads (`nowMs`), and the year is said once where both days share it: "Oct 18 – Oct 24, 2026". Nothing
+ * when either time cannot be read.
+ */
+export function daySpan(from: string, to: string, nowMs: number): string {
+  const [a, b] = [new Date(from), new Date(to)];
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return '';
+  const year = (d: Date) => (sameYear(d, nowMs) ? '' : `, ${d.getFullYear()}`);
+  if (a.toDateString() === b.toDateString()) return `${shortDate(from)}${year(a)}`;
+  return `${shortDate(from)}${a.getFullYear() === b.getFullYear() ? '' : year(a)} – ${shortDate(to)}${year(b)}`;
 }
 
 /** Whether a date is in the current year, in the reader's zone, by the clock the page reads (`nowMs`, the backend's: `api.now()`). */

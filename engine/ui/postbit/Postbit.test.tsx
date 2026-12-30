@@ -888,7 +888,7 @@ describe('trophies on the postbit', () => {
     expect(Array.from(bit().querySelectorAll('img.kb-trophy')).map((i) => i.getAttribute('alt'))).toEqual(['Test Belt']);
   });
 
-  test('a belt no longer held is only a trophy, and a postbit with none draws no row', () => {
+  test('a postbit with no trophies draws no row', () => {
     widthOf(1440);
     show(person({}, { trophies: [] }));
     expect(document.querySelector('.kb-postbit-trophies')).toBeNull();

@@ -486,6 +486,12 @@
   max-width: calc(32px * var(--kb-trophy-scale));
 }
 
+/* A belt's past reign: its picture is faded and gray. Only a picture: a belt with no art is its name in words, which stay at full strength. */
+.kb-trophies tr[data-kb-past] img.kb-trophy {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
 .kb-trophy-name {
   font-size: var(--kb-size-body);
 }
