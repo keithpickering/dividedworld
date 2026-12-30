@@ -29,7 +29,7 @@ import { selfPronounLine, taggedName, type PronounSet } from '../rules/pronouns.
 import type { Persona, SystemContent } from '../rules/types.ts';
 import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { MOOD_MOST, PUSH_MOST, plotText, type PlotRead } from './beats.ts';
-import { boardNamesText, fieldsOf, WHY_MOST, type ConferredGroup } from './meeting.ts';
+import { boardNamesText, fieldsOf, REFERENCE_MOST, WHY_MOST, type ConferredGroup } from './meeting.ts';
 import { moveKind } from './moves.ts';
 import { careerText, type Career } from './career.ts';
 import { noteMost, type Memory } from './memory.ts';
@@ -96,7 +96,7 @@ export interface RulingFacts {
   readonly office: 'boss' | 'mod';
   readonly mod?: ModMoveContext;
   readonly boss?: BossMoveContext;
-  /** The turn's thread (any case): where a fulfilled request's move that says "here" lands, in either office. */
+  /** The turn's thread (any case), in either office: the one a fulfilled request's `moveThread` moves, and where a move that says "here" lands. */
   readonly thread?: string;
 }
 
@@ -139,14 +139,15 @@ export const CHATTER_PASS_RULE: Rule = { type: 'object', fields: { ...CHATTER_FI
 /**
  * The `request` block a staff turn is offered: the reply it rules on, the ruling as a fixed choice, and, for a fulfill, one move of a kind its office makes. The params are one flat
  * object of optional text fields (no anyOf, so any provider's structured output holds it), only those the office's kinds use; `repairRuling` holds each kind to its own shape.
+ * No `thread` is asked for: a `moveThread` moves the thread the turn answers in, which the code fills in (`inTurnsThread`).
  */
 function requestSchema(office: 'boss' | 'mod', conferred?: readonly ConferredGroup[]): Record<string, unknown> {
   const text = { type: 'string' };
   const punishments = punishmentsOf({ conferred });
   const conferring = office === 'mod' && punishments.length > 0;
   const params: Record<string, unknown> = office === 'mod'
-    ? { board: text, thread: text, predicate: text, param: text, ...(conferring ? { character: text, group: { type: 'string', enum: punishments.map((g) => g.key) } } : {}), band: { type: 'string', enum: ['minor', 'moderate', 'severe'] } }
-    : { board: text, thread: text, into: text, name: text, premise: text, description: text, fallback: text };
+    ? { board: text, predicate: text, param: text, ...(conferring ? { character: text, group: { type: 'string', enum: punishments.map((g) => g.key) } } : {}), band: { type: 'string', enum: ['minor', 'moderate', 'severe'] } }
+    : { board: text, into: text, name: text, premise: text, description: text, fallback: text };
   return {
     type: 'object',
     properties: {
@@ -254,16 +255,30 @@ export function cutAtSentence(text: string, most: number): string {
   return end >= most / 5 ? head.slice(0, end).trimEnd() : head.trimEnd();
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /** A line posted where no quote is offered, with no marker of one left in it: words with none are as they were. */
 const unmarked = (line: string): string => placeQuotes(line, { posts: [], wordsMost: line.length, postMaxLength: line.length }).said;
 
 /**
+ * A fulfill's move with its `moveThread` made to move the turn's own thread (`thread`, any case): the params' `thread` is the code's to set, whatever the answer wrote there, and a different one is
+ * named in a trim, `setByCode`. Any other move, params that are not an object, and a turn with no thread are left as they are, for the office's repair to hold. Pure: nothing given is changed.
+ */
+function inTurnsThread(move: unknown, thread: string | undefined): { readonly move: unknown; readonly trims: readonly Trim[] } {
+  const as = { move, trims: [] };
+  const own = thread?.trim().toLowerCase();
+  if (!own || !isObject(move) || move['kind'] !== 'moveThread' || !isObject(move['params'])) return as;
+  const given = move['params']['thread'] ?? '';
+  const wrote = typeof given === 'string' ? given.trim().toLowerCase() : null;
+  return { move: { ...move, params: { ...move['params'], thread: own } }, trims: wrote === '' || wrote === own ? [] : [{ path: 'request.move.params.thread', predicate: 'setByCode', before: 1, after: 0 }] };
+}
+
+/**
  * A ruling after every bound: `reply` is one of the replies this turn answers and `ruling` one of the three, else the block is dropped (`answering`, `oneOf(fulfill, reject, confer)`)
  * and the post stands. A fulfill's move is held by the office's own repair (`repairModMove`, `repairBossMove`); **a fulfill whose move is missing or dropped becomes a confer**
  * (the request is passed up, not lost): the trim `fulfillToConfer`, with the drop's path and predicate beside it in `dropped` and as a trim of its own. A reject or a confer that
- * carries a move has it dropped, `noMove`. Every path is under `request`. Pure: nothing given is changed.
+ * carries a move has it dropped, `noMove`. A `moveThread` moves the turn's own thread, never one the answer names (`inTurnsThread`). Every path is under `request`. Pure: nothing given is changed.
  */
 export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly request: ChatterRequest | null; readonly trims: readonly Trim[]; readonly dropped: Dropped | null } {
   const drop = (path: string, predicate: string) => ({ request: null, trims: [] as Trim[], dropped: { path, predicate } });
@@ -279,6 +294,9 @@ export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly requ
     if (has) trims.push({ path: 'request.move', predicate: 'noMove', before: 1, after: 0 });
     return { request: { reply: asked, ruling: choice }, trims, dropped: null };
   }
+  const inThread = inTurnsThread(given['move'], ruling.thread);
+  const move = inThread.move;
+  trims.push(...inThread.trims);
   // Both offices are held to the kinds a request may carry, the same way (the Boss's repair checks it itself); a Mod's is checked here, after its allowance, as its repair orders them.
   const allowed = requestKinds('mod');
   const kindOf = (m: unknown): unknown => (typeof m === 'object' && m !== null && !Array.isArray(m) ? (m as Record<string, unknown>)['kind'] : undefined);
@@ -287,10 +305,10 @@ export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly requ
     ? { move: null, trims: [], dropped: { path: 'move', predicate: 'required' } }
     : ruling.office === 'mod'
       ? !ruling.mod ? { move: null, trims: [], dropped: { path: 'move', predicate: 'allowance' } }
-        : ruling.mod.allowance >= 1 && (kindOf(given['move']) === undefined || kindOf(given['move']) === null) && typeof given['move'] === 'object' && !Array.isArray(given['move']) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: 'required' } }
-        : ruling.mod.allowance >= 1 && outside(given['move']) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: `oneOf(${allowed.join(', ')})` } }
-        : repairModMove(given['move'], { ...ruling.mod, here: ruling.thread })
-      : ruling.boss ? withPlace(repairBossMove(given['move'], ruling.boss), given['move'], ruling.thread) : { move: null, trims: [], dropped: { path: 'move', predicate: 'bank' } };
+        : ruling.mod.allowance >= 1 && (kindOf(move) === undefined || kindOf(move) === null) && typeof move === 'object' && !Array.isArray(move) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: 'required' } }
+        : ruling.mod.allowance >= 1 && outside(move) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: `oneOf(${allowed.join(', ')})` } }
+        : repairModMove(move, { ...ruling.mod, here: ruling.thread })
+      : ruling.boss ? withPlace(repairBossMove(move, ruling.boss), move, ruling.thread) : { move: null, trims: [], dropped: { path: 'move', predicate: 'bank' } };
   trims.push(...repaired.trims.map((t) => ({ ...t, path: `request.${t.path}` })));
   // The line a move lands with is posted by itself, with no post offered to quote; one that was only a quote leaves the speaker's stock line.
   const line = repaired.move?.line;
@@ -305,11 +323,21 @@ export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly requ
   return { request: { reply: asked, ruling: 'fulfill', move: clean === line ? repaired.move : { ...repaired.move, line: clean || null } }, trims, dropped: null };
 }
 
+/** A kind's params as a turn is asked for them: a `moveThread`'s thread is left out, since the code fills it in (`inTurnsThread`). */
+function askedParams(kind: string): Rule {
+  const params = moveKind(kind)!.params;
+  if (kind !== 'moveThread' || params.type !== 'object') return params;
+  const { thread: _own, ...fields } = params.fields;
+  return { ...params, fields };
+}
+
 /**
  * What a staff turn is told about ruling, after its premise: that a reply may ask staff for something the game can do; that it may grant it with one move of its office (the kinds, what
  * it has to spend, its beat by name and id), refuse it, or pass it to the meeting; and that the post is its words either way. Plain facts and the engine's own words; no instance named.
  */
 export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysMost: number; readonly structuralHoldHours: number; readonly allowance?: number; readonly bank?: number; readonly beat?: readonly { readonly id: string; readonly name: string }[]; readonly conferred?: readonly ConferredGroup[];
+  /** The boards the Boss's moves may name (the open ones, by address): given, its words list their ids. A Mod's are its `beat`. */
+  readonly boards?: readonly { readonly id: string; readonly slug: string }[];
   /** The expiry a move may carry, in hours (the repair's own clamp): given, the words say the range. */
   readonly expiryLeastHours?: number;
   readonly expiryMostHours?: number;
@@ -326,19 +354,22 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
     ? `The Boss has handed you ${n} move${n === 1 ? '' : 's'} to spend, and a granted request spends one.`
     : `Your bank holds ${n} move${n === 1 ? '' : 's'} now, and a granted request spends one.`;
   const beat = f.office === 'mod' && f.beat?.length ? [`Your beat: ${f.beat.map((b) => `${clip(b.name, 60)} (${b.id})`).join('; ')}. A move of yours names boards of your beat only.`] : [];
+  const boards = f.office === 'boss' && f.boards?.length
+    ? [`Boards your moves may name, each by its address and its id: ${[...f.boards].sort((a, b) => (a.slug < b.slug ? -1 : 1)).slice(0, REFERENCE_MOST.boards).map((b) => `${clip(b.slug, 60)} (${b.id})`).join('; ')}. A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`]
+    : [];
   const group = kinds.includes('conferGroup') && f.office === 'mod'
     ? [`A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(f)}. Its params: character (the id), group (a key) and board (one of your beat); no predicate, param or band. It is dropped, and the request passes on, if the character cannot be chosen.`]
     : [];
   // What each kind needs, in the catalog's own field names (`fieldsOf`): the flat params write every field, so one a kind does not use is written blank, and an optional one blank is left out.
-  const ids = 'A board, thread or character is named by its id, as you were shown it; a field the kind does not use is written blank.';
+  const ids = 'A board is named by its id, as you were shown it; a field the kind does not use is written blank.';
   const params = f.office === 'mod'
     ? [
       ...(kinds.includes('setRule') ? [`A setRule move sets one rule on a board of your beat. ${ruleParamsText(f.beat ?? [], `one of: ${predicateCatalogLines().map((l) => l.slice(2)).join('; ')}`)}`] : []),
-      `A moveThread move takes the thread you are answering in to another board of your beat. Its params: thread (this thread's id) and board (the board it goes to). The thread must be on a board of your beat now.`,
+      `A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now. If another thread is meant, reject, and say to ask in that thread.`,
     ]
     : [
-      `Params by kind: ${kinds.map((k) => `${k} (${fieldsOf(moveKind(k)!.params)})`).join('; ')}. ${ids}`,
-      'A moveThread takes the thread to another board, board its id. A renameBoard gives board (the id), a name, a premise (a sentence saying what the board is now for) and a description (your own words, the subtitle). A createBoard gives name, premise, description, and optionally fallback (a board\'s id, or blank for none). A mergeBoard folds board into into: two different boards, board closed.',
+      `Params by kind: ${kinds.map((k) => `${k} (${fieldsOf(askedParams(k))})`).join('; ')}. ${ids}`,
+      'A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, reject, and say to ask in that thread. A renameBoard gives board (the id), a name, a premise (a sentence saying what the board is now for) and a description (your own words, the subtitle). A createBoard gives name, premise, description, and optionally fallback (a board\'s id, or blank for none). A mergeBoard folds board into into: two different boards, board closed.',
       ...(f.nameStyleBrief !== undefined && f.boardNameMaxLength !== undefined ? [boardNamesText(f.nameStyleBrief, f.boardNameMaxLength, kinds.includes('renameBoard'))] : []),
     ];
   const lasting = kinds.filter((k) => moveKind(k)?.lasting);
@@ -352,6 +383,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
     '- reject: refuse it. Give no move.',
     `- confer: pass it on: ${f.office === 'boss' ? 'you rule on it at your next meeting' : 'the Boss rules on it at its next meeting'}; it lapses unanswered after ${f.daysMost} day${f.daysMost === 1 ? '' : 's'}. Give no move.`,
     ...beat,
+    ...boards,
     ...params,
     ...group,
     ...expiry,

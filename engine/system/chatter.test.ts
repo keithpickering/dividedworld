@@ -957,11 +957,81 @@ test('the ruling words name the kinds, the allowance or bank, the beat by name a
 
 test('the ruling words name each offered kind\'s params, the expiry range and the why length', () => {
   const mod = rulingWords({ office: 'mod', allowance: 2, beat: [{ id: B1, name: 'Games' }], daysMost: 3, structuralHoldHours: 24, conferred: CATALOG, expiryLeastHours: 1, expiryMostHours: 72 });
-  for (const want of ['predicate (', 'param (', 'band (minor, moderate, severe', 'noDoublePost', 'thread (this thread', 'character', 'group', 'from 1 to 72 hours', 'at most 200 characters', 'moveThread lasts until reversed']) assert.ok(mod.includes(want), want + ': ' + mod);
+  for (const want of ['predicate (', 'param (', 'band (minor, moderate, severe', 'noDoublePost', 'moveThread move takes the thread you are answering in', 'character', 'group', 'from 1 to 72 hours', 'at most 200 characters', 'moveThread lasts until reversed']) assert.ok(mod.includes(want), want + ': ' + mod);
   const boss = rulingWords({ office: 'boss', bank: 1, daysMost: 3, structuralHoldHours: 24, expiryLeastHours: 2, expiryMostHours: 168, nameStyleBrief: 'Names are puns.', boardNameMaxLength: 40 });
   for (const kind of ['moveThread', 'renameBoard', 'createBoard', 'mergeBoard']) assert.ok(boss.includes(`${kind} (`), kind + ': ' + boss);
-  for (const want of ['thread (text)', 'premise', 'description', 'fallback', 'into', 'Names are puns.', '40 characters', 'from 2 to 168 hours', 'at most 200 characters', 'expires_in_hours to 0']) assert.ok(boss.includes(want), want + ': ' + boss);
+  for (const want of ['moveThread (board (text))', 'premise', 'description', 'fallback', 'into', 'Names are puns.', '40 characters', 'from 2 to 168 hours', 'at most 200 characters', 'expires_in_hours to 0']) assert.ok(boss.includes(want), want + ': ' + boss);
   assert.ok(!boss.includes('predicate ('), boss);
+});
+
+/* The thread a turn moves is the one it answers in: the code fills it in, and nothing asks a model for it (#2902). */
+
+test('a turn\'s moveThread asks for no thread, in the words or the schema, in either office', () => {
+  for (const office of ['mod', 'boss'] as const) {
+    const schema = chatterSchema({ askedTitle: false, offered: [], ruling: { office, conferred: CATALOG } }) as any;
+    const params = schema.properties.request.properties.move.properties.params.properties;
+    assert.equal('thread' in params, false, `${office}: ${Object.keys(params)}`);
+    const text = { type: 'string' };
+    assert.deepEqual(params, office === 'mod'
+      ? { board: text, predicate: text, param: text, character: text, group: { type: 'string', enum: ['timeout'] }, band: { type: 'string', enum: ['minor', 'moderate', 'severe'] } }
+      : { board: text, into: text, name: text, premise: text, description: text, fallback: text }, office);
+    const words = rulingWords({ office, allowance: 1, bank: 1, beat: [{ id: B1, name: 'Games' }], boards: [{ id: B1, slug: 'games' }], daysMost: 3, structuralHoldHours: 24, conferred: CATALOG });
+    assert.ok(!/thread \((this|text)|thread's id|, thread or/.test(words), `${office}: ${words}`);
+  }
+  const mod = rulingWords({ office: 'mod', allowance: 1, beat: [{ id: B1, name: 'Games' }], daysMost: 3, structuralHoldHours: 24 });
+  assert.ok(mod.includes('A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now. If another thread is meant, reject, and say to ask in that thread.'), mod);
+  const boss = rulingWords({ office: 'boss', bank: 1, daysMost: 3, structuralHoldHours: 24 });
+  assert.ok(boss.includes('moveThread (board (text)); ') && boss.includes('A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, reject, and say to ask in that thread.'), boss);
+});
+
+test('the Boss is given the ids of the boards its moves may name, by address and in order, at most fifty; a Mod is given its beat alone', () => {
+  const f = { bank: 1, allowance: 1, beat: [{ id: B1, name: 'Games' }], daysMost: 3, structuralHoldHours: 24 };
+  const boards = [{ id: B2, slug: 'movies' }, { id: B1, slug: 'games' }];
+  const said = `Boards your moves may name, each by its address and its id: games (${B1}); movies (${B2}). A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`;
+  assert.ok(rulingWords({ ...f, office: 'boss', boards }).split('\n').includes(said), rulingWords({ ...f, office: 'boss', boards }));
+  assert.ok(!rulingWords({ ...f, office: 'mod', boards }).includes('by its address'));
+  const listed = rulingWords({ ...f, office: 'boss', boards });
+  for (const none of [undefined, []]) assert.equal(rulingWords({ ...f, office: 'boss', ...(none ? { boards: none } : {}) }), listed.replace(`${said}\n`, ''), 'with no board to list, the words are the same without the line');
+  assert.ok(listed.includes('A board is named by its id, as you were shown it; a field the kind does not use is written blank.'));
+  const many = rulingWords({ ...f, office: 'boss', boards: Array.from({ length: 51 }, (_, i) => ({ id: B1, slug: `b${String(50 - i).padStart(2, '0')}` })) });
+  assert.ok(many.includes(`b49 (${B1}). `) && !many.includes('b50'), many);
+});
+
+for (const [office, facts] of [['mod', modRuling()], ['boss', bossRuling()]] as const) {
+  const inThread = { ...facts, thread: T1.toUpperCase() };
+  const granted = { reply: R1, ruling: 'fulfill', move: { ...moveThread, line: null, place: null } };
+  const moving = (params: unknown) => repairRuling(rule('fulfill', { move: { ...moveThread, params } }), inThread);
+
+  test(`a ${office}'s granted moveThread takes the turn's own thread: none given, blank or its own id is no trim`, () => {
+    for (const params of [{ board: B2 }, { board: B2, thread: '' }, { board: B2, thread: '  ' }, { board: B2, thread: null }, { board: B2, thread: T1 }, { board: B2, thread: ` ${T1.toUpperCase()} ` }]) {
+      const r = moving(params);
+      assert.deepEqual(r, { request: granted, trims: [], dropped: null }, JSON.stringify(params));
+    }
+  });
+
+  test(`a ${office}'s granted moveThread that names anything else keeps the grant, moves the turn's thread and records the trim`, () => {
+    for (const thread of ['here', B3, 5, { toString: 1 }]) {
+      const params = { board: B2, thread };
+      const r = moving(params);
+      assert.deepEqual(r.request, granted, JSON.stringify(thread));
+      assert.equal(r.dropped, null, JSON.stringify(thread));
+      assert.deepEqual(r.trims, [{ path: 'request.move.params.thread', predicate: 'setByCode', before: 1, after: 0 }], JSON.stringify(thread));
+      assert.deepEqual(params, { board: B2, thread }, 'what was given is not changed');
+    }
+  });
+
+  test(`a ${office}'s moveThread is still held to its other bounds: no params, or the board the thread is on, passes the request up`, () => {
+    for (const params of [undefined, null, 'x', [B2]]) assert.deepEqual(moving(params).dropped, { path: 'request.move.params', predicate: 'isObject' }, JSON.stringify(params));
+    assert.deepEqual(moving({ board: B1 }).dropped, { path: 'request.move.params.board', predicate: 'notAlreadyThere' });
+    assert.equal(moving({ board: B1 }).request?.ruling, 'confer');
+  });
+}
+
+test('only a moveThread is given the turn\'s thread: another kind\'s params are as they were', () => {
+  const rename = { kind: 'renameBoard', params: { board: B1, name: 'New Name', premise: 'p', description: 'd' }, expires_in_hours: 24, why: 'w' };
+  const r = repairRuling(rule('fulfill', { move: rename }), { ...bossRuling(), thread: T1 });
+  assert.deepEqual(r.request?.move?.params, rename.params);
+  assert.deepEqual(r.trims, []);
 });
 
 test('the ruling words say a fulfill\'s move may carry the line it lands with, in either office', () => {

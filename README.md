@@ -191,9 +191,10 @@ In the dashboard, under **Authentication**:
 4. **Emails > Templates**: set **Magic Link** to the subject `Your Divided World sign-in code` and the body of
    `supabase/templates/sign-in.html`, and **Confirm signup** to `Your Divided World sign-up code` and the body of
    `supabase/templates/sign-up.html`. Both must keep `{{ .Token }}`: the `account` function signs in with the code.
-   The button's link must keep `{{ .RedirectTo }}` and `{{ .TokenHash }}`: the page opens with the hash, and the
-   player's `next` rides on the redirect. Paste the files again whenever they change. Auth takes a redirect only on
-   its Site URL or its allow list, and otherwise puts the Site URL in the link, so **Authentication > URL
+   In the browser that asked for the code, within the hour, the page the button opens uses the link by itself; anywhere
+   else it asks for one press. The button's link must keep `{{ .RedirectTo }}` and `{{ .TokenHash }}`: the page opens with
+   the hash, and the player's `next` rides on the redirect. Paste the files again whenever they change. Auth takes a
+   redirect only on its Site URL or its allow list, and otherwise puts the Site URL in the link, so **Authentication > URL
    Configuration > Site URL** must be the instance's own site (scheme, host and port).
 5. **Attack Protection**: turn the CAPTCHA on, with Cloudflare Turnstile as the provider. In Cloudflare, make a
    Turnstile widget for `dw.gripe` and paste its **secret key** here. Its site key is used nowhere: no page shows a

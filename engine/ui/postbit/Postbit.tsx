@@ -113,7 +113,7 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
   /** The character's own marks (its live plays beyond a post), drawn under its name: the thread hands them in. */
   readonly marks?: ReactNode;
 }) {
-  const { api, instance, ui, settings } = useKayfa();
+  const { instance, ui, settings } = useKayfa();
   const { character: c } = person;
   /* The look of the group it is in; a key the settings do not list (an answer older than groups) draws no bar rather than a wrong one. */
   const group = settings.groups.find((g) => g.key === c.group);
@@ -129,8 +129,11 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
   /* The class its player made public. Only a scored character has one, and only a staff character has an office's bar, so a postbit holds two bars at most. */
   const shown = scored ? person.revealed?.class : undefined;
   const joined = monthYear(c.joined);
-  /* A ban holds while its time is in the future (characters_public.banned_until): the page read it, and the title line says so for as long as the page is open. */
-  const banned = c.bannedUntil !== undefined && Date.parse(c.bannedUntil) > api.now();
+  /* A ban holds while its time is in the future (characters_public.banned_until), and goes by itself at its time. */
+  const banned = useAhead(c.bannedUntil);
+  /* A full bar's ban empties the bar as it lands, so the burst stands for it while it runs. Points gathered since are the truth about the new bar, and are drawn instead. */
+  const barFull = useAhead(c.barFullUntil);
+  const points = c.warnPoints ?? 0;
   /* A lockout from this thread holds while its time is in the future (`thread_page`'s locked_until), and goes by itself at its time. */
   const locked = useAhead(c.lockedUntil);
   /* The side layout shows the chosen trophies and any belt under the rank; the stacked band and a phone show a held belt only, beside the name. */
@@ -162,7 +165,7 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
           </span>
         )}
         {shelf.length > 0 && <span className="kb-postbit-trophies">{shelf.map((t) => <TrophyBadge key={t.award} trophy={t} />)}</span>}
-        {c.warnPoints !== undefined && c.warnPoints > 0 && scored && <WarnMeter points={c.warnPoints} size={instance.settings.warnBar.size} />}
+        {scored && (points > 0 || barFull) && <WarnMeter points={points} size={instance.settings.warnBar.size} full={points <= 0} />}
         {counts && (
           <span className="kb-postbit-counts kb-small kb-muted">
             <span>Posts: {person.posts}</span>

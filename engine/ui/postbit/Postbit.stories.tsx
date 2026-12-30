@@ -41,7 +41,7 @@ export const StaffMember: Story = { args: { person: staffPerson({ name: 'Retired
 /* The warn meter (6 of 10, the mock's) and BANNED on the title line while a ban holds. */
 export const WarnMeter: Story = { args: { person: person({}, { warnPoints: 6 }), layout: 'side' } };
 export const WarnMeterStacked: Story = { args: { person: person({}, { warnPoints: 6 }), layout: 'stacked' } };
-export const FullBar: Story = { args: { person: person({}, { warnPoints: 10 }), layout: 'side' } };
+export const FullBar: Story = { args: { person: person({}, { barFullUntil: '2099-01-01T00:00:00Z', bannedUntil: '2099-01-01T00:00:00Z' }), layout: 'side' } };
 export const Banned: Story = { args: { person: person({}, { bannedUntil: '2099-01-01T00:00:00Z' }), layout: 'side' } };
 
 /* The group bar under the name, for a member, a Trial Member (striped) and a staff character (the staff rung's bar with the office bar under it). */
@@ -71,7 +71,8 @@ const shelf = [trophy(1, 'First Place', 'goldenrod'), trophy(2, 'Second Place', 
 export const WithTrophiesAndABelt: Story = { args: { person: person({}, { trophies: shelf }), layout: 'side' } };
 export const StackedHeldBeltOnly: Story = { args: { person: person({}, { trophies: shelf }), layout: 'stacked' } };
 
-/* The bar in each of its three styles: the story sets the root's data-kb-bars for its life and takes it off after. A member, a Trial Member (striped) and a Boss's two stacked bars. */
+/* The bar in each of its three styles: the story sets the root's data-kb-bars for its life and takes it off after. A member, a Trial Member (striped) and a Boss's two stacked bars,
+   then the warn thermometer in that style at 2 and 9 of 10 and burst (6 of 10 is the Trial Member's). */
 function InStyle({ style }: { readonly style: 'gel' | 'flat' | 'pixel' }) {
   useEffect(() => {
     const root = document.documentElement;
@@ -83,6 +84,9 @@ function InStyle({ style }: { readonly style: 'gel' | 'flat' | 'pixel' }) {
       <Postbit person={person({}, { group: 'members' })} layout="side" />
       <Postbit person={person({}, { group: 'trialMembers', warnPoints: 6 })} layout="side" />
       <Postbit person={staffPerson({ name: 'The Clerk', title: 'Head of Board Operations', staff: 'the-clerk', office: 'boss', group: 'personalityCores' })} layout="side" />
+      <Postbit person={person({}, { warnPoints: 2 })} layout="side" />
+      <Postbit person={person({}, { warnPoints: 9 })} layout="side" />
+      <Postbit person={person({}, { barFullUntil: '2099-01-01T00:00:00Z', bannedUntil: '2099-01-01T00:00:00Z' })} layout="side" />
     </div>
   );
 }
