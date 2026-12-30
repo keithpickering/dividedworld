@@ -53,16 +53,17 @@ import {
   CHATTER_RULE,
   CHATTER_TOKENS,
   chatterCompletion,
+  answeringNumbers,
   chatterPrompt,
   chatterSchema,
   rulingWords,
   type ChatterAnswer,
   type ChatterRequest,
+  type OfferedRuling,
   type RulingFacts,
 } from '../../../engine/system/chatter.ts';
 import { phaseAt } from '../../../engine/system/phases.ts';
 import { sendableMove } from '../../../engine/system/judgment.ts';
-import type { ConferredGroup } from '../../../engine/system/meeting.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { scrubbedComplete } from '../../../engine/system/scrub.ts';
@@ -157,7 +158,7 @@ export type SummonsOutcome =
 interface RulingRead {
   readonly facts: RulingFacts;
   readonly words: string;
-  readonly schema: { readonly office: 'boss' | 'mod'; readonly conferred?: readonly ConferredGroup[] };
+  readonly schema: OfferedRuling;
   readonly numbers?: { readonly weeklyMoves: number; readonly bankCap: number };
 }
 
@@ -166,7 +167,7 @@ interface RulingRead {
  * it), for the Boss its bank now (`bank_now` over the phase's numbers) and the open boards the run read (`pool_context`); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
  * nothing. A read the database cannot answer, or a season that is not a number, costs the turn its ruling only (the post stands, and the answer says why); a transport failure stops the run as everywhere.
  */
-async function readRuling(r: TurnRun, answering: readonly string[]): Promise<RulingRead | { readonly unoffered: string } | null> {
+async function readRuling(r: TurnRun, { answered: answering, posts }: ReturnType<typeof readOf>): Promise<RulingRead | { readonly unoffered: string } | null> {
   const { db, tuned, persona, planned } = r;
   const settings = tuned.settings;
   if (r.office !== 'boss' && r.office !== 'mod') return null;
@@ -185,9 +186,9 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
       const groups = kept.groups;
       const mod = { allowance: standing.allowance, beat: standing.beat.map((b) => b.id.toLowerCase()), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, threadBoards, ...(groups ? { groups: groups.facts } : {}) };
       return {
-        facts: { answering, office: 'mod', thread: planned.thread, mod },
+        facts: { answering, posts, boards: standing.beat, office: 'mod', thread: planned.thread, mod },
         words: rulingWords({ office: 'mod', daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: standing.allowance, beat: standing.beat, ...(groups ? { conferred: groups.conferred } : {}), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
-        schema: { office: 'mod', ...(groups ? { conferred: groups.conferred } : {}) },
+        schema: { office: 'mod', answering: answeringNumbers({ answering, posts }), ...(groups ? { conferred: groups.conferred } : {}) },
       };
     }
     if (!r.context.season) return { unoffered: 'the run has no season' };
@@ -198,10 +199,11 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
     const bank = kept.bank ?? Math.floor(Number(await db.rpc<number>('bank_now', { staff: planned.staff, weekly_moves: weeklyMoves, bank_cap: bankCap })));
     kept.bank = bank;
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
+    const boards = Object.entries(r.context.boards).map(([id, slug]) => ({ id, slug }));
     return {
-      facts: { answering, office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
-      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, boards: Object.entries(r.context.boards).map(([id, slug]) => ({ id, slug })), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
-      schema: { office: 'boss' },
+      facts: { answering, posts, boards: boards.map((b) => ({ id: b.id, name: b.slug })), office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
+      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, boards, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
+      schema: { office: 'boss', answering: answeringNumbers({ answering, posts }) },
       numbers: { weeklyMoves, bankCap },
     };
   } catch (e) {
@@ -409,7 +411,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     const limits = limitsOf(settings);
     const { career, memory, notes, faces, diary, looseEnds } = reads;
     // A staff persona's turn may rule on a request among the replies it answers (a chat voice: the old voice writes words only); a member's, and a pick's, never.
-    const offered = persona.voice === 'oldVoice' ? null : await readRuling(r, answers);
+    const offered = persona.voice === 'oldVoice' ? null : await readRuling(r, read);
     const ruling = offered && !('unoffered' in offered) ? offered : null;
     // Where a Boss's or a Mod's ruling could not be read it is not told what a request is, so it might pass one over: it is offered no pass.
     const passOffered = !(offered && 'unoffered' in offered) && await offersPass(r, read, answers, ruling !== null);

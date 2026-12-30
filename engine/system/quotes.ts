@@ -33,6 +33,11 @@ const NESTED = /\s*\[[^\S\n]*quote(?!\p{L})[^[\]]*\]/giu;
 const HEAD = /^[^\S\n]*[=:]?(?:[^\S\n]*(?:post(?!\p{L}))?[^\S\n]*#?[^\S\n]*\d+)?/iu;
 /** An attribute that is a post's number and nothing else, brackets and quotation marks aside. */
 const NUMBER = /^\s*[=:]?\s*(?:post\s*)?#?\s*(\d+)\s*$/i;
+/** The post a text names, however its number is written (`4`, `#4`, `[post #4]`); null for a text that is more than a number. */
+export function postNumber(text: string): number | null {
+  const m = NUMBER.exec(text.replace(/[[\]"'“”‘’]/g, ''));
+  return m === null ? null : Number(m[1]);
+}
 
 interface Token {
   readonly from: number;
@@ -54,10 +59,10 @@ function opener(words: string, from: number, at: number): Token {
     return { from, to: at + head.length, close: false, seq: digits === null ? null : Number(digits[0]), spare: '' };
   }
   const attribute = full[1]!;
-  const number = NUMBER.exec(attribute.replace(/[[\]"'“”‘’]/g, ''));
+  const number = postNumber(attribute);
   const spoken = number === null && !/^\s*=/.test(attribute) && /\S\s+\S/.test(attribute);
   const spare = spoken ? attribute.slice(HEAD.exec(attribute)![0].length).replace(NESTED, '').replace(/^[\s:,=–—-]+/, '') : '';
-  return { from, to: at + full[0].length, close: false, seq: number === null ? null : Number(number[1]), spare };
+  return { from, to: at + full[0].length, close: false, seq: number, spare };
 }
 
 function tokens(words: string): Token[] {

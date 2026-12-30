@@ -198,9 +198,11 @@ export function endsInAsciiWordChar(input: string, at: number): boolean {
  * (`(?<![A-Za-z0-9])@\\[[^]\\n\\r]{1,40}\\]\\(<uuid>\\)`); a name that is not a well-formed UUID is skipped. It does not cap the list: a caller does.
  */
 export function mentionIds(body: string): string[] {
-  const ids = new Set<string>();
-  for (const m of body.matchAll(MENTION_SCAN)) ids.add((m[2] as string).toLowerCase());
-  return [...ids];
+  return [...new Set(mentionsOf(body).map((m) => m.id))];
+}
+/** Each tag of a character in a body, by the grammar `mentionIds` reads: its id in lowercase and the name as typed, which is not always the character's own. */
+export function mentionsOf(body: string): { readonly id: string; readonly name: string }[] {
+  return [...body.matchAll(MENTION_SCAN)].map((m) => ({ id: (m[2] as string).toLowerCase(), name: m[1] as string }));
 }
 const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 /* Whitespace, C0 and C1 controls, quotes, angle brackets, backticks, backslash, every format
