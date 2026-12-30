@@ -256,7 +256,7 @@ describe('the address Back goes to', () => {
 
 describe('the scroll coming back on a page with no posts', () => {
   /** A window whose page grows as frames pass, and whose frames run when `frame()` is called. */
-  function fakeWindow({ grows = [2000], viewport = 800, path = '/b/general', main = '', ms = 16 } = {}) {
+  function fakeWindow({ grows = [2000], viewport = 800, path = '/b/general', main = '', ms = 16, from = 0 } = {}) {
     const frames: FrameRequestCallback[] = [];
     /* What is in the page's main, for the parts that say they are still loading or on their way out. */
     const body = document.createElement('body');
@@ -281,7 +281,7 @@ describe('the scroll coming back on a page with no posts', () => {
         height = grows[Math.min(drawn, grows.length - 1)]!;
         win.scrollY = Math.max(0, Math.min(win.scrollY, height - viewport));
         const run = frames.splice(0);
-        run.forEach((cb) => cb(drawn * ms));
+        run.forEach((cb) => cb(from + drawn * ms));
       }
     };
     const draw = (html: string, tall = height) => { body.querySelector('main')!.innerHTML = html; grows = [tall]; };
@@ -322,6 +322,14 @@ describe('the scroll coming back on a page with no posts', () => {
     expect(w.pending()).toBe(1);
     w.frame(1);
     expect(w.pending()).toBe(0);
+  });
+  it('counts its ten seconds from its own first frame, on a page that has been open for longer', () => {
+    const w = fakeWindow({ grows: [800], main: '<div aria-busy="true"></div>', from: 60_000 });
+    restoreScroll(w.win, 175);
+    w.frame(5);
+    w.draw('', 975);
+    w.frame(1);
+    expect(w.win.scrollY).toBe(175);
   });
   it('gives up looking for the page after ten seconds, where the move never lands', () => {
     const w = fakeWindow({ grows: [800], path: '/license', ms: 8 });

@@ -212,7 +212,7 @@ export function restoreScroll(win: Window, y: number, path: string = win.locatio
      * (a scrollbar's, or a screen reader's own scroll, may be no input the page hears).
      */
     if (now === height && win.scrollY !== at) { stop(); return; }
-    if (now !== height) win.scrollTo(0, Math.min(y, Math.max(0, now - win.innerHeight)));
+    if (now !== height) win.scrollTo(0, y);
     if (now !== height || waiting) settledAt = t;
     height = now;
     at = win.scrollY;

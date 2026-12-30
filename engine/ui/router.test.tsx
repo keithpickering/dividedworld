@@ -717,7 +717,8 @@ describe('the router loads before it moves', () => {
     let y = 0;
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
     let at: Location | null = null;
-    function Seen() { at = useLocation(); return null; }
+    let drawn: RouteLike | null = null;
+    function Seen() { at = useLocation(); drawn = useRouterInternals().shown.route; return null; }
     const { load, calls } = manualLoader();
     mount(load, { extra: <Seen /> });
     act(() => nav('/plain/x'));
@@ -730,11 +731,13 @@ describe('the router loads before it moves', () => {
     act(() => window.history.back());
     await waitFor(() => expect(screen.getByText('thread a: A1')).toBeInTheDocument());
     expect(at!.restored).toBe(90);
+    expect(at!.popped).toBe(true);
     act(() => window.history.back());
     await waitFor(() => expect(screen.getByText('plain x')).toBeInTheDocument());
     expect(at!.restored).toBe(420);
+    expect(drawn!.path).toBe('/plain/:id');
     /* An entry this document never left (made before it, or let go of) has no scroll to bring back. */
-    act(() => { window.history.pushState(null, '', '/plain/z'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    act(() => { window.history.pushState({ kb: 'let-go-of', state: null }, '', '/plain/z'); window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(at!.popped).toBe(true);
     expect(at!.restored).toBeUndefined();
   });
