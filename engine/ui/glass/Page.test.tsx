@@ -187,7 +187,7 @@ describe('a page and the router\'s key', () => {
     expect(scrolled).toHaveBeenCalledWith(0, 0);
   });
 
-  test('two paths that share a key are one screen: no new entrance, no scroll, and no second screen', async () => {
+  test('two paths that share a key are one screen: no new entrance and no second screen', async () => {
     const routes: Route[] = [
       { path: '/characters', load: async () => 'doc', key: () => 'mine', render: () => <p>list</p> },
       { path: '/characters/edit', load: async () => 'doc', key: () => 'mine', render: () => <p>edit</p> },
@@ -198,6 +198,57 @@ describe('a page and the router\'s key', () => {
     await userEvent.click(screen.getByRole('link', { name: 'edit' }));
     expect(entered().mock.calls.length).toBe(before);
     expect(document.querySelectorAll('.kb-glass-screen')).toHaveLength(1);
+  });
+
+  /*
+   * A move to another path starts at the page's top with focus on its main, whether or not the two paths share a document (#2914): My characters
+   * and Edit profile, and My log and the settlement's summary, are one screen to the count above and two pages to the player.
+   */
+  describe.each([['/characters', '/characters/edit'], ['/log', '/log/settlement']])('%s and %s, which share a key', (one, two) => {
+    const routes: Route[] = [one, two].map((path) => ({ path, load: async () => 'doc', key: () => 'mine', render: () => <p>at {path}</p> }));
+    const draw = async (path: string) => {
+      renderInWorld(<><Page surface="characters"><p>page</p></Page><Routes routes={routes} />
+        <Link to={one}>to one</Link><Link to={two}>to two</Link><Link to={`${two}#part`}>to a part</Link>
+        <Link to={`${path}?page=2`}>to page 2</Link><Link to={`${path}?page=3`} replace>replaced</Link><Link to={path} replace>itself</Link></>, { path, seed: signedIn });
+      await screen.findByText(`at ${path}`);
+    };
+    const press = (name: string) => userEvent.click(screen.getByRole('link', { name }));
+
+    test('a move either way goes to the top and puts focus on main', async () => {
+      await draw(one);
+      expect(scrolled, 'the first load settling its key').not.toHaveBeenCalled();
+      expect(screen.getByRole('main')).not.toHaveFocus();
+      await press('to two');
+      await screen.findByText(`at ${two}`);
+      expect(scrolled.mock.calls).toEqual([[0, 0]]);
+      expect(screen.getByRole('main')).toHaveFocus();
+      await press('to one');
+      await screen.findByText(`at ${one}`);
+      expect(scrolled.mock.calls).toEqual([[0, 0], [0, 0]]);
+      expect(screen.getByRole('main')).toHaveFocus();
+    });
+
+    test('Back keeps the scroll the router restores, and an address with a fragment is left to the page', async () => {
+      await draw(one);
+      await press('to a part');
+      await screen.findByText(`at ${two}`);
+      expect(scrolled).not.toHaveBeenCalled();
+      expect(screen.getByRole('main')).toHaveFocus();
+      act(() => { window.history.pushState(null, '', one); window.dispatchEvent(new PopStateEvent('popstate')); });
+      await screen.findByText(`at ${one}`);
+      expect(scrolled).not.toHaveBeenCalled();
+      expect(screen.getByRole('main')).toHaveFocus();
+    });
+
+    test('a move to the same path, by another query or a replace, moves neither scroll nor focus', async () => {
+      await draw(two);
+      for (const [name, search] of [['to page 2', '?page=2'], ['replaced', '?page=3'], ['itself', '']] as const) {
+        await press(name);
+        await waitFor(() => expect(window.location.search).toBe(search));
+        expect(screen.getByRole('link', { name })).toHaveFocus();
+      }
+      expect(scrolled).not.toHaveBeenCalled();
+    });
   });
 });
 
