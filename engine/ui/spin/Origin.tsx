@@ -37,7 +37,7 @@ import { createPlays, effectCards, holdsEffects, homeOf, keepingKeys, markedPlay
 import { useDrawnRewind } from '../cards/standing.ts';
 import type { CardPlay, CardView } from '../cards/types.ts';
 import { useKayfa } from '../context.tsx';
-import { PLAY_FROM, type Act, type Character, type Id, type OriginPlace, type PageOrigin, type ThreadSummary } from '../data/api.ts';
+import { PLAY_FROM, type Act, type Character, type Id, type OriginPlace, type PageOrigin, type Seen, type ThreadSummary } from '../data/api.ts';
 import { CharacterLink } from '../mini.tsx';
 import { Poll } from '../polls/Poll.tsx';
 import { createPolls, usePoll, type Polls } from '../polls/store.ts';
@@ -47,6 +47,7 @@ import { Link } from '../router.tsx';
 import { newer } from '../thread/feed.ts';
 import { AnnounceLine, LastEdited, PoundPost, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when } from '../thread/lines.tsx';
 import { useThread } from '../thread/context.ts';
+import { SeenEye, mergeSeen, seenOf } from '../thread/seen.tsx';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { FoldedRow } from '../thread/fold.tsx';
 import { MomentSlotHost, useMomentSlot } from '../thread/moment-slot-host.tsx';
@@ -91,7 +92,7 @@ function takeInPolls(origin: PageOrigin, polls: Polls, ticket: number): void {
  * in kind, so the post's effects draw here as they do there. The page's origin is taken in as it arrives (`takeIn`, before the box's first frame and again for each page read); a play, an edit, a saved
  * state and a tally are heard on the origin thread's channel.
  */
-function useOrigin(from: PageOrigin, origin: Id, thread: Id, plays: Plays, tallies: Tallies, shared: boolean, polls: Polls, catchUp?: () => void): { readonly act: Act | null } {
+function useOrigin(from: PageOrigin, origin: Id, thread: Id, plays: Plays, tallies: Tallies, shared: boolean, polls: Polls, catchUp?: () => void): { readonly act: Act | null; readonly passed: readonly Seen[] } {
   const { api, ui, instance } = useKayfa();
   /* The player's own characters: a ballot of theirs heard here is their own ballot on the poll. */
   const { characters } = usePlayer();
@@ -100,8 +101,11 @@ function useOrigin(from: PageOrigin, origin: Id, thread: Id, plays: Plays, talli
   const [act, setAct] = useState<Act | null>(from.act);
   /* A page read again brings the origin again: the newer of the Act held and the Act read (an edit heard since is never undone), and what the page says of the rest. */
   const [seen, setSeen] = useState(from);
+  /* Who passed over the origin, from every page read and from its thread's channel (thread/seen.tsx). */
+  const [passed, setPassed] = useState<readonly Seen[]>(from.seen ?? []);
   if (seen !== from) {
     setSeen(from);
+    setPassed((was) => mergeSeen(was, from.seen ?? []));
     setAct((was) => (was && from.act ? newer(was, from.act) : from.act ?? was));
   }
   /* The thread screen takes the page's origin into its store of the box's plays as it takes a page in (`takeInOrigin`,
@@ -120,6 +124,7 @@ function useOrigin(from: PageOrigin, origin: Id, thread: Id, plays: Plays, talli
           if (stranger !== null) void api.characters([stranger]).then((found) => polls.named(found), () => { /* named on the next ballot */ });
           return;
         }
+        if (a.kind === 'seen') { const row = seenOf(a); if (row !== null && row.post === origin) setPassed((was) => mergeSeen(was, [row])); return; }
         if (a.id === origin) setAct((was) => (was ? newer(was, a) : a));
         else if (a.kind === 'card' && a.targetActId === origin) { plays.add([a], { arrived: true }); void readEffects(api, plays, [a], cards); void readRewinds(api, plays, [a], rewinding, catchUp); }
       },
@@ -130,7 +135,7 @@ function useOrigin(from: PageOrigin, origin: Id, thread: Id, plays: Plays, talli
       onPoll(e) { polls.counts(e); },
     });
   }, [api, ui, instance.cards, origin, thread, plays, tallies, polls, catchUp]);
-  return { act };
+  return { act, passed };
 }
 
 /**
@@ -179,11 +184,12 @@ function CharacterMoment({ play, spin, nameOf, onView, listInto }: {
  * Who wrote what the box shows, and when: a band of the box's own between its head and its content area, as a post's date bar stands above its body, so the byline is
  * the box's and never part of the post an effect fills (the owner, 2026-11-21: "an impromptu postbit which is not part of the post itself").
  */
-function Byline({ who, at }: { readonly who: ReactNode; readonly at: string | null }) {
+function Byline({ who, at, eye }: { readonly who: ReactNode; readonly at: string | null; /** The personas that passed over the post (thread/seen.tsx), after its date. */ readonly eye?: ReactNode }) {
   return (
     <p className="kb-origin-byline">
       {who}
       {at !== null && <> · <time dateTime={at}>{when(at)}</time></>}
+      {eye}
     </p>
   );
 }
@@ -232,7 +238,7 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   const plays = originPlays ?? own;
   const ownPolls = useMemo(() => createPolls(), []);
   const polls = originPolls ?? ownPolls;
-  const { act } = useOrigin(from, originId, summary.originThread!, plays, tallies, originPlays !== undefined && originPolls !== undefined, polls, catchUp);
+  const { act, passed } = useOrigin(from, originId, summary.originThread!, plays, tallies, originPlays !== undefined && originPolls !== undefined, polls, catchUp);
   const box = useRef<HTMLDivElement>(null);
   /* The box is the frame its moment's edge surrounds and the plate stands in a slot first in it (thread/moment-slot-host.tsx): both arrive as refs. */
   const momentSlot = useMomentSlot();
@@ -251,7 +257,7 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   /* Under a rewind with an author veil in its picture the box signs the post with the stand-in, as its thread does (thread/byline.ts): read with the cast, and "A character" until it is in, never the author. */
   const drawnRewind = useDrawnRewind(plays, originId);
   const standIn = drawnRewind === null ? null : rewindStandIn(drawnRewind, instance.cards);
-  const { nameOf, faceOf, characterOf } = useCast(from.cast, [act?.character ?? null, standIn, ...played.map((p) => p.caster), ...(cardPlay ? [cardPlay.caster, ...(cardPlay.reach === 'character' && cardPlay.on ? [cardPlay.on] : [])] : [])]);
+  const { nameOf, faceOf, characterOf } = useCast(from.cast, [act?.character ?? null, standIn, ...passed.map((r) => r.by), ...played.map((p) => p.caster), ...(cardPlay ? [cardPlay.caster, ...(cardPlay.reach === 'character' && cardPlay.on ? [cardPlay.on] : [])] : [])]);
   const history = useHistory(originId);
   /* Who the box's post is signed by. */
   const signed = standIn ?? act?.character ?? null;
@@ -409,7 +415,13 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
       const version = kept ? kept.version : null;
       return <Byline who={<CharacterLink id={cardPlay.on} character={characterOf(cardPlay.on)} name={nameOf(cardPlay.on)} />} at={version ? version.editedAt ?? version.createdAt : null} />;
     }
-    if (act.kind === 'update' || isPostLike(act.kind)) return <Byline who={<b>{nameOf(signed)}</b>} at={act.createdAt} />;
+    if (act.kind === 'update' || isPostLike(act.kind)) {
+      /* A post's readers are on the byline as they are on its date row; an Act of no post kind has none. */
+      const eye = act.kind === 'post' || act.kind === 'spin'
+        ? <SeenEye plays={plays} post={originId} rows={passed} person={signed === null ? undefined : characterOf(signed)} nameOf={(by) => characterOf(by)?.name} />
+        : null;
+      return <Byline who={<b>{nameOf(signed)}</b>} at={act.createdAt} eye={eye} />;
+    }
     return null;
   })();
   /* The fold's bar names the byline's person and the post's number. */

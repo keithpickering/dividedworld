@@ -8,7 +8,7 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, endedAt, holdsEffects, hydrate, inForce, kindFinished, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import { actsOnPost, asThen, authorVeiled, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, endedAt, holdsEffects, hydrate, inForce, kindFinished, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { drivesOfPlays } from './drives.ts';
 import { effectsOf, landing } from './land.ts';
@@ -669,6 +669,26 @@ describe('a cast on a post that has a time (card notes, Part 3)', () => {
     expect(blindPlaysOf([blind], cards, after)).toEqual([]);
     expect(blindPlaysOf([{ ...blind, reversed: true }], cards, before)).toEqual([]);
     expect(blindPlaysOf([playOf(ended)!], cards, before)).toEqual([]);
+  });
+});
+
+describe('a veil that hides a post\'s author', () => {
+  const veils = [{ key: 'mask', veil: 'author' as const }, { key: 'blind', veil: 'totals' as const }];
+  const ends = '2026-10-30T00:00:00.000Z';
+  const before = Date.parse(ends) - 1000;
+  const masked = playOf(card({ payload: { card: 'mask', layer: 1, message: '', config: {}, ends } }))!;
+
+  test('stands while its time is ahead, and no longer at its end, ended by an admin, or in any other state that takes a play out of force', () => {
+    expect(authorVeiled([masked], veils, before)).toBe(true);
+    expect(authorVeiled([masked], veils, Date.parse(ends))).toBe(false);
+    for (const off of [{ reversed: true }, { opened: true }, { cut: { card: 'x' } }, { gone: true }, { untaken: true }, { caught: 'trap' }, { faceDown: true }, { reach: 'character' }]) {
+      expect(authorVeiled([{ ...masked, ...off } as CardPlay], veils, before), JSON.stringify(off)).toBe(false);
+    }
+  });
+  test('is not a totals veil, and not a card with no veil', () => {
+    const blind = playOf(card({ payload: { card: 'blind', layer: 1, message: '', config: {}, ends } }))!;
+    const other = playOf(card({ payload: { card: 'whoops', layer: 1, message: '', config: {}, ends } }))!;
+    expect(authorVeiled([blind, other], veils, before)).toBe(false);
   });
 });
 
