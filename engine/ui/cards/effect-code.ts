@@ -1,7 +1,7 @@
 /**
  * The load of a card's code: what a card's `ui.ts` hands `lazy` for its `Effect` and its `Cover`. A load that failed is asked for once more, quietly, a moment later, since a connection drops for a moment
- * far more often than a file is gone (a release took it away: the second ask fails too, and the post says so, unloaded.tsx). A browser that keeps a failed import answers the second ask with the same
- * failure, which is no worse than one ask. It is never asked for again after that: the reader's Reload is.
+ * far more often than a file is gone (a release took it away: the second ask fails too, and the post says so, unloaded.tsx). It helps only where the browser asks the
+ * network again: Chromium 159 does, and Chromium 153 keeps a failed import and answers with the same failure, so the post says so half a second later. It is never asked for again after that: the reader's Reload is.
  */
 import { codeFileFailed } from '../release.ts';
 

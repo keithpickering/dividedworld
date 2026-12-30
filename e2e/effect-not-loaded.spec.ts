@@ -8,6 +8,24 @@ import type { E2eWindow } from './glass-screens.ts';
 const FILES = /\/assets\/(Effect|Cover|Compose)-[^/]*\.js$/;
 const MESSAGE = "A card on this post didn't load. Reload the page to see the post.";
 
+/**
+ * Whether this browser keeps a failed import. Browsers differ: Chromium 153 keeps the failure and answers every later ask with it, and
+ * Chromium 159 asks the network again. So the quiet second ask reaches the network in one kind and not in the other, and a test that
+ * turns on it asks the page which it is and holds each kind to its own answer.
+ */
+async function keepsFailure(page: Page): Promise<boolean> {
+  let probes = 0;
+  await page.route('**/probe-import.js', (r) => { probes += 1; return probes === 1 ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'text/javascript', body: 'export default 1;' }); });
+  const keeps = await page.evaluate(async () => {
+    const at = '/probe-import.js';
+    const lands = () => import(at).then(() => true, () => false);
+    await lands();
+    return !(await lands());
+  });
+  expect(probes).toBe(keeps ? 1 : 2);
+  return keeps;
+}
+
 /** Opens the demo's thread with `cards` on its third post, their files gone. `missing` counts the asks that were refused. */
 async function openGone(page: Page, cards: readonly string[]) {
   const seen = { missing: 0, documents: 0 };
@@ -92,18 +110,22 @@ test('a card that covers the row: the row stays hidden, with the message over it
 
 test('an effect that covers nothing is not drawn, and its post reads as ever', async ({ page }) => {
   const seen = await openGone(page, ['feelin-fab']);
-  await expect.poll(() => seen.missing).toBe(2);
-  await page.waitForTimeout(500);
+  const asks = await keepsFailure(page) ? 1 : 2;
+  await expect.poll(() => seen.missing).toBe(asks);
+  /* Past the second ask, a half second after the first, in either kind of browser. */
+  await page.waitForTimeout(1000);
+  expect(seen.missing).toBe(asks);
   await expect(page.getByText(MESSAGE)).toHaveCount(0);
   expect(await page.locator('article').count()).toBeGreaterThan(3);
   expect(seen.documents).toBe(0);
 });
 
-test('a file that is there again at the second ask draws the effect, with nothing said', async ({ page }) => {
+test('a file that is there again at the second ask draws the effect with nothing said, or is said not to have loaded where the browser keeps the failure', async ({ page }) => {
   /* Each file is missing at the first ask for it alone. */
   const asked = new Set<string>();
   await page.goto('/b/general');
   await page.waitForFunction(() => '__kbFake' in globalThis);
+  const keeps = await keepsFailure(page);
   await page.route(FILES, (r) => { const file = r.request().url(); if (asked.has(file)) return r.continue(); asked.add(file); return r.fulfill({ status: 404, body: '' }); });
   await page.evaluate(() => {
     const { __kbFake: fake, __kbDemo: { characters } } = globalThis as unknown as E2eWindow;
@@ -112,9 +134,14 @@ test('a file that is there again at the second ask draws the effect, with nothin
     history.pushState(null, '', `/t/${thread}`);
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
-  /* The half second before the second ask and then the splat's first painting, which a busy machine takes seconds over: the time e2e/whoops.spec.ts gives it. */
-  await expect(page.locator('[data-kb-effect-ink]').first()).toBeAttached({ timeout: 20_000 });
-  await expect(page.getByText(MESSAGE)).toHaveCount(0);
+  if (keeps) {
+    await expect(page.getByText(MESSAGE)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+    await expect(page.locator('[data-kb-effect-ink]')).toHaveCount(0);
+  } else {
+    await expect(page.locator('[data-kb-effect-ink]').first()).toBeAttached();
+    await expect(page.getByText(MESSAGE)).toHaveCount(0);
+  }
   expect(asked.size).toBeGreaterThan(0);
 });
 
