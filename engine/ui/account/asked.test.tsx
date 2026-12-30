@@ -11,6 +11,7 @@ describe('the note', () => {
     noteAsked(localStorage, 'a@example.test', AT);
     expect(JSON.parse(kept()!)).toEqual({ address: 'a@example.test', at: AT });
     expect(askedFor(localStorage, AT)).toBe('a@example.test');
+    expect(ASKED_MS).toBe(3_600_000);
     expect(askedFor(localStorage, AT + ASKED_MS)).toBe('a@example.test');
   });
   test('past the hour is no note, and is removed', () => {

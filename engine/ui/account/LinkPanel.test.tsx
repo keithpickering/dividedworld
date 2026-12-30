@@ -113,6 +113,10 @@ describe('the press the panel makes itself', () => {
     await show('hidden');
     await show('visible');
     expect(verify).toHaveBeenCalledTimes(1);
+    /* Looked at again with the note gone, the press that is out still stands. */
+    localStorage.clear();
+    await show('visible');
+    expect(says('Signing you in…')).toBe(true);
   });
 
   test('is not made, and listens no more, once the panel has gone', async () => {
@@ -190,6 +194,22 @@ describe('the press the panel makes itself', () => {
     expect(says(words)).toBe(true);
     expect(button('Continue')).not.toBeNull();
     expect(holds).toBe(1);
+  });
+
+  test('the address read for the comparison is the notice\'s, with no second read waited for', async () => {
+    const fake = await world();
+    vi.spyOn(fake, 'signInAddress').mockResolvedValueOnce(OTHER).mockImplementation(() => new Promise<never>(() => {}));
+    await open(fake);
+    expect(says(`You are signed in as ${OTHER}.`)).toBe(true);
+  });
+
+  test('a press made by the player never says it is signed in without the address while that is read', async () => {
+    const fake = await world(null);
+    hanging(fake, 'signInAddress');
+    await open(fake);
+    await press('Sign in');
+    expect(button('Continue')).not.toBeNull();
+    expect(says('You are signed in.')).toBe(false);
   });
 
   test('an address that does not come in 3 seconds is the notice without it', async () => {
