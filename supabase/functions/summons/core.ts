@@ -198,12 +198,19 @@ async function readRuling(r: TurnRun, { answered: answering, posts }: ReturnType
     const { weeklyMoves, bankCap } = phase.numbers;
     const bank = kept.bank ?? Math.floor(Number(await db.rpc<number>('bank_now', { staff: planned.staff, weekly_moves: weeklyMoves, bank_cap: bankCap })));
     kept.bank = bank;
+    // A kind the Boss's arc holds back is offered to no request, and one that cannot be checked is not offered either. The arc is read only for a persona that holds a kind back, as its meeting reads it.
+    if (persona.holdsBack?.length && kept.heldBack === undefined) {
+      const { boss, arc } = await db.rpc<{ readonly boss: string | null; readonly arc: { readonly heldBack: readonly string[] } | null }>('meeting_context', {});
+      if (boss !== planned.staff || !arc) return { unoffered: 'the kinds the Boss holds back could not be read' };
+      kept.heldBack = arc.heldBack;
+    }
+    const heldBack = kept.heldBack ?? [];
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
     const boards = Object.entries(r.context.boards).map(([id, slug]) => ({ id, slug }));
     return {
-      facts: { answering, posts, boards: boards.map((b) => ({ id: b.id, name: b.slug })), office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
-      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, boards, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
-      schema: { office: 'boss', answering: answeringNumbers({ answering, posts }) },
+      facts: { answering, posts, boards: boards.map((b) => ({ id: b.id, name: b.slug })), office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours, heldBack } },
+      words: rulingWords({ office: 'boss', heldBack, daysMost, structuralHoldHours: settings.structuralHoldHours, bank, boards, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
+      schema: { office: 'boss', answering: answeringNumbers({ answering, posts }), heldBack },
       numbers: { weeklyMoves, bankCap },
     };
   } catch (e) {
@@ -355,11 +362,13 @@ interface TurnRun extends TurnsRun {
   readonly readings: Map<string, PersonaReading>;
 }
 
-/** The persona-level reads of a ruling (standing and groups for a Mod, the bank for the Boss), read once per persona per run and dropped after a turn that queued a move (which spends the allowance or the bank). */
+/** The persona-level reads of a ruling (standing and groups for a Mod, the bank and the kinds held back for the Boss), read once per persona per run and dropped after a turn that queued a move (which spends the allowance or the bank). */
 interface PersonaReading {
   standing?: Standing;
   groups?: Awaited<ReturnType<typeof readModGroups>>;
   bank?: number;
+  /** The kinds the Boss's arc holds back. */
+  heldBack?: readonly string[];
 }
 
 /** One turn, from its reads to its note. Never throws except for a run-stopping error. A write that was refused spends nothing and its replies wait; a call that failed, was rejected or was refused writes an attempt (below), which decides whether its replies wait. */

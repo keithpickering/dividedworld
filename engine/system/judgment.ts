@@ -356,16 +356,21 @@ export interface BossMoveContext {
   readonly moveExpiryMostDays: number;
   /** The hours a structural move waits in the admin queue before it lands (`structuralHoldHours`); the database sets it, the prompt says it. */
   readonly structuralHoldHours: number;
+  /** The kinds the Boss does not use yet (its arc's `heldBack`): a move of one is dropped, `heldBack`. Omitted: none. */
+  readonly heldBack?: readonly string[];
 }
 
 /**
  * The kinds a persona may make to fulfill a request: the catalog's kinds of its office that need no context a turn does not hold (a group's catalog, the machine's slots, a
- * trophy, a demand, a successor). A Mod's: its whole office (setRule, conferGroup, moveThread); a conferGroup is held against the group context the turn carries (`ModMoveContext.groups`), and dropped without it, so `conferring` false leaves it out of what a turn is offered. The Boss's: the four that shape a board or move a thread (a rule it makes at a meeting).
+ * trophy, a demand, a successor). A Mod's: its whole office (setRule, conferGroup, moveThread); a conferGroup is held against the group context the turn carries (`ModMoveContext.groups`), and dropped without it, so `conferring` false leaves it out of what a turn is offered. The Boss's: the four that shape a board or move a thread (a rule it makes at a meeting), but for those it holds back now (`heldBack`).
  */
-export function requestKinds(office: 'boss' | 'mod', conferring = true): readonly string[] {
+export function requestKinds(office: 'boss' | 'mod', conferring = true, heldBack: readonly string[] = []): readonly string[] {
   const keys = office === 'mod' ? ['setRule', ...(conferring ? ['conferGroup'] : []), 'moveThread'] : ['moveThread', 'renameBoard', 'createBoard', 'mergeBoard'];
-  return MOVE_KINDS.filter((k) => keys.includes(k.key) && k.offices.includes(office)).map((k) => k.key);
+  return MOVE_KINDS.filter((k) => keys.includes(k.key) && k.offices.includes(office) && !heldBack.includes(k.key)).map((k) => k.key);
 }
+
+/** What a Boss is told of a request it may not grant now, where it holds a kind back. It names no kind and says nothing is held: what an arc has locked is a secret even from the Boss. */
+export const REFUSE_OTHER_WORDS = 'say no in your own words, and promise nothing for later.';
 
 /**
  * The Boss's one move in a request, held as the meeting holds one: a kind in the catalog the Boss's office makes (and one a request may carry, `requestKinds`), params that hold
@@ -382,6 +387,7 @@ export function repairBossMove(raw: unknown, ctx: BossMoveContext): RepairedMove
   const allowed = requestKinds('boss');
   if (!kind || !allowed.includes(kind.key)) return no('move.kind', `oneOf(${allowed.join(', ')})`);
   if (!kind.offices.includes('boss')) return no('move.kind', 'office');
+  if (ctx.heldBack?.includes(kind.key)) return no('move.kind', 'heldBack');
   if (!isObject(raw['params'])) return no('move.params', 'isObject');
   // The flat request schema writes every param as text, so a field the kind does not use or leaves optional arrives blank: read as the meeting reads it (`readBlankOptionals`).
   const { params, blankDescription } = readBlankOptionals(kind, raw['params']);
