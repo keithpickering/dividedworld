@@ -310,8 +310,8 @@
 
 /*
  * The group bar (GroupBar.tsx, docs/plans/2026-12-13-group-bars-design.md): a game piece drawn whole, 72 by 11 art pixels shown at two screen
- * pixels each (144 by 22), so no theme restyles it. Only the group's color is the instance's, inline as --kb-group-color. The lettering is
- * the bar's own pixel face (bar-face.otf, 16px so one art pixel is two screen pixels) in capitals, outlined in the halo.
+ * pixels each (144 by 22), so no theme restyles it. Only the group's color is the instance's, inline as --kb-group-color,
+ * and the BANNED bar's red a theme's to set (--kb-banned-bar-color). The lettering is the bar's own pixel face (bar-face.otf, 16px so one art pixel is two screen pixels) in capitals, outlined in the halo.
  * Layout, in screen pixels: a 2px edge, 2px of padding, and the 2px the 16px line leaves above the face's 12px (ascender to descender), so
  * the capitals' top three art pixels sit under the bar's top (6px) with 10px of capitals and 6px below. The face is one of three (data-kb-face): the hatch, the stripe, or the group's own picture.
  */
@@ -357,6 +357,11 @@
 
 .kb-group-bar[data-kb-class] {
   --kb-group-color: var(--kb-office-bar-color);
+}
+
+/* The bar in place of a banned character's group: the engine's red, in every style. */
+.kb-group-bar[data-kb-banned] {
+  --kb-group-color: var(--kb-banned-bar-color);
 }
 
 /* The hatch and the stripe: the color, a one-art-pixel bevel inside the edge (the top and left lit, the bottom and right shaded; the right and bottom over the others as drawn), and a pattern under the words. */
@@ -658,8 +663,7 @@
   order: 4;
 }
 
-/* BANNED on the title line: bold, in the board's own foreground, so it reads whatever the title's muted ink. */
-.kb-postbit-banned,
+/* LOCKED OUT on the title line: bold, in the board's own foreground, so it reads whatever the title's muted ink. */
 .kb-postbit-locked {
   color: var(--kb-fg);
   letter-spacing: 0.05em;

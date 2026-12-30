@@ -38,7 +38,7 @@ export const StaffBoss: Story = { args: { person: staffPerson({ name: 'The Clerk
 export const StaffMod: Story = { args: { person: staffPerson({ name: 'Hall Monitor', title: 'Hall monitor', staff: 'hall-monitor', office: 'mod', group: 'personalityCores' }), layout: 'side' } };
 export const StaffMember: Story = { args: { person: staffPerson({ name: 'Retired Clerk', title: 'Emeritus', staff: 'retired-clerk', office: 'member', group: 'personalityCores' }), layout: 'stacked' } };
 
-/* The warn meter (6 of 10, the mock's) and BANNED on the title line while a ban holds. */
+/* The warn meter (6 of 10, the mock's) and the BANNED bar in place of the group's while a ban holds. */
 export const WarnMeter: Story = { args: { person: person({}, { warnPoints: 6 }), layout: 'side' } };
 export const WarnMeterStacked: Story = { args: { person: person({}, { warnPoints: 6 }), layout: 'stacked' } };
 export const FullBar: Story = { args: { person: person({}, { barFullUntil: '2099-01-01T00:00:00Z', bannedUntil: '2099-01-01T00:00:00Z' }), layout: 'side' } };

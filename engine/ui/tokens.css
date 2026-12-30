@@ -180,11 +180,12 @@
    * drawn whole, in one of three styles (gel, flat, pixel): its size, edge, face and lettering are the game's, and a theme picks a style by name and
    * sets none of these. These two are its ink and its outline (the halo), the same in every theme, which the contrast reading holds. The pixel
    * style's face is --kb-font-bar; the gel and flat styles' is --kb-font-bar-smooth; an office's bar and a class's, where the
-   * instance names no color, are gray.
+   * instance names no color, are gray. The BANNED bar's red is the one color here a theme may set; the ink must read on it.
    */
   --kb-group-bar-ink: #fff;
   --kb-group-bar-halo: #000;
   --kb-office-bar-color: #6b6b6b;
+  --kb-banned-bar-color: #b3261e;
   --kb-font-bar: "KayfaBB Bar";
   --kb-font-bar-smooth: Verdana, Geneva, "DejaVu Sans", sans-serif;
 

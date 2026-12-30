@@ -362,6 +362,19 @@ describe('the stand-in\'s profile', () => {
     expect(screen.queryByText(STAND_IN)).toBeNull();
   });
 
+  test('a banned character\'s profile keeps showing its real group', async () => {
+    const fake = buildWorld();
+    const w = world(fake);
+    const post = fake.seed.thread('general', w.pipe, 'Last words', 'Before the ban.').act;
+    const infraction = fake.seed.infraction(fake.seed.visit(fake.seed.staff('ban-mod', 'Kassie', 'mod'), post, {}), { points: 10, band: 'severe' });
+    fake.seed.ban(w.pipe, fake.now() + 86_400_000, { infraction });
+    expect((await fake.profilePage(w.pipe))?.character.bannedUntil, 'setup: the ban is running').toBeDefined();
+    open(w.pipe, fake);
+    const facts = await screen.findByRole('table', { name: 'About Pipewrench' });
+    expect(fact(facts, 'Group').querySelector('.kb-group-bar')).toHaveTextContent('Members');
+    expect(facts.querySelector('[data-kb-banned]')).toBeNull();
+  });
+
   test('a group\'s art by key makes its bar on the profile the picture\'s, and the axe check finds nothing', async () => {
     const fake = buildWorld();
     const w = world(fake);

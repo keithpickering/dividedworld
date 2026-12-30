@@ -118,14 +118,14 @@ describe('a post a visit filed on', () => {
     expect(within(await article(1)).getByRole('img', { name: 'Warnings: 6/10' })).toBeInTheDocument();
   });
 
-  test('says BANNED on the title line of a banned character\'s posts', async () => {
+  test('says BANNED on the group bar of a banned character\'s posts', async () => {
     const w = world();
     const visit = w.fake.seed.visit(w.clerk, w.second, { at: Date.now() - 4 * 3_600_000, endsInMs: 3_600_000 });
     const inf = w.fake.seed.infraction(visit, { points: 10, band: 'severe' });
     w.fake.seed.ban(w.spritey, Date.now() + 3_600_000, { infraction: inf });
     open(w);
     const post = await article(2);
-    await waitFor(() => expect(post.querySelector('.kb-postbit-title')).toHaveTextContent('BANNED'));
+    await waitFor(() => expect(post.querySelector('.kb-postbit-group .kb-group-bar')).toHaveTextContent(/^BANNED until /u));
   });
 
   test('passes axe with the notice and the meter drawn', async () => {

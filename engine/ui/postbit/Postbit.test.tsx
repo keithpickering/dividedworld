@@ -322,34 +322,88 @@ describe('the warn meter and BANNED (the Mod Bots design, section 9)', () => {
     expect(screen.queryByRole('img', { name: /^Warnings/u })).toBeNull();
   });
 
-  test('BANNED is on the title line while the ban holds, with when it ends for a screen reader', () => {
-    show(person({}, { bannedUntil: new Date(START + 3_600_000).toISOString() }));
-    const title = document.querySelector('.kb-postbit-title')!;
-    expect(title).toHaveTextContent('Professional Wrench BANNED');
-    expect(title.querySelector('.kb-visually-hidden')?.textContent).toMatch(/^ until /u);
+  const bannedBar = () => document.querySelector<HTMLElement>('.kb-group-bar[data-kb-banned]');
+  const hour = new Date(START + 3_600_000).toISOString();
+
+  test.each(['side', 'stacked'] as const)('a banned character\'s group bar reads BANNED in stripes in place of its group, %s, and the title line keeps the title alone', (layout) => {
+    show(person({}, { bannedUntil: hour }), layout);
+    const bar = bannedBar()!;
+    expect(bar.closest('.kb-postbit-group')).not.toBeNull();
+    expect(bar.firstChild?.textContent).toBe('BANNED');
+    expect(bar).toHaveAttribute('data-kb-face', 'stripe');
+    expect(bar).toHaveAttribute('data-kb-ground', 'stripe');
+    expect(bar).not.toHaveAttribute('data-kb-smooth');
+    expect(bar.style.getPropertyValue('--kb-bar-art')).toBe('');
+    expect(screen.queryByText('Member')).toBeNull();
+    expect(document.querySelectorAll('.kb-group-bar')).toHaveLength(1);
+    expect(document.querySelector('.kb-postbit-title')?.textContent).toBe('Professional Wrench');
   });
 
-  test('BANNED stands alone where the character has no title, and is gone once the ban has ended', () => {
-    const { unmount } = show(person({}, { title: '', bannedUntil: new Date(START + 3_600_000).toISOString() }));
-    expect(document.querySelector('.kb-postbit-title')).toHaveTextContent('BANNED');
-    unmount();
+  test('a phone draws the BANNED bar in place of the group too', () => {
+    widthOf(390);
+    show(person({}, { bannedUntil: hour }), 'stacked');
+    expect(document.querySelector('.kb-postbit')).toHaveAttribute('data-kb-postbit', 'side');
+    expect(bannedBar()).not.toBeNull();
+    expect(screen.queryByText('Member')).toBeNull();
+  });
+
+  test('the bar says when the ban ends, for a screen reader alone', () => {
+    show(person({}, { bannedUntil: hour }));
+    const until = bannedBar()!.querySelector('.kb-visually-hidden')!;
+    expect(until.textContent).toBe(` until ${shortDate(hour)}`);
+    expect(bannedBar()!.textContent).toBe(`BANNED until ${shortDate(hour)}`);
+  });
+
+  test('the bar stands where the character has no group to show', () => {
+    show(person({}, { group: 'noSuchGroup', bannedUntil: hour }));
+    expect(bannedBar()).not.toBeNull();
+  });
+
+  test('with no title and no lockout the title line is not drawn', () => {
+    show(person({}, { title: '', bannedUntil: hour }));
+    expect(bannedBar()).not.toBeNull();
+    expect(document.querySelector('.kb-postbit-title')).toBeNull();
+  });
+
+  test('a ban that has ended draws the group\'s bar', () => {
     show(person({}, { bannedUntil: new Date(START - 1000).toISOString() }));
-    expect(screen.queryByText('BANNED')).toBeNull();
+    expect(bannedBar()).toBeNull();
+    expect(screen.getByText('Member')).toHaveClass('kb-group-bar');
   });
 
-  test('BANNED goes by itself when a ban that is not from the bar ends on an open page', () => {
+  test('the group\'s bar is back by itself when the ban ends on an open page', () => {
     vi.useFakeTimers();
     try {
-      const { fake } = show(person({}, { bannedUntil: new Date(START + 3_600_000).toISOString() }));
-      expect(document.querySelector('.kb-postbit-banned')).not.toBeNull();
+      const { fake } = show(person({}, { bannedUntil: hour }));
+      expect(bannedBar()).not.toBeNull();
+      expect(screen.queryByText('Member')).toBeNull();
       fake.clock.advance(3_601_000);
       act(() => { vi.advanceTimersByTime(3_601_000); });
-      expect(document.querySelector('.kb-postbit-banned')).toBeNull();
+      expect(bannedBar()).toBeNull();
+      expect(screen.getByText('Member')).toHaveClass('kb-group-bar');
     } finally { vi.useRealTimers(); }
   });
 
-  test('LOCKED OUT is on the title line while the lockout holds, with its date as visible text, and beside BANNED where both hold', () => {
-    const hour = new Date(START + 3_600_000).toISOString();
+  test('a class made public keeps its bar, under BANNED', () => {
+    show(person({ revealed: { class: 'heel', at: '2026-10-03T12:00:00Z' } }, { bannedUntil: hour }));
+    const cls = document.querySelector('.kb-group-bar[data-kb-class="heel"]')!;
+    expect(before(bannedBar()!, cls)).toBe(true);
+    expect(cls.parentElement).toBe(bannedBar()!.parentElement);
+  });
+
+  test('a staff character keeps its office\'s bar, under BANNED', () => {
+    show(person({ standing: null }, { staff: 'clerk', office: 'mod', group: 'cores', bannedUntil: hour }));
+    expect(screen.queryByText('Test Cores')).toBeNull();
+    expect(before(bannedBar()!, screen.getByText('Moderator'))).toBe(true);
+  });
+
+  test('the stand-in shows no BANNED', () => {
+    show(person({ standing: null }, { staff: 'anonymous', office: 'anonymous', bannedUntil: hour }));
+    expect(bannedBar()).toBeNull();
+    expect(screen.queryByText('BANNED')).toBeNull();
+  });
+
+  test('LOCKED OUT is on the title line while the lockout holds, with its date as visible text, and under the BANNED bar where both hold', () => {
     const { unmount } = show(person({}, { lockedUntil: hour }));
     const stamp = document.querySelector('.kb-postbit-locked')!;
     expect(stamp.tagName).toBe('STRONG');
@@ -358,8 +412,20 @@ describe('the warn meter and BANNED (the Mod Bots design, section 9)', () => {
     expect(screen.queryByText('BANNED')).toBeNull();
     unmount();
     show(person({}, { lockedUntil: hour, bannedUntil: hour }));
-    expect(document.querySelector('.kb-postbit-banned')).not.toBeNull();
-    expect(document.querySelector('.kb-postbit-locked')).not.toBeNull();
+    expect(bannedBar()).not.toBeNull();
+    expect(document.querySelector('.kb-postbit-title')?.textContent).toBe(`Professional Wrench LOCKED OUT until ${shortDate(hour)}`);
+  });
+
+  test('LOCKED OUT stands alone on the title line where the character has no title', () => {
+    show(person({}, { title: '', lockedUntil: hour }));
+    expect(document.querySelector('.kb-postbit-title')?.textContent).toBe(`LOCKED OUT until ${shortDate(hour)}`);
+  });
+
+  test('a character with no title, no group and no ban draws neither the title line nor the group\'s place', () => {
+    show(person({}, { title: '', group: 'noSuchGroup' }));
+    expect(screen.getByRole('group', { name: 'About Pipewrench' })).toBeInTheDocument();
+    expect(document.querySelector('.kb-postbit-title')).toBeNull();
+    expect(document.querySelector('.kb-postbit-group')).toBeNull();
   });
 
   test('LOCKED OUT is not drawn for no lockout or a past one', () => {
@@ -652,13 +718,12 @@ describe('the group bar on the postbit', () => {
     expect(before(bit.querySelector('.kb-postbit-warn')!, within(bit).getByText('Posts: 212'))).toBe(true);
   });
 
-  test('a Trial Member\'s bar is striped, and BANNED sits under it with the title', () => {
-    show(person({}, { group: 'trialMembers', bannedUntil: '2099-01-01T00:00:00Z' }));
+  test('a Trial Member\'s bar is striped', () => {
+    show(person({}, { group: 'trialMembers' }));
     const bit = screen.getByRole('group', { name: 'About Pipewrench' });
     const bar = within(bit).getByText('Trial Member');
     expect(within(bit).queryByText('Trial Members')).toBeNull();
     expect(bar).toHaveAttribute('data-kb-face', 'stripe');
-    expect(before(bar, within(bit).getByText('BANNED'))).toBe(true);
   });
 
   test('a staff postbit shows the staff rung\'s bar with the office bar under it, and the office is a bar, not a chip', () => {
