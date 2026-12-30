@@ -557,6 +557,7 @@ test('a ruling names its post and its character as the prompt shows them, and th
   });
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
+  assert.deepEqual((m.chats[0]!.schema as any).properties.request.properties.move.properties.params.properties.group, { type: 'string', enum: ['trial'] }, 'the group can be answered');
   const asked = d.of('write_staff_turn')[0]!.in_ruling;
   assert.deepEqual([asked?.reply, asked?.ruling, (asked?.move as any)?.params], [R1, 'fulfill', { character: R4, group: 'trial', board: GENERAL }], JSON.stringify(out.turns[0]!.trims));
 });
@@ -568,9 +569,19 @@ test('either office\'s turn may rule only on the numbers it answers, and may giv
     assert.equal((await run(d, m)).status, 'ok');
     const marked = [...m.chats[0]!.messages[0]!.content.matchAll(/\[post #(\d+)\][^\n]*\(answering\)/g)].map((x) => x[1]);
     assert.deepEqual((m.chats[0]!.schema as any).properties.request.properties.reply.enum, marked, staff);
+    assert.equal((m.chats[0]!.schema as any).properties.request.properties.move.properties.kind.enum.includes('createBoard'), staff === HYPE, `${staff}: only the Boss may answer with a new board`);
     const asked = d.of('write_staff_turn')[0]!.in_ruling;
     assert.deepEqual([asked?.reply, asked?.ruling, (asked?.move as any)?.params], [R1, 'fulfill', { thread: T1, board: OTHER }], staff);
   }
+});
+
+test('a Mod who speaks in the old voice is offered no ruling, and its standing is not read for one', async () => {
+  const old: Instance = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === SIGH ? { ...p, voice: 'oldVoice' as const } : p)) } };
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 2, beat: BEAT } });
+  const out = await run(d, fakeModels(normal, 'I disagree entirely'), old);
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('mod_standing'), 0);
+  assert.equal(out.turns[0]!.ruling, undefined);
 });
 
 test('a ruling on a reply the turn did not answer is dropped, writes no request and the record says so', async () => {
