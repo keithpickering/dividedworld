@@ -1,6 +1,6 @@
 /*
- * The seen mark's eye (SeenMark.tsx), on a post's date row and on the ORIGIN box's byline. The drawing is 16 by 12; the button is as small, and its pointer and
- * finger target is a 24px square about it (WCAG 2.5.8), made by a pseudo-element so no row is taller for it.
+ * The seen mark's eye (SeenMark.tsx), on a post's date row and on the ORIGIN box's byline. The drawing is 16 by 12, at the end of a button that is a 24px square
+ * (WCAG 2.5.8). Its margins give back what it is larger than the drawing by, so it takes the drawing's room in the row and no row is taller for it.
  */
 /* world: board */
 
@@ -9,22 +9,20 @@
   flex: none;
 }
 
+/* The room it takes back reaches leftward, before the eye, and not rightward: the number's own 24px circle stands there. */
 .kb-seen-button {
-  position: relative;
   display: inline-flex;
-  margin: 0;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin: -6px 0 -6px -8px;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   cursor: pointer;
-}
-
-/* The target reaches leftward, into the room before the eye, and not rightward: the number's own 24px circle stands there. */
-.kb-seen-button::before {
-  content: '';
-  position: absolute;
-  inset: -6px 0 -6px -8px;
 }
 
 /*
