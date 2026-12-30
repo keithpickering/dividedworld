@@ -165,6 +165,33 @@ describe('a boot that is not to be used again', () => {
     expect(boot).toHaveBeenCalledTimes(3);
   });
 
+  test('one that answers after the session moved to another account does not take the place of the new account\'s', async () => {
+    const { fake, demo } = await world();
+    const listeners: ((s: Session) => void)[] = [];
+    const real = fake.onSession.bind(fake);
+    vi.spyOn(fake, 'onSession').mockImplementation((l) => { listeners.push(l); return real(l); });
+    render(<App api={fake} />);
+    await settle();
+    fake.signInAs(demo.me);
+    await settle();
+    const whole = await fake.boot();
+    await act(async () => { await fake.signOut(); });
+    await settle();
+    const barred = (account: string): Session => ({ signedIn: true, account, bar: { until: null }, conductAccepted: true });
+    let late = (_: Boot) => {};
+    const boot = vi.spyOn(fake, 'boot').mockResolvedValue({ ...whole, account: 'another' }).mockImplementationOnce(() => new Promise<Boot>((resolve) => { late = resolve; }));
+    const tell = (s: Session) => act(async () => { for (const l of listeners) l(s); });
+    await tell(barred(demo.me));
+    await tell(barred('another'));
+    await settle();
+    expect(boot).toHaveBeenCalledTimes(2);
+    /* A page left without its account's boot reads the preferences for itself. */
+    const preferences = vi.spyOn(fake, 'preferences');
+    await act(async () => { late(whole); });
+    await settle();
+    expect(preferences).not.toHaveBeenCalled();
+  });
+
   test('one read before the session lost its account for a moment is not the arrival\'s', async () => {
     const { fake, demo } = await world();
     fake.signInAs(demo.me);
