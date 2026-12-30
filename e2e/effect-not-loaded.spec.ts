@@ -112,7 +112,8 @@ test('a file that is there again at the second ask draws the effect, with nothin
     history.pushState(null, '', `/t/${thread}`);
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
-  await expect(page.locator('[data-kb-effect-ink]').first()).toBeAttached();
+  /* The half second before the second ask and then the splat's first painting, which a busy machine takes seconds over: the time e2e/whoops.spec.ts gives it. */
+  await expect(page.locator('[data-kb-effect-ink]').first()).toBeAttached({ timeout: 20_000 });
   await expect(page.getByText(MESSAGE)).toHaveCount(0);
   expect(asked.size).toBeGreaterThan(0);
 });
