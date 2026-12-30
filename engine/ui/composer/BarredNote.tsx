@@ -12,10 +12,13 @@
  * An apology found posted after its words were changed (spin/SpinForm.tsx) has the box read its move again, so the form's button is off while the box would offer no
  * apology.
  *
+ * What it says of an apology is read again while the box is up, since the ruling comes from elsewhere: on a `ruling` alert about this character (an apology handed back, an appeal
+ * refunded), when the page is seen again, and once a minute while an apology waits and the page is in view, because the server sends no alert for one accepted or turned down.
+ *
  * The box belongs to the acting character: the composer swaps it away with the mask. A mask that is also banned is told of its ban instead (the composer does not draw this), so
  * no apology is offered while a ban holds.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { MoveAppeal } from '../cards/Forms.tsx';
 import { moveOffice, officeRole } from '../board/move-words.ts';
 import { dayAndTime } from '../characters/format.ts';
@@ -30,6 +33,9 @@ import { BoardButton } from '../button/BoardButton.tsx';
 
 /** The longest a timer may be set for (setTimeout's cap): a bar longer than that is waited out in as many as it takes. */
 const MOST_MS = 2 ** 31 - 1;
+
+/** How often a box whose apology waits asks whether it has been ruled on, while the page is in view. */
+const ASK_MS = 60_000;
 
 /**
  * The bar the character is under on this board now, or null. A bar is a public fact about the character, carried by the player's own characters (`my_characters.bars`) as a ban is,
@@ -75,18 +81,52 @@ export function BarredNote({ character, bar, hidden }: {
   const [, tick] = useState(0);
   const write = useRef<HTMLButtonElement>(null);
 
-  /* Counted up to read the move again, with what is shown staying meanwhile. */
-  const [posted, setPosted] = useState(0);
-  useEffect(() => setDetail(null), [api, bar.move, bar.board, character.id]);
+  /* The appeal's form is open over the page: it stays, whatever a read answers meanwhile, until the player closes it. */
+  const [appealing, setAppealing] = useState(false);
+  /* The move and its board's name, which do not change: read once, and kept for the reads after. */
+  const facts = useRef<Pick<Detail, 'move' | 'board'> | null>(null);
+  /* Counted up to read the bar's state again, with what is shown staying meanwhile. */
+  const [reads, setReads] = useState(0);
+  const readAgain = useCallback(() => setReads((n) => n + 1), []);
+  useEffect(() => { facts.current = null; setDetail(null); }, [api, bar.move, bar.board, character.id]);
   useEffect(() => {
     let live = true;
     void (async () => {
-      const [move, boards, state] = await Promise.all([api.act(bar.move), api.boardNames(), api.barState(character.id, bar.move)]);
-      if (live) setDetail({ move, board: boards.find((b) => b.id === bar.board)?.name ?? null, apologies: state.apologies, appealed: state.appealed });
+      const readFacts = async () => {
+        const [move, boards] = await Promise.all([api.act(bar.move), api.boardNames()]);
+        return { move, board: boards.find((b) => b.id === bar.board)?.name ?? null };
+      };
+      const [known, state] = await Promise.all([facts.current ?? readFacts(), api.barState(character.id, bar.move)]);
+      if (!live) return;
+      facts.current = known;
+      setDetail({ ...known, apologies: state.apologies, appealed: state.appealed });
+      /* The server's word stands from here: an appeal made here and since refunded may be made again. */
+      setMade(false);
     })().catch(() => { if (live) setDetail((was) => was ?? 'failed'); });
     return () => { live = false; };
-  }, [api, bar.move, bar.board, character.id, posted]);
+  }, [api, bar.move, bar.board, character.id, reads]);
   useEffect(() => { if (made) appealedNote.current?.focus(); }, [made]);
+
+  /* An alert that rules on this character, and the page seen again (what was sent while it was hidden may not have come). */
+  useEffect(() => {
+    const seen = () => { if (document.visibilityState === 'visible') readAgain(); };
+    /* A page restored from the back-forward cache may come back visible with no visibilitychange. */
+    const restored = (e: PageTransitionEvent) => { if (e.persisted) readAgain(); };
+    const off = api.subscribeAccount({ onAlert: (a) => { if (a.kind === 'ruling' && a.character === character.id) readAgain(); } });
+    document.addEventListener('visibilitychange', seen);
+    window.addEventListener('pageshow', restored);
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('pageshow', restored);
+    };
+  }, [api, character.id, readAgain]);
+  const waiting = detail !== null && detail !== 'failed' && detail.apologies.some((a) => a.state === 'pending');
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') readAgain(); }, ASK_MS);
+    return () => clearInterval(timer);
+  }, [waiting, readAgain]);
 
   /* A rejection's wait ends by itself: the box draws the button again at that time. */
   const waitEnds = detail !== null && detail !== 'failed' ? nextWrittenAt(detail.apologies) : null;
@@ -113,11 +153,16 @@ export function BarredNote({ character, bar, hidden }: {
     );
   }
   const { move, apologies } = detail;
-  const waiting = apologies.some((a) => a.state === 'pending');
   const accepted = apologies.some((a) => a.state === 'accepted');
   /* The newest apology came back unjudged: it says so, and the next may be written at once. */
   const returned = !waiting && !accepted && apologies[0]?.state === 'returned';
   const next = waitEnds !== null && waitEnds > api.now() ? waitEnds : null;
+  const says = [
+    ...(waiting ? [`An apology is with ${lowerFirst(who)}.`] : []),
+    ...(!waiting && accepted ? ['The apology was accepted. The bar lifts within a few minutes.'] : []),
+    ...(!waiting && !accepted && next !== null ? [`The last apology was turned down. The next can be written ${dayAndTime(new Date(next).toISOString())}.`] : []),
+    ...(returned ? ["Your last apology couldn't be judged. You can write another."] : []),
+  ];
   const punishment = instance.groups.conferred.find((g) => g.key === bar.group)?.tone === 'punishment';
   const appealed = detail.appealed;
   const seq = move?.seq ?? null;
@@ -131,14 +176,12 @@ export function BarredNote({ character, bar, hidden }: {
         {' '}You can still read everything here.
       </p>
       {/* "An" and "The", not "Your": the apology may be the character's last player's, and the words are the same whoever made it. A `returned` one is always the reader's own. */}
-      {waiting && <p role="status">An apology is with {lowerFirst(who)}.</p>}
-      {!waiting && accepted && <p role="status">The apology was accepted. The bar lifts within a few minutes.</p>}
-      {!waiting && !accepted && next !== null && <p role="status">The last apology was turned down. The next can be written {dayAndTime(new Date(next).toISOString())}.</p>}
-      {returned && <p role="status">Your last apology couldn't be judged. You can write another.</p>}
+      {/* One region that is always here and whose words change, so a ruling that comes while the player is on the page is heard. */}
+      <p role="status">{says.join(' ')}</p>
       {writing && (
         <SpinForm
           origin={bar.move} label={null} {...(hidden === undefined ? {} : { hidden })}
-          apology={{ to: lowerFirst(who), closed: waiting || accepted || next !== null, onPosted: () => setPosted((n) => n + 1) }}
+          apology={{ to: lowerFirst(who), closed: waiting || accepted || next !== null, onPosted: readAgain }}
           onClose={() => { setWriting(false); write.current?.focus(); }}
         />
       )}
@@ -148,15 +191,16 @@ export function BarredNote({ character, bar, hidden }: {
         )}
         {href !== null && <BoardButton glyph="go" to={href} size="small">See the move</BoardButton>}
         {/* Appeal: for a punishment move only (a favor's bar is no punishment), once per move, with its price; the form opens on the move. */}
-        {punishment && !appealed && !made && (
+        {punishment && (appealing || (!appealed && !made)) && (
           <MoveAppeal
-            onUsed={() => setMade(true)}
+            onOpen={setAppealing}
+            onUsed={() => { setMade(true); readAgain(); }}
             move={{ move: bar.move, character: character.id, name: character.name, group, board, began: move ? move.createdAt : null, until: bar.expiresAt, hearer: who }}
           />
         )}
       </div>
       {/* Focused, not a live region: the button that had focus is gone, and focus on the note reads it once (a status region as well would read it twice). */}
-      {punishment && (appealed || made) && <p ref={appealedNote} tabIndex={-1}>This move has been appealed. Each move gets one judged appeal.</p>}
+      {punishment && !appealing && (appealed || made) && <p ref={appealedNote} tabIndex={-1}>This move has been appealed. Each move gets one judged appeal.</p>}
     </section>
   );
 }

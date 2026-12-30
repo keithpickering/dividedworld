@@ -571,6 +571,38 @@ test('a database error\'s details (which can carry a row\'s values) never reach 
   assert.deepEqual(record.digest.missing, [{ part: 'excerpts', error: 'digest_excerpts: boom', code: '23505' }]);
 });
 
+test('a database error\'s details never reach a stored record when it closes the meeting: from a read, a model call or the apply', async () => {
+  const SENTINEL = 'SECRET-ROW-VALUE-7731';
+  const leaky = (fn: string) => new DatabaseError(`${fn}: boom (Key (owner)=(${SENTINEL}))`, '23505', 409, 'boom');
+  const inPart = (e: Error) => fakeModels((r: ChatRequest) => (partOf(r) === 'staff' ? e : perPart(answer([rename(0)]))(r)));
+  const failing = (fn: string) => {
+    const d = fakeDb();
+    const base = d.db.rpc.bind(d.db);
+    d.db.rpc = (async (name: string, args: Record<string, unknown>) => { if (name === fn) throw leaky(fn); return base(name, args); }) as typeof d.db.rpc;
+    return d;
+  };
+  for (const [what, d, m, error] of [
+    ['a read', failing('staff_memory_latest'), fakeModels(answer()), 'staff_memory_latest: boom'],
+    ['a model call', fakeDb(), inPart(leaky('record_model_call')), 'record_model_call: boom'],
+    ['the apply', failing('apply_meeting'), fakeModels(answer()), 'apply_meeting: boom'],
+  ] as const) {
+    await assert.rejects(run(d.db, m.models, quiet, SLOT, clock, noFeeds), DatabaseError, what);
+    assert.equal(d.state.failed.length, 1, what);
+    assert.equal(d.state.failed[0]!.error, error, what);
+    assert.ok(!JSON.stringify(d.state.failed[0]).includes(SENTINEL), what);
+  }
+});
+
+test('a hidden post among the top posts, whose words the database answers as null, does not stop the meeting', async () => {
+  const post = (text: string | null, reactions: number) => ({ act: ANN, thread: HOT, character: ANN, reactions, text, cut: false, extras: { poll: null, plays: [], reactions: {}, rewoundTo: null }, origin: null });
+  const d = fakeDb(modWorld({ digest: { excerpts: [post(null, 9), post('It was me', 7)] } }));
+  const m = fakeModels(answer());
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(d.state.failed.length, 0);
+  assert.match(m.chats[0]!.messages[0]!.content, /, 9 reactions\.\n.*, 7 reactions: It was me/);
+});
+
 test('the standouts part answers an object of lists, which is readable, and the digest carries it', async () => {
   // digest_standouts_list answers `list: { days, cards, received, polls, ballots, spun, exchanges }` (the shape system_digest's `standouts` always had), not an array: every other part's list is one.
   const standouts = { days: 7, cards: [{ character: HOT, name: 'Ann', count: 2 }], received: [], polls: [], ballots: [], spun: [], exchanges: [] };

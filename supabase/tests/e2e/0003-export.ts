@@ -1024,11 +1024,20 @@ test('an instance exported and imported into a fresh database is the same instan
     for (const [k, v] of Object.entries(files)) assert.deepEqual(fs.readFileSync(path.join(dir, 'files', k)), v, `${k} is carried`);
     assert.ok(oldStore.seen.every((r) => r.startsWith('GET') && r.endsWith(' keyed')), oldStore.seen.join('\n'));
 
+    // A new project's scheduled jobs run from the moment it is migrated, for days before anything is seeded or imported (#2749): each is run once here, as pg_cron runs it, in a session of its own. None may leave
+    // a row. The commands are the ones the migrations schedule, read from the database, so a job a later migration adds is run too.
+    const jobs = JSON.parse(psqlOn(fresh.toString(), `select jsonb_agg(jsonb_build_object('job', jobname, 'command', command) order by jobname) from cron.job where jobname like 'kayfabb-%'`)) as { job: string; command: string }[];
+    assert.ok(jobs.some((j) => j.job === 'kayfabb-search-rebuild') && jobs.some((j) => j.job === 'kayfabb-log-check'), 'the migrations schedule their jobs on a database with no settings');
+    for (const { command } of jobs) psqlOn(fresh.toString(), command);
+
     // The tables a fresh, migrated database already holds rows in are the ones the export leaves
     // to the migrations (MIGRATION_DATA): one more, and every import would be refused as not empty.
     const filled = psqlOn(fresh.toString(), `select string_agg(name, ',' order by name) from (select format('%I.%I', schemaname, tablename) as name from pg_tables where schemaname = 'public') t
       where (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %s', name), false, true, '')))[1]::text::bigint > 0`);
-    assert.equal(filled, [...MIGRATION_DATA].sort().join(','), 'the tables the migrations fill are MIGRATION_DATA');
+    assert.equal(filled, [...MIGRATION_DATA].sort().join(','), 'the tables the migrations fill are MIGRATION_DATA, and the jobs that ran since fill none');
+    // And a function called by hand before there is an instance, whose run claims its job, is turned away and leaves no claim.
+    assert.equal(psqlOn(fresh.toString(), `select claim_job_run('kayfabb-mail', gen_random_uuid(), 150)`), 'f', 'a run called before there is an instance does nothing');
+    assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.job_runs'), '0', 'and leaves no row');
     psqlOn(fresh.toString(), 'create table public.export_probe (id integer primary key, amount numeric(10,2), tags text[], said text);');
 
     // The export is as private as the database: no file in it is readable by anyone else.

@@ -93,6 +93,8 @@ export interface AccountAnswer {
 }
 
 const SENT_CODE = 'If this address can sign in here, a code and a link to sign in are on their way to it. A new login needs an invite where this instance asks for one. If nothing comes in a few minutes, ask again.';
+/** The same while anyone may register: nobody needs an invite then. */
+const SENT_CODE_OPEN = 'If this address can sign in here, a code and a link to sign in are on their way to it. If nothing comes in a few minutes, ask again.';
 const BARRED = 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal';
 const NO_MATCH = 'that code does not match, or it has expired: ask for a new one';
 const NO_LINK = 'that link does not work, or it has expired: ask for a new code';
@@ -173,8 +175,10 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
       const address = email(r);
       if (typeof address !== 'string') return address;
       const door = deps.door ?? DEFAULT_DOOR;
+      // The words go by the instance's registration mode alone, never the address or what is sent; with the mode unread, those true in any mode.
+      const message = deps.mode === 'open' ? SENT_CODE_OPEN : SENT_CODE;
       // The honeypot: exactly the ordinary answer, and nothing else happens.
-      if (typeof r.website === 'string' && r.website !== '') return { status: 202, body: { message: SENT_CODE } };
+      if (typeof r.website === 'string' && r.website !== '') return { status: 202, body: { message } };
       if (door.throwaway && isThrowaway(address)) return refused('email', NO_THROWAWAY);
       const ip_key = await ipKey(deps.ip, deps.secret);
       if (ip_key === null) console.warn('no IP key: the address limit is not counted for this ask');
@@ -193,7 +197,7 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
       // The version of the code the register form's checkbox agreed to rides with the login (Auth keeps it in the user's metadata) until the account opens; anything
       // but a positive whole number is no version, and nothing is then recorded as accepted.
       const conduct = typeof r.conduct === 'number' && Number.isSafeInteger(r.conduct) && r.conduct >= 1 ? r.conduct : undefined;
-      const ordinary = { status: 202, body: { message: SENT_CODE, ...note } };
+      const ordinary = { status: 202, body: { message, ...note } };
       // Too quick for a person: the ordinary answer, and nothing is sent.
       if (create && !(typeof r.shownFor === 'number' && Number.isFinite(r.shownFor) && r.shownFor >= door.minSeconds * 1000)) return ordinary;
       return {
@@ -247,6 +251,8 @@ const RATE_LIMITED = 'too many requests from here or for this address; try again
 export interface DoorDeps {
   /** Where absent, DEFAULT_DOOR. */
   readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
+  /** The registration mode in force; absent where the settings could not be read. Only the answer's words go by it: whether a login may be made is invite_open's. */
+  readonly mode?: 'open' | 'invite' | 'closed';
   /** The trusted header's value; null or absent: none. */
   readonly ip?: string | null;
   /** The HMAC key for the IP; with none, the IP is treated as absent. */

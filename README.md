@@ -215,9 +215,10 @@ In the dashboard, under **Authentication**:
 
    **Emails sent an hour** is the one to choose for the opening. It covers the whole project, and every sign-up and every
    sign-in sends one. When it is spent, no one gets a code until the hour turns over, the page does not say so, and a few
-   people asking for codes they never use can spend it (issue #2278). The file holds 48, which suits a playtest. Before
-   opening registration, set it above the busiest hour you expect and inside what your Resend plan sends in a day, and
-   write the number you chose into `supabase/config.toml` in a pull request.
+   people asking for codes they never use can spend it (issue #2278). The file holds 300, chosen for Divided World's
+   launch on a Resend plan with no daily limit. Before opening registration, set it above the busiest hour you expect
+   and inside what your Resend plan sends in a day, and write the number you chose into `supabase/config.toml` in a
+   pull request.
 
 Send yourself a code from the site once it is up (step 8) and check that it arrives from your domain.
 

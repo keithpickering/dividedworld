@@ -954,7 +954,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
                 onChange={(next) => { setReply(next); setCaught(false); setSpent(false); }} onSubmit={() => void submit()}
               />
               <p className="kb-play-fine" id={`${id}-reply-note`}>Posted with the card, right under that post.</p>
-              <p className="kb-play-fine" role="status" aria-label="What came of the play">{caught ? `${caughtWords(null)} Your reply was not posted.` : out ? 'You hold no more of this card, so it cannot be played again.' : ''}</p>
+              <p className="kb-play-fine" role="status" aria-label="What came of the play">{[...(caught ? [caughtWords(null), 'Your reply was not posted.'] : []), ...(out ? ['You hold no more of this card, so it cannot be played again.'] : [])].join(' ')}</p>
             </div>
           )}
           {!setting && <div className="kb-play-message">

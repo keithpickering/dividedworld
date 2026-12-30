@@ -72,7 +72,7 @@ import type { RuleInForce } from '../../../engine/rules/predicates.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { phaseAt } from '../../../engine/system/phases.ts';
 import { type Trim } from '../../../engine/system/validate.ts';
-import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, TransportError, said, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, SchemaRefused } from '../_shared/models/index.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
@@ -187,8 +187,6 @@ const DAY = 86_400_000;
 const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
 /** One turn's result: a turn that was not kept always says why, and a bundle's turn that was skipped says how many moves the bank had left for it. */
 type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 'rejected' | 'failed'; error: string } | { part: string; outcome: 'skipped'; left: number };
-
-const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
 
 /** A digest part that could not be read, and what the database or the network said (a database error's code too; never its details, which can carry a row's values). */
 export interface MissingPart { readonly part: string; readonly error: string; readonly code?: string }
