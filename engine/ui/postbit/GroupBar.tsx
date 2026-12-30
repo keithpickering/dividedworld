@@ -10,6 +10,7 @@
  * styles read `data-kb-ground` (`stripe` for a striped group, else `plain`) and `data-kb-smooth`, present where the group has a 144 by 19 picture
  * (inline as `--kb-bar-smooth`), and never the face. A staff office has a bar of its own (`OfficeBar`), plain, in the instance's color for the office
  * where it names one, and never smooth. A class its player made public has one too (`ClassBar`), plain, in the class's color.
+ * While a character is banned, a striped bar in the engine's own color (`BannedBar`) stands in place of its group's.
  *
  * Public: a character's group is public (characters_public), and so is its look. A class is drawn only from a reveal (reveals.ts).
  */
@@ -37,6 +38,18 @@ export function GroupBar({ look, art, smooth }: { readonly look: GroupLook; read
   return (
     <span className="kb-group-bar" data-kb-face={face} data-kb-ground={look.stripe ? 'stripe' : 'plain'} data-kb-smooth={smoothUrl ? '' : undefined} style={style}>
       {look.badge ?? look.name}
+    </span>
+  );
+}
+
+/**
+ * The bar in place of a banned character's group while its ban holds: striped as a punishment group's is, in the engine's own color
+ * (`--kb-banned-bar-color`, which a theme may set). The word is in capitals in the text itself. `until` is the ban's last day in words, for a screen reader.
+ */
+export function BannedBar({ until }: { readonly until: string }): JSX.Element {
+  return (
+    <span className="kb-group-bar" data-kb-banned="" data-kb-face="stripe" data-kb-ground="stripe">
+      BANNED<span className="kb-visually-hidden"> until {until}</span>
     </span>
   );
 }

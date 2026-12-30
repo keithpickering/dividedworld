@@ -359,6 +359,11 @@
   --kb-group-color: var(--kb-office-bar-color);
 }
 
+/* The bar in place of a banned character's group: the engine's red, in every style. */
+.kb-group-bar[data-kb-banned] {
+  --kb-group-color: var(--kb-banned-bar-color);
+}
+
 /* The hatch and the stripe: the color, a one-art-pixel bevel inside the edge (the top and left lit, the bottom and right shaded; the right and bottom over the others as drawn), and a pattern under the words. */
 :root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="hatch"],
 :root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="stripe"] {
@@ -658,8 +663,7 @@
   order: 4;
 }
 
-/* BANNED on the title line: bold, in the board's own foreground, so it reads whatever the title's muted ink. */
-.kb-postbit-banned,
+/* LOCKED OUT on the title line: bold, in the board's own foreground, so it reads whatever the title's muted ink. */
 .kb-postbit-locked {
   color: var(--kb-fg);
   letter-spacing: 0.05em;

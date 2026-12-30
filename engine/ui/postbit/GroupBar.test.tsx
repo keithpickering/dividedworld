@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
-import { tokensOf } from '../contrast.ts';
-import { GroupBar, OFFICE_WORDS, OfficeBar } from './GroupBar.tsx';
+import { contrastFailures, tokensOf } from '../contrast.ts';
+import { BannedBar, GroupBar, OFFICE_WORDS, OfficeBar } from './GroupBar.tsx';
 
 const tokensCss = readFileSync(join(process.cwd(), 'engine/ui/tokens.css'), 'utf8');
 /** The stylesheet with its comments gone, so a rule commented out is no rule. */
@@ -87,6 +87,21 @@ describe('outside the pack: the art URL', () => {
     const el = barOf(render(<GroupBar look={look} art="   " />).container);
     expect(el.getAttribute('data-kb-face')).toBe('hatch');
     expect(el.style.getPropertyValue('--kb-bar-art')).toBe('');
+  });
+});
+
+describe('the banned bar', () => {
+  test('its color is the engine\'s token, and no inline color stands in a theme\'s way', () => {
+    const el = barOf(render(<BannedBar until="Dec 30" />).container);
+    expect(el.style.getPropertyValue('--kb-group-color')).toBe('');
+    expect(rule('.kb-group-bar[data-kb-banned]')).toMatch(/--kb-group-color:\s*var\(--kb-banned-bar-color\)/u);
+    expect(tokens.light['--kb-banned-bar-color']).toBe('#b3261e');
+  });
+
+  test('a theme that sets a color its word cannot be read on is a contrast failure', () => {
+    expect(contrastFailures(tokensCss).filter((f) => f.includes('--kb-banned-bar-color'))).toEqual([]);
+    const pale = contrastFailures(tokensCss, ':root { --kb-banned-bar-color: #f2b8b5; }');
+    expect(pale.some((f) => f.includes('--kb-banned-bar-color'))).toBe(true);
   });
 });
 
