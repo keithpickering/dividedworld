@@ -179,6 +179,11 @@ test("the farewell ends at a line's end where no sentence keeps more, as the clo
   assert.deepEqual(r.trims.filter((t) => t.path === 'farewell'), [{ path: 'farewell', predicate: `maxLength(${POST})`, before: 602, after: 401 }]);
 });
 
+test("a reason that opens with a run of spaces keeps its words, never the spaces alone", () => {
+  const why = `${' '.repeat(WHY_MOST - 50)}${'x'.repeat(100)}`;
+  for (const place of PLACES.filter((p) => p.most === WHY_MOST && p.path.endsWith('why'))) assert.equal(place.cut(why).text, 'x'.repeat(100), place.name);
+});
+
 test('any space ends a word, one that does not break a line and a full-width one among them', () => {
   for (const space of ['\n', '\t', '\u00a0', '\u3000']) assert.equal(cutAtSentence(`${'a'.repeat(60)}${space}${'b'.repeat(60)}`, 100), 'a'.repeat(60), JSON.stringify(space));
 });

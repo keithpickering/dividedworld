@@ -1659,7 +1659,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     if (!one) return void drop(`${path}.beat`, 'unlockedBeat');
     if (played.has(key)) return void drop(`${path}.beat`, 'uniqueBeat');
     const given = e as Record<string, unknown>;
-    let why = typeof given['why'] === 'string' && given['why'].trim() !== '' ? given['why'] : BEAT_WHY;
+    let why = typeof given['why'] === 'string' && given['why'].trim() !== '' ? given['why'].trim() : BEAT_WHY;
     if (why.length > WHY_MOST) {
       const cutTo = cutAtWholeWord(why, WHY_MOST);
       trims.push({ path: `${path}.why`, predicate: `maxLength(${WHY_MOST})`, before: why.length, after: cutTo.length });
@@ -1718,7 +1718,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
           if (d.ok) out['demand'] = d.value;
           else drop(`${path}.demand`, d.predicate);
         }
-        let why = typeof part['why'] === 'string' && part['why'].trim() !== '' ? part['why'] : undefined;
+        let why = typeof part['why'] === 'string' && part['why'].trim() !== '' ? part['why'].trim() : undefined;
         if (why === undefined) {
           why = NO_REASON;
           trims.push({ path: `${path}.why`, predicate: 'default', before: 0, after: why.length });
