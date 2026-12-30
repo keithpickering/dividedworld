@@ -15,7 +15,7 @@ const BULB = 7;
 const TUBE_X = BULB;
 const TUBE_END = W - 1.5;
 
-export const WarnMeter = memo(function WarnMeter({ points, size }: { readonly points: number; readonly size: number }) {
+export const WarnMeter = memo(function WarnMeter({ points, size }: { readonly points: number; readonly size: number; readonly full?: boolean }) {
   const text = `Warnings: ${points}/${size}`;
   const filled = size > 0 ? Math.min(1, Math.max(0, points / size)) : 0;
   const reach = TUBE_X + (TUBE_END - 1 - TUBE_X) * filled;
