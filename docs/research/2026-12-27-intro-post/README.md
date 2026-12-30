@@ -46,6 +46,9 @@ Checked and left as written: 6 characters; the 6 classes and their names; Heat, 
 leaderboard; a Heel paid by boos; a card spent when played, and its play open to reactions; over 50 cards (58); cards equipped
 to a character for a while; patrols, changing rules and the warn bar; talking a Mod Bot down during a visit; open source.
 
+`gif-warned` was cut again on 2026-12-30, once the warn bar was a thermometer that bursts, from the `burst` shot of
+`docs/research/2026-12-29-social-thread/film.mjs`. Its name is the same, so the post is too.
+
 ## What the links need first
 
 - **Join now:** registration is by invite, and an invite opens one account. A stranger who presses it cannot get in until an
