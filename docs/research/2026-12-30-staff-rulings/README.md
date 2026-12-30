@@ -11,7 +11,7 @@ loss was fixed before the next run.
 | Two | 42 | 42 | 38 | 4 | 0 | 0 |
 | **Three, the code as it stands** | **42** | **42** | **42** | **0** | **0** | **0** |
 
-By persona, in run three: QC-1000 kept 18 of 18, ONTOPIC 5.0 kept 15 of 15 and FanGaME kept 9 of 9. All three runs cost $0.15 together, under the $0.30 cap.
+By persona, in run three: QC-1000 kept 18 of 18, ONTOPIC 5.0 kept 15 of 15 and FanGaME kept 9 of 9. All three runs cost $0.14 together, under the $0.30 cap.
 
 *Kept* means the repair handed on the ruling and the move the model gave. *Passed up* means it granted a request and its move did not hold, so the request goes
 to the next staff meeting instead. *Dropped* means no ruling was written at all.
