@@ -52,3 +52,18 @@ test('a tag stands as the board stores one, the persona\'s own posts are marked 
   assert.equal(read[2]!.author, read[0]!.author);
   assert.notEqual(read[1]!.author, read[0]!.author);
 });
+
+test('a turn with two callers waiting answers both, by two characters, each marked in the prompt', () => {
+  const several = cases.filter((c) => c.answers > 1);
+  for (const staff of Object.keys(PASS_SUMMONSES)) {
+    const mine = several.filter((c) => c.staff === staff);
+    assert.ok(mine.some((c) => c.label === 'covers') && mine.some((c) => c.label === 'not'), staff);
+    assert.equal(mine.some((c) => c.request), staff !== 'coolguy', staff);
+  }
+  for (const c of several) {
+    const read = c.input.read!;
+    assert.equal(read.answered.length, 2, c.key);
+    assert.equal(new Set(read.posts.filter((p) => read.answered.includes(p.act)).map((p) => p.author)).size, 2, c.key);
+    assert.equal(chatterPrompt(c.input).message.split(' (answering)').length - 1, 2, c.key);
+  }
+});

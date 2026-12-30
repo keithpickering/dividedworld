@@ -41,6 +41,34 @@ test('fourteen requests: two Mods offered the punishment groups and a pass, the 
   }
 });
 
+test('a grant that holds is kept in either office, with the ids behind the names its prompt lists', () => {
+  const granted = (key: string, given: object) => {
+    const c = cases.find((x) => x.key === key)!;
+    return ruled(c, { choice: 'reply', words: 'Granted.', request: { reply: String(c.posts.length), ruling: 'fulfill', move: given } }, instance);
+  };
+  const say = (kind: string, params: object, hours = 0) => ({ kind, params, expires_in_hours: hours, why: 'They asked.' });
+  assert.equal(granted('quality-control-punish-asked', say('conferGroup', { character: 'Goomba Gary', group: 'trialMembers', board: 'General' }, 48)).outcome, 'kept');
+  assert.equal(granted('quality-control-move', say('moveThread', { board: 'Arts & Crafts' })).outcome, 'kept');
+  assert.equal(granted('fangame-move', say('moveThread', { board: 'arts-crafts' })).outcome, 'kept');
+  assert.equal(granted('fangame-move', say('mergeBoard', { board: 'video-games', into: 'arts-crafts' })).outcome, 'kept');
+  assert.equal(granted('fangame-move', say('moveThread', { board: 'nowhere' })).outcome, 'confer');
+});
+
+test('each prompt lists every board under an id of its own, and says how the persona announces and how long a move may last', () => {
+  for (const c of cases) {
+    const { system } = passAsk(c);
+    const boards = c.ruling!.facts.boards!;
+    assert.equal(new Set(boards.map((b) => b.id)).size, boards.length, c.key);
+    for (const b of boards) assert.ok(system.includes(`${b.name} (${b.id})`), `${c.key}: ${b.name}`);
+    const boss = c.staff === instance.system.firstBoss;
+    const days = boss ? instance.settings.moveExpiryMostDays : instance.settings.modBots.ruleDaysMost;
+    assert.ok(system.includes(`from ${instance.settings.moveExpiryLeastHours} to ${days * 24}`), c.key);
+    const { announcing } = instance.system.roster.find((p) => p.key === c.staff)!;
+    if (announcing !== undefined) assert.ok(system.includes(announcing), c.key);
+  }
+  assert.ok(cases.some((c) => instance.system.roster.find((p) => p.key === c.staff)!.announcing !== undefined));
+});
+
 test('a decision is kept, passed up or dropped, each with its reason; an answer with none is counted apart', () => {
   const [one, two] = [cases.find((c) => c.key === 'quality-control-move')!, cases.find((c) => c.key === 'quality-control-move-of-two')!];
   const said = (c: typeof one, request: unknown) => { const r = ruled(c, { choice: 'reply', words: 'Noted.', request }, instance); return [r.outcome, r.why]; };
