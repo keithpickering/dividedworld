@@ -56,6 +56,7 @@ async function open(fake: Fake, { strict = false, hash = TEST_LINK } = {}) {
   return r;
 }
 const hanging = (fake: Fake, method: 'verifyLink' | 'signInAddress') => vi.spyOn(fake, method).mockImplementation(() => new Promise<never>(() => {}));
+interface Settle { readonly resolve: (answer: unknown) => void; readonly reject: (error: Error) => void }
 
 describe('the press the panel makes itself', () => {
   test('is made once under StrictMode, and its hold stands while the answer is out', async () => {
@@ -81,6 +82,25 @@ describe('the press the panel makes itself', () => {
     await press('Use a code instead');
     expect(screen.getByLabelText('Email address')).toBeInTheDocument();
     expect(holds).toBe(0);
+  });
+
+  test.each([
+    ['refused', (settleIt: Settle) => settleIt.resolve({ ok: false, error: 'late words' })],
+    ['barred', (settleIt: Settle) => settleIt.resolve({ ok: true, value: { account: false, barred: { until: null } } })],
+    ['lost', (settleIt: Settle) => settleIt.reject(new Error('lost'))],
+  ])('an answer that is %s after a code was taken instead changes nothing on the form', async (_, answer) => {
+    const fake = await world();
+    let held!: Settle;
+    vi.spyOn(fake, 'verifyLink').mockImplementation(() => new Promise<never>((resolve, reject) => { held = { resolve: resolve as Settle['resolve'], reject }; }));
+    await open(fake);
+    await settle(LOAD_LIMIT_MS + 100);
+    await press('Use a code instead');
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: OTHER } });
+    answer(held);
+    await settle();
+    expect(screen.getByLabelText('Email address')).toHaveValue(OTHER);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(askedFor(localStorage, fake.now())).toBe(ME);
   });
 
   test('waits for a page on show, then is made once', async () => {
