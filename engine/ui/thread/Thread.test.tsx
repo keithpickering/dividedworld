@@ -1760,6 +1760,30 @@ describe('a gap in the live Acts', () => {
     expect(read).toHaveBeenCalledTimes(3);
   });
 
+  test('a gap read that comes back short is asked again, until it fills', async () => {
+    const w = world(5);
+    const tapped = tapThread(w.fake);
+    clock();
+    open(w);
+    await screen.findByRole('article', { name: /^Post 5 /u });
+    see(sentinel(), true);
+    await advance(50);
+    w.fake.seed.post(w.thread, w.pipe, 'post 6');
+    w.fake.seed.post(w.thread, w.spritey, 'post 7');
+    const seven = (await w.fake.acts(w.thread, 7, 7))[0]!;
+    const real = w.fake.threadPage.bind(w.fake);
+    const short = async (...args: Parameters<typeof real>) => { const page = (await real(...args))!; return { ...page, acts: page.acts.filter((a) => a.seq !== 6) }; };
+    const read = vi.spyOn(w.fake, 'threadPage').mockImplementationOnce(short).mockImplementation(real);
+    deliver(() => tapped().onAct?.(seven));
+    await advance(50);
+    await advance(GAP_FILL_MS + 50);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('post-6')).toBeNull();
+    await advance(GAP_FILL_MS + 50);
+    expect(read).toHaveBeenCalledTimes(2);
+    await screen.findByRole('article', { name: /^Post 6 /u });
+  });
+
   /** Post 7 heard with post 6 missing, and every read of the page failing as `kind`. */
   async function gapThatFails(kind: FailureKind) {
     const w = world(5);
