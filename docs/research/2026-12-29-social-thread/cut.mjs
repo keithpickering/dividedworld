@@ -18,7 +18,7 @@ const CLIPS = {
     { deck: '15-adflock', from: 0.6, to: 6.2 }, { deck: '15-adflock', from: 20.2 },
     { deck: '23-its-curtains', from: 4.1, to: 7.6 }, { deck: '23-its-curtains', from: 9 },
   ], hold: 0.8 },
-  '5-banned': { of: [{ shot: 'warnings' }], hold: 1.8 },
+  '5-banned': { of: [{ shot: 'burst' }], hold: 0.8 },
 };
 const FPS = 60, JOIN = 0.016;
 
