@@ -199,12 +199,12 @@ async function readRuling(r: TurnRun, { answered: answering, posts }: ReturnType
     const bank = kept.bank ?? Math.floor(Number(await db.rpc<number>('bank_now', { staff: planned.staff, weekly_moves: weeklyMoves, bank_cap: bankCap })));
     kept.bank = bank;
     // A kind the Boss's arc holds back is offered to no request, and one that cannot be checked is not offered either. The arc is read only for a persona that holds a kind back, as its meeting reads it.
-    if (persona.holdsBack?.length && kept.heldBack === undefined) {
+    if (persona.holdsBack?.length && !r.held.has(planned.staff)) {
       const { boss, arc } = await db.rpc<{ readonly boss: string | null; readonly arc: { readonly heldBack: readonly string[] } | null }>('meeting_context', {});
       if (boss !== planned.staff || !arc) return { unoffered: 'the kinds the Boss holds back could not be read' };
-      kept.heldBack = arc.heldBack;
+      r.held.set(planned.staff, arc.heldBack);
     }
-    const heldBack = kept.heldBack ?? [];
+    const heldBack = r.held.get(planned.staff);
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
     const boards = Object.entries(r.context.boards).map(([id, slug]) => ({ id, slug }));
     return {
@@ -326,6 +326,7 @@ async function takeTurns(db: Db, models: Models, instance: Instance, slot: strin
   const due = dueThreads(open, awake, (key) => roster.find((p) => p.key === key)?.pace ?? DEFAULT_PACE, slotAt);
   const records: TurnRecord[] = [];
   const readings = new Map<string, PersonaReading>();
+  const held = new Map<string, readonly string[]>();
   const turns = planTurns(due, awake, rules, slotAt);
   for (const [n, planned] of turns.entries()) {
     if (!pace.mayStart()) break;
@@ -343,7 +344,7 @@ async function takeTurns(db: Db, models: Models, instance: Instance, slot: strin
     // A persona says goodbye once: a turn with another of its visit still to come is asked only whether it is its thread's last, as if the visit could go on.
     const more = turns.slice(n + 1).some((t) => t.session === planned.session);
     const last = lastWord(planned, more ? { ...session, overtimeLeft: 1 } : session, taken, rules, persona.pace ?? DEFAULT_PACE, clock());
-    const turn = await oneTurn({ db, models, tuned, context, slotAt, clock, room, publish, persona, office: office as PostingOffice, planned, endsAt, last, readings });
+    const turn = await oneTurn({ db, models, tuned, context, slotAt, clock, room, publish, persona, office: office as PostingOffice, planned, endsAt, last, readings, held });
     records.push(turn);
     pace.charge(turn.chars ?? 0);
   }
@@ -360,15 +361,15 @@ interface TurnRun extends TurnsRun {
   readonly last: LastWord | null;
   /** What a persona's ruling reads of itself, kept for the run (see `readRuling`). */
   readonly readings: Map<string, PersonaReading>;
+  /** The kinds a Boss's arc holds back, by the Boss, kept for the whole run: no grant unlocks one. */
+  readonly held: Map<string, readonly string[]>;
 }
 
-/** The persona-level reads of a ruling (standing and groups for a Mod, the bank and the kinds held back for the Boss), read once per persona per run and, but for the kinds held back, dropped after a turn that queued a move (which spends the allowance or the bank). */
+/** The persona-level reads of a ruling (standing and groups for a Mod, the bank for the Boss), read once per persona per run and dropped after a turn that queued a move (which spends the allowance or the bank). */
 interface PersonaReading {
   standing?: Standing;
   groups?: Awaited<ReturnType<typeof readModGroups>>;
   bank?: number;
-  /** The kinds the Boss's arc holds back. */
-  heldBack?: readonly string[];
 }
 
 /** One turn, from its reads to its note. Never throws except for a run-stopping error. A write that was refused spends nothing and its replies wait; a call that failed, was rejected or was refused writes an attempt (below), which decides whether its replies wait. */
@@ -525,11 +526,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     }
     // The ruling was written with the post; what remains is its call record, and the post stands whatever becomes of that.
     // A ruling that queued a move spent the allowance or the bank: what was kept of them is read again by the next turn.
-    // What the Boss holds back stays: no grant unlocks a kind.
-    if ((result.ruling?.move as { queued?: boolean } | null | undefined)?.queued) {
-      const heldBack = r.readings.get(planned.staff)?.heldBack;
-      r.readings.set(planned.staff, heldBack ? { heldBack } : {});
-    }
+    if ((result.ruling?.move as { queued?: boolean } | null | undefined)?.queued) r.readings.delete(planned.staff);
     const ruled = ruling ? await recordTheRuling(r, post, quoting, raw, answer, trims, result) : undefined;
     return { ...base, status: 'taken', post, answers, trims, noteWritten, chars: sender.sent(), ...(ruled ? { ruling: ruled } : {}), ...(offered && 'unoffered' in offered ? { rulingUnoffered: offered.unoffered } : {}) };
   } catch (e) {

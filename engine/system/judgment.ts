@@ -364,9 +364,9 @@ export interface BossMoveContext {
  * The kinds a persona may make to fulfill a request: the catalog's kinds of its office that need no context a turn does not hold (a group's catalog, the machine's slots, a
  * trophy, a demand, a successor). A Mod's: its whole office (setRule, conferGroup, moveThread); a conferGroup is held against the group context the turn carries (`ModMoveContext.groups`), and dropped without it, so `conferring` false leaves it out of what a turn is offered. The Boss's: the four that shape a board or move a thread (a rule it makes at a meeting), but for those it holds back now (`heldBack`).
  */
-export function requestKinds(office: 'boss' | 'mod', conferring = true, heldBack: readonly string[] = []): readonly string[] {
+export function requestKinds(office: 'boss' | 'mod', conferring = true, heldBack?: readonly string[]): readonly string[] {
   const keys = office === 'mod' ? ['setRule', ...(conferring ? ['conferGroup'] : []), 'moveThread'] : ['moveThread', 'renameBoard', 'createBoard', 'mergeBoard'];
-  return MOVE_KINDS.filter((k) => keys.includes(k.key) && k.offices.includes(office) && !heldBack.includes(k.key)).map((k) => k.key);
+  return MOVE_KINDS.filter((k) => keys.includes(k.key) && k.offices.includes(office) && !heldBack?.includes(k.key)).map((k) => k.key);
 }
 
 /** What a Boss is told of a request it may not grant now, where it holds a kind back. It names no kind and says nothing is held: what an arc has locked is a secret even from the Boss. */
