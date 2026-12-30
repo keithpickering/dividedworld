@@ -498,6 +498,57 @@ describe('coming back while a code is awaited', () => {
     expect(await screen.findByLabelText(CODE)).toBeInTheDocument();
   });
 
+  test('an ask given up says nothing when it answers late, or fails: the address asked for since stands', async () => {
+    const w = world();
+    for (const late of ['answers', 'fails'] as const) {
+      localStorage.clear();
+      await askAndLeave(w);
+      open(w, 'sign-in');
+      await screen.findByLabelText(CODE);
+      let end = () => {};
+      vi.spyOn(w.fake, 'requestCode').mockImplementationOnce(() => new Promise((done, fail) => {
+        end = () => { if (late === 'answers') done({ ok: true, value: { message: 'The answer given up.' } }); else fail(new Error('lost')); };
+      }));
+      await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Use another address' }));
+      await ask('other@example.test');
+      await screen.findByLabelText(CODE);
+      await act(async () => { end(); await new Promise((done) => { setTimeout(done, 20); }); });
+      expect(screen.queryByText('The answer given up.'), late).toBeNull();
+      expect(screen.queryByRole('alert'), late).toBeNull();
+      expect(localStorage.getItem('kb-asked'), late).toContain('other@example.test');
+      cleanup();
+    }
+  });
+
+  test('once another address is asked for, it is this visit\'s own: Use another address keeps it to correct, and its code stands on going on to Register', async () => {
+    const w = world();
+    await askAndLeave(w);
+    const Both = () => <SignInScreen mode={useLocation().path === '/register' ? 'register' : 'sign-in'} />;
+    renderIn(w.fake, <Both />, { path: '/sign-in' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Use another address' }));
+    await ask('other@example.test');
+    await userEvent.click(await screen.findByRole('button', { name: 'Use another address' }));
+    expect(screen.getByLabelText(EMAIL)).toHaveValue('other@example.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+    await screen.findByLabelText(CODE);
+    await userEvent.click(screen.getByRole('link', { name: 'Register' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Register' })).toBeInTheDocument();
+    expect(screen.getByLabelText(CODE)).toBeInTheDocument();
+  });
+
+  test('a refused code\'s words go with the code: the form Use another address opens says nothing of it', async () => {
+    const w = world();
+    await askAndLeave(w);
+    open(w, 'sign-in');
+    await userEvent.type(await screen.findByLabelText(CODE), '000000');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', { name: 'Use another address' }));
+    expect(screen.getByLabelText(EMAIL)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   test('the keyboard is put in the code field on coming back, and in the address field on going back to the form', async () => {
     const w = world();
     await askAndLeave(w, 'register');
