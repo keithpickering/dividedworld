@@ -936,6 +936,99 @@ describe('the hidden website field and the time on the page', () => {
     expect(field.getAttribute('autocomplete')).toBe('off');
   });
 
+  /** The clock stands still but for what a test moves, so a press lands at a known age of the form. */
+  const stilled = async (body: (press: (address: string) => Promise<void>, pass: (ms: number) => Promise<void>) => Promise<void>) => {
+    vi.useFakeTimers();
+    try {
+      const pass = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+      await body(async (address) => {
+        fireEvent.change(screen.getByLabelText('Email address'), { target: { value: address } });
+        fireEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+        await pass(0);
+      }, pass);
+    } finally { vi.useRealTimers(); }
+  };
+
+  test.each(['known@example.test', 'stranger@example.test'])('where anyone may register, a code asked for at once waits out what is left of the two seconds, busy, and is then sent once (%s)', async (address) => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      open(w, 'sign-in', '/sign-in', 'open');
+      await pass(500);
+      const asked = vi.spyOn(w.fake, 'requestCode');
+      await press(address);
+      expect(screen.getByRole('button', { name: 'Send a code' })).toHaveAttribute('aria-busy', 'true');
+      fireEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+      await pass(1499);
+      expect(asked).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText('Code from the email')).toBeNull();
+      await pass(1);
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(w.fake.lastDoor!.shownFor).toBe(2000);
+      expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
+    });
+  });
+
+  test('a form open for two seconds sends at once', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      open(w, 'sign-in', '/sign-in', 'open');
+      await pass(2000);
+      await press('known@example.test');
+      expect(w.fake.lastDoor!.shownFor).toBe(2000);
+      expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
+    });
+  });
+
+  test('where registering takes an invite, a sign-in asked for at once is sent at once: the door drops no such ask', async () => {
+    await stilled(async (press, pass) => {
+      const w = world();
+      open(w, 'sign-in');
+      await pass(500);
+      await press('known@example.test');
+      expect(w.fake.lastDoor!.shownFor).toBe(500);
+    });
+  });
+
+  test('a registration with an invite waits as an open one does', async () => {
+    await stilled(async (press, pass) => {
+      const w = world();
+      open(w, 'register', '/register?invite=abc');
+      await pass(500);
+      for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
+      const asked = vi.spyOn(w.fake, 'requestCode');
+      await press('new@example.test');
+      expect(asked).not.toHaveBeenCalled();
+      await pass(1500);
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(w.fake.lastDoor!.shownFor).toBe(2000);
+    });
+  });
+
+  test('leaving the page during the wait sends nothing', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      const view = open(w, 'sign-in', '/sign-in', 'open');
+      await pass(500);
+      const asked = vi.spyOn(w.fake, 'requestCode');
+      await press('known@example.test');
+      view.unmount();
+      await pass(5000);
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
+  test('a device clock set back while the form is open still drops no one: the form waits the two seconds and says so', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      open(w, 'sign-in', '/sign-in', 'open');
+      await pass(500);
+      vi.setSystemTime(Date.now() - 60_000);
+      await press('known@example.test');
+      await pass(2000);
+      expect(w.fake.lastDoor!.shownFor).toBe(2000);
+    });
+  });
+
   test('a clock that runs backward gives shownFor 0, and a fractional clock gives a whole number', async () => {
     const w = world();
     const times = [10_000.4];
