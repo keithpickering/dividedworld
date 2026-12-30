@@ -112,6 +112,83 @@ describe('entering the glass from a board', () => {
   });
 });
 
+/* The router scrolls once, as the page is drawn, and a page whose reads have not answered is too short for it then (#2932). */
+describe('Back to a glass page that gets its height late', () => {
+  let tall = 0;
+  let y = 0;
+  beforeEach(() => {
+    tall = 2000; y = 0;
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() => tall);
+    vi.stubGlobal('innerHeight', 500);
+    vi.stubGlobal('scrollTo', (_x: number, to: number) => { y = Math.max(0, Math.min(to, tall - 500)); });
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+  });
+  afterEach(() => { vi.restoreAllMocks(); Object.defineProperty(window, 'scrollY', { configurable: true, writable: true, value: 0 }); });
+  const frames = (n: number) => act(async () => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(() => r(null))); });
+  /** Read at 700, left for the alerts, and come back to while it is only as tall as the window. */
+  async function back() {
+    renderInWorld(<Page surface="settings"><Link to="/alerts">to alerts</Link><Link to="/settings">to settings</Link></Page>, { path: '/settings', seed: signedIn });
+    const link = await screen.findByRole('link', { name: 'to alerts' });
+    y = 700;
+    await userEvent.click(link);
+    expect(y).toBe(0);
+    tall = 500;
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.pathname).toBe('/settings'));
+    await frames(2);
+    expect(y).toBe(0);
+  }
+
+  test('the scroll is held until the page is tall enough for it', async () => {
+    await back();
+    tall = 2000;
+    await frames(2);
+    expect(y).toBe(700);
+  });
+  test('a reader who has touched the page keeps their own place', async () => {
+    await back();
+    window.dispatchEvent(new Event('wheel'));
+    tall = 2000;
+    await frames(3);
+    expect(y).toBe(0);
+  });
+  test('the glass held for its exit does not bring its own scroll back on the board it was left for', async () => {
+    function World() {
+      const glass = useLocation().path.startsWith('/settings');
+      return (
+        <AnimatePresence initial={false}>
+          {glass
+            ? <Leaving key="glass" holdUntil={() => () => {}}><Page surface="settings"><Link to="/">out</Link></Page></Leaving>
+            : <Leaving key="board"><Link to="/settings">in</Link></Leaving>}
+        </AnimatePresence>
+      );
+    }
+    renderInWorld(<World />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'out' });
+    y = 700;
+    await userEvent.click(screen.getByRole('link', { name: 'out' }));
+    await screen.findByRole('link', { name: 'in' });
+    act(() => window.history.back());
+    await screen.findByRole('link', { name: 'out' });
+    await frames(3);
+    expect(y).toBe(700);
+    const to: number[] = [];
+    vi.stubGlobal('scrollTo', (_x: number, at: number) => { to.push(at); });
+    await userEvent.click(screen.getByRole('link', { name: 'out' }));
+    await screen.findByRole('link', { name: 'in' });
+    expect(document.querySelector('[data-kb-exiting] .kb-glass-page'), 'the glass is held for its exit').not.toBeNull();
+    await frames(4);
+    expect(to, 'the window is the board\'s to scroll').toEqual([]);
+  });
+  test('a move away lets it go, to the same path too', async () => {
+    await back();
+    await act(async () => { screen.getByRole('link', { name: 'to settings' }).click(); });
+    tall = 2000;
+    await frames(3);
+    expect(y).toBe(0);
+  });
+});
+
 describe('the content, once Part 2 restyled every glass page', () => {
   test('is drawn on the glass itself, in main at the column\'s scale, with no board panel', async () => {
     const { container } = renderInWorld(<Page surface="settings"><p>words</p></Page>, { path: '/settings', seed: signedIn });

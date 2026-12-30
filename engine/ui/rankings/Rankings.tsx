@@ -45,7 +45,7 @@ import { useBoot } from '../boot.tsx';
 import { PageLinks } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
 import { reveals as statements, type Statement } from '../postbit/reveals.ts';
-import { Link, useNavigate } from '../router.tsx';
+import { Link, useLocation, useNavigate } from '../router.tsx';
 import { finalClass } from '../reveal/statements.ts';
 import { seasonAt } from '../season/address.ts';
 import { WHERE } from '../where.ts';
@@ -159,14 +159,16 @@ function SeasonChoice({ now, seasons, chosen }: { readonly now: Season | null; r
 
 export function Rankings({ season, settledAt, standings, reveals, turns, placements, mine, total = standings.length, page = 1, href = rankingsPage, embedded = false, seasons = [], final = null }: RankingsProps) {
   const { instance } = useKayfa();
+  const { restored } = useLocation();
   const root = useRef<HTMLDivElement>(null);
   const highlighted = final !== null && 'rows' in final ? final.highlight : null;
   const finalSeason = final?.season.number;
-  /* The linked row is brought into view when the table first has it, and again only when the highlight, the page or the season changes (`final` is rebuilt on every render, so it is not a dependency: a re-scroll would make the row jump). jsdom has no scrollIntoView. */
+  /* The linked row is brought into view when the table first has it, and again only when the highlight, the page or the season changes (`final` is rebuilt on every render, so it is not a dependency: a re-scroll would make the row jump). Reached by Back or Forward the page is left where it was read, which the router brings back (#2931). jsdom has no scrollIntoView. */
   useEffect(() => {
-    if (highlighted === null) return;
+    if (highlighted === null || restored !== undefined) return;
     const row = root.current?.querySelector('tr[data-kb-highlight]');
     if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'center' });
+    // `restored` is left out on purpose: it says how the page was reached, and a change of it alone is no reason to scroll.
   }, [highlighted, page, finalSeason]);
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
   const own = new Map(mine.map((c) => [c.id, c]));

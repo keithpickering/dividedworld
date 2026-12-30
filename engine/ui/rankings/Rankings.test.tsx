@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { usePlayer } from '../player.tsx';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
-import { useLocation } from '../router.tsx';
+import { Link, useLocation } from '../router.tsx';
 import { RankingsScreen as RankingsFromDoc } from './Rankings.tsx';
 import { useMemo } from 'react';
 import { useKayfa } from '../context.tsx';
@@ -226,6 +226,30 @@ describe('a finished season, beyond what the eye sees', () => {
       await waitFor(() => expect(scroll).toHaveBeenCalled());
       expect(scroll).toHaveBeenCalledTimes(1);
       expect(scroll.mock.contexts[0]).toBe(rowOf('Name 060'));
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  test('reached by Back, the highlighted row is not scrolled to: the page is where it was read (#2931)', async () => {
+    const w = finished();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const linked = `/season?tab=rankings&season=1&character=${w.ids[60]}`;
+    function Away() {
+      const { path } = useLocation();
+      return path === '/season' ? <><Link to="/away">away</Link><RankingsScreen embedded season={1} character={w.ids[60]} /></> : <p>gone</p>;
+    }
+    try {
+      renderIn(w.fake, <Away />, { path: linked });
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getByRole('link', { name: 'away' }));
+      await screen.findByText('gone');
+      act(() => window.history.back());
+      await waitFor(() => expect(screen.getByText('(the character you followed)')).toBeInTheDocument());
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(scroll).toHaveBeenCalledTimes(1);
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
