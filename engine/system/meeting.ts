@@ -1348,8 +1348,10 @@ function threadsNamed(given: string, { shown, threads = [] }: RequestsAsked): re
   const text = nameKey(given);
   const byId = all.filter((t) => text.includes(t.id));
   if (byId.length) return byId.map((t) => t.id);
-  const bare = (s: string): string => s.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-  const byTitle = all.filter(({ title }) => title !== '' && (title === text || (bare(title) !== '' && bare(title) === bare(text)) || (title.length >= TITLE_INSIDE_LEAST && text.includes(title))));
+  const bare = (s: string): string => s.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+  const exact = all.filter(({ title }) => title !== '' && title === text);
+  if (exact.length) return exact.map((t) => t.id);
+  const byTitle = all.filter(({ title }) => title !== '' && ((bare(title) !== '' && bare(title) === bare(text)) || (title.length >= TITLE_INSIDE_LEAST && text.includes(title))));
   const longest = Math.max(...byTitle.map((t) => t.title.length));
   if (byTitle.length) return byTitle.filter((t) => t.title.length === longest).map((t) => t.id);
   const number = /\brequest #?(\d+)\b|^#?(\d+)$/.exec(text);

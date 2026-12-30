@@ -175,6 +175,10 @@ test('a title inside a longer one is not the longer one, and a short title is on
   assert.deepEqual(await naming(() => 'the thread it was asked in', titles('The gopher thread', 'Asked')), ['fulfill', loam.thread, [SET]]);
   assert.deepEqual(await naming((p) => `"${titleOf(p, gopher.id)}"`, titles('The gopher thread', 'Asked')), REFUSED);
   for (const theirs of ['Why me?', '¿Qué?']) assert.deepEqual(await naming((p) => `"${titleOf(p, gopher.id)}"`, titles('The gopher thread', theirs)), REFUSED, theirs);
+  // Titles apart only by their marks: the answer that is one of them, mark for mark, is that one.
+  assert.deepEqual(await naming(() => 'Why me?', titles('Why me!', 'Why me?')), REFUSED);
+  assert.deepEqual(await naming(() => 'Why me', titles('Why me', 'Why me?')), ['fulfill', loam.thread, [SET]]);
+  assert.deepEqual(await naming(() => '\u0915\u0940', titles('The gopher thread', '\u0915\u093e')), ['fulfill', loam.thread, [SET]], 'a vowel sign is part of its word');
 });
 
 test('two requests in threads of one title each move their own', async () => {
