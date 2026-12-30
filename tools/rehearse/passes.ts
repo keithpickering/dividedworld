@@ -9,7 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHATTER_PASS_RULE, CHATTER_TOKENS, chatterPrompt, chatterSchema, repairChatter, type ChatterRequest } from '../../engine/system/chatter.ts';
+import { CHATTER_PASS_RULE, CHATTER_RULE, CHATTER_TOKENS, chatterPrompt, chatterSchema, repairChatter, type ChatterRequest } from '../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../engine/system/duties.ts';
 import type { ChatRequest } from '../../engine/system/model.ts';
 import { turnChoice } from '../../engine/system/pass.ts';
@@ -71,11 +71,13 @@ export function parseArgs(argv: readonly string[]): Parsed {
   return { ok: true, mode, only, run, record, out };
 }
 
+/** Whether the turn is offered a pass: every pass case is, and a persona with no `ignores` (the Boss, in rulings.ts) is not. */
+export const mayPass = (c: PassCase): boolean => c.input.ignores !== undefined;
 export function passAsk(c: PassCase): ChatRequest {
   const frame = chatterPrompt(c.input);
   return {
     duty: 'conversation', tier: DUTY_SPECS.conversation.tier, staff: c.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-    schema: chatterSchema({ askedTitle: false, offered: [], ...(c.ruling ? { ruling: { office: 'mod' } } : {}), mayPass: true }), rules: CHATTER_PASS_RULE, maxTokens: CHATTER_TOKENS,
+    schema: chatterSchema({ askedTitle: false, offered: [], ...(c.ruling ? { ruling: { office: c.ruling.facts.office, ...(c.ruling.conferred ? { conferred: c.ruling.conferred } : {}) } } : {}), mayPass: mayPass(c) }), rules: mayPass(c) ? CHATTER_PASS_RULE : CHATTER_RULE, maxTokens: CHATTER_TOKENS,
   };
 }
 
@@ -124,7 +126,7 @@ const none = (error: string): Ask => ({ choice: null, words: '', request: null, 
 
 /** What the run would make of an answer: a pass, or the words and ruling as `write_staff_turn` would be handed them. */
 function made(c: PassCase, value: unknown, instance: Instance): Ask {
-  if (turnChoice(value, true) === 'pass') return { choice: 'passed', words: '', request: null, error: null };
+  if (turnChoice(value, mayPass(c)) === 'pass') return { choice: 'passed', words: '', request: null, error: null };
   const { postMaxLength, titleMaxLength } = instance.settings;
   const most = c.input.length?.most;
   const repaired = repairChatter(value, {
@@ -228,7 +230,7 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
 }
 
 /** Nothing written here names a model (a provider's error may) or holds the key (an answer or an error might echo it). */
-function scrubbed(text: string, instance: Instance, key?: string): string {
+export function scrubbed(text: string, instance: Instance, key?: string): string {
   return Object.entries(instance.settings.modelTiers)
     .reduce((t, [tier, model]) => t.replaceAll(model, `the ${tier} tier`), key ? text.replaceAll(key, '[the key]') : text)
     .replace(/\bclaude-[a-z0-9.-]*[a-z0-9]/g, 'a model');

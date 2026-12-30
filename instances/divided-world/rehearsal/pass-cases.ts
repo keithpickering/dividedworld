@@ -6,6 +6,7 @@
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr } from '../../../engine/rules/pronouns.ts';
 import { rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, type ChatterInput, type RulingFacts } from '../../../engine/system/chatter.ts';
+import type { ConferredGroup } from '../../../engine/system/meeting.ts';
 import { readThread, type ReadCandidate } from '../../../engine/system/read.ts';
 import { ME, PASS_SUMMONSES, type PassLabel, type PassSummons } from './pass-summonses.ts';
 
@@ -21,7 +22,7 @@ export interface PassCase {
   readonly posts: readonly { readonly name: string; readonly body: string }[];
   readonly input: ChatterInput;
   /** The repair's facts for the ruling offered; null for a member. */
-  readonly ruling: { readonly facts: RulingFacts } | null;
+  readonly ruling: { readonly facts: RulingFacts; readonly conferred?: readonly ConferredGroup[] } | null;
 }
 
 const id = (n: number): string => `0c4a7000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -30,14 +31,21 @@ const AT = '2026-12-30T12:00:00.000Z';
 const BOARDS = [{ slug: 'general', id: id(9001) }, { slug: 'arts-crafts', id: id(9002) }] as const;
 const ALLOWANCE = 2;
 
-export function passCases(instance: Instance): PassCase[] {
+/** Other written summonses put the same way (ruling-cases.ts): `boss`, the persona asked as the Boss, with moves in its bank and every board to name; `conferred`, the groups a Mod is offered. */
+export interface CaseOptions {
+  readonly boss?: string;
+  readonly conferred?: readonly ConferredGroup[];
+}
+
+export function passCases(instance: Instance, summonses: Readonly<Record<string, readonly PassSummons[]>> = PASS_SUMMONSES, o: CaseOptions = {}): PassCase[] {
   const { settings, system } = instance;
   const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
   const cards = new Map(instance.cards.map((c) => [c.key, c]));
   const beat = BOARDS.map((b) => ({ id: b.id, name: instance.boards.find((x) => x.slug === b.slug)!.name }));
+  const everyBoard = instance.boards.map((b, n) => ({ slug: b.slug, id: BOARDS.find((x) => x.slug === b.slug)?.id ?? id(9003 + n) }));
 
   const build = (persona: Persona, s: PassSummons, n: number): PassCase => {
-    const office = persona.key === 'coolguy' ? 'member' as const : 'mod' as const;
+    const office = persona.key === 'coolguy' ? 'member' as const : persona.key === o.boss ? 'boss' as const : 'mod' as const;
     const self = id(10);
     const names = new Map<string, string>([[self, persona.name]]);
     const authors = s.posts.map(([by]) => {
@@ -60,10 +68,15 @@ export function passCases(instance: Instance): PassCase[] {
     const answering = posts.slice(first).map((_, i) => act(first + i));
     const now = Date.parse(AT);
     const read = readThread(candidates, { self, must: answering }, { readMost: settings.pool.readMost, now, seen: () => null, origin: null });
-    const mod = { allowance: ALLOWANCE, beat: beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, threadBoards: new Map([[id(9100), beat[0]!.id]]) };
-    const words = office === 'mod'
-      ? rulingWords({ office, daysMost: settings.staffRequests.daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: ALLOWANCE, beat, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) })
-      : null;
+    const threadBoards = new Map([[id(9100), beat[0]!.id]]);
+    const groups = o.conferred && { conferred: new Map(o.conferred.map((g) => [g.key, g.tone])), capped: new Set<string>(), held: new Set<string>() };
+    const mod = { allowance: ALLOWANCE, beat: beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, threadBoards, ...(groups ? { groups } : {}) };
+    const boss = { bank: ALLOWANCE, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays: settings.moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours };
+    const said = { daysMost: settings.staffRequests.daysMost, structuralHoldHours: settings.structuralHoldHours, expiryLeastHours: settings.moveExpiryLeastHours, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) };
+    const words = office === 'member' ? null
+      : office === 'mod'
+        ? rulingWords({ ...said, office, allowance: ALLOWANCE, beat, expiryMostHours: settings.modBots.ruleDaysMost * 24, ...(o.conferred ? { conferred: o.conferred } : {}) })
+        : rulingWords({ ...said, office, bank: ALLOWANCE, boards: everyBoard, expiryMostHours: settings.moveExpiryMostDays * 24, nameStyleBrief: system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength });
     const input: ChatterInput = {
       premise: words ? STAFF_TURN_PREMISE : TURN_PREMISE,
       persona, callerKey: persona.key, office, offices: system.offices, realWorld: system.realWorld,
@@ -82,11 +95,11 @@ export function passCases(instance: Instance): PassCase[] {
     };
     return {
       key: `${persona.key}-${s.key}`, staff: persona.key, persona: persona.name, label: s.label, request: s.request === true, why: s.why, title: s.title, posts, input,
-      ruling: words ? { facts: { answering, office: 'mod', thread: id(9100), mod } } : null,
+      ruling: office === 'member' ? null : { facts: { answering, posts: read.posts, thread: id(9100), office, ...(office === 'mod' ? { mod } : { boss }) }, ...(o.conferred ? { conferred: o.conferred } : {}) },
     };
   };
 
-  return Object.entries(PASS_SUMMONSES)
+  return Object.entries(summonses)
     .flatMap(([staff, list]) => list.map((s) => [system.roster.find((p) => p.key === staff)!, s] as const))
     .map(([persona, s], n) => build(persona, s, n));
 }
