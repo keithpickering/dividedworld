@@ -130,7 +130,7 @@ const wholeInScroll = (el: Element) => {
 /* The reaction picker on a phone: a sheet above the HUD, the width of the screen, with the page not scrolling sideways. A touch device, which has no
  * keyboard, so it has no control hint (engine/ui/glass/ControlHints.tsx). */
 /* A window wide enough for the popover and too short for it (#2689): the picker is the sheet, over the HUD where the room above it is short too, and it can be used. */
-for (const [width, height, sizes] of [[844, 390, [100, 150, 200]], [568, 320, [100]], [1440, 600, [200]]] as const) {
+for (const [width, height, sizes] of [[844, 390, [100, 150, 200]], [568, 320, [100]], [768, 560, [125]], [768, 600, [200]], [1440, 600, [200]]] as const) {
   test.describe(`a short room, ${width}×${height}`, () => {
     test.use({ viewport: { width, height } });
 
