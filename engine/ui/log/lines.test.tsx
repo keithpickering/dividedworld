@@ -2933,3 +2933,12 @@ test('mergeLogs keeps every crowd row of a settlement, one for each Act, and put
   expect(merged.crowd?.map((c) => c.act)).toEqual(['a', 'b', 'c']);
   expect(merged.settlements.map((s) => s.id)).toEqual([3, 2]);
 });
+
+/* The acceptance test (seen-line.acceptance.test.ts) holds the line's words and link. */
+test('a post a persona read and did not answer is a line of kind seen, on its own character\'s tab and not on another\'s', () => {
+  const seen = [{ act: 's1', post: 'p1', character: 'p', by: 'm', byName: 'Mod One', at: '2026-10-30T10:00:00.000Z', place: { kind: 'post' as const, thread: 't', title: 'A thread', seq: 3 } }];
+  const own = data({ log: { ...empty, seen }, mine: [char('p', 'Pipewrench', 'face'), char('w', 'Wario', 'heel')] });
+  expect(logRows(own, words, 600, 'p').map((r) => [r.kind, r.key])).toEqual([['seen', 'seen:s1']]);
+  expect(logRows(own, words, 600, null)).toHaveLength(1);
+  expect(logRows(own, words, 600, 'w')).toEqual([]);
+});

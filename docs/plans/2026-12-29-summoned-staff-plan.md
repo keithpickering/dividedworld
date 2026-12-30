@@ -238,7 +238,7 @@ PR: 6
 
 **Files:** new `engine/ui/thread/SeenMark.tsx` with its CSS, test and stories; `engine/ui/board/Icons.tsx` (`EyeIcon`); `engine/ui/thread/Post.tsx` (each header row that draws `kb-act-number`), `engine/ui/thread/Thread.tsx` (the map of `seen` by post, and a live `seen` Act joining it), `engine/ui/spin/Origin.tsx`; `engine/ui/log/lines.ts`.
 
-- The eye stands on the post's date row, just left of the post's number: an outline eye 16 by 12, whole pixels, with a square pupil, in the row's gray (a `--kb-icon-*` token). It is the board's drawing, with the board's house look, and it never moves or flashes.
+- The eye stands on the post's date row, just left of the post's number: an outline eye 16 by 12, a smooth outline with a solid round pupil, in the row's gray (a `--kb-icon-*` token). (The owner chose this drawing on 2026-12-30, from the PR's screenshots; the plan first said whole pixels and a square pupil.) It is the board's drawing, with the board's house look, and it never moves or flashes.
 - It is a button whose name is its words. A press shows the glass's `Tooltip` with the same words, and so does a mouse resting on it. Its target meets the usual size on a phone without making the row taller.
 - One eye for a post, naming every persona that passed, in the order they did.
 - A live `seen` puts the eye on an open page with no reload. A `seen` heard twice is one.
