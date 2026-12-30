@@ -145,6 +145,7 @@ function fakeDb(who: Player) {
         case 'staff_notes_recent': return [] as T;
         case 'staff_career': return { led: [], offices: [] } as T;
         case 'character_faces': return Object.fromEntries((args.ids as string[]).map((id) => [id, { name: NAMES[id] ?? 'someone', pronouns: null }])) as T;
+        case 'post_plays': return { plays: [{ id: PLAY, character: who === 'the persona' ? STAFF : BOB }], counts: [] } as T;
         case 'public_characters': return (args.ids as string[]).filter((id) => id === ANN || id === BOB) as T;
         // 0473's staff_diary: the last `days` written days before `at`, oldest first, each item's Act as the board shows it now.
         case 'staff_diary': {
@@ -245,11 +246,13 @@ function fakeDb(who: Player) {
 }
 
 /**
- * The model that answers each day's recap the same way: an item naming the play's Act, a loose end naming the spin, and on the first day one opinion of the card's player that rests on the play. Where the Boss's word stands it is asked
+ * The model that answers each day's recap the same way: an item naming the play's Act, a loose end naming the spin, and on the first day one opinion that rests on the play, of the card's player or, where that is the persona, of the reply's author. Where the Boss's word stands it is asked
  * about (the schema carries `word`), and the persona answers it on its second recap alone: `ignored`, and why. The Boss's meeting answers the same word for the persona each time: one line for it in `points`, and nothing else.
  * `chats` holds the recaps, `meetings` the meeting's calls, with the meeting each belongs to.
  */
-function fakeModels() {
+function fakeModels(who: Player) {
+  /** The card's player as its line names them, or, where the persona played it, the reply's author as the reply is headed: read from the prompt, which shows no id for either. */
+  const named = (prompt: string): string => (who === 'the persona' ? /\] (.+)'s post #/ : /\[(\w+) played Test Tail/).exec(prompt)![1]!;
   const chats: ChatRequest[] = [];
   const meetings: ChatRequest[] = [];
   const asked: boolean[] = [];
@@ -266,7 +269,7 @@ function fakeModels() {
         entry: { items: [{ act: PLAY, line: 'A card ran on past the reply, and I asked about the story it told.' }], feeling: 'Curious.' },
         loose: [{ act: SPIN, line: 'I asked who the keeper is and have had no answer.' }],
         stance: 'shrug', reason: 'Nobody has said a word about it.',
-        ...(chats.length === 1 ? { changes: { opinions: [{ character: BOB, score: 1, note: 'Plays cards that run on past a reply.', act: PLAY }] } } : {}),
+        ...(chats.length === 1 ? { changes: { opinions: [{ character: named(r.messages[0]!.content), score: 1, note: 'Plays cards that run on past a reply.', act: PLAY }] } } : {}),
         ...(chats.length === 2 && asked[1] ? { word: { answer: 'ignored', reason: WORD_REASON } } : {}),
       });
     },
@@ -278,7 +281,7 @@ function fakeModels() {
 async function telephone(who: Player): Promise<void> {
   const player = who === 'the persona' ? NAMES[STAFF]! : 'Bob';
   const d = fakeDb(who);
-  const m = fakeModels();
+  const m = fakeModels(who);
   const instanceSet = pronounsOr(world.settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
   /** One day's run of the meeting function at its slot: the recap first, then the meeting only if the day calls for one. */
   const day = (i: number) => runMeeting(d.db, m.models, { ...world, system: { ...world.system, feeds: [] } }, iso(SLOTS[i]!), () => SLOTS[i]!, (async () => { throw new Error('no network in this test'); }) as unknown as typeof fetch);
@@ -335,7 +338,7 @@ async function telephone(who: Player): Promise<void> {
 
   // The memory holds the opinion day 1 set and nothing else, and none of it is the tail's words.
   assert.equal(reads.memory?.opinions.length, 1);
-  assert.equal(reads.memory?.opinions[0]!.character, BOB);
+  assert.equal(reads.memory?.opinions[0]!.character, who === 'the persona' ? ANN : BOB);
   assert.equal(reads.memory?.grudges.length, 0);
   assert.deepEqual(d.applied.map((a) => a.memory !== null), [true, false, false], 'only the first recap set anything');
   assert.ok(!JSON.stringify(reads.memory).includes('lighthouse'));
