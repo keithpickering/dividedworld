@@ -167,6 +167,13 @@ describe('a finished season', () => {
     expect(await screen.findByRole('link', { name: 'Next page' })).toHaveAttribute('href', '/season?tab=rankings&season=1&page=2');
   });
 
+  test('one that ended with no character says the page is empty, and never that a new character shows there', async () => {
+    const w = finished(0);
+    renderIn(w.fake, <RankingsScreen embedded season={1} />, { path: '/season?tab=rankings&season=1' });
+    expect(await screen.findByText('Nothing on this page.')).toBeInTheDocument();
+    expect(screen.queryByText(/No characters? /u)).toBeNull();
+  });
+
   test('the current season, named or not, is today\'s standings', async () => {
     const w = finished(3);
     renderIn(w.fake, <RankingsScreen embedded season={2} />, { path: '/season?tab=rankings&season=2' });
@@ -513,7 +520,7 @@ describe('Rankings', () => {
     fake.seed.season({ number: 1 });
     fake.signInAs(fake.seed.account('x'));
     const { unmount } = renderIn(fake, <RankingsScreen />, { path: '/rankings' });
-    expect(await screen.findByText(/No character has debuted yet/u)).toBeInTheDocument();
+    expect(await screen.findByText('No characters yet. A new character shows here as soon as it is made.')).toBeInTheDocument();
     unmount();
     fake.signInAs(null);
     renderIn(fake, <RankingsScreen />, { path: '/rankings' });

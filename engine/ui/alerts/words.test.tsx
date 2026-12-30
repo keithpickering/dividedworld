@@ -565,6 +565,10 @@ describe('every player\'s news', () => {
     const way = [{ text: 'Read it on the Season page', to: '/season?tab=news' }];
     expect(news('results', { count: 12 })).toEqual({ line: 'The season\'s results are in', detail: '12 characters ranked.', ways: way, who: 'Everyone' });
     expect(news('tally', { count: 3 })).toMatchObject({ line: 'New debuts and Turns are in', detail: '3 characters are named.', ways: way });
+    /* A Roster Report's Turns (#2973): no debut is in it. An old tally, which may name debuts, keeps its words. */
+    expect(news('roster', { count: 1 })).toEqual({ line: 'New Turns are in', detail: '1 character has Turned.', ways: way, who: 'Everyone' });
+    expect(news('roster', { count: 3 })).toEqual({ line: 'New Turns are in', detail: '3 characters have Turned.', ways: way, who: 'Everyone' });
+    expect(news('roster')).toEqual({ line: 'New Turns are in', detail: '', ways: way, who: 'Everyone' });
     expect(news('bossArrived', { name: 'Gloomba Prime' })).toMatchObject({ line: 'A new Boss has arrived: Gloomba Prime', ways: way });
     expect(news('bossLeft', { name: 'Gloomba Prime' })).toMatchObject({ line: 'The Boss, Gloomba Prime, has left', ways: way });
     expect(news('bossArrived').line).toBe('A new Boss has arrived');
