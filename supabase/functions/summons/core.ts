@@ -411,7 +411,8 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     // A staff persona's turn may rule on a request among the replies it answers (a chat voice: the old voice writes words only); a member's, and a pick's, never.
     const offered = persona.voice === 'oldVoice' ? null : await readRuling(r, answers);
     const ruling = offered && !('unoffered' in offered) ? offered : null;
-    const passOffered = await offersPass(r, read, answers, ruling !== null);
+    // Where a Boss's or a Mod's ruling could not be read it is not told what a request is, so it might pass one over: it is offered no pass.
+    const passOffered = !(offered && 'unoffered' in offered) && await offersPass(r, read, answers, ruling !== null);
 
     let raw: unknown;
     try {

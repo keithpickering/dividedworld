@@ -1262,9 +1262,9 @@ test('a persona that ignores nobody, and one on the old voice, are not asked who
   }
 });
 
-test('a database that cannot say who is owed, or what is asked, costs the turn its pass only', async (t) => {
+test('a database that cannot say who is owed, what is asked, or how a Mod may rule, costs the turn its pass only', async (t) => {
   t.mock.method(console, 'warn', () => {});
-  for (const failOn of [{ owed_answer: 'always' }, { open_request: 'always' }] as Record<string, 'always'>[]) {
+  for (const failOn of [{ owed_answer: 'always' }, { open_request: 'always' }, { mod_standing: 'always' }] as Record<string, 'always'>[]) {
     const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], failOn });
     const m = turnModels();
     const out = (await run(d, m, passing(SIGH))) as any;
