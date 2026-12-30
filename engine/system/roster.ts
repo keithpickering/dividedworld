@@ -13,12 +13,12 @@
  */
 import type { Persona, SystemContent } from '../rules/types.ts';
 import { personaPrompt } from './prompt.ts';
-import { cutAtSentence } from './chatter.ts';
+import { CHATTER_TOKENS, cutAtSentence } from './chatter.ts';
 import type { Rule, Trim } from './validate.ts';
 
 /**
  * The characters of commentary the prompt asks for: one or two lines. It is asked for, never held to: a model counts characters loosely and overshoots as a matter of course, and the answer
- * is paid for, so it is posted whole (the call's `maxTokens` caps its length and its cost), and cut at a sentence only where it would not fit the first post (`rosterCommentary`).
+ * is paid for, so it is posted whole, and cut at a sentence only where it would not fit the first post (`rosterCommentary`). The call's `maxTokens` holds its cost, never its length: an answer that reaches it is lost whole.
  */
 export const COMMENTARY_MOST = 280;
 /** The most items of each list, in the posts and in the commentary call alike (the rest are a count, "and N more"): a busy day's report must not grow with it. roster_facts (0440) cuts its lists at the same number. */
@@ -209,6 +209,6 @@ export function rosterPrompt(
     messages: [{ role: 'user', content: message }],
     schema: { type: 'object', properties: { commentary: { type: 'string' } }, required: ['commentary'], additionalProperties: false },
     rules: COMMENTARY_RULE,
-    maxTokens: 400,
+    maxTokens: CHATTER_TOKENS,
   };
 }

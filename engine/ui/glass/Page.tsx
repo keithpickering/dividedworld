@@ -190,13 +190,14 @@ export function Page({ surface, menu = true, children }: PageProps) {
      */
     if (scrolled.current) { scrolled.current = false; if (toTop && globalThis.scrollY > 0) globalThis.scrollTo?.(0, 0); return; }
     if (toTop) globalThis.scrollTo?.(0, 0);
-  }, [screenKey]);
-  /* Focus is on the new screen's main after it is on show; on the first screen it stays where the crossing and the load leave it. */
+    // Per path, not per screen: two paths that share a key are one screen drawn, but two pages to the player (My characters and Edit profile).
+  }, [path]);
+  /* Focus is on the new page's main after it is on show, per path as the scroll is; on the first it stays where the crossing and the load leave it. */
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     main.current?.focus({ preventScroll: true });
-  }, [screenKey]);
+  }, [path]);
   /* The room the window leaves at the column's left, which the title's lockup reaches the window's edge by (headReach.ts). */
   useHeadReach(main);
   /*

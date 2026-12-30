@@ -77,3 +77,50 @@ test('a long glass page left for a board stays where it was scrolled while it cl
   /* The Strategy Guide is far longer than the board it closes back to; Escape is the glass's Back. */
   await leavesInPlace(page, 'glass', '.kb-glass-screen', () => page.keyboard.press('Escape'));
 });
+
+/*
+ * Two glass pages that share a document (engine/ui/glass-routes.tsx) are one screen to the page's count and two pages to the player, so a move between them
+ * starts at the top with focus on main as any other does (#2914), and the browser's Back still finds the page where it was read. Nothing in My log links
+ * to the settlement's summary, so that pair's other way is engine/ui/glass/Page.test.tsx's alone. Back is checked on
+ * the summary, which has no menu bar: on a page with one the bar's current tab moves the window after the scroll is restored (#2922).
+ */
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+/** Scrolls partway down, as a reader does. */
+async function readOn(page: Page): Promise<number> {
+  await heightAtRest(page);
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await expect.poll(() => scrollY(page)).toBe(300);
+  return 300;
+}
+async function atTop(page: Page): Promise<void> {
+  await expect.poll(() => scrollY(page), 'the page starts at its top').toBe(0);
+  await expect(page.getByRole('main')).toBeFocused();
+}
+
+test('Edit profile opened from a scrolled My characters starts at its top, and so does the way back', async ({ page }) => {
+  await page.goto('/characters');
+  await expect(page.locator('.kb-roster-card').first()).toBeVisible();
+  await readOn(page);
+  /* Pressed by its own click, since Playwright's would scroll the button into view first. */
+  await page.getByRole('link', { name: 'Edit profile' }).first().evaluate((el: HTMLElement) => el.click());
+  await page.waitForURL('**/characters/edit');
+  await atTop(page);
+  await readOn(page);
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Characters', exact: true }).evaluate((el: HTMLElement) => el.click());
+  await page.waitForURL('**/characters');
+  await atTop(page);
+});
+
+test('My log opened from a scrolled settlement summary starts at its top, and Back keeps the scroll', async ({ page }) => {
+  await page.goto('/?fixture=boards&moment=09-settlement');
+  await page.waitForURL('**/log/settlement');
+  const open = page.getByRole('link', { name: 'Open my log' });
+  await expect(open).toBeVisible();
+  const read = await readOn(page);
+  await open.evaluate((el: HTMLElement) => el.click());
+  await page.waitForURL('**/log');
+  await atTop(page);
+  await page.goBack();
+  await page.waitForURL('**/log/settlement');
+  await expect.poll(() => scrollY(page), 'Back finds the summary where it was read').toBe(read);
+});

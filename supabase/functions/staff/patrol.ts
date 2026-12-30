@@ -15,7 +15,7 @@
  *      (duty `patrolJudge`, with `staff` set so it is a ledger row) in the Mod's voice judges them against each board's premise and the rules in force there, and answers findings
  *      [{post, charge}] and, optionally, the Mod's one move.
  *   6. The answer is repaired (repairPatrol): a finding naming a post that is not in the sample is dropped and named; a charge naming no rule in force is the premise at the minor
- *      band; findings past the sample's size are cut. The call's record (the trims and drops) is kept in the database against the PATROL (`record_patrol_call`: a patrol has no Act)
+ *      band; findings past the sample's size are cut. A group move that names its character by name has the sampled posts' writers read first (`writersOf`). The call's record (the trims and drops) is kept in the database against the PATROL (`record_patrol_call`: a patrol has no Act)
  *      before anything that could fail after it.
  *   7. Each finding starts a visit by the Mod (`start_visit`, cause `patrol`, the charge carrying the patrol's id). The database holds the targeting cap: past `cap.punishments` in
  *      `cap.days` for the post's author it answers `capped` and records the drop on the patrol's row itself; nothing is shown to anyone. The Mod's move, if any, is queued after
@@ -35,18 +35,20 @@
 import type { ReadOrigin, ReadOriginPost } from '../../../engine/system/extras.ts';
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
 import { predicate } from '../../../engine/rules/predicates.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
-import { PATROL_RULE, patrolPrompt, patrolShown, repairPatrol, type Dropped, type PatrolFinding, type PatrolSamplePost, type RuleLine } from '../../../engine/system/judgment.ts';
+import { PATROL_RULE, patrolPosts, patrolPrompt, patrolShown, repairPatrol, type Dropped, type PatrolFinding, type PatrolSamplePost, type RuleLine } from '../../../engine/system/judgment.ts';
+import { namesCharacter } from '../../../engine/system/shown.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
-import { DatabaseError, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
 import { pronounsOr, type PronounSet } from '../../../engine/rules/pronouns.ts';
 import { instanceSet, learnMod, roomForACall, said, stopsTheRun } from './core.ts';
 import { readModGroups } from '../_shared/mod-groups.ts';
-import { readContext, readingOf } from '../_shared/pool-read.ts';
+import { readContext, readingOf, type PoolRead } from '../_shared/pool-read.ts';
 
 /** An origin's post as `patrol_sample` answers: pronouns, poll, plays and reactions may be missing. */
 type PatrolOriginPost = Omit<ReadOriginPost, 'pronouns' | 'poll' | 'plays' | 'reactions'> & { pronouns?: PronounSet | null; poll?: ReadOriginPost['poll']; plays?: ReadOriginPost['plays']; reactions?: ReadOriginPost['reactions'] };
@@ -82,6 +84,21 @@ export type PatrolOutcome =
   | { readonly status: 'ok'; readonly patrols: readonly PatrolRecord[]; /** The day's judgment budget was spent: the rest wait for tomorrow. */ readonly budgetSpent?: boolean };
 
 interface Claimed { readonly id: number; readonly meeting: number; readonly staff: string; readonly at: string }
+
+/**
+ * Each sampled post's writer by its Act, for a group move that names one by the name the prompt shows: `patrol_sample` answers with names alone. One `pool_read` for each thread of the sample, of the sampled posts only.
+ * It is read after the call it is for, so where it cannot be read no writer is known and a move naming one is lost alone: the billed call still has its record and its visits.
+ */
+async function writersOf(db: Db, sample: readonly PatrolSamplePost[]): Promise<ReadonlyMap<string, string>> {
+  try {
+    const reads = await Promise.all([...new Set(sample.map((p) => p.thread))].map((thread) => db.rpc<PoolRead>('pool_read', { in_thread: thread, staff_key: null, named: sample.filter((p) => p.thread === thread).map((p) => p.act), window: 0 })));
+    return new Map(reads.flatMap((r) => r.posts.map((p) => [p.act, p.author])));
+  } catch (e) {
+    if (!(e instanceof DatabaseError || e instanceof TransportError)) throw e;
+    console.warn('the writers of a patrol\'s posts were not read', said(e));
+    return new Map();
+  }
+}
 
 /** A charge as `start_visit` takes it: a rule in force with the rule's own band, else the board's premise at the band repaired. */
 function visitCharge(f: PatrolFinding, rules: readonly RuleLine[], boardName: string, patrol: number): Record<string, unknown> {
@@ -190,7 +207,7 @@ export async function runPatrols(db: Db, models: Models, instance: Instance, clo
       boards, sample, limits: { titleMaxLength: settings.titleMaxLength }, reading,
     });
     const context = {
-      allowance: standing.allowance, beat: standing.beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours,
+      allowance: standing.allowance, beat: standing.beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, boards: standing.beat,
       ...(groups ? { groups: groups.facts } : {}),
       sample: sample.map((s) => ({ act: s.act, board: s.board })), rulesOf: (board: string) => boards.find((b) => b.id === board)?.rules ?? [],
     };
@@ -201,9 +218,10 @@ export async function runPatrols(db: Db, models: Models, instance: Instance, clo
     try {
       const out = await models.chat({
         duty: 'patrolJudge', tier: DUTY_SPECS.patrolJudge.tier, staff: p.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-        schema: frame.schema, rules: PATROL_RULE, maxTokens: 1_500,
+        schema: frame.schema, rules: PATROL_RULE, maxTokens: CHATTER_TOKENS,
       });
-      repaired = repairPatrol(out.value, context);
+      const named = groups !== null && namesCharacter((out.value as { move?: unknown } | null)?.move);
+      repaired = repairPatrol(out.value, { ...context, ...(named ? { posts: patrolPosts(sample, await writersOf(db, sample), reading) } : {}) });
     } catch (e) {
       if (stopsTheRun(e)) throw e;
       // The claim is spent, so it cannot wait: `CALL_ROOM_MS` leaves its reads the time that keeps this rare.

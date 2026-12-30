@@ -39,7 +39,8 @@ import { feedLink } from './feed.ts';
 import { parse, type BbNode } from '../bbcode/parse.ts';
 import { cardWordsLine, diarySections, type DiaryRead } from './recap.ts';
 import { readLines, READ_WORDS, type ReadPost, type ThreadReadResult } from './read.ts';
-import { placeQuotes, QUOTE_WORDS_MOST, QUOTES_MOST, type QuotablePost } from './quotes.ts';
+import { withBoards, type ShownBoard } from './shown.ts';
+import { placeQuotes, postNumber, QUOTE_WORDS_MOST, QUOTES_MOST, type QuotablePost } from './quotes.ts';
 // judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads. quotes.ts is
 // another: it imports cutAtSentence, and this module its placeQuotes and bounds (chatter.test.ts loads each of the two first).
 import { MOD_PLACE_WORDS, predicateCatalogLines, punishmentList, punishmentsOf, repairBossMove, repairModMove, requestKinds, ruleParamsText, type BossMoveContext, type Dropped, type ModMove, type ModMoveContext, type RepairedMove, withPlace } from './judgment.ts';
@@ -93,6 +94,10 @@ export interface ChatterRequest {
 export interface RulingFacts {
   /** The ids of the replies this turn answers; the ruling's `reply` is one of them. */
   readonly answering: readonly string[];
+  /** The posts the turn was shown (`ThreadReadResult.posts`). A ruling names its reply by a post's number and a group move its character by name, as these show them; absent, only ids are known. */
+  readonly posts?: readonly Pick<ReadPost, 'act' | 'seq' | 'author' | 'name' | 'pronouns' | 'body' | 'originPost'>[];
+  /** The boards the words list, by the name they list each under (a Mod's beat, the Boss's addresses): a move that gives one's name in place of its id is given the id. */
+  readonly boards?: readonly ShownBoard[];
   readonly office: 'boss' | 'mod';
   readonly mod?: ModMoveContext;
   readonly boss?: BossMoveContext;
@@ -105,6 +110,9 @@ export interface RulingFacts {
  * side by side because chatter.test.ts holds their relation: the cap holds the stated words (at two characters a token), the
  * quotes a reply may write beside them (`QUOTES_MOST` of `QUOTE_WORDS_MOST` each, with their markers), the note and the title,
  * with the JSON around them.
+ *
+ * The cap is every structured staff call's on the light tier, not a post's alone. A model's thinking counts against it, and an answer that reaches it is
+ * lost whole, so a call with few words to say needs the room as much (#2917). No length rests on it: each answer's own repair, or its prompt, bounds its words.
  */
 export const CHATTER_WORDS_MOST = 2000;
 export const CHATTER_TOKENS = 2300;
@@ -136,12 +144,19 @@ export const CHATTER_RULE: Rule = { type: 'object', fields: CHATTER_FIELDS };
 /** `CHATTER_RULE` for a turn offered a pass: the choice is kept (`repair` drops a field no rule names), and the words may be empty or missing, as a pass's are. `repairChatter` still refuses a reply with none. */
 export const CHATTER_PASS_RULE: Rule = { type: 'object', fields: { ...CHATTER_FIELDS, choice: { type: 'any', optional: true }, words: { type: 'string', optional: true } } };
 
+/** What the `request` block's schema is made from; `answering`, the numbers of the posts it may rule on (`answeringNumbers`). */
+export interface OfferedRuling {
+  readonly office: 'boss' | 'mod';
+  readonly conferred?: readonly ConferredGroup[];
+  readonly answering?: readonly string[];
+}
+
 /**
  * The `request` block a staff turn is offered: the reply it rules on, the ruling as a fixed choice, and, for a fulfill, one move of a kind its office makes. The params are one flat
  * object of optional text fields (no anyOf, so any provider's structured output holds it), only those the office's kinds use; `repairRuling` holds each kind to its own shape.
  * No `thread` is asked for: a `moveThread` moves the thread the turn answers in, which the code fills in (`inTurnsThread`).
  */
-function requestSchema(office: 'boss' | 'mod', conferred?: readonly ConferredGroup[]): Record<string, unknown> {
+function requestSchema({ office, conferred, answering }: OfferedRuling): Record<string, unknown> {
   const text = { type: 'string' };
   const punishments = punishmentsOf({ conferred });
   const conferring = office === 'mod' && punishments.length > 0;
@@ -151,13 +166,15 @@ function requestSchema(office: 'boss' | 'mod', conferred?: readonly ConferredGro
   return {
     type: 'object',
     properties: {
-      reply: text,
+      // Only the posts answered can be named, where the caller knows their numbers: a model has given the id in its own tag, and a number with a sentence behind it.
+      reply: answering?.length ? { type: 'string', enum: [...answering] } : text,
       ruling: { type: 'string', enum: [...RULINGS] },
       move: {
         type: 'object',
         properties: {
           kind: { type: 'string', enum: [...requestKinds(office, conferring)] },
-          params: { type: 'object', properties: params, additionalProperties: false },
+          // Every move of a Mod's names a board, as its other schema has it (`MOVE_SCHEMA` in judgment.ts): left optional, a punishment came without one each time. A board the Boss creates has none to name.
+          params: { type: 'object', properties: params, ...(office === 'mod' ? { required: ['board'] } : {}), additionalProperties: false },
           expires_in_hours: { type: 'number' },
           why: text,
           // Optional: the post the move lands with, in the speaker's own voice; blank is none, and the move lands with the speaker's stock line (`repairLandingLine` trims it).
@@ -175,7 +192,7 @@ function requestSchema(office: 'boss' | 'mod', conferred?: readonly ConferredGro
 }
 
 /** The provider's structured-output schema for one call: a title only where a thread start asks, the card keys only on offer. */
-export function chatterSchema(c: { readonly askedTitle: boolean; readonly offered: readonly OfferedCard[]; readonly ruling?: { readonly office: 'boss' | 'mod'; readonly conferred?: readonly ConferredGroup[] }; readonly mayPass?: boolean }): Record<string, unknown> {
+export function chatterSchema(c: { readonly askedTitle: boolean; readonly offered: readonly OfferedCard[]; readonly ruling?: OfferedRuling; readonly mayPass?: boolean }): Record<string, unknown> {
   // The choice comes before the words, so the model has chosen before it writes any.
   const properties: Record<string, unknown> = { ...(c.mayPass ? { choice: { type: 'string', enum: ['reply', 'pass'] } } : {}), words: { type: 'string' } };
   const required = c.mayPass ? ['choice', 'words'] : ['words'];
@@ -205,7 +222,7 @@ export function chatterSchema(c: { readonly askedTitle: boolean; readonly offere
       additionalProperties: false,
     };
   }
-  if (c.ruling) properties['request'] = requestSchema(c.ruling.office, c.ruling.conferred);
+  if (c.ruling) properties['request'] = requestSchema(c.ruling);
   properties['note'] = { type: 'string' };
   return { type: 'object', properties, required, additionalProperties: false };
 }
@@ -274,21 +291,39 @@ function inTurnsThread(move: unknown, thread: string | undefined): { readonly mo
   return { move: { ...move, params: { ...move['params'], thread: own } }, trims: wrote === '' || wrote === own ? [] : [{ path: 'request.move.params.thread', predicate: 'setByCode', before: 1, after: 0 }] };
 }
 
+/** The numbers a ruling's `reply` may be, as text: those of the posts the turn answers, as the prompt shows them. None where the posts are not given. */
+export const answeringNumbers = ({ answering, posts }: Pick<RulingFacts, 'answering' | 'posts'>): string[] => (posts ?? []).filter((p) => answering.includes(p.act)).map((p) => String(p.seq));
+
 /**
- * A ruling after every bound: `reply` is one of the replies this turn answers and `ruling` one of the three, else the block is dropped (`answering`, `oneOf(fulfill, reject, confer)`)
+ * The reply a ruling is on: the post answered with the number it gives (`postNumber`), or with the Act's id. A turn that answers one post has no other to mean, so a number that is missing or wrong is
+ * that post, with the trim `onlyOneAnswered`; where it answers several, undefined.
+ */
+function ruledReply(raw: unknown, ruling: RulingFacts): { readonly reply?: string; readonly trims: readonly Trim[] } {
+  const { answering } = ruling;
+  const text = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : '';
+  const number = postNumber(text);
+  const act = number === null ? text : ruling.posts?.find((p) => p.seq === number)?.act;
+  const reply = act && answering.find((a) => a.toLowerCase() === act.toLowerCase());
+  if (reply) return { reply, trims: [] };
+  if (answering.length !== 1) return { trims: [] };
+  return { reply: answering[0]!, trims: [{ path: 'request.reply', predicate: 'onlyOneAnswered', before: (raw ?? '') === '' ? 0 : 1, after: 1 }] };
+}
+
+/**
+ * A ruling after every bound: `reply` is one of the replies this turn answers (`ruledReply`) and `ruling` one of the three, else the block is dropped (`answering`, `oneOf(fulfill, reject, confer)`)
  * and the post stands. A fulfill's move is held by the office's own repair (`repairModMove`, `repairBossMove`); **a fulfill whose move is missing or dropped becomes a confer**
  * (the request is passed up, not lost): the trim `fulfillToConfer`, with the drop's path and predicate beside it in `dropped` and as a trim of its own. A reject or a confer that
- * carries a move has it dropped, `noMove`. A `moveThread` moves the turn's own thread, never one the answer names (`inTurnsThread`). Every path is under `request`. Pure: nothing given is changed.
+ * carries a move has it dropped, `noMove`. A `moveThread` moves the turn's own thread, never one the answer names (`inTurnsThread`), a board may be given by its listed name, and a `conferGroup` names its character as the thread shows them (shown.ts; `knownCharacter`). Every path is under `request`. Pure: nothing given is changed.
  */
 export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly request: ChatterRequest | null; readonly trims: readonly Trim[]; readonly dropped: Dropped | null } {
   const drop = (path: string, predicate: string) => ({ request: null, trims: [] as Trim[], dropped: { path, predicate } });
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return drop('request', 'isObject');
   const given = raw as Record<string, unknown>;
-  const asked = typeof given['reply'] === 'string' ? ruling.answering.find((a) => a.toLowerCase() === (given['reply'] as string).trim().toLowerCase()) : undefined;
+  const { reply: asked, trims: replyTrims } = ruledReply(given['reply'], ruling);
   if (asked === undefined) return drop('request.reply', 'answering');
   const choice = RULINGS.find((r) => r === given['ruling']);
   if (choice === undefined) return drop('request.ruling', `oneOf(${RULINGS.join(', ')})`);
-  const trims: Trim[] = [];
+  const trims: Trim[] = [...replyTrims];
   const has = given['move'] !== undefined && given['move'] !== null;
   if (choice !== 'fulfill') {
     if (has) trims.push({ path: 'request.move', predicate: 'noMove', before: 1, after: 0 });
@@ -307,8 +342,8 @@ export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly requ
       ? !ruling.mod ? { move: null, trims: [], dropped: { path: 'move', predicate: 'allowance' } }
         : ruling.mod.allowance >= 1 && (kindOf(move) === undefined || kindOf(move) === null) && typeof move === 'object' && !Array.isArray(move) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: 'required' } }
         : ruling.mod.allowance >= 1 && outside(move) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: `oneOf(${allowed.join(', ')})` } }
-        : repairModMove(move, { ...ruling.mod, here: ruling.thread })
-      : ruling.boss ? withPlace(repairBossMove(move, ruling.boss), move, ruling.thread) : { move: null, trims: [], dropped: { path: 'move', predicate: 'bank' } };
+        : repairModMove(move, { ...ruling.mod, posts: ruling.posts, boards: ruling.boards, here: ruling.thread })
+      : ruling.boss ? withPlace(repairBossMove(withBoards(move, ruling.boards), ruling.boss), move, ruling.thread) : { move: null, trims: [], dropped: { path: 'move', predicate: 'bank' } };
   trims.push(...repaired.trims.map((t) => ({ ...t, path: `request.${t.path}` })));
   // The line a move lands with is posted by itself, with no post offered to quote; one that was only a quote leaves the speaker's stock line.
   const line = repaired.move?.line;
@@ -358,7 +393,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
     ? [`Boards your moves may name, each by its address and its id: ${[...f.boards].sort((a, b) => (a.slug < b.slug ? -1 : 1)).slice(0, REFERENCE_MOST.boards).map((b) => `${clip(b.slug, 60)} (${b.id})`).join('; ')}. A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`]
     : [];
   const group = kinds.includes('conferGroup') && f.office === 'mod'
-    ? [`A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(f)}. Its params: character (the id), group (a key) and board (one of your beat); no predicate, param or band. It is dropped, and the request passes on, if the character cannot be chosen.`]
+    ? [`A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(f)}. Its params: character (the name of one who wrote a post you are shown, as it stands above the post; one who is only tagged cannot be named), group (a key) and board (one of your beat); no predicate, param or band. It is dropped, and the request passes on, if the character cannot be chosen.`]
     : [];
   // What each kind needs, in the catalog's own field names (`fieldsOf`): the flat params write every field, so one a kind does not use is written blank, and an optional one blank is left out.
   const ids = 'A board is named by its id, as you were shown it; a field the kind does not use is written blank.';
@@ -378,7 +413,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   ];
   const structural = f.office === 'boss' ? [`A renameBoard, createBoard or mergeBoard waits ${f.structuralHoldHours} hours in the admin queue before it lands, and an admin can hold it.`] : [];
   return [
-    'A reply in this thread may ask staff for something the game can do. If one asks you, you may rule on it in "request" (at most one reply, and only one of the replies you are shown), with "reply" (its id) and "ruling":',
+    'A reply in this thread may ask staff for something the game can do. If one asks you, you may rule on it in "request" (at most one, and only a post marked (answering)), with "reply" (that post\'s own number, as in [post #12]) and "ruling":',
     `- fulfill: grant it with one move in "move", of a kind you may make: ${kinds.join(', ')}. ${spend} ${MOD_PLACE_WORDS} The move carries a "line". ${MOVE_LINE_WORDS} Leave it out and your stock line stands. If the move cannot be made, the request passes to the next staff meeting instead.`,
     '- reject: refuse it. Give no move.',
     `- confer: pass it on: ${f.office === 'boss' ? 'you rule on it at your next meeting' : 'the Boss rules on it at its next meeting'}; it lapses unanswered after ${f.daysMost} day${f.daysMost === 1 ? '' : 's'}. Give no move.`,
@@ -735,10 +770,11 @@ const LAST_LINES: Readonly<Record<LastWord, string>> = {
   thread: 'This is your last post in this thread for now. You may say so in your own way, or just stop.',
 };
 
-/** What a persona that may pass is told, in one place. `staff`: the turn is offered a ruling as well, so a request is never passed over. */
-export function passWords(ignores: string, staff: boolean): string {
+/** What a persona that may pass is told, in one place. `staff`: the turn is offered a ruling as well, so a request is never passed over. `several`: it answers more than one post,
+ * and one choice covers them all (issue #2908); `(answering)` is the mark `readLines` puts on each. A turn that answers one keeps the words the owner approved in docs/research/2026-12-30-pass-trial/README.md. */
+export function passWords(ignores: string, staff: boolean, several: boolean): string {
   return [
-    `You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Whom you pass over: ${ignores} When that fits whoever called for you, or what they said, pass. When it does not, or you are not sure, answer: most of the time you do.`,
+    `You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Whom you pass over: ${ignores} When that fits whoever called for you, or what they said, pass. When it does not, or you are not sure, answer: most of the time you do.${several ? ' You are answering more than one post here: every post marked (answering). Your choice is for all of them, so pass only when that fits every one.' : ''}`,
     `Put "reply" or "pass" in "choice". On a pass, leave "words" empty.${staff ? ' A post that asks staff for something is a request, and a request is always answered, never passed over.' : ''}`,
   ].join('\n');
 }
@@ -771,7 +807,7 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
     i.premise,
     ...(i.last ? [LAST_LINES[i.last]] : []),
     ...(i.ruling ? [i.ruling] : []),
-    ...(i.ignores ? [passWords(i.ignores, Boolean(i.ruling))] : []),
+    ...(i.ignores ? [passWords(i.ignores, Boolean(i.ruling), (i.read?.answered.length ?? 0) > 1)] : []),
     ...(i.pitch ? [pitchLines(i.pitch, l.titleMaxLength).join('\n')] : []),
     [
       ...(i.pitch ? [] : [`Why you are posting: ${reasonOf(i, names)}.`]),

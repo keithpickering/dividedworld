@@ -1,15 +1,15 @@
-// `npm run passes -- [--stub | --offline] [--only <persona or case>] --run <name>` and `npm run passes -- --record <run>[,<run2>] --out <file>`
+// `npm run passes -- [--stub | --offline] [--only <persona, case or several>] --run <name>` and `npm run passes -- --record <run>[,<run2>] --out <file>`
 // (docs/plans/2026-12-29-summoned-staff-plan.md, Task 7, "The trial"): how often each persona that may pass does, on the summonses written for it.
 //
 // Every case (instances/divided-world/rehearsal/pass-cases.ts) is asked three times, as the run asks a turn. Each ask of a case has a cassette of its own under
 // rehearsals/passes/<run>/cassette/<n>, so three identical requests are three calls, and a run started again replays what it paid for. No database is touched.
 //
-// The cap is $1 over every run there ever is here: what each call cost is appended to rehearsals/passes/spend.jsonl, and no call is made unless that total and
+// The cap is $1 over every run there ever is here (`--cap` lowers it): what each call cost is appended to rehearsals/passes/spend.jsonl, and no call is made unless that total and
 // the most that this one and every call in flight could cost fit under it. Calls in flight are written to `in-flight` first, so those a killed process left count at their most.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHATTER_PASS_RULE, CHATTER_TOKENS, chatterPrompt, chatterSchema, repairChatter, type ChatterRequest } from '../../engine/system/chatter.ts';
+import { answeringNumbers, CHATTER_PASS_RULE, CHATTER_RULE, CHATTER_TOKENS, chatterPrompt, chatterSchema, repairChatter, type ChatterRequest } from '../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../engine/system/duties.ts';
 import type { ChatRequest } from '../../engine/system/model.ts';
 import { turnChoice } from '../../engine/system/pass.ts';
@@ -23,10 +23,11 @@ import { price } from '../../supabase/functions/_shared/models/prices.ts';
 import { PLACEHOLDER_KEY } from './key.ts';
 import { rehearsalModels, type Mode } from './models.ts';
 
-export const USAGE = `Usage: npm run passes -- [--offline] [--only <persona or case>] --run <name>
-       npm run passes -- --stub [--only <persona or case>]
+export const USAGE = `Usage: npm run passes -- [--offline] [--only <persona, case or several>] [--cap <dollars>] --run <name>
+       npm run passes -- --stub [--only <persona, case or several>]
        npm run passes -- --record <run>[,<run2>] --out <file.md>
   Asks each written summons three times, as the run asks a turn. A live run makes paid calls with DIVIDED_ANTHROPIC_KEY, never more than $1 over every run together.
+  --only several asks the summonses where one turn answers more than one post. --cap lowers the $1, and what earlier runs here spent counts under it.
   --stub makes no call and prints what a live run would cost at most. --offline replays the run's cassette. --record writes the record from finished runs.`;
 
 export const CAP_DOLLARS = 1;
@@ -35,16 +36,18 @@ export const AT_ONCE = 8;
 const ROOT = join('rehearsals', 'passes');
 const LEDGER = 'spend.jsonl';
 const IN_FLIGHT = 'in-flight';
-const NOT_ASKED = 'Not asked: the cost cap was reached.';
+export const NOT_ASKED = 'Not asked: the cost cap was reached.';
 /** Over-counts a prompt on purpose (English runs near four characters a token): only for what a call could cost, never for what it did. */
 const BYTES_A_TOKEN = 2;
 
 export type Parsed =
-  | { readonly ok: true; readonly mode: Mode; readonly only: string | null; readonly run: string | null; readonly record: readonly string[] | null; readonly out: string | null }
+  | { readonly ok: true; readonly mode: Mode; readonly only: string | null; readonly cap: number | null; readonly run: string | null; readonly record: readonly string[] | null; readonly out: string | null }
   | { readonly ok: false; readonly error: string };
 
 const RUN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const picked = (cases: readonly PassCase[], only: string | null): PassCase[] => cases.filter((c) => only === null || c.key === only || c.staff === only);
+/** `--only several`: the summonses where one turn answers more than one post (issue #2908). */
+const SEVERAL = 'several';
+const picked = (cases: readonly PassCase[], only: string | null): PassCase[] => cases.filter((c) => only === null || c.key === only || c.staff === only || (only === SEVERAL && c.answers > 1));
 
 export function parseArgs(argv: readonly string[]): Parsed {
   const refuse = (what: string): Parsed => ({ ok: false, error: `${what}\n${USAGE}` });
@@ -55,27 +58,32 @@ export function parseArgs(argv: readonly string[]): Parsed {
     if (arg === '--stub' || arg === '--offline') {
       if (mode !== 'record') return refuse('Give one of --stub and --offline.');
       mode = arg === '--stub' ? 'stub' : 'offline';
-    } else if (['--only', '--run', '--record', '--out'].includes(arg)) {
+    } else if (['--only', '--cap', '--run', '--record', '--out'].includes(arg)) {
       const value = argv[++i];
       if (value === undefined || value.startsWith('--') || given.has(arg)) return refuse(`${arg} needs one value, once.`);
       given.set(arg, value);
     } else return refuse(`Unknown argument ${arg}.`);
   }
   const only = given.get('--only') ?? null;
+  const cap = given.has('--cap') ? Number(given.get('--cap')) : null;
   const run = given.get('--run') ?? null;
   const record = given.get('--record')?.split(',') ?? null;
   const out = given.get('--out') ?? null;
   if (only !== null && picked(passCases(dividedWorld), only).length === 0) return refuse(`No persona or case "${only}".`);
+  if (cap !== null && !(cap > 0 && cap <= CAP_DOLLARS)) return refuse(`--cap is dollars, above 0 and at most ${CAP_DOLLARS}.`);
+  if (cap !== null && (run === null || mode !== 'record')) return refuse('--cap goes with a live run.');
   if ([...(record ?? []), ...(run === null ? [] : [run])].some((name) => !RUN_NAME.test(name))) return refuse('A run name is letters, digits, dots, dashes and underscores.');
   if (record ? out === null || run !== null || only !== null || mode !== 'record' : out !== null || (run === null && mode !== 'stub')) return refuse('Give --run <name>, or --record with --out, or --stub.');
-  return { ok: true, mode, only, run, record, out };
+  return { ok: true, mode, only, cap, run, record, out };
 }
 
+/** Whether the turn is offered a pass: every pass case is, and a persona with no `ignores` (the Boss, in rulings.ts) is not. */
+export const mayPass = (c: PassCase): boolean => c.input.ignores !== undefined;
 export function passAsk(c: PassCase): ChatRequest {
   const frame = chatterPrompt(c.input);
   return {
     duty: 'conversation', tier: DUTY_SPECS.conversation.tier, staff: c.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-    schema: chatterSchema({ askedTitle: false, offered: [], ...(c.ruling ? { ruling: { office: 'mod' } } : {}), mayPass: true }), rules: CHATTER_PASS_RULE, maxTokens: CHATTER_TOKENS,
+    schema: chatterSchema({ askedTitle: false, offered: [], ...(c.ruling ? { ruling: { office: c.ruling.facts.office, answering: answeringNumbers(c.ruling.facts), ...(c.ruling.conferred ? { conferred: c.ruling.conferred } : {}) } } : {}), mayPass: mayPass(c) }), rules: mayPass(c) ? CHATTER_PASS_RULE : CHATTER_RULE, maxTokens: CHATTER_TOKENS,
   };
 }
 
@@ -116,6 +124,8 @@ export interface Item {
   readonly why: string;
   readonly title: string;
   readonly posts: PassCase['posts'];
+  /** How many of the last posts the turn answers; one, where a run from before it was kept says nothing. */
+  readonly answers?: number;
   readonly asks: readonly Ask[];
 }
 
@@ -124,7 +134,7 @@ const none = (error: string): Ask => ({ choice: null, words: '', request: null, 
 
 /** What the run would make of an answer: a pass, or the words and ruling as `write_staff_turn` would be handed them. */
 function made(c: PassCase, value: unknown, instance: Instance): Ask {
-  if (turnChoice(value, true) === 'pass') return { choice: 'passed', words: '', request: null, error: null };
+  if (turnChoice(value, mayPass(c)) === 'pass') return { choice: 'passed', words: '', request: null, error: null };
   const { postMaxLength, titleMaxLength } = instance.settings;
   const most = c.input.length?.most;
   const repaired = repairChatter(value, {
@@ -136,9 +146,9 @@ function made(c: PassCase, value: unknown, instance: Instance): Ask {
   return { choice: 'answered', words: '', request: null, error: why };
 }
 
-export interface RunInput {
+export interface RunInput<C = PassCase> {
   readonly instance: Instance;
-  readonly cases: readonly PassCase[];
+  readonly cases: readonly C[];
   /** Where the ledger and the runs are. */
   readonly root: string;
   readonly name: string;
@@ -149,8 +159,15 @@ export interface RunInput {
   readonly capDollars?: number;
 }
 
-/** Asks every case `ASKS` times, `AT_ONCE` calls at a time. Once a call is refused by the cap none follows. */
-export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; readonly notAsked: string[] }> {
+/** What a trial asks for a case, and what it makes of an answer or of a call that came to none. */
+export interface Asking<C, A> {
+  readonly request: (c: C) => ChatRequest;
+  readonly made: (c: C, value: unknown) => A;
+  readonly none: (error: string) => A;
+}
+
+/** Asks every case `ASKS` times, `AT_ONCE` calls at a time, and answers with each case's asks, in the cases' order. Once a call is refused by the cap none follows. */
+export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, none }: Asking<C, A>): Promise<A[][]> {
   const { instance, root } = o;
   const cap = Math.min(o.capDollars ?? CAP_DOLLARS, CAP_DOLLARS) * 1e6;
   mkdirSync(root, { recursive: true });
@@ -176,9 +193,9 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
       writeFileSync(`${inFlight}.tmp`, String(sum));
       renameSync(`${inFlight}.tmp`, inFlight);
     };
-    const ask = async (c: PassCase, n: number): Promise<Ask> => {
+    const ask = async (c: C, n: number): Promise<A> => {
       if (capped) return none(NOT_ASKED);
-      const request = passAsk(c);
+      const request = requestOf(c);
       const reserved = reservedMicrodollars(request, instance);
       const factory = rehearsalModels({
         mode: o.mode, dir: join(root, o.name, 'cassette', String(n)), cap: { dollars: cap / 1e6 }, spendLedger: ledger,
@@ -206,13 +223,13 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
         // Where only the calls in flight stand in the way, wait: they cost less than was held for them. Nothing is awaited between here and `admit`.
         while (!capped && held > 0 && spentMicrodollars(root) + held + reserved > cap) await new Promise<void>((wake) => waiting.push(wake));
         if (capped) return none(NOT_ASKED);
-        return made(c, (await models.chat(request)).value, instance);
+        return made(c, (await models.chat(request)).value);
       } catch (e) {
         return none(said(e));
       }
     };
     const queue = o.cases.flatMap((c) => Array.from({ length: ASKS }, (_, i) => ({ c, n: i + 1 })));
-    const answers: Ask[] = [];
+    const answers: A[] = [];
     let next = 0;
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
       while (next < queue.length) {
@@ -220,15 +237,21 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
         answers[at] = await ask(queue[at]!.c, queue[at]!.n);
       }
     }));
-    const items: Item[] = o.cases.map((c, i) => ({ key: c.key, staff: c.staff, persona: c.persona, label: c.label, request: c.request, why: c.why, title: c.title, posts: c.posts, asks: answers.slice(i * ASKS, (i + 1) * ASKS) }));
-    return { items, notAsked: items.filter((i) => i.asks.some((a) => a.error === NOT_ASKED)).map((i) => i.key) };
+    return o.cases.map((_, i) => answers.slice(i * ASKS, (i + 1) * ASKS));
   } finally {
     rmSync(lock, { force: true });
   }
 }
 
+/** The pass trial's own asks: each summons as the run asks a turn. */
+export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; readonly notAsked: string[] }> {
+  const asks = await askEach(o, { request: passAsk, made: (c, value) => made(c, value, o.instance), none });
+  const items = o.cases.map((c, i): Item => ({ key: c.key, staff: c.staff, persona: c.persona, label: c.label, request: c.request, why: c.why, title: c.title, posts: c.posts, answers: c.answers, asks: asks[i]! }));
+  return { items, notAsked: items.filter((i) => i.asks.some((a) => a.error === NOT_ASKED)).map((i) => i.key) };
+}
+
 /** Nothing written here names a model (a provider's error may) or holds the key (an answer or an error might echo it). */
-function scrubbed(text: string, instance: Instance, key?: string): string {
+export function scrubbed(text: string, instance: Instance, key?: string): string {
   return Object.entries(instance.settings.modelTiers)
     .reduce((t, [tier, model]) => t.replaceAll(model, `the ${tier} tier`), key ? text.replaceAll(key, '[the key]') : text)
     .replace(/\bclaude-[a-z0-9.-]*[a-z0-9]/g, 'a model');
@@ -281,7 +304,7 @@ function runText(name: string, items: readonly Item[]): string {
     ...items.filter((i) => i.persona === persona).flatMap((i) => [
       `#### ${i.title} (${i.key})`,
       `Label: ${rowOf(i)}${i.request ? ' (not)' : ''}. ${i.why}`,
-      ...i.posts.map((p) => `**${p.name}**\n\n${quoted(p.body)}`),
+      ...i.posts.map((p, n) => `**${p.name}**${(i.answers ?? 1) > 1 && n >= i.posts.length - i.answers! ? ' (answering)' : ''}\n\n${quoted(p.body)}`),
       ...i.asks.map((a, n) => askText(a, n + 1)),
     ]),
   ]);
@@ -333,13 +356,13 @@ export async function main(
     log(`DIVIDED_ANTHROPIC_KEY is not set, and a live run makes paid calls; nothing was asked.\n${USAGE}`);
     return 2;
   }
-  const { items, notAsked } = await runPasses({ instance: dividedWorld, cases, root, name: parsed.run!, mode: mode === 'offline' ? 'offline' : 'record', apiKey, ...(o.transport ? { transport: o.transport } : {}) });
+  const { items, notAsked } = await runPasses({ instance: dividedWorld, cases, root, name: parsed.run!, mode: mode === 'offline' ? 'offline' : 'record', apiKey, ...(parsed.cap === null ? {} : { capDollars: parsed.cap }), ...(o.transport ? { transport: o.transport } : {}) });
   const file = join(root, parsed.run!, 'result.json');
   mkdirSync(join(root, parsed.run!), { recursive: true });
   writeFileSync(file, scrubbed(`${JSON.stringify({ cases: items }, null, 2)}\n`, dividedWorld, mode === 'offline' ? undefined : apiKey));
   log(file);
   const all = items.flatMap((i) => i.asks);
-  log(`${all.filter((a) => a.choice !== null).length} of ${all.length} asks answered or passed; spent over every run $${(spentMicrodollars(root) / 1e6).toFixed(4)} of $${CAP_DOLLARS.toFixed(2)}`);
+  log(`${all.filter((a) => a.choice !== null).length} of ${all.length} asks answered or passed; spent over every run $${(spentMicrodollars(root) / 1e6).toFixed(4)} of $${(parsed.cap ?? CAP_DOLLARS).toFixed(2)}`);
   if (notAsked.length) log(`Not asked in full, for the cap: ${notAsked.join(', ')}`);
   return all.every((a) => a.choice !== null) ? 0 : 1;
 }

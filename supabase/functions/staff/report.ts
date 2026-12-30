@@ -22,11 +22,12 @@
  *
  * Nothing private reaches the model: the post, the thread and the rules are public play, the board's premise and the Mod's order are the game's, the reporter's name and
  * reason are a public Act's, and the Mod's memory, career and notes are a staff character's. No owner, class or reactor is read, and the reporter's character id is not
- * even told to the model.
+ * even told to the model: a move that names the reporter names them as the report shows them, and the code finds the id.
  *
  * **Cost does not grow with the instance.** One light-tier call per report, bounded by the daily judgment budget the database checks before the report is paid.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { REPORT_RULE, repairReport, reportPrompt, sendableMove, type RuleLine } from '../../../engine/system/judgment.ts';
 import type { Models } from '../../../engine/system/model.ts';
@@ -126,9 +127,12 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   if (!heard.judged) throw new Error('the reported post cannot be read');
   const fallback = instanceSet(settings);
   const groups = await readModGroups(db, standing);
+  const reporter = { name: opened.reporter.name, pronouns: await pronounsOfCharacter(db, opened.reporter.id, fallback) };
   const context = {
     allowance: standing.allowance, beat: standing.beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, rules,
-    threadBoards: new Map([[opened.thread.toLowerCase(), opened.board.id.toLowerCase()]]), here: opened.thread,
+    threadBoards: new Map([[opened.thread.toLowerCase(), opened.board.id.toLowerCase()]]), here: opened.thread, boards: standing.beat,
+    // The report shows the reporter by name, and the reason under it, as a post shows its writer and words.
+    posts: [...heard.read.posts, { author: opened.reporter.id, ...reporter, body: opened.reason }],
     ...(groups ? { groups: groups.facts } : {}),
   };
   const frame = reportPrompt({
@@ -136,7 +140,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
     persona: mod.persona, office: 'mod', offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules, allowance: standing.allowance, beat: standing.beat,
     ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
     board: opened.board, thread: opened.thread, title: heard.title, read: heard.read,
-    reporter: { name: opened.reporter.name, pronouns: await pronounsOfCharacter(db, opened.reporter.id, fallback) }, reason: opened.reason,
+    reporter, reason: opened.reason,
     limits: { titleMaxLength: settings.titleMaxLength },
   });
 
@@ -147,7 +151,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   try {
     const out = await (await getModels()).chat({
       duty: 'reportJudge', tier: DUTY_SPECS.reportJudge.tier, staff: opened.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-      schema: frame.schema, rules: REPORT_RULE, maxTokens: 1_000,
+      schema: frame.schema, rules: REPORT_RULE, maxTokens: CHATTER_TOKENS,
     });
     repaired = repairReport(out.value, context);
     trims = repaired.trims;

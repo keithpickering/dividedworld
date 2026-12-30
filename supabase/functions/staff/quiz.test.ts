@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { QUIZZES_PER_RUN, runQuizzes } from './quiz.ts';
 import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
@@ -86,7 +87,7 @@ test('a pending visit gets a model row from a good answer: one light quizQuestio
   const out = await run(d, m);
   assert.equal(d.of('pending_quizzes')[0]!.most, QUIZZES_PER_RUN);
   assert.equal(m.chats.length, 1);
-  assert.deepEqual([m.chats[0]!.duty, m.chats[0]!.tier, m.chats[0]!.staff], ['quizQuestion', 'light', MON]);
+  assert.deepEqual([m.chats[0]!.duty, m.chats[0]!.tier, m.chats[0]!.staff, m.chats[0]!.maxTokens], ['quizQuestion', 'light', MON, CHATTER_TOKENS]);
   assert.match(m.chats[0]!.messages[0]!.content, /Odyssey\. Odyssey\./);
   assert.match(m.chats[0]!.messages[0]!.content, /Rule 2: no double posting/);
   assert.deepEqual(d.of('write_visit_quiz'), [{ visit: V1, source: 'model', ...GOOD }]);

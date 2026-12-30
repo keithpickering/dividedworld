@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { reportDoor, runReport } from './report.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
@@ -108,6 +109,7 @@ test('a visit verdict: the report is opened as the player, judged on the reportJ
   assert.equal(m.chats[0]!.duty, 'reportJudge');
   assert.equal(m.chats[0]!.staff, MON);
   assert.equal(m.chats[0]!.tier, 'light');
+  assert.equal(m.chats[0]!.maxTokens, CHATTER_TOKENS);
   assert.deepEqual(d.state.closed, [{ report_act: REPORT, verdict: 'visit', line: 'Rule 2, I think.', charge: { rule_number: 2, house: false, band: 'moderate' }, staff: MON }]);
   assert.equal(d.state.records.length, 1);
   assert.deepEqual([d.state.records[0].cause_act, d.state.records[0].duty, d.state.records[0].staff], [REPORT, 'reportJudge', MON]);
@@ -402,4 +404,27 @@ test('never-amplify, the report: the persona asked is told the never-amplify lis
   const m = fakeModels(() => ({ verdict: 'dismissed', line: 'No.' }));
   await runReport(d.dbs, async () => m.models, realStaff(), body);
   assertNeverAmplify(m.chats);
+});
+
+/* ---- a report's move names its character as the prompt shows them (#2912) ---- */
+
+/** What a prompt shows, by its pattern; one it does not show fails the test there. */
+const shownIn = (text: string, pattern: RegExp): string => {
+  const m = pattern.exec(text);
+  assert.ok(m, `the prompt shows ${pattern}: ${text}`);
+  return m[1]!;
+};
+
+test('a report\'s conferGroup names the post\'s writer, or the reporter, as the prompt shows them, and the id is what is queued', async () => {
+  const WRITER = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
+  const THROUGH = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd2';
+  for (const [who, pattern] of [[WRITER, /^(Bob[^\n]*?) \[post #1\]/m], [THROUGH, /The report, from (Ann[^\n]*?): "/]] as const) {
+    const d = fakeDbs({ extras: { post: { author: WRITER } } });
+    const m = fakeModels(({ system, messages: [asked] }) => ({ verdict: 'dismissed', line: 'No.', move: {
+      kind: 'conferGroup', params: { character: shownIn(asked!.content, pattern), group: shownIn(system, /named by its key: (\w+) \(/), board: shownIn(system, /board \(one of your beat: (Games) \(/) }, expires_in_hours: 48, why: 'Needs a cooling off.',
+    } }));
+    await runReport(d.dbs, async () => m.models, dividedWorld, { through: THROUGH, post: POST, reason: 'He is rude.' });
+    assert.ok(![WRITER, THROUGH].some((id) => (m.chats[0]!.system + m.chats[0]!.messages[0]!.content).includes(id)), 'no id of a character is shown');
+    assert.deepEqual(d.state.moves.map((c) => c.move.params), [{ character: who, group: 'trial', board: GAMES }], JSON.stringify(d.state.records[0]?.record.dropped));
+  }
 });
