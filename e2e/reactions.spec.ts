@@ -129,6 +129,28 @@ const wholeInScroll = (el: Element) => {
 
 /* The reaction picker on a phone: a sheet above the HUD, the width of the screen, with the page not scrolling sideways. A touch device, which has no
  * keyboard, so it has no control hint (engine/ui/glass/ControlHints.tsx). */
+/* A window wide enough for the popover and too short for it (#2689): the picker is the sheet, over the HUD where the room above it is short too, and it can be used. */
+for (const [width, height, sizes] of [[844, 390, [100, 150, 200]], [568, 320, [100]], [1440, 600, [200]]] as const) {
+  test.describe(`a short room, ${width}×${height}`, () => {
+    test.use({ viewport: { width, height } });
+
+    for (const size of sizes) test(`at ${size}% text the picker opens with a whole reaction in view, every one can be reached, and Close is pressable`, async ({ page }) => {
+      const picker = await openOnBoards(page, size);
+      await expect(picker).toHaveAttribute('data-kb-place', 'sheet');
+      const [box, close] = [(await picker.boundingBox())!, picker.getByRole('button', { name: 'Close' })];
+      expect(box.y).toBeGreaterThanOrEqual(-1);
+      expect(box.y + box.height).toBeLessThanOrEqual(height + 1);
+      await expect.poll(() => picker.locator('.kb-picker-kind:focus').evaluate(covered)).toBeNull();
+      for (const kind of await picker.locator('.kb-picker-kind').all()) {
+        await kind.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+        expect(await kind.evaluate(covered)).toBeNull();
+      }
+      await close.click();
+      await expect(picker).toHaveCount(0);
+    });
+  });
+}
+
 test.describe('a phone', () => {
   test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
 
@@ -340,6 +362,29 @@ test.describe('a reaction press is held before it is sent', () => {
 test.describe('a held Enter in the picker', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   const repeat = async (page: Page, times: number) => { for (let i = 0; i < times; i++) await page.keyboard.down('Enter'); };
+
+  test('a reaction in the row is left once while Enter is held, and the Enter that chooses in the picker does not open it again (#2698)', async ({ page }) => {
+    await page.goto('/?fixture=boards&moment=03-react');
+    const tile = page.locator('#post-42 button.kb-reaction:not([aria-disabled="true"]):not(.kb-react-button)').first();
+    await tile.focus();
+    /* A second press with no release between is a repeat, as a held key's are. */
+    await page.keyboard.down('Enter');
+    await expect(tile).toHaveAttribute('data-kb-pending', '');
+    await page.keyboard.down('Enter');
+    await expect(tile).toHaveAttribute('data-kb-pending', '');
+    await page.keyboard.up('Enter');
+    await page.keyboard.press('Enter');
+    await expect(tile).not.toHaveAttribute('data-kb-pending');
+
+    const picker = await openOnBoards(page);
+    await picker.locator('.kb-picker-kind:not([aria-disabled="true"])').first().focus();
+    await page.keyboard.down('Enter');
+    await expect(picker).toHaveCount(0);
+    await expect(page.locator('#post-42').getByRole('button', { name: 'React', exact: true })).toBeFocused();
+    for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
+    await expect(picker).toHaveCount(0);
+    await page.keyboard.up('Enter');
+  });
 
   test('the Enter that opens the picker leaves no reaction while it is held, and does not toggle a pending one', async ({ page }) => {
     const picker = await openOnBoards(page);

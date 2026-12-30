@@ -287,7 +287,7 @@ describe('a popover overlay (the React picker\'s)', () => {
 describe('placing a popover overlay', () => {
   const rect = (left: number, top: number, width: number, height: number) =>
     ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
-  const geo: { anchor: DOMRect; hud: DOMRect | null; height: number; entering: number } = { anchor: rect(0, 0, 0, 0), hud: null, height: 452, entering: 1 };
+  const geo: { anchor: DOMRect; hud: DOMRect | null; height: number; entering: number; bar: number } = { anchor: rect(0, 0, 0, 0), hud: null, height: 452, entering: 1, bar: 0 };
   const observers: { cb: ResizeObserverCallback }[] = [];
   /* What each observer watches. */
   const observed: Element[][] = [];
@@ -313,6 +313,7 @@ describe('placing a popover overlay', () => {
     geo.hud = null;
     geo.height = 452;
     geo.entering = 1;
+    geo.bar = 0;
     anchorReads = 0;
     observers.length = 0;
     observed.length = 0;
@@ -335,9 +336,9 @@ describe('placing a popover overlay', () => {
       return rect(0, 0, 0, 0);
     });
     /* The box's layout size, which no transform changes (jsdom has no layout). */
-    const layout = (get: (sheet: boolean) => number) => function (this: HTMLElement) { return this.getAttribute('role') === 'dialog' ? get(this.getAttribute('data-kb-place') === 'sheet') : 0; };
+    const layout = (get: (sheet: boolean) => number, bar = () => 0) => function (this: HTMLElement) { return this.getAttribute('role') === 'dialog' ? get(this.getAttribute('data-kb-place') === 'sheet') : this.classList.contains('kb-glass-dialog-bar') ? bar() : 0; };
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(layout((sheet) => (sheet ? window.innerWidth : 540)));
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(layout((sheet) => (sheet ? geo.height + 200 : geo.height)));
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(layout((sheet) => (sheet ? geo.height + 200 : geo.height), () => geo.bar));
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -478,6 +479,61 @@ describe('placing a popover overlay', () => {
     expect(px(d.style.maxHeight)).toBe(500 - 220 - 30 - 4);
   });
 
+  /* The box holds the title row (67px, stuck 5px down) and the part that scrolls, 40px of its height going to the edges and the foot's cut, as the browser lays it. */
+  describe('where the room is short (#2689)', () => {
+    beforeEach(() => {
+      geo.bar = 67;
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) { return this.getAttribute('role') === 'dialog' ? geo.height : 0; });
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+        const box = this.closest<HTMLElement>('[role="dialog"]');
+        if (!box) return 0;
+        const tall = Math.min(geo.height, box.style.maxHeight === '' ? Infinity : parseFloat(box.style.maxHeight));
+        return this === box ? tall : this.classList.contains('kb-glass-dialog-scroll') ? Math.max(36, tall - 40) : 0;
+      });
+      const computed = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el.classList.contains('kb-glass-dialog-bar') ? { top: '5px', paddingTop: '0px', getPropertyValue: () => '' } as unknown as CSSStyleDeclaration : computed(el, pseudo)));
+    });
+    /* The popover's height is what is over its anchor: the anchor's top less the 30px gap and the 4px margin. */
+    const popoverOf = (height: number) => { geo.anchor = rect(224, height + 34, 300, 24); };
+
+    test('a popover too short to show one whole reaction is the sheet, however wide the window', async () => {
+      windowOf(900, 700);
+      geo.hud = rect(0, 500, 900, 200);
+      popoverOf(40 + 72 + 94);
+      const d = await openIt();
+      expect(d).toHaveAttribute('data-kb-place', 'above');
+      popoverOf(40 + 72 + 93);
+      window.dispatchEvent(new Event('resize'));
+      await frame();
+      expect(d).toHaveAttribute('data-kb-place', 'sheet');
+      expect([d.style.top, d.style.left, d.style.bottom, d.style.maxHeight]).toEqual(['', '', '200px', '496px']);
+      /* Room again: it is the popover again, measured from no trace of the sheet. */
+      popoverOf(300);
+      window.dispatchEvent(new Event('resize'));
+      await frame();
+      expect(d).toHaveAttribute('data-kb-place', 'above');
+      expect([px(d.style.top), px(d.style.maxHeight), d.style.bottom]).toEqual([4, 300, '']);
+    });
+    test('a sheet with no more room than that above the HUD stands on the window\'s foot, over the HUD, which is dimmed and inert', async () => {
+      windowOf(844, 390);
+      popoverOf(0);
+      geo.hud = rect(0, 210, 844, 180);
+      const d = await openIt();
+      expect(d).toHaveAttribute('data-kb-place', 'sheet');
+      expect([px(d.style.bottom), px(d.style.maxHeight)]).toEqual([180, 206]);
+      geo.hud = rect(0, 209, 844, 181);
+      window.dispatchEvent(new Event('resize'));
+      await frame();
+      expect(d).toHaveAttribute('data-kb-place', 'sheet');
+      expect([px(d.style.bottom), px(d.style.maxHeight)]).toEqual([0, 386]);
+    });
+    test('a popover as tall as what it holds is never short, however little that is', async () => {
+      windowOf(900, 700);
+      geo.anchor = rect(224, 160, 300, 24);
+      geo.height = 60;
+      expect(await openIt()).toHaveAttribute('data-kb-place', 'below');
+    });
+  });
   test('as a sheet, its bottom edge is the HUD\'s top edge', async () => {
     windowOf(400, 844);
     geo.hud = rect(0, 700, 400, 144);

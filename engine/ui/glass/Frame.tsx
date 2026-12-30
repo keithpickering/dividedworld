@@ -33,9 +33,12 @@ export function toFrameScroll(e: FocusEvent<HTMLElement>) {
   if (e.target === e.currentTarget) e.currentTarget.querySelector<HTMLElement>(`[${FRAME_SCROLLS}]`)?.focus({ preventScroll: true });
 }
 
-/** Close: the one look, a square with a cross. Its word is its name and is hidden. */
+/**
+ * Close: the one look, a square with a cross. Its word is its name and is hidden. A held Enter never presses it by its repeats (a native button
+ * clicks on every Enter keydown): where focus opens on Close, the Enter that opened the dialog would close it again while still held (#2698).
+ */
 export function CloseCross({ onClick, buttonRef }: { readonly onClick: MouseEventHandler<HTMLButtonElement>; readonly buttonRef?: Ref<HTMLButtonElement> }) {
-  return <button ref={buttonRef} type="button" className="kb-glass-dialog-close" onClick={onClick}><span className="kb-visually-hidden">Close</span></button>;
+  return <button ref={buttonRef} type="button" className="kb-glass-dialog-close" onClick={onClick} onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}><span className="kb-visually-hidden">Close</span></button>;
 }
 
 /**
