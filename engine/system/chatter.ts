@@ -43,7 +43,7 @@ import { withBoards, type ShownBoard } from './shown.ts';
 import { placeQuotes, postNumber, QUOTE_WORDS_MOST, QUOTES_MOST, type QuotablePost } from './quotes.ts';
 // judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads. quotes.ts is
 // another: it imports cutAtSentence, and this module its placeQuotes and bounds (chatter.test.ts loads each of the two first).
-import { MOD_PLACE_WORDS, predicateCatalogLines, punishmentList, punishmentsOf, repairBossMove, repairModMove, requestKinds, ruleParamsText, type BossMoveContext, type Dropped, type ModMove, type ModMoveContext, type RepairedMove, withPlace } from './judgment.ts';
+import { MOD_PLACE_WORDS, predicateCatalogLines, punishmentList, punishmentsOf, REFUSE_OTHER_WORDS, repairBossMove, repairModMove, requestKinds, ruleParamsText, type BossMoveContext, type Dropped, type ModMove, type ModMoveContext, type RepairedMove, withPlace } from './judgment.ts';
 import type { LastWord } from './last-word.ts';
 
 /** A card the persona may play today: a Cast lands on the post it replies to, a Set on its own post. */
@@ -149,6 +149,8 @@ export interface OfferedRuling {
   readonly office: 'boss' | 'mod';
   readonly conferred?: readonly ConferredGroup[];
   readonly answering?: readonly string[];
+  /** The kinds the Boss does not use yet: not offered. */
+  readonly heldBack?: readonly string[];
 }
 
 /**
@@ -156,10 +158,11 @@ export interface OfferedRuling {
  * object of optional text fields (no anyOf, so any provider's structured output holds it), only those the office's kinds use; `repairRuling` holds each kind to its own shape.
  * No `thread` is asked for: a `moveThread` moves the thread the turn answers in, which the code fills in (`inTurnsThread`).
  */
-function requestSchema({ office, conferred, answering }: OfferedRuling): Record<string, unknown> {
+function requestSchema({ office, conferred, answering, heldBack }: OfferedRuling): Record<string, unknown> {
   const text = { type: 'string' };
   const punishments = punishmentsOf({ conferred });
   const conferring = office === 'mod' && punishments.length > 0;
+  const kinds = requestKinds(office, conferring, heldBack);
   const params: Record<string, unknown> = office === 'mod'
     ? { board: text, predicate: text, param: text, ...(conferring ? { character: text, group: { type: 'string', enum: punishments.map((g) => g.key) } } : {}), band: { type: 'string', enum: ['minor', 'moderate', 'severe'] } }
     : { board: text, into: text, name: text, premise: text, description: text, fallback: text };
@@ -168,11 +171,11 @@ function requestSchema({ office, conferred, answering }: OfferedRuling): Record<
     properties: {
       // Only the posts answered can be named, where the caller knows their numbers: a model has given the id in its own tag, and a number with a sentence behind it.
       reply: answering?.length ? { type: 'string', enum: [...answering] } : text,
-      ruling: { type: 'string', enum: [...RULINGS] },
-      move: {
+      ruling: { type: 'string', enum: RULINGS.filter((r) => r !== 'fulfill' || kinds.length > 0) },
+      ...(kinds.length === 0 ? {} : { move: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: [...requestKinds(office, conferring)] },
+          kind: { type: 'string', enum: [...kinds] },
           // Every move of a Mod's names a board, as its other schema has it (`MOVE_SCHEMA` in judgment.ts): left optional, a punishment came without one each time. A board the Boss creates has none to name.
           params: { type: 'object', properties: params, ...(office === 'mod' ? { required: ['board'] } : {}), additionalProperties: false },
           expires_in_hours: { type: 'number' },
@@ -184,7 +187,7 @@ function requestSchema({ office, conferred, answering }: OfferedRuling): Record<
         },
         required: ['kind', 'params', 'expires_in_hours', 'why'],
         additionalProperties: false,
-      },
+      } }),
     },
     required: ['reply', 'ruling'],
     additionalProperties: false,
@@ -358,6 +361,14 @@ export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly requ
   return { request: { reply: asked, ruling: 'fulfill', move: clean === line ? repaired.move : { ...repaired.move, line: clean || null } }, trims, dropped: null };
 }
 
+/** What each kind of a Boss's does with its params, in the prompt's words. */
+const BOSS_KIND_WORDS: Readonly<Record<string, string>> = {
+  moveThread: 'A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, reject, and say to ask in that thread.',
+  renameBoard: 'A renameBoard gives board (the id), a name, a premise (a sentence saying what the board is now for) and a description (your own words, the subtitle).',
+  createBoard: 'A createBoard gives name, premise, description, and optionally fallback (a board\'s id, or blank for none).',
+  mergeBoard: 'A mergeBoard folds board into into: two different boards, board closed.',
+};
+
 /** A kind's params as a turn is asked for them: a `moveThread`'s thread is left out, since the code fills it in (`inTurnsThread`). */
 function askedParams(kind: string): Rule {
   const params = moveKind(kind)!.params;
@@ -379,17 +390,20 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   /** The Boss's board naming: the instance's style and the length a renamed board's name may be; given, the words carry them as the meeting does. */
   readonly nameStyleBrief?: string;
   readonly boardNameMaxLength?: number;
+  /** The kinds the Boss does not use yet: named nowhere, and nothing says that one is held. */
+  readonly heldBack?: readonly string[];
   /** The persona's `announcing`: given, the words end with it in the engine's frame, for the line a granted move lands with. */
   readonly announcing?: string;
 }): string {
   const conferring = punishmentsOf(f).length > 0;
-  const kinds = requestKinds(f.office, conferring);
+  const kinds = requestKinds(f.office, conferring, f.heldBack);
+  const all = kinds.length === requestKinds(f.office, conferring).length;
   const n = f.office === 'mod' ? f.allowance ?? 0 : Math.floor(f.bank ?? 0);
   const spend = f.office === 'mod'
     ? `The Boss has handed you ${n} move${n === 1 ? '' : 's'} to spend, and a granted request spends one.`
     : `Your bank holds ${n} move${n === 1 ? '' : 's'} now, and a granted request spends one.`;
   const beat = f.office === 'mod' && f.beat?.length ? [`Your beat: ${f.beat.map((b) => `${clip(b.name, 60)} (${b.id})`).join('; ')}. A move of yours names boards of your beat only.`] : [];
-  const boards = f.office === 'boss' && f.boards?.length
+  const boards = f.office === 'boss' && f.boards?.length && kinds.length
     ? [`Boards your moves may name, each by its address and its id: ${[...f.boards].sort((a, b) => (a.slug < b.slug ? -1 : 1)).slice(0, REFERENCE_MOST.boards).map((b) => `${clip(b.slug, 60)} (${b.id})`).join('; ')}. A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`]
     : [];
   const group = kinds.includes('conferGroup') && f.office === 'mod'
@@ -402,20 +416,21 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
       ...(kinds.includes('setRule') ? [`A setRule move sets one rule on a board of your beat. ${ruleParamsText(f.beat ?? [], `one of: ${predicateCatalogLines().map((l) => l.slice(2)).join('; ')}`)}`] : []),
       `A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now. If another thread is meant, reject, and say to ask in that thread.`,
     ]
-    : [
+    : kinds.length === 0 ? [] : [
       `Params by kind: ${kinds.map((k) => `${k} (${fieldsOf(askedParams(k))})`).join('; ')}. ${ids}`,
-      'A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, reject, and say to ask in that thread. A renameBoard gives board (the id), a name, a premise (a sentence saying what the board is now for) and a description (your own words, the subtitle). A createBoard gives name, premise, description, and optionally fallback (a board\'s id, or blank for none). A mergeBoard folds board into into: two different boards, board closed.',
-      ...(f.nameStyleBrief !== undefined && f.boardNameMaxLength !== undefined ? [boardNamesText(f.nameStyleBrief, f.boardNameMaxLength, kinds.includes('renameBoard'))] : []),
+      Object.entries(BOSS_KIND_WORDS).filter(([kind]) => kinds.includes(kind)).map(([, words]) => words).join(' '),
+      ...((kinds.includes('renameBoard') || kinds.includes('createBoard')) && f.nameStyleBrief !== undefined && f.boardNameMaxLength !== undefined ? [boardNamesText(f.nameStyleBrief, f.boardNameMaxLength, kinds.includes('renameBoard'))] : []),
     ];
   const lasting = kinds.filter((k) => moveKind(k)?.lasting);
-  const expiry = [
+  const expiry = kinds.length === 0 ? [] : [
     `${lasting.length ? `${lasting.join(', ')} last${lasting.length === 1 ? 's' : ''} until reversed: set expires_in_hours to 0. ` : ''}${f.expiryLeastHours !== undefined && f.expiryMostHours !== undefined && lasting.length < kinds.length ? `Any other kind's expires_in_hours is from ${f.expiryLeastHours} to ${f.expiryMostHours} hours. ` : ''}Its why is one line, at most ${WHY_MOST} characters, in your own words; the admins read it. A move that does not hold is dropped, and the request passes on.`,
   ];
-  const structural = f.office === 'boss' ? [`A renameBoard, createBoard or mergeBoard waits ${f.structuralHoldHours} hours in the admin queue before it lands, and an admin can hold it.`] : [];
+  const shaping = ['renameBoard', 'createBoard', 'mergeBoard'].filter((k) => kinds.includes(k));
+  const structural = f.office === 'boss' && shaping.length ? [`A ${shaping.length > 1 ? `${shaping.slice(0, -1).join(', ')} or ${shaping.at(-1)}` : shaping[0]} waits ${f.structuralHoldHours} hours in the admin queue before it lands, and an admin can hold it.`] : [];
   return [
     'A reply in this thread may ask staff for something the game can do. If one asks you, you may rule on it in "request" (at most one, and only a post marked (answering)), with "reply" (that post\'s own number, as in [post #12]) and "ruling":',
-    `- fulfill: grant it with one move in "move", of a kind you may make: ${kinds.join(', ')}. ${spend} ${MOD_PLACE_WORDS} The move carries a "line". ${MOVE_LINE_WORDS} Leave it out and your stock line stands. If the move cannot be made, the request passes to the next staff meeting instead.`,
-    '- reject: refuse it. Give no move.',
+    ...(kinds.length === 0 ? [] : [`- fulfill: grant it with one move in "move", of a kind you may make: ${kinds.join(', ')}. ${spend} ${MOD_PLACE_WORDS} The move carries a "line". ${MOVE_LINE_WORDS} Leave it out and your stock line stands. If the move cannot be made, the request passes to the next staff meeting instead.`]),
+    `- reject: refuse it. Give no move.${all ? '' : ` A request that would need any other kind of move is refused, and not passed on: ${REFUSE_OTHER_WORDS}`}`,
     `- confer: pass it on: ${f.office === 'boss' ? 'you rule on it at your next meeting' : 'the Boss rules on it at its next meeting'}; it lapses unanswered after ${f.daysMost} day${f.daysMost === 1 ? '' : 's'}. Give no move.`,
     ...beat,
     ...boards,
