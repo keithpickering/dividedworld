@@ -393,17 +393,18 @@ export function BanAppeal({ character, ban, onSpin, glass }: { readonly characte
 /**
  * "Appeal to the Boss · 0.50 Aura" for a barred character: the barred box's way out beside the apology (BarredNote.tsx). It opens the appeal form over the page on the move, the
  * facts of which the box already holds; the staff member who made the move hears it. `onUsed` is called when the form is closed after an appeal was taken, so the box can say the move
- * has been appealed (one appeal per move) instead of offering it again.
+ * has been appealed (one appeal per move) instead of offering it again. `onOpen` tells the box when the form opens and closes, so the box keeps it up while it is read.
  */
-export function MoveAppeal({ move, onUsed }: { readonly move: MoveAppealFacts; readonly onUsed: () => void }) {
+export function MoveAppeal({ move, onUsed, onOpen }: { readonly move: MoveAppealFacts; readonly onUsed: () => void; readonly onOpen: (open: boolean) => void }) {
   const { instance } = useKayfa();
   const [open, setOpen] = useState(false);
   const made = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const close = () => { setOpen(false); if (made.current) onUsed(); };
+  const show = (next: boolean) => { setOpen(next); onOpen(next); };
+  const close = () => { show(false); if (made.current) onUsed(); };
   return (
     <>
-      <BoardButton glyph="appeal" ref={opener} type="button" size="small" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <BoardButton glyph="appeal" ref={opener} type="button" size="small" aria-haspopup="dialog" onClick={() => show(true)}>
         Appeal to {lowerFirst(move.hearer)} · {auraWords(instance.settings.modBots.appealPrice)}
       </BoardButton>
       <Layers>
