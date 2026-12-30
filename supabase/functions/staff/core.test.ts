@@ -598,7 +598,7 @@ test('the database failing before anything is read fails the run loudly, and a b
 /* ---- a filing's move may confer a group (member groups plan, Task 13) ---- */
 
 const WHO = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
-const confer = (over: Record<string, unknown> = {}) => ({ kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', ...over });
+const confer = (over: Record<string, unknown> = {}) => ({ kind: 'conferGroup', params: { character: 'Bob', group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', ...over });
 
 test('a filing whose answer carries a conferGroup queues it with the apology demand, spends one allowance, and files', async () => {
   const d = fakeDb({ visits: [due(V1, P1)], extras: { post: { author: WHO } } });

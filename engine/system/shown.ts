@@ -28,7 +28,6 @@ export interface ShownBoard {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const TAG_ALONE = /^@\[[^\]\n]+\]\([0-9a-f-]{36}\)(?: \([^()]+\))?$/i;
 const nameKey = (name: string): string => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -38,7 +37,8 @@ const calls = (p: ShownPost, name: string): boolean => [p.name, p.name.slice(0, 
 /**
  * The id of the character a group move names, or null where no post shown is by somebody of that name, or two of them are. A name is read as the prompt shows it with a post, with its pronouns or without.
  *
- * A tag shows the name its writer typed, which may be anybody's (issue #2923): so one who is only tagged is nobody here, and an answer that copies a tag, or the id out of one, counts only where every name typed on that id is its own.
+ * A tag shows the name its writer typed, which may be anybody's (issue #2923): so one who is only tagged is nobody here, an answer that copies a tag
+ * counts only where the name typed on it is the writer's own, and an id alone is no name: a prompt shows one only in a tag.
  */
 export function shownCharacter(raw: unknown, shown: readonly ShownPost[]): string | null {
   if (typeof raw !== 'string') return null;
@@ -47,13 +47,7 @@ export function shownCharacter(raw: unknown, shown: readonly ShownPost[]): strin
   const written = posts.filter((p) => p.author !== null);
   // A tag is read only where it is the whole answer, with its pronouns or without: one inside a sentence may be the character who is not meant.
   const [tag] = TAG_ALONE.test(given) ? mentionsOf(given) : [];
-  const id = tag?.id ?? (UUID.test(given) ? given.toLowerCase() : null);
-  if (id !== null) {
-    const own = written.find((p) => p.author!.toLowerCase() === id);
-    const typed = [...posts.flatMap((p) => mentionsOf(p.body)), ...(tag ? [tag] : [])].filter((m) => m.id === id);
-    return own && typed.every((m) => calls(own, m.name)) ? id : null;
-  }
-  const found = new Set(written.filter((p) => calls(p, given.replace(/^@/, ''))).map((p) => p.author!.toLowerCase()));
+  const found = new Set(written.filter((p) => (tag ? p.author!.toLowerCase() === tag.id && calls(p, tag.name) : calls(p, given.replace(/^@/, '')))).map((p) => p.author!.toLowerCase()));
   return found.size === 1 ? [...found][0]! : null;
 }
 
