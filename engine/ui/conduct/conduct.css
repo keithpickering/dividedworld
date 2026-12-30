@@ -55,3 +55,11 @@
 .kb-conduct-ack-note {
   margin: var(--kb-glass-space-3xs) 0 var(--kb-glass-space-l) var(--kb-glass-space-2xl);
 }
+
+/*
+ * In place of a board page (Accept.tsx) the words stand on the board's own ground, which a light theme has light, so they take the page's
+ * color as the code's sections do and not the glass's, which is for the dark. The refusal keeps its mark's color.
+ */
+[data-kb-world='board'] .kb-conduct :is(.kb-acct-lead, .kb-acct-ack, .kb-conduct-ack-note, .kb-acct-refusal) {
+  color: inherit;
+}
