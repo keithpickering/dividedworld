@@ -5,7 +5,7 @@
 --    has. One alert at a time, the whole page, no alert, and a page that already holds some of the Acts, read by four players. The old answers are checked to hold each of those, so that the Acts, the people, the board and the thread compared are never two empty lists.
 --    An infraction with a malformed about_act or character is not among them: acts_infraction_payload refuses the row, so the function's guards against one meet none.
 -- 2. The cost, in rows of `acts` and entries of its indexes read (never in seconds), for a page of 30 alerts, with true statistics and with none: one ceiling, far under the history, holds with 6,000 posts and with 12,000.
---    alerts_page, which calls it, is held so with true statistics alone (#2802).
+--    alerts_page, which calls it, is held so too (#2802, 0880).
 -- 3. The poison: on the same meter the old definition reads the whole of `acts` twice, in both regimes, so the ceiling can fail.
 
 CREATE OR REPLACE FUNCTION public.alert_line_refs_before(doc jsonb)
@@ -289,8 +289,7 @@ begin
     if m.call = 'alert_line_refs_before' then
       -- 3. The poison: the old definition reads every Act, twice.
       if m.acts_read < 2 * m.history then raise exception 'the old definition with % posts and statistics % read % of acts, less than all of it twice: the ceiling cannot fail', m.history, m.regime, m.acts_read; end if;
-    -- alerts_page with no statistics reads every Act in a step of its own (#2802), so only its read with true statistics is held.
-    elsif m.acts_read > most and not (m.call = 'alerts_page' and m.regime = 'none') then
+    elsif m.acts_read > most then
       raise exception 'READS % with % posts and statistics % read % of acts for 30 alerts, over its ceiling of %', m.call, m.history, m.regime, m.acts_read, most;
     end if;
   end loop;
