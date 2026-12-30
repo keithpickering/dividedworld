@@ -127,7 +127,7 @@ const MARGIN = 4;
 const FOOT_ROOM = 64;
 
 /** The least an anchored overlay keeps under its title row: one whole reaction (58px) and the fade at the foot where no hints stand (36px, shell.css's `--kb-dialog-foot`). */
-const SHORT = 58 + 36;
+const SHORT = 94;
 
 /**
  * Whether `box`, as placed and capped, leaves less than SHORT under its title row. Measured with the foot given way, so hints that come or go never change where the box stands, and
@@ -173,7 +173,7 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
     for (const k of PLACED) box.style[k] = '';
     box.setAttribute('data-kb-place', 'sheet');
     sheetOn(box, hudTop, viewport.height);
-    if (hudTop < viewport.height && short(box)) sheetOn(box, viewport.height, viewport.height);
+    if (short(box)) sheetOn(box, viewport.height, viewport.height);
     return 'sheet';
   };
   if (viewport.width < sheetBelow) return sheet();
