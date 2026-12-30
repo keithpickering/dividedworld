@@ -976,9 +976,9 @@ test('a turn\'s moveThread asks for no thread, in the words or the schema, in ei
     assert.ok(!/thread \((this|text)|thread's id|, thread or/.test(words), `${office}: ${words}`);
   }
   const mod = rulingWords({ office: 'mod', allowance: 1, beat: [{ id: B1, name: 'Games' }], daysMost: 3, structuralHoldHours: 24 });
-  assert.ok(mod.includes('A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now. If another thread is meant, confer.'), mod);
+  assert.ok(mod.includes('A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now. If another thread is meant, reject, and say to ask in that thread.'), mod);
   const boss = rulingWords({ office: 'boss', bank: 1, daysMost: 3, structuralHoldHours: 24 });
-  assert.ok(boss.includes('moveThread (board (text)); ') && boss.includes('A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, confer.'), boss);
+  assert.ok(boss.includes('moveThread (board (text)); ') && boss.includes('A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, reject, and say to ask in that thread.'), boss);
 });
 
 test('the Boss is given the ids of the boards its moves may name, by address and in order, at most fifty; a Mod is given its beat alone', () => {

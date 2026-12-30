@@ -362,11 +362,11 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   const params = f.office === 'mod'
     ? [
       ...(kinds.includes('setRule') ? [`A setRule move sets one rule on a board of your beat. ${ruleParamsText(f.beat ?? [], `one of: ${predicateCatalogLines().map((l) => l.slice(2)).join('; ')}`)}`] : []),
-      `A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now. If another thread is meant, confer.`,
+      `A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now. If another thread is meant, reject, and say to ask in that thread.`,
     ]
     : [
       `Params by kind: ${kinds.map((k) => `${k} (${fieldsOf(askedParams(k))})`).join('; ')}. ${ids}`,
-      'A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, confer. A renameBoard gives board (the id), a name, a premise (a sentence saying what the board is now for) and a description (your own words, the subtitle). A createBoard gives name, premise, description, and optionally fallback (a board\'s id, or blank for none). A mergeBoard folds board into into: two different boards, board closed.',
+      'A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, reject, and say to ask in that thread. A renameBoard gives board (the id), a name, a premise (a sentence saying what the board is now for) and a description (your own words, the subtitle). A createBoard gives name, premise, description, and optionally fallback (a board\'s id, or blank for none). A mergeBoard folds board into into: two different boards, board closed.',
       ...(f.nameStyleBrief !== undefined && f.boardNameMaxLength !== undefined ? [boardNamesText(f.nameStyleBrief, f.boardNameMaxLength, kinds.includes('renameBoard'))] : []),
     ];
   const lasting = kinds.filter((k) => moveKind(k)?.lasting);
