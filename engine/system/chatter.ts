@@ -119,20 +119,22 @@ export const CHATTER_TOKENS = 2300;
  * types the fields and falls back when they fail. A card's `on` is text here, not an enum, so a card the model mis-says does not cost
  * the answer. It is one rule for every call: the options' shapes live in the schema, never here.
  */
-export const CHATTER_RULE: Rule = {
-  type: 'object',
-  fields: {
-    words: { type: 'string', minLength: 1 },
-    title: { type: 'string', optional: true },
-    card: {
-      type: 'object', optional: true,
-      fields: { key: { type: 'string' }, on: { type: 'string' }, config: { type: 'any', optional: true }, wall: { type: 'any', optional: true } },
-    },
-    note: { type: 'string', optional: true },
-    // A ruling is `any` here, as a card's options are: a malformed one (a ruling that is no choice, a move that is text) must not cost the post, and repairRuling owns every bound.
-    request: { type: 'any', optional: true },
+const CHATTER_FIELDS: Readonly<Record<string, Rule>> = {
+  words: { type: 'string', minLength: 1 },
+  title: { type: 'string', optional: true },
+  card: {
+    type: 'object', optional: true,
+    fields: { key: { type: 'string' }, on: { type: 'string' }, config: { type: 'any', optional: true }, wall: { type: 'any', optional: true } },
   },
+  note: { type: 'string', optional: true },
+  // A ruling is `any` here, as a card's options are: a malformed one (a ruling that is no choice, a move that is text) must not cost the post, and repairRuling owns every bound.
+  request: { type: 'any', optional: true },
 };
+
+export const CHATTER_RULE: Rule = { type: 'object', fields: CHATTER_FIELDS };
+
+/** `CHATTER_RULE` for a turn offered a pass: the choice is kept (`repair` drops a field no rule names), and the words may be empty or missing, as a pass's are. `repairChatter` still refuses a reply with none. */
+export const CHATTER_PASS_RULE: Rule = { type: 'object', fields: { ...CHATTER_FIELDS, choice: { type: 'any', optional: true }, words: { type: 'string', optional: true } } };
 
 /**
  * The `request` block a staff turn is offered: the reply it rules on, the ruling as a fixed choice, and, for a fulfill, one move of a kind its office makes. The params are one flat
@@ -172,9 +174,10 @@ function requestSchema(office: 'boss' | 'mod', conferred?: readonly ConferredGro
 }
 
 /** The provider's structured-output schema for one call: a title only where a thread start asks, the card keys only on offer. */
-export function chatterSchema(c: { readonly askedTitle: boolean; readonly offered: readonly OfferedCard[]; readonly ruling?: { readonly office: 'boss' | 'mod'; readonly conferred?: readonly ConferredGroup[] } }): Record<string, unknown> {
-  const properties: Record<string, unknown> = { words: { type: 'string' } };
-  const required = ['words'];
+export function chatterSchema(c: { readonly askedTitle: boolean; readonly offered: readonly OfferedCard[]; readonly ruling?: { readonly office: 'boss' | 'mod'; readonly conferred?: readonly ConferredGroup[] }; readonly mayPass?: boolean }): Record<string, unknown> {
+  // The choice comes before the words, so the model has chosen before it writes any.
+  const properties: Record<string, unknown> = { ...(c.mayPass ? { choice: { type: 'string', enum: ['reply', 'pass'] } } : {}), words: { type: 'string' } };
+  const required = c.mayPass ? ['choice', 'words'] : ['words'];
   if (c.askedTitle) {
     properties['title'] = { type: 'string' };
     required.push('title');
@@ -540,6 +543,8 @@ export interface ChatterInput extends DiaryRead {
   readonly last?: LastWord;
   /** A staff turn's ruling words (`rulingWords`); absent for a member and for a pick. */
   readonly ruling?: string;
+  /** Whom the persona passes over (`Persona.ignores`), given only where this turn may pass (`mayPass`, pass.ts); absent otherwise. */
+  readonly ignores?: string;
   /** Whether this post starts a thread, and so gives a title. */
   readonly startThread: boolean;
   /** With `startThread`: the thread is spun off the post it quotes (or, where that Act is no post, off the thread shown), not started on a board. Replies and plain starts leave it unset. */
@@ -698,6 +703,14 @@ const LAST_LINES: Readonly<Record<LastWord, string>> = {
   thread: 'This is your last post in this thread for now. You may say so in your own way, or just stop.',
 };
 
+/** What a persona that may pass is told, in one place. `staff`: the turn is offered a ruling as well, so a request is never passed over. */
+export function passWords(ignores: string, staff: boolean): string {
+  return [
+    `You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Most of the time you answer. Whom you pass over: ${ignores}`,
+    `Put "reply" or "pass" in "choice". On a pass, leave "words" empty.${staff ? ' A post that asks staff for something is a request, and a request is always answered, never passed over.' : ''}`,
+  ].join('\n');
+}
+
 export function chatterPrompt(i: ChatterInput): { readonly system: string; readonly message: string } {
   const names = i.names ?? ((id: string) => id);
   const career = careerText(i.career);
@@ -726,6 +739,7 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
     i.premise,
     ...(i.last ? [LAST_LINES[i.last]] : []),
     ...(i.ruling ? [i.ruling] : []),
+    ...(i.ignores ? [passWords(i.ignores, Boolean(i.ruling))] : []),
     ...(i.pitch ? [pitchLines(i.pitch, l.titleMaxLength).join('\n')] : []),
     [
       ...(i.pitch ? [] : [`Why you are posting: ${reasonOf(i, names)}.`]),
