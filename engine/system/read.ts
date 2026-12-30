@@ -18,6 +18,7 @@ import { taggedName, type PronounSet } from '../rules/pronouns.ts';
 import type { Cover, CoverPlay, SeenPlay } from '../rules/cards.ts';
 import { coveredBody } from './cover.ts';
 import { originLine, playLine, pollLines, reactionLine, rewoundLine, type Extras, type ReadOrigin, type ReadOriginPost, type ReadPlay, type ReadPoll, type Reactions } from './extras.ts';
+import type { ShownPost } from './shown.ts';
 import { amountWords, ago } from './when.ts';
 
 /** The newest posts a read considers (the SQL read takes this many). */
@@ -91,6 +92,8 @@ export interface ReadPost extends ReadCandidate {
   readonly after?: readonly string[];
   /** The origin's lines (its line, then its post's block) directly above the opener; empty for every other post, and for an opener of a thread that was not spun. */
   readonly originLines?: readonly string[];
+  /** The post those lines show, for a name in it to be found (shown.ts); absent where they show none, or one no character wrote. */
+  readonly originPost?: ShownPost;
 }
 
 export interface ThreadReadResult {
@@ -179,6 +182,12 @@ export function originBlock(origin: ReadOrigin, o: ReadOptions): string[] {
   return [...out, `${who} [origin, ${where}]`, ...x.before, coverRead(post.body, post.plays, o), ...x.after];
 }
 
+/** The post an origin's lines show, as its writer and words are shown; null where they show none, or one no character wrote (an Updates post). */
+export function shownOrigin(origin: ReadOrigin, o: Pick<ReadOptions, 'covers' | 'coveredMost'>): ShownPost | null {
+  const post = origin.post;
+  return post === null || post.author === null ? null : { author: post.author, name: post.name, pronouns: post.pronouns ?? null, body: coverRead(post.body, post.plays, o) };
+}
+
 /** A body as the board shows it: covered by its plays (`o.covers`). Reading only: the quote comparison (`sourceOf`) and every rule check keep the post's own words. */
 const coverRead = (body: string, plays: readonly ReadPlay[], o: Pick<ReadOptions, 'covers' | 'coveredMost'>): string => (o.covers === undefined ? body : coveredBody(body, plays, o.covers, o.coveredMost ?? 0));
 
@@ -202,6 +211,7 @@ export function readThread(all: readonly ReadCandidate[], focus: ReadFocus, o: R
   const extras = new Map<string, { before: string[]; after: string[] }>(cands.map((c) => [c.act, extraLines(c, o)]));
   const opener = cands.reduce<ReadCandidate | undefined>((m, c) => (m === undefined || c.seq < m.seq ? c : m), undefined);
   const originLines = o.origin === null || opener === undefined ? [] : originBlock(o.origin, o);
+  const originPost = o.origin === null ? null : shownOrigin(o.origin, o);
   const size = (c: ReadCandidate): number => { const x = extras.get(c.act)!; return bodies.get(c.act)!.length + length(x.before) + length(x.after) + (c === opener ? length(originLines) : 0); };
   const self = focus.self;
   const mine = (c: ReadCandidate): boolean => self !== null && c.author === self;
@@ -263,6 +273,7 @@ export function readThread(all: readonly ReadCandidate[], focus: ReadFocus, o: R
     before: extras.get(c.act)!.before,
     after: extras.get(c.act)!.after,
     originLines: c === opener ? originLines : [],
+    ...(c === opener && originPost ? { originPost } : {}),
   }));
   const through = cands.reduce((m, c) => Math.max(m, c.seq), 0);
   return { posts, omitted: Math.max(through - posts.length, 0), answered: answered.map((c) => c.act), through };

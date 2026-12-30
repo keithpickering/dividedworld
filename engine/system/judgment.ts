@@ -43,8 +43,9 @@ import { CHATTER_WORDS_MOST, cutAtSentence, fitThreadPrompt, memoryLines, type P
 import { groupMoveBar, WHY_MOST, type ConferredGroup } from './meeting.ts';
 import { noteMost, type Memory } from './memory.ts';
 import { BANDS, MOVE_KINDS, moveKind, moveParamsProblems, readBlankOptionals } from './moves.ts';
+import { withBoards, withCharacter, type ShownBoard, type ShownPost } from './shown.ts';
 import type { Rule, Trim } from './validate.ts';
-import { extraLines, originBlock, READ_WORDS, readLines, type ReadOptions, type ReadPost, type ThreadReadResult } from './read.ts';
+import { extraLines, originBlock, READ_WORDS, readLines, shownOrigin, type ReadOptions, type ReadPost, type ThreadReadResult } from './read.ts';
 import { coveredBody } from './cover.ts';
 import type { PostExtras, ReadOrigin } from './extras.ts';
 
@@ -110,6 +111,10 @@ export interface ModMoveContext {
   readonly threadBoards?: ReadonlyMap<string, string>;
   /** The thread the call read (any case), where a move that says "here" lands. Absent where it read none (a patrol): "here" is then no place, `hasHere`. */
   readonly here?: string;
+  /** What the prompt showed with a name on it: the posts read, and a report's reporter. A conferGroup names its character by that name (shown.ts), and one that names nobody shown is dropped, `knownCharacter`. Absent, only an id is known. */
+  readonly posts?: readonly ShownPost[];
+  /** The boards of the beat as the prompt lists them: a move that gives one's name in place of its id is given the id. */
+  readonly boards?: readonly ShownBoard[];
 }
 
 export interface RepairedMove {
@@ -229,10 +234,11 @@ export function repairPlace(raw: unknown, here: string | undefined): { readonly 
  * is missing. An expiry is rounded to whole hours and clamped into `expiryLeastHours` to `ruleDaysMost` days, with a trim; a why past its bound is cut,
  * with a trim. A lasting kind (`moveThread`) takes no expiry: the code sets it to 0, and a given one is dropped with the trim `lastingHasNoExpiry`. A `moveThread`'s
  * thread is one the call was given (`threadBoards`), on a board of the Mod's beat, and the board it goes to is on the beat too. A kept move then gains its place
- * (`withPlace`): the thread the call read (`ctx.here`) or the staff board.
+ * (`withPlace`): the thread the call read (`ctx.here`) or the staff board. A board and a character may be given by the name the prompt shows (`ctx.boards`, `ctx.posts`; shown.ts).
  */
 export function repairModMove(raw: unknown, ctx: ModMoveContext): RepairedMove {
-  return withPlace(repairModMoveHeld(raw, ctx), raw, ctx.here);
+  const { move, unknown } = withCharacter(withBoards(raw, ctx.boards), ctx.posts);
+  return withPlace(repairModMoveHeld(move, ctx, unknown), raw, ctx.here);
 }
 
 /** A kept move as it is sent to the database: a null place (the staff board) is no key at all, and a thread's place stays. */
@@ -249,7 +255,8 @@ export function withPlace(r: RepairedMove, rawMove: unknown, here: string | unde
   return { ...r, move: { ...r.move, place: placed.place }, trims: [...r.trims, ...placed.trims] };
 }
 
-function repairModMoveHeld(raw: unknown, ctx: ModMoveContext): RepairedMove {
+/** `nobody`: the move names a character the prompt did not show. */
+function repairModMoveHeld(raw: unknown, ctx: ModMoveContext, nobody: boolean): RepairedMove {
   if (raw === undefined || raw === null) return { move: null, trims: [], dropped: null };
   const no = (path: string, pred: string, trims: readonly Trim[] = []): RepairedMove => ({ move: null, trims, dropped: { path, predicate: pred } });
   if (!isObject(raw)) return no('move', 'isObject');
@@ -258,6 +265,7 @@ function repairModMoveHeld(raw: unknown, ctx: ModMoveContext): RepairedMove {
   const kind = typeof raw['kind'] === 'string' ? moveKind(raw['kind']) : undefined;
   if (!kind) return no('move.kind', `oneOf(${modKinds().join(', ')})`);
   if (!kind.offices.includes('mod')) return no('move.kind', 'office');
+  if (nobody) return no('move.params.character', 'knownCharacter');
 
   if (!isObject(raw['params'])) return no('move.params', 'isObject');
   const params: Record<string, unknown> = readBlankOptionals(kind, raw['params']).params;
@@ -542,7 +550,7 @@ export function modPrompt(i: ModPromptInput): string {
       ruleParamsText(i.beat, 'one of the catalog above'),
       ...(punishmentsOf(i).length
         ? [
-          `A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(i)}. Its params: character (the id of the character), group (a key above) and board (one of your beat, as above; no predicate, param or band). The rule: one board, on your beat, and an apology you will judge. The character cannot post on that board until you accept an apology or the move runs out. The code sets its demand to the apology whatever you write. Characters who were punished as often as staff may be, or who are in a group move already, cannot be chosen: a move that names one is dropped.`,
+          `A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(i)}. Its params: character (their name, as you are shown it with a post, with a report or in a tag), group (a key above) and board (one of your beat, as above; no predicate, param or band). The rule: one board, on your beat, and an apology you will judge. The character cannot post on that board until you accept an apology or the move runs out. The code sets its demand to the apology whatever you write. Characters who were punished as often as staff may be, or who are in a group move already, cannot be chosen: a move that names one is dropped.`,
         ]
         : []),
       ...(i.thread !== undefined
@@ -1181,11 +1189,22 @@ export interface PatrolInput extends ModPromptInput {
 /** A sample post as the reader's renderers take it. */
 const extrasOf = (p: PatrolSamplePost) => ({ poll: p.poll ?? null, plays: p.plays ?? [], reactions: p.reactions ?? {}, rewoundTo: p.rewoundTo ?? null });
 
+/** A sample post's words as the prompt shows them: under its cards' covers. */
+const patrolBody = (p: PatrolSamplePost, reading: Omit<ReadOptions, 'origin'>): string => (reading?.covers === undefined ? p.body : coveredBody(p.body, p.plays ?? [], reading.covers, reading.coveredMost ?? 0));
+
+/** What a patrol showed with a name on it (`ModMoveContext.posts`), given each sample post's writer by its Act: the sample itself holds names alone. A post whose writer is not given is left out. */
+export function patrolPosts(sample: readonly PatrolSamplePost[], writers: ReadonlyMap<string, string>, reading: Omit<ReadOptions, 'origin'>): ShownPost[] {
+  return sample.flatMap((p) => {
+    const author = writers.get(p.act);
+    return author === undefined ? [] : [{ author, name: p.name, pronouns: p.pronouns, body: patrolBody(p, reading), originPost: p.origin ? shownOrigin(p.origin, reading) : null }];
+  });
+}
+
 /** The lines under a sample post's header: where its thread was spun from (an opener), the rewound line, the words whole, then the poll, plays and reactions. */
 function patrolPostLines(p: PatrolSamplePost, reading: Omit<ReadOptions, 'origin'>): string[] {
   const o: ReadOptions = { ...reading, origin: null };
   const x = extraLines(extrasOf(p), o);
-  return [...(p.origin ? originBlock(p.origin, o) : []), ...x.before, `"${reading?.covers === undefined ? p.body : coveredBody(p.body, p.plays ?? [], reading.covers, reading.coveredMost ?? 0)}"`, ...x.after];
+  return [...(p.origin ? originBlock(p.origin, o) : []), ...x.before, `"${patrolBody(p, reading)}"`, ...x.after];
 }
 
 /**
