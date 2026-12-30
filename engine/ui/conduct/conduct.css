@@ -50,3 +50,8 @@
 .kb-conduct-text blockquote p:first-child {
   margin-top: 0;
 }
+
+/* The acknowledgement's note stands under its check, in line with the check's words, as Register's does (account.css, .kb-door-ack-note). */
+.kb-conduct-ack-note {
+  margin: var(--kb-glass-space-3xs) 0 var(--kb-glass-space-l) var(--kb-glass-space-2xl);
+}

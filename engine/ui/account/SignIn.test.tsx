@@ -50,6 +50,7 @@ describe('Sign in', () => {
     await screen.findByLabelText('Code from the email');
     const known = first.container.innerHTML;
     cleanup();
+    localStorage.clear();
     const b = world();
     const second = open(b, 'sign-in');
     await ask('stranger@example.test');
@@ -328,6 +329,7 @@ describe('Sign in', () => {
       await screen.findByLabelText('Code from the email');
       expect(w.fake.lastNext(), search).toBe(sent);
       cleanup();
+      localStorage.clear();
     }
   });
 
@@ -370,6 +372,7 @@ describe('Register, the same for every address', () => {
       await screen.findByRole('alert');
       const html = r.container.innerHTML;
       cleanup();
+      localStorage.clear();
       return html;
     };
     expect(await run('stranger@example.test')).toBe(await run('known@example.test'));
@@ -1206,6 +1209,7 @@ describe('the hidden website field and the time on the page', () => {
     expect(w.fake.lastDoor!.shownFor).toBe(0);
     spy.mockRestore();
     cleanup();
+    localStorage.clear();
     const w2 = world();
     const t2 = [1000];
     vi.spyOn(Date, 'now').mockImplementation(() => t2[0]!);
