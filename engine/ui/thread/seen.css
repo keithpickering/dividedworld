@@ -1,0 +1,46 @@
+/*
+ * The seen mark's eye (SeenMark.tsx), on a post's date row and on the ORIGIN box's byline. The drawing is 16 by 12; the button is as small, and its pointer and
+ * finger target is a 24px square about it (WCAG 2.5.8), made by a pseudo-element so no row is taller for it.
+ */
+/* world: board */
+
+.kb-seen {
+  display: inline-flex;
+  flex: none;
+}
+
+.kb-seen-button {
+  position: relative;
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The target reaches leftward, into the room before the eye, and not rightward: the number's own 24px circle stands there. */
+.kb-seen-button::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0 -6px -8px;
+}
+
+/*
+ * On the date row the eye hugs the number: the row's gap is cut to 6px, which keeps the target clear of the circle about a number of one digit. With no
+ * marks strip it takes the row's free room itself, so it never floats to the middle; with one, the strip's anchor already has, and two would share it.
+ */
+.kb-act-meta > .kb-seen {
+  margin-inline: auto calc(6px - 1em);
+}
+
+.kb-act-meta:has(.kb-marks-anchor) > .kb-seen {
+  margin-inline-start: 0;
+}
+
+/* On the ORIGIN box's byline it stands after the date, in the line, and adds no height to it. */
+.kb-origin-byline > .kb-seen {
+  margin-inline-start: 0.6em;
+  vertical-align: middle;
+}

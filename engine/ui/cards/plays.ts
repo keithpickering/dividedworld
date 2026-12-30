@@ -399,6 +399,14 @@ export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
 }
 
 /**
+ * Whether a play that hides a post's author (`veil: 'author'`) is in force on it now: what `blindPlaysOf` asks of a totals veil. What may not be said of a post while its author is hidden, such as
+ * who passed over it (thread/seen.tsx), is not drawn while this holds; a play still landing counts from the moment it is heard.
+ */
+export function authorVeiled(plays: readonly CardPlay[], cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): boolean {
+  return plays.some((p) => standing(p) && !p.reversed && !p.opened && !p.cut && !p.gone && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'author'));
+}
+
+/**
  * Whether a post's reaction totals are withheld from a reader: a blind play stands on the post and the reader is neither its author's player nor a caster of one. The one place it is
  * stated: the reactions row (`useReactionChips`) hides the totals by it, and an effect is given `tally: null` by it, so the two cannot drift.
  */

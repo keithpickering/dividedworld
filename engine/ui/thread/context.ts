@@ -1,7 +1,7 @@
 /** What a post reads of the thread it is in. */
 import { createContext, useContext } from 'react';
 import type { PronounSet } from '../../rules/pronouns.ts';
-import type { Act, BoardName, Id, MoveNow, PageOrigin, ThreadSummary, Visit } from '../data/api.ts';
+import type { Act, BoardName, Id, MoveNow, PageOrigin, Seen, ThreadSummary, Visit } from '../data/api.ts';
 import type { Plays } from '../cards/plays.ts';
 import type { PostbitPerson } from '../postbit/Postbit.tsx';
 import type { Mine } from '../reactions/mine.ts';
@@ -37,6 +37,8 @@ export interface ThreadContext {
   readonly underOf?: (act: Id) => Id | undefined;
   /** An Act of this thread the screen holds, by its id: what a placement's line finds the give-up it rules on by, with no read. Stable. Absent outside the thread screen. */
   readonly heldAct?: (act: Id) => Act | undefined;
+  /** The personas that passed over each post, oldest first, by the post's id: what the pages read and what was heard since (thread/seen.tsx). Absent outside the thread screen. */
+  readonly seen?: ReadonlyMap<Id, readonly Seen[]>;
   /** Each post's latest visit, by the post's id, as the pages read carried it. */
   readonly visits?: ReadonlyMap<Id, Visit>;
   /** Each outcome post's visit, by the outcome post's id (a visit's `answers`): the post carries the visit's mark though the visited post may be on another page. */

@@ -27,6 +27,9 @@
 .kb-icon .hi { fill: var(--kb-icon-hi); stroke: none; }
 /* A line icon (the boards' bar's, Start a thread's) is drawn in the ink of the control it sits in. */
 .kb-icon .s { fill: none; stroke: currentColor; }
+/* The seen mark's eye: drawn in filled pixels, so it has no stroke to soften, in its own tone. */
+.kb-icon .eye,
+.kb-icon .pupil { fill: var(--kb-icon-eye); stroke: none; }
 
 /*
  * A theme's own drawing of a thread's folder (Icons.tsx's `Folder`): the engine's folder and a 24 by 20 slot for the theme's, and the tokens say

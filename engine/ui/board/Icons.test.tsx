@@ -4,7 +4,7 @@
  */
 import { render } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
-import { Folder } from './Icons.tsx';
+import { EyeIcon, Folder } from './Icons.tsx';
 
 describe('Folder', () => {
   test.each([
@@ -22,5 +22,14 @@ describe('Folder', () => {
     expect(art).not.toBeNull();
     expect(art!.getAttribute('aria-hidden')).toBe('true');
     expect(art!.getAttribute('data-kb-folder')).toBe(state);
+  });
+});
+
+describe('EyeIcon', () => {
+  test('is a 16 by 12 drawing at its own size, aria-hidden, with an eye and a square pupil in the eye\'s own tone', () => {
+    const { container } = render(<EyeIcon />);
+    const svg = container.querySelector('svg.kb-icon')!;
+    expect([svg.getAttribute('width'), svg.getAttribute('height'), svg.getAttribute('viewBox'), svg.getAttribute('aria-hidden')]).toEqual(['16', '12', '0 0 16 12', 'true']);
+    expect(svg.querySelectorAll('path.eye, path.pupil')).toHaveLength(2);
   });
 });

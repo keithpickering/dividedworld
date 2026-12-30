@@ -1,7 +1,7 @@
 /**
  * The glass's tooltip (docs/plans/2026-11-19-reaction-grace-design.md, section 7): a small panel by a control that says one plain,
- * true thing about it, such as "Reactions can't be taken back." It is shown by a press, never by hover alone, and it never takes focus
- * or holds anything pressable, so a reader's place does not move.
+ * true thing about it, such as "Reactions can't be taken back." A press shows it, and hover is never the
+ * only way to it (a caller may also open it under a resting mouse, as the seen mark does); it never takes focus or holds anything pressable, so a reader's place does not move.
  *
  * The caller owns `open`. It closes (calls `onClose`) by itself after `TOOLTIP_MS`, when the anchor loses focus, and on a page Esc
  * (glass/keys.ts `pageEscape`: not one typed in a field, not a held key's repeat). While open the anchor's `aria-describedby` names the

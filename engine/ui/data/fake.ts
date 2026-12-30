@@ -364,7 +364,7 @@ export interface Seed {
    */
   visit(mod: Id, post: Id, options?: { at?: number; endsInMs?: number; line?: string; charges?: readonly SeedCharge[]; challenge?: SeedChallenge }): Id;
   /** A staff persona passes over a player's post or a spin's opening Act, as `pass_summons` writes it (0830): a `seen` Act, which takes no number in the thread. */
-  seen(persona: Id, post: Id, options?: { at?: number }): Id;
+  seen(persona: Id, post: Id, options?: { at?: number; live?: boolean }): Id;
   /**
    * A request a staff member ruled on (`staff_requests`, 0424), as its moderation log lists it: the request post, the first ruling (`fulfill`, `reject` or `confer`), the office that ruled, and for a confer how it ended
    * (`ruled` by a meeting, or `lapsed`; neither is still waiting). Only the log reads it here: the fake has no meeting to rule it.
@@ -8107,7 +8107,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (who.office === 'benched' || who.office === 'waiting') throw new Error(`a ${who.office} persona writes nothing`);
       const p = acts.get(post);
       if (!p || !(p.kind === 'post' || (p.kind === 'spin' && p.seq === 1)) || characters.get(p.character!)?.staff) throw new Error('a seen mark is on a player\'s post, in its thread');
-      return write({ character: persona, kind: 'seen', thread: p.thread, target: post, at: o?.at, payload: {} }).id;
+      const written = write({ character: persona, kind: 'seen', thread: p.thread, target: post, at: o?.at, payload: {} });
+      if (o?.live) sendAct(written);
+      return written.id;
     },
     staffRequest(staff, post, o) {
       const who = [...characters.values()].find((c) => c.staff?.key === staff);
