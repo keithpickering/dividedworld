@@ -149,9 +149,9 @@ export function backHref(place: Pick<BoardPlace, 'href' | 'post'> | null): strin
   return place.post ? `${place.href}#${place.post}` : place.href;
 }
 
-/** Frames a page is given to grow tall enough, and how long it may hold one height. */
-const MOST_FRAMES = 600;
-const SETTLED_FRAMES = 60;
+/** How long a page is given to grow tall enough, and how long it may hold one height, in ms. */
+const MOST_MS = 10_000;
+const SETTLED_MS = 1000;
 const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 /** The pages a scroll is being brought back on now, one entry per restore that is out (restoringOn). */
@@ -172,7 +172,7 @@ const unsettled = (doc: Document): boolean => doc.querySelector('main [data-kb-e
  * Brings the scroll back to `y` on the page at `path` (the window's own page when none is named), once the page has drawn: a board with no
  * posts that the glass's Back leads to, or a glass page the browser's Back or Forward leads to (Page.tsx). A board route loads its
  * document before the router moves to it, so while the address is still another page's (the glass page Back was pressed on) this scrolls
- * nothing and waits; once the page is there its content may still be drawing, so this tries each frame until the page is tall enough and
+ * nothing and waits; once the page is there its content may still be drawing, so this looks each frame until the page is tall enough and
  * nothing in it is still loading or leaving. It stops there; at the reader's first wheel, touch, press or key, which leaves the scroll
  * theirs (heard from its first frame, since the key that pressed Back, Escape, is still on its way up to the window as this starts); when
  * the route changes away from the page once it was there; on a page that has held one height for a second without reaching `y` and with
@@ -183,10 +183,9 @@ const unsettled = (doc: Document): boolean => doc.querySelector('main [data-kb-e
 export function restoreScroll(win: Window, y: number, path: string = win.location.pathname): () => void {
   let arrived = win.location.pathname === path;
   let id = 0;
-  let frames = 0;
+  let since = -1;
   let height = -1;
-  let held = 0;
-  let reached = false;
+  let settledAt = 0;
   let at = 0;
   let out = true;
   let listening = false;
@@ -196,10 +195,12 @@ export function restoreScroll(win: Window, y: number, path: string = win.locatio
     for (const input of INPUTS) win.removeEventListener(input, stop);
     if (out) { out = false; restoring.splice(restoring.indexOf(path), 1); }
   };
-  const step = () => {
+  const step = (t: number) => {
+    if (since < 0) since = t;
+    const over = t - since >= MOST_MS;
     if (!listening) { listening = true; for (const input of INPUTS) win.addEventListener(input, stop, { passive: true }); }
     if (win.location.pathname !== path) {
-      if (arrived || ++frames >= MOST_FRAMES) { stop(); return; }
+      if (arrived || over) { stop(); return; }
       id = win.requestAnimationFrame(step);
       return;
     }
@@ -207,16 +208,16 @@ export function restoreScroll(win: Window, y: number, path: string = win.locatio
     const now = win.document.documentElement.scrollHeight;
     const waiting = unsettled(win.document);
     /*
-     * Once `y` is reached only a change of height takes it away, and that scrolls again. A move of any other kind is the reader's
-     * (a screen reader's own scroll is no input the page hears).
+     * Only a change of height moves the window under this, and that scrolls again. A move of any other kind is the reader's
+     * (a scrollbar's, or a screen reader's own scroll, may be no input the page hears).
      */
-    if (reached && now === height && win.scrollY !== at) { stop(); return; }
-    if (!reached || now !== height) win.scrollTo(0, Math.min(y, Math.max(0, now - win.innerHeight)));
-    held = now === height && !waiting ? held + 1 : 0;
+    if (now === height && win.scrollY !== at) { stop(); return; }
+    if (now !== height) win.scrollTo(0, Math.min(y, Math.max(0, now - win.innerHeight)));
+    if (now !== height || waiting) settledAt = t;
     height = now;
     at = win.scrollY;
-    reached = Math.abs(at - y) <= 1;
-    if ((reached && !waiting) || held >= SETTLED_FRAMES || ++frames >= MOST_FRAMES) { stop(); return; }
+    const reached = Math.abs(at - y) <= 1;
+    if ((reached && !waiting) || t - settledAt >= SETTLED_MS || over) { stop(); return; }
     id = win.requestAnimationFrame(step);
   };
   id = win.requestAnimationFrame(step);

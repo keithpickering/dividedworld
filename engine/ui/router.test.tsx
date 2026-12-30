@@ -671,8 +671,10 @@ describe('the router loads before it moves', () => {
     window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
     let y = 0;
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+    let at: Location | null = null;
+    function Seen() { at = useLocation(); return null; }
     const { load, calls } = manualLoader();
-    mount(load);
+    mount(load, { extra: <Seen /> });
     act(() => nav('/t/a'));
     await answer(calls[0], 'A1');
     y = 300;
@@ -693,6 +695,7 @@ describe('the router loads before it moves', () => {
     expect(screen.getByText('thread b: B1')).toBeInTheDocument();
     await answer(calls[2], 'A-again');
     expect(screen.getByText('thread a: A-again')).toBeInTheDocument();
+    expect(at!.restored).toBe(300);
   });
   test('Back to a route with no loader restores its scroll', async () => {
     const scrollTo = vi.fn();
