@@ -75,6 +75,10 @@ same `--stub` and `--offline`, and no database:
   running it would pay again.
 - `npm run meetings -- score <dir> "<picks>"` scores the line copied from a `judge.html` and writes `reading.html` beside it.
 
+`npm run passes -- --run <name>` asks each persona that may pass the summonses written for it, three times each, with the
+key in `DIVIDED_ANTHROPIC_KEY` and no other, at most $1 over every run together (`rehearsals/passes/spend.jsonl`).
+`--stub` prints what a run could cost, and `--record <run>[,<run2>] --out <file>` writes the record from finished runs.
+
 ## Deploying Divided World
 
 This is the first deploy of dw.gripe, from nothing: a Supabase project for the database, Auth, Storage, Realtime, the
