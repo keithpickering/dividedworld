@@ -61,7 +61,7 @@ begin
   end loop;
 
   for r in select * from (values
-    ('pool_waiting_rows', $q$select act from pool_waiting_rows(array['na-one'], now() - interval '48 hours')$q$, waiting, 1500),
+    ('pool_waiting_rows', $q$select act from pool_waiting_rows(array['na-one'], now() - interval '48 hours')$q$, waiting, 3400),
     ('pool_waiting_in_thread', format($q$select act from pool_waiting_in_thread(%L, array['na-one'], now() - interval '48 hours')$q$, t),
       (select array_agg(a.id order by a.id) from acts a where a.id = any (waiting) and a.thread = t), 900),
     ('pool_waiting_in_thread', format($q$select act from pool_waiting_in_thread(%L, array['na-one'], now() - interval '48 hours')$q$, old_t),

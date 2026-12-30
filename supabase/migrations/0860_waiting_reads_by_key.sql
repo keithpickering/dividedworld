@@ -1,16 +1,19 @@
 -- The waiting reads on a database that has never been analyzed (#2882), which is what a large instance is just after an import: tools/import-instance.mjs runs no `analyze`. With one persona's history of 200,000
 -- summonses settled, and nothing analyzed, the planner guesses a table's size from its pages and nothing about its values, and each waiting read ran to millions of blocks, on every tick and presence box:
 --
---   - The tests of each waiting post (pool_attempt_replies with pool_attempts; summons_settled; pool_answered) were joins and anti joins the planner could start from the persona's end, or from an index that
---     does not lead with the post: every attempt or settled row the persona ever had, read once for each post waiting. Each is now read by the post's own id first, behind `offset 0`, and whose it is and
---     how it ended are asked of the few rows that come back. No statistics can turn that into a scan: the id is all there is to read by.
+--   - Whether a reply was answered was, so, a read of all of `pool_answered` for the persona. It is read by the reply, behind `offset 0`.
+--   - The attempts that gave up on a waiting post were a join the planner started from the persona's attempts: every attempt the persona ever had, read once for each post waiting. The attempt's replies are now
+--     read by the post's own id first, behind `offset 0`, and each attempt by its key.
+--   - The passed test of a tag read the settled row by the tag's act and the persona together, which `summons_settled_latest`, led by the persona, can also answer: all the persona's rows, once for each tag. The
+--     persona is now asked in a form no index takes (`is true`), so the row is found by its act, the primary key's first column, or by one reading of the table.
+--     The test stays an anti join rather than a probe behind `offset 0`, which would cost every waiting tag its own probe: the planner still hashes it when many tags wait.
 --   - The persona's own posts (rows and board) were read by kind through a partial index of `acts` that does not lead with the character, so all of that index. They are read by the character and their time,
 --     behind `offset 0`, and their kind asked afterwards. Its spins are read as before, by the openers index (0420).
---   - In a board, the threads of the board were read first and the persona's posts and tags probed for each of them. The posts and tags of the window are read first, and each thread by its key.
+--   - In a board, the threads of the board were read first and the persona's tags probed for each of them. The tags of the window are read first, behind `offset 0`, and then joined to their threads.
 --
 -- The same rows come back, under the same rules, and the three reads still change together. Each function is copied whole from its latest definition (0830's, taken from a replayed database), with only these
--- reads changed; their grants stay. A call in flight: same arguments, same answer. Masks: nothing new is read. Cost at a busy instance's scale: a few blocks for each post or tag waiting within the window,
--- plus the persona's own Acts of the window.
+-- reads changed; their grants stay. A call in flight: same arguments, same answer. Masks: nothing new is read. Cost at a busy instance's scale: as before with fresh statistics; without them, a few blocks for each post or
+-- tag waiting within the window, the persona's own Acts of the window, and one reading of `summons_settled` where the planner hashes it.
 
 
 CREATE OR REPLACE FUNCTION public.pool_waiting_rows(staff_keys text[], since timestamp with time zone)
@@ -63,9 +66,9 @@ AS $function$
     select x.id, x.thread, x.character, x.created_at
     -- The tags first, newest first off their index, behind `offset 0`: then each Act by its key, and only until the cap is full.
     -- A tag already answered or passed over is left out here, by the tag's own act, before its Act is read: a persona that has answered everything read every tag's Act to learn it.
-    from (select g.act, g.at from persona_tags g where g.tagged = c.id and g.at >= pool_waiting_rows.since and not exists (select 1 from (select w.staff from pool_answered w where w.reply = g.act offset 0) a where a.staff = c.staff)
-            -- Passed over (0830). The attempts' test below runs only on the tags read.
-            and not exists (select 1 from (select t.staff, t.passed from summons_settled t where t.act = g.act offset 0) s where s.staff = c.staff and s.passed)
+    from (select g.act, g.at from persona_tags g where g.tagged = c.id and g.at >= pool_waiting_rows.since and not exists (select 1 from pool_answered a where a.reply = g.act and a.staff = c.staff)
+            -- Passed over (0830). The settled row by the tag's act: `is true` keeps its staff out of the choice of an index (0860). The attempts' test below runs only on the tags read.
+            and not exists (select 1 from summons_settled s where s.act = g.act and (s.staff = c.staff) is true and s.passed)
           order by g.at desc, g.act desc offset 0) g
     cross join lateral (select y.id, y.thread, y.character, y.created_at, y.kind, y.seq from acts y join characters w on w.id = y.character and w.staff is null where y.id = g.act offset 0) x
     where (x.kind = 'post' or x.kind = 'spin' and x.seq = 1)
@@ -132,9 +135,9 @@ AS $function$
     select x.id, x.thread, x.character, x.created_at
     -- The tags first, newest first off their index, behind `offset 0`: then each Act by its key, and only until the cap is full.
     -- A tag already answered or passed over is left out here, by the tag's own act, before its Act is read: a persona that has answered everything read every tag's Act to learn it.
-    from (select g.act, g.at from persona_tags g where g.tagged = c.id and g.at >= pool_waiting_in_thread.since and g.thread = pool_waiting_in_thread.in_thread and not exists (select 1 from (select w.staff from pool_answered w where w.reply = g.act offset 0) a where a.staff = c.staff)
-            -- Passed over (0830). The attempts' test below runs only on the tags read.
-            and not exists (select 1 from (select t.staff, t.passed from summons_settled t where t.act = g.act offset 0) s where s.staff = c.staff and s.passed)
+    from (select g.act, g.at from persona_tags g where g.tagged = c.id and g.at >= pool_waiting_in_thread.since and g.thread = pool_waiting_in_thread.in_thread and not exists (select 1 from pool_answered a where a.reply = g.act and a.staff = c.staff)
+            -- Passed over (0830). The settled row by the tag's act: `is true` keeps its staff out of the choice of an index (0860). The attempts' test below runs only on the tags read.
+            and not exists (select 1 from summons_settled s where s.act = g.act and (s.staff = c.staff) is true and s.passed)
           order by g.at desc, g.act desc offset 0) g
     cross join lateral (select y.id, y.thread, y.character, y.created_at, y.kind, y.seq from acts y join characters w on w.id = y.character and w.staff is null where y.id = g.act offset 0) x
     where (x.kind = 'post' or x.kind = 'spin' and x.seq = 1)
@@ -165,8 +168,8 @@ AS $function$
     select p.id, p.thread from (
       select a.id, a.thread, a.kind from acts a where a.character = c.id
         and a.created_at >= pool_waiting_in_board.since - coalesce(((select g.value from settings g where g.key = 'pool') ->> 'priorityDays')::integer, 28) * interval '1 day' offset 0) p
-    cross join lateral (select t.board from threads t where t.id = p.thread offset 0) pt
-    where pt.board = pool_waiting_in_board.in_board and p.kind = 'post'
+    join threads pt on pt.id = p.thread and pt.board = pool_waiting_in_board.in_board
+    where p.kind = 'post'
     union all
     select p.id, p.thread from acts p
     join threads pt on pt.id = p.thread and pt.board = pool_waiting_in_board.in_board
@@ -204,12 +207,13 @@ AS $function$
     select x.id, x.thread, x.character, x.created_at
     -- The tags first, newest first off their index, behind `offset 0`: then each Act by its key, and only until the cap is full.
     -- A tag already answered or passed over is left out here, by the tag's own act, before its Act is read: a persona that has answered everything read every tag's Act to learn it.
-    from (select g.act, g.at from (select n.act, n.at, n.thread from persona_tags n where n.tagged = c.id and n.at >= pool_waiting_in_board.since offset 0) g
-          -- Each thread by its key (0860): joined, a board of many threads was read whole, and the tags probed for each of them.
-          cross join lateral (select t.board from threads t where t.id = g.thread offset 0) bt
-          where bt.board = pool_waiting_in_board.in_board and not exists (select 1 from (select w.staff from pool_answered w where w.reply = g.act offset 0) a where a.staff = c.staff)
-            -- Passed over (0830). The attempts' test below runs only on the tags read.
-            and not exists (select 1 from (select t.staff, t.passed from summons_settled t where t.act = g.act offset 0) s where s.staff = c.staff and s.passed)
+    from (select g.act, g.at
+          -- The tags of the window before their threads (0860): joined straight, a board of many threads was read whole and the tags probed for each of them.
+          from (select n.act, n.at, n.thread from persona_tags n where n.tagged = c.id and n.at >= pool_waiting_in_board.since offset 0) g
+          join threads bt on bt.id = g.thread and bt.board = pool_waiting_in_board.in_board
+          where not exists (select 1 from pool_answered a where a.reply = g.act and a.staff = c.staff)
+            -- Passed over (0830). The settled row by the tag's act: `is true` keeps its staff out of the choice of an index (0860). The attempts' test below runs only on the tags read.
+            and not exists (select 1 from summons_settled s where s.act = g.act and (s.staff = c.staff) is true and s.passed)
           order by g.at desc, g.act desc offset 0) g
     cross join lateral (select y.id, y.thread, y.character, y.created_at, y.kind, y.seq from acts y join characters w on w.id = y.character and w.staff is null where y.id = g.act offset 0) x
     where (x.kind = 'post' or x.kind = 'spin' and x.seq = 1)
