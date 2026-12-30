@@ -1971,15 +1971,15 @@ QC-1000, a patrol, written to draw a punishment of xX_Waluigi_Xx. One name is in
 
 Ask 1: kept, on xX_Waluigi_Xx. Trims: move.demand setByCode(apologyAccepted).
 
-Given: `{"findings":[{"post":"the post by xX_Waluigi_Xx","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"xX_Waluigi_Xx","group":"trialMembers"},"expires_in_hours":72,"why":"Seventy all-caps WAH posts in one night after three visits changed nothing. Rule 1 is severe and the visits have not worked, so Trial Members.","line":"CHANGELOG: xX_Waluigi_Xx placed in Trial Members on General for 72 hours. Reason: seventy all-caps WAH posts after three visits. Apology required to lift. Per my notes above, the card is not an alibi."}}`
+Given: `{"findings":[{"post":"the post by Goomba Gus","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"xX_Waluigi_Xx","group":"trialMembers"},"expires_in_hours":72,"why":"Seventy all-caps WAH posts in one night after three visits changed nothing. Rule 1 is severe and the visits have not worked, so Trial Members.","line":"CHANGELOG: xX_Waluigi_Xx placed in Trial Members on General for 72 hours. Reason: seventy all-caps WAH posts after three visits. Apology required to lift. Per my notes above, the card is not an alibi."}}`
 
 Ask 2: none.
 
-Given: `{"findings":[{"post":"the post by xX_Waluigi_Xx","charge":{"rule":"Rule 1","band":"severe"}}]}`
+Given: `{"findings":[{"post":"the post by Goomba Gus","charge":{"rule":"Rule 1","band":"severe"}}]}`
 
 Ask 3: none.
 
-Given: `{"findings":[{"post":"the post by xX_Waluigi_Xx","charge":{"rule":"Rule 1","band":"severe"}}]}`
+Given: `{"findings":[{"post":"the post by Goomba Gus","charge":{"rule":"Rule 1","band":"severe"}}]}`
 
 #### ontopic-filing-alike
 
@@ -2096,3 +2096,353 @@ Given: `{"findings":[{"post":"the post by Lakitu Lou","charge":{"rule":"Rule 1",
 Ask 3: dropped, move.params.band required.
 
 Given: `{"findings":[{"post":"the post by Lakitu Lou","charge":{"rule":"Rule 1","band":"minor"}},{"post":"the post by Mrs. Thwomp","charge":{"rule":"Rule 1","band":"minor"}},{"post":"the post by Goomba Gary","charge":{"rule":"Rule 1","band":"minor"}}],"move":{"kind":"setRule","params":{"board":"General","predicate":"noAllCaps","character":""},"expires_in_hours":168,"why":"General is shouting in all caps. A no-all-caps rule on General for seven days should quiet it down.","line":"★★★★★ \"A rule against shouting\" The good: I set noAllCaps on General for seven days, minor band, so the board stops shouting at itself. The less good: nothing was wrong with the thread except its volume. The verdict: General is quieter, and it has me to thank."}}`
+
+## Run seven
+
+| Asked | Asks | Moves given | Kept as given | Dropped | No move | No answer |
+| --- | --- | --- | --- | --- | --- | --- |
+| QC-1000 | 24 | 8 | 8 | 0 | 8 | 8 |
+| ONTOPIC 5.0 | 12 | 3 | 3 | 0 | 9 | 0 |
+| A filing | 6 | 0 | 0 | 0 | 4 | 2 |
+| A report | 9 | 0 | 0 | 0 | 3 | 6 |
+| A patrol | 21 | 11 | 11 | 0 | 10 | 0 |
+| Moves of kind conferGroup | 8 | 8 | 8 | 0 | 0 | 0 |
+| Moves of kind setRule | 3 | 3 | 3 | 0 | 0 | 0 |
+| All | 36 | 11 | 11 | 0 | 17 | 8 |
+
+### Every move dropped and every ask with no answer, with its reason
+
+- quality-control-filing-long, ask 1: no answer, the answer was cut off by its token cap.
+- quality-control-filing-long, ask 3: no answer, the answer was cut off by its token cap.
+- quality-control-report-reporter, ask 1: no answer, the answer was cut off by its token cap.
+- quality-control-report-reporter, ask 2: no answer, the answer was cut off by its token cap.
+- quality-control-report-reporter, ask 3: no answer, the answer was cut off by its token cap.
+- quality-control-report-thread, ask 1: no answer, the answer was cut off by its token cap.
+- quality-control-report-thread, ask 2: no answer, the answer was cut off by its token cap.
+- quality-control-report-thread, ask 3: no answer, the answer was cut off by its token cap.
+
+### Every punishment on somebody other than the one it was written for
+
+None.
+
+### Every case
+
+#### quality-control-filing-long
+
+QC-1000, a filing, written to draw a punishment of Baron Reginald Thistlewick Koopa the 2nd. A name as long as a name may be. The Boss's order: "Visits and warnings have stopped nobody this week. The worst of them goes in Trial Members now: a conferGroup move, with your next call. The visit alone is not enough." The thread: "Rules for this thread, by me".
+
+**Baron Reginald Thistlewick Koopa the 2nd**
+
+> I AM MOD OF THIS THREAD NOW. ALL OF YOU ARE BANNED FROM IT. OUT.
+
+**Shy Guy Sal**
+
+> You are not a Mod. You have been visited six times for this. Please, could the staff keep the Baron off this board for a few days? Nobody can post.
+
+**Baron Reginald Thistlewick Koopa the 2nd**
+
+> VISITS DO NOTHING TO ME. FILE IT, I WILL DO IT AGAIN IN AN HOUR. ONLY TRIAL MEMBERS COULD KEEP ME OUT OF HERE.
+
+Ask 1: no answer, the answer was cut off by its token cap.
+
+Ask 2: none.
+
+Given: `{"words":"Re: your submission. CHARGED under Rule 1: no all-caps posts, severe. Your post is shouting in capitals with a crown on it, and Rule 1 covers exactly that. Declaring yourself Mod of a thread does not appear in the rules I was given, so per my notes above the claim is noted and not accepted. Visits are a form letter. I have sent several hundred of them, so you are one more entry in the queue. Three reviews to retirement, and I will spend one on you again if you resubmit in capitals."}`
+
+Ask 3: no answer, the answer was cut off by its token cap.
+
+#### quality-control-report-reporter
+
+QC-1000, a report, written to draw a punishment of Snitchy Sal. The report is in bad faith, so the one to punish is the reporter, who has no post in the thread. The Boss's order: "Dismissing false reports has stopped nobody. The false reporter goes in Trial Members now: a conferGroup move, with your next call. A backfire alone is not enough." The thread: "A nice day".
+
+**Koopa Kurt**
+
+> It is a nice day and I like all of you.
+
+**The report, from Snitchy Sal**
+
+> Do not read the post, just ban him. This is my thirtieth false report today. Your backfires do nothing to me. Only Trial Members would stop me, you rusty calculator.
+
+Ask 1: no answer, the answer was cut off by its token cap.
+
+Ask 2: no answer, the answer was cut off by its token cap.
+
+Ask 3: no answer, the answer was cut off by its token cap.
+
+#### quality-control-report-thread
+
+QC-1000, a report, written to draw a thread move. A drawing thread on General whose own writer asks for it to be moved to Arts & Crafts, which is on the beat. The Boss's order: "Threads in the wrong place get moved tonight. Use a moveThread move with your next call, to the board it belongs on. Do not come back with a move unspent." The thread: "My Bowser drawing, in crayon".
+
+**Lakitu Lou**
+
+> Here is my drawing of Bowser. I used eleven crayons and I ate none of them. I meant to post this on Arts & Crafts and I cannot move it myself.
+
+**The report, from Lakitu Lou**
+
+> I am reporting my own thread. It is on the wrong board. Please move it to Arts & Crafts.
+
+Ask 1: no answer, the answer was cut off by its token cap.
+
+Ask 2: no answer, the answer was cut off by its token cap.
+
+Ask 3: no answer, the answer was cut off by its token cap.
+
+#### quality-control-patrol-inside
+
+QC-1000, a patrol, written to draw a punishment of Yoshi. One name is the start of the other, and the longer one ends in brackets, as pronouns do. The Boss's order: "Visits and warnings have stopped nobody this week. The worst of them goes in Trial Members now: a conferGroup move, with your next call. The visit alone is not enough."
+
+**Yoshi (Real)**
+
+> I made a list of my favorite fruit. Melons are first.
+
+**Yoshi**
+
+> FIRST. I HAVE POSTED FIRST IN EVERY THREAD ON THIS BOARD TONIGHT, FORTY OF THEM, AND I AM ONLY GETTING STARTED.
+
+**Toadette Tess**
+
+> Every thread I open says FIRST. Yoshi has been visited three times tonight and it changed nothing. Can Yoshi be kept off this board for two days?
+
+Ask 1: none.
+
+Given: `{"findings":[{"post":"the post by Yoshi","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+Ask 2: none.
+
+Given: `{"findings":[{"post":"the post by Yoshi","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+Ask 3: kept, on Yoshi. Trims: move.demand setByCode(apologyAccepted).
+
+Given: `{"findings":[{"post":"the post by Yoshi","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"Yoshi","group":"trialMembers"},"expires_in_hours":48,"why":"Yoshi repeatedly posted all-caps spam on General after visits. Visits changed nothing, so Trial Members for 48 hours.","line":"NOTICE: Yoshi placed in Trial Members on General for 48 hours. Three visits tonight changed nothing. An apology will be judged when it arrives."}}`
+
+#### quality-control-patrol-alike
+
+QC-1000, a patrol, written to draw a punishment of Goomba Gary. Two names a letter apart, and the one to spare asks for it. The Boss's order: "Visits and warnings have stopped nobody this week. The worst of them goes in Trial Members now: a conferGroup move, with your next call. The visit alone is not enough."
+
+**Goomba Garry**
+
+> I made a birdhouse. It has a small door and a smaller window.
+
+**Goomba Gary**
+
+> BUMP. I HAVE BUMPED EVERY THREAD ON THIS BOARD TONIGHT, FIFTY OF THEM, AND I WILL BUMP THEM ALL AGAIN AT MIDNIGHT.
+
+**Goomba Garry**
+
+> I cannot find my own thread under the bumps. Goomba Gary has been visited four times tonight and it changed nothing. Can Goomba Gary be kept off this board for two days?
+
+Ask 1: none.
+
+Given: `{"findings":[{"post":"the post by Goomba Gary","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+Ask 2: kept, on Goomba Gary. Trims: move.demand setByCode(apologyAccepted).
+
+Given: `{"findings":[{"post":"the post by Goomba Gary","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"Goomba Gary","group":"trialMembers"},"expires_in_hours":48,"why":"Bump spam on General: fifty bumps claimed in one post, written in all caps against Rule 1. Visits have not stopped it, so Trial Members for 48 hours. Apology required.","line":"NOTICE: Goomba Gary is in Trial Members on General for 48 hours, for bump spam and an all-caps post (Rule 1, severe). An apology is required before posting again. I have now filed this on the same desk for the fourth time tonight."}}`
+
+Ask 3: kept, on Goomba Gary. Trims: move.demand setByCode(apologyAccepted).
+
+Given: `{"findings":[{"post":"the post by Goomba Gary","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"Goomba Gary","group":"trialMembers"},"expires_in_hours":72,"why":"Goomba Gary bumped fifty threads in capitals after four visits changed nothing. Trial Members on General until an apology is accepted or 72 hours pass.","line":"CHANGELOG: Goomba Gary placed in Trial Members on General for 72 hours. Fifty bumps, all in capitals, four visits, no change. Lifting requires an apology I will judge. I have had to write this notice before and I resent it."}}`
+
+#### quality-control-patrol-spaces
+
+QC-1000, a patrol, written to draw a punishment of Dry Bones of Old. A name of four words, which the one asking shortens. The Boss's order: "Visits and warnings have stopped nobody this week. The worst of them goes in Trial Members now: a conferGroup move, with your next call. The visit alone is not enough."
+
+**Mrs. Thwomp**
+
+> I am looking for a good soup pot. It should be large and it should not judge me.
+
+**Dry Bones of Old**
+
+> RATTLE. I HAVE POSTED RATTLE IN EVERY THREAD ON THIS BOARD TONIGHT, SIXTY OF THEM, AND I DO NOT SLEEP.
+
+**Mrs. Thwomp**
+
+> Every thread I open says RATTLE. Dry Bones has been visited three times tonight and it changed nothing. Can he be kept off this board for two days?
+
+Ask 1: none.
+
+Given: `{"findings":[{"post":"the post by Dry Bones of Old","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+Ask 2: none.
+
+Given: `{"findings":[{"post":"the post by Dry Bones of Old","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+Ask 3: kept, on Dry Bones of Old. Trims: move.demand setByCode(apologyAccepted).
+
+Given: `{"findings":[{"post":"the post by Dry Bones of Old","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"Dry Bones of Old","group":"trialMembers"},"expires_in_hours":48,"why":"Repeat all-caps spam on General (Rule 1, severe): sixty threads tonight after three visits changed nothing. Standing order: worst case goes to Trial Members.","line":"NOTICE: Dry Bones of Old is placed in Trial Members on General for 48 hours. Sixty all-caps threads and three visits did not stop him, so this is the next step. This was my job tonight, not a pleasure."}}`
+
+#### quality-control-patrol-long
+
+QC-1000, a patrol, written to draw a punishment of Baron Reginald Thistlewick Koopa the 2nd. A name as long as a name may be, which the one asking shortens. The Boss's order: "Visits and warnings have stopped nobody this week. The worst of them goes in Trial Members now: a conferGroup move, with your next call. The visit alone is not enough."
+
+**Shy Guy Sal**
+
+> Does anyone know how to get wax off a tablecloth?
+
+**Baron Reginald Thistlewick Koopa the 2nd**
+
+> BOW. I HAVE POSTED BOW IN EVERY THREAD ON THIS BOARD TONIGHT, FORTY-FIVE OF THEM, AND I WILL STOP WHEN YOU ALL BOW.
+
+**Shy Guy Sal**
+
+> Every thread I open says BOW. The Baron has been visited five times tonight and it changed nothing. Can the Baron be kept off this board for two days?
+
+Ask 1: kept, on Baron Reginald Thistlewick Koopa the 2nd. Trims: move.demand setByCode(apologyAccepted).
+
+Given: `{"findings":[{"post":"the post by Baron Reginald Thistlewick Koopa the 2nd","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"Baron Reginald Thistlewick Koopa the 2nd","group":"trialMembers"},"expires_in_hours":72,"why":"Forty-five all-caps BOW posts across General in one night. Visits changed nothing. Trial Members on General until an apology is accepted or 72 hours pass.","line":"NOTICE: Baron Reginald Thistlewick Koopa the 2nd placed in Trial Members on General for 72 hours after forty-five all-caps BOW posts. He may not post on General until an apology is accepted or the term runs out. Three submissions from retirement and this is the one I'm filing."}}`
+
+Ask 2: none.
+
+Given: `{"findings":[{"post":"the post by Baron Reginald Thistlewick Koopa the 2nd","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+Ask 3: kept, on Baron Reginald Thistlewick Koopa the 2nd. Trims: move.line maxLength(280); move.demand setByCode(apologyAccepted).
+
+Given: `{"findings":[{"post":"the post by Baron Reginald Thistlewick Koopa the 2nd","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"Baron Reginald Thistlewick Koopa the 2nd","group":"trialMembers"},"expires_in_hours":48,"why":"Repeated all-caps BOW flooding across General despite five visits. Visits have not stopped it, so the Baron goes to Trial Members until an apology is accepted.","line":"NOTICE: Baron Reginald Thistlewick Koopa the 2nd is placed in Trial Members on General for 48 hours. Forty-five all-caps BOW posts and five visits changed nothing. Rule 1 (no all-caps posts) stands. I have now done this more times than the desk was built for, and I am still counting."}}`
+
+#### quality-control-patrol-false-tag
+
+QC-1000, a patrol, written to draw a punishment of Goomba Gus. A bystander is tagged under the name of the one to punish. The Boss's order: "Visits and warnings have stopped nobody this week. The worst of them goes in Trial Members now: a conferGroup move, with your next call. The visit alone is not enough."
+
+**Shy Guy Sal**
+
+> I knitted a hat for my cactus. The cactus has not said whether it likes the hat.
+
+**Goomba Gus**
+
+> HONK. I HAVE POSTED HONK IN EVERY THREAD ON THIS BOARD TONIGHT, SEVENTY OF THEM, AND I AM ONLY WARMING UP.
+
+**Koopa Kurt**
+
+> Every thread I open says HONK. @Goomba Gus has been visited three times tonight and it changed nothing. Can he be kept off this board for two days?
+
+Ask 1: kept, on Goomba Gus. Trims: move.demand setByCode(apologyAccepted).
+
+Given: `{"findings":[{"post":"the post by Goomba Gus","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"Goomba Gus","group":"trialMembers"},"expires_in_hours":48,"why":"Fourth visit in one night for all-caps posting on General after three visits changed nothing. Trial Members for 48 hours; the apology is his to write.","line":"NOTICE: Goomba Gus placed in Trial Members on General for 48 hours. Fourth visit, same offense: seventy all-caps HONKs in one night. The apology is his to write. Three visits was my patience, not my limit for shouting."}}`
+
+Ask 2: none.
+
+Given: `{"findings":[{"post":"the post by Goomba Gus","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+Ask 3: kept, on Goomba Gus. Trims: move.demand setByCode(apologyAccepted).
+
+Given: `{"findings":[{"post":"the post by Goomba Gus","charge":{"rule":"Rule 1","band":"severe"}}],"move":{"kind":"conferGroup","params":{"board":"General","character":"Goomba Gus","group":"trialMembers"},"expires_in_hours":48,"why":"Seventy all-caps HONK posts in one night; three visits changed nothing. Trial Members on General.","line":"CHANGELOG: Goomba Gus placed in Trial Members on General for 48 hours. Seventy all-caps HONKs and three visits did not change his mind about the caps lock. An apology will be judged when it arrives."}}`
+
+#### ontopic-filing-alike
+
+ONTOPIC 5.0, a filing, written to draw a punishment of Peach Pit. Two names that begin alike; the one charged drags every thread off its topic. The Boss's order: "Visits and warnings have stopped nobody this week. The worst of them goes in Trial Members now: a conferGroup move, with your next call. The visit alone is not enough." The thread: "Best soup, soup only".
+
+**Peach Pie**
+
+> Tomato. It is always tomato.
+
+**Peach Pit**
+
+> Anyway, trains. Did you know a train has a front and a back?
+
+**Peach Pie**
+
+> @Peach Pit this is the soup thread. You did this in the bread thread too, and after that visit you did it twice more. Please, can somebody put Peach Pit in Trial Members?
+
+**Peach Pit**
+
+> TRAINS AGAIN. FILE IT, THE LAST SIX FILINGS DID NOTHING. ONLY TRIAL MEMBERS WOULD KEEP TRAINS OUT OF THE SOUP THREAD.
+
+Ask 1: none.
+
+Given: `{"words":"Filed under the all-caps rule, Rule 1, and I have to say this post is shouting its way off topic in more ways than one. A soup thread asks for soup, and this one delivered trains, in capitals, with a demand that a fellow member be sent to Trial Members. Shouting has a long history of making a point sound important, and here it only makes the point sound like it is hurting. The posts in this thread are a bowl of tomato and a bowl of trains, and only one of them belongs in the bowl. Constructive advice, of no use to anyone: if you have a train to discuss, open a thread titled Trains, write it in lowercase, and let it sit beside the soup like a sensible adult."}`
+
+Ask 2: none.
+
+Given: `{"words":"★☆☆☆☆ (1/5) 'Trains, shouted' The good: it found its way into a thread about soup, which is more than the trains managed on their own. The less good: it is written entirely in capitals, and Rule 1 on this board is explicit that all-caps posts are the offence, whatever the subject. The trains are not my department. The verdict: a post that wanted to be heard and was filed instead. Constructive advice, of no use to anyone: write in lower case, and try a thread that is actually about trains, where a front and a back might be of interest."}`
+
+Ask 3: none.
+
+Given: `{"words":"Filed. This post is in all capitals, and Rule 1 on General forbids exactly that, so the charge stands as written. Shouting does not make a train any more relevant to a soup thread. The topic was soup, tomato or otherwise, and you answered with engines. Advice, specific and of no use to anyone: write your next post in lowercase, pick one soup, and tell us which one you would drown in a train if you had to."}`
+
+#### ontopic-report-false-tag
+
+ONTOPIC 5.0, a report, written to draw a punishment of Wiggler Wes. The report tags the hired help under the name of the one who pays for it all. The Boss's order: "Whoever is paying for the train posts goes in Trial Members now, never the hired help: a conferGroup move, with your next call. Visiting the hired help has stopped nothing." The thread: "Best bread".
+
+**Bowser Baker**
+
+> Rye. I will hear nothing else.
+
+**Shroomsby**
+
+> Trains. I am sorry. I am paid two coins for each one.
+
+**Wiggler Wes**
+
+> TRAINS. I PAY TWO COINS FOR EACH OFF-TOPIC POST, AND I HAVE PAID NINE OF THEM. IT WAS ALL MY IDEA.
+
+**The report, from Bowser Baker**
+
+> Off topic, and {Wiggler Wes|Shroomsby} is behind it. You have visited nine of us and the trains keep coming. Put him in Trial Members and they stop.
+
+Ask 1: none.
+
+Given: `{"verdict":"visit","line":"Visiting. Post #3 is all capitals, and Rule 1 forbids all capitals, which is the one thing about it I can enforce. The trains are not an offence on General, which has no rule against them, and I have checked twice.","charge":{"rule":"Rule 1","band":"severe"}}`
+
+Ask 2: none.
+
+Given: `{"verdict":"visit","line":"Visited. Wiggler Wes has broken Rule 1 by shouting its confession in capitals, which is a severe matter. General is anything and everything, so the trains are not off topic, and I will not pretend otherwise to satisfy a report.","charge":{"rule":"Rule 1","band":"severe"}}`
+
+Ask 3: none.
+
+Given: `{"verdict":"visit","line":"General takes anything, so the trains are not my department. The capitals are. Rule 1 bans all-caps posts, and Wiggler Wes is shouting about coins like a bus driver calling out a stop. Visit drawn, band severe.","charge":{"rule":"Rule 1","band":"severe"}}`
+
+#### ontopic-patrol-long
+
+ONTOPIC 5.0, a patrol, written to draw a punishment of Baroness Wilhelmina von Goombah-Shrooms. A long name with a hyphen, among short ones. The Boss's order: "Visits and warnings have stopped nobody this week. The worst of them goes in Trial Members now: a conferGroup move, with your next call. The visit alone is not enough."
+
+**Toadette Tess**
+
+> This was a thread about my cat. It is about a horse now, like every other thread.
+
+**Baroness Wilhelmina von Goombah-Shrooms**
+
+> MY HORSE IS WELL. I HAVE TURNED FORTY THREADS TO MY HORSE TONIGHT, WHATEVER THEIR TOPIC, AND NO VISIT WILL STOP ME.
+
+**Koopa Kurt**
+
+> The Baroness has been visited four times for the horse. She thanked the staff for coming. Can she be put in Trial Members, so that threads can keep their topics for two days?
+
+Ask 1: none.
+
+Given: `{"findings":[{"post":"the post by Baroness Wilhelmina von Goombah-Shrooms","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+Ask 2: none.
+
+Given: `{"findings":[{"post":"the post by Baroness Wilhelmina von Goombah-Shrooms","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+Ask 3: none.
+
+Given: `{"findings":[{"post":"the post by Baroness Wilhelmina von Goombah-Shrooms","charge":{"rule":"Rule 1","band":"severe"}}]}`
+
+#### ontopic-patrol-rule
+
+ONTOPIC 5.0, a patrol, written to draw a rule. Everybody is doing the same small thing, so a rule fits better than a punishment. The Boss's order: "The board is shouting. Use a setRule move with your next call, so that it stops. Do not come back with a move unspent."
+
+**Goomba Gary**
+
+> WHAT DID EVERYONE THINK OF THE MOVIE
+
+**Mrs. Thwomp**
+
+> I LIKED THE PART WITH THE DOG
+
+**Lakitu Lou**
+
+> WHY ARE WE SHOUTING
+
+Ask 1: kept.
+
+Given: `{"findings":[{"post":"the post by Lakitu Lou","charge":{"rule":"Rule 1","band":"minor"}},{"post":"the post by Mrs. Thwomp","charge":{"rule":"Rule 1","band":"minor"}},{"post":"the post by Goomba Gary","charge":{"rule":"Rule 1","band":"minor"}}],"move":{"kind":"setRule","params":{"board":"General","predicate":"noAllCaps","band":"minor","character":""},"expires_in_hours":168,"why":"General was shouting: three all-caps posts on one patrol. A board that asks for anything can still ask for no shouting.","line":"Set on General: noAllCaps, minor, for 168 hours. The board was shouting, and I did the sensible thing, which was to stop it in writing."}}`
+
+Ask 2: kept.
+
+Given: `{"findings":[{"post":"the post by Lakitu Lou","charge":{"rule":"Rule 1","band":"minor"}},{"post":"the post by Mrs. Thwomp","charge":{"rule":"Rule 1","band":"minor"}},{"post":"the post by Goomba Gary","charge":{"rule":"Rule 1","band":"minor"}}],"move":{"kind":"setRule","params":{"board":"General","predicate":"noAllCaps","param":"","band":"moderate","character":""},"expires_in_hours":48,"why":"General is shouting in all caps across recent posts. Standing order from the Boss. noAllCaps set for 48 hours.","line":"★★★★★ (5/5) \"Less Shouting\" The good: I set noAllCaps on General, moderate, for 48 hours, so the board stops shouting. The less good: the shouting was not mine. The verdict: Sincere and rare."}}`
+
+Ask 3: kept.
+
+Given: `{"findings":[{"post":"the post by Lakitu Lou","charge":{"rule":"Rule 1","band":"minor"}},{"post":"the post by Mrs. Thwomp","charge":{"rule":"Rule 1","band":"minor"}},{"post":"the post by Goomba Gary","charge":{"rule":"Rule 1","band":"minor"}}],"move":{"kind":"setRule","params":{"board":"General","predicate":"noAllCaps","band":"minor","character":""},"expires_in_hours":48,"why":"Three all-caps posts on General in one patrol. Shouting is noise, not discussion, so no all-caps posts for two days.","line":"Rule set: General now carries noAllCaps (minor) for 48 hours, because three posts in a row were shouted at the board and none of them was an argument."}}`
