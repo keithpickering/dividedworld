@@ -44,7 +44,7 @@ import { groupMoveBar, WHY_MOST, type ConferredGroup } from './meeting.ts';
 import { noteMost, type Memory } from './memory.ts';
 import { BANDS, MOVE_KINDS, moveKind, moveParamsProblems, readBlankOptionals } from './moves.ts';
 import { withBoards, withCharacter, type ShownBoard, type ShownPost } from './shown.ts';
-import type { Rule, Trim } from './validate.ts';
+import { capLength, cutAtWholeWord, type Rule, type Trim } from './validate.ts';
 import { extraLines, originBlock, READ_WORDS, readLines, shownOrigin, type ReadOptions, type ReadPost, type ThreadReadResult } from './read.ts';
 import { coveredBody } from './cover.ts';
 import type { PostExtras, ReadOrigin } from './extras.ts';
@@ -154,21 +154,14 @@ export const FILING_RULE: Rule = {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-/** The first `most` UTF-16 units, without a high surrogate the cut would leave alone (Postgres jsonb refuses it). */
-function capLength(text: string, most: number): string {
-  const cut = text.slice(0, most);
-  const last = cut.charCodeAt(cut.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
-}
-
-/** A move's why: one line, required, cut at `WHY_MOST` with the trim named. The drop, or the line. */
+/** A move's why: one line, required, cut at a word to `WHY_MOST` with the trim named. The drop, or the line. */
 function readWhy(raw: unknown, trims: Trim[]): { readonly why: string } | Dropped {
   if (raw === undefined || raw === null) return { path: 'move.why', predicate: 'required' };
   if (typeof raw !== 'string') return { path: 'move.why', predicate: 'isString' };
   let why = oneLine(raw);
   if (why === '') return { path: 'move.why', predicate: 'nonEmpty' };
   if (why.length > WHY_MOST) {
-    const cut = capLength(why, WHY_MOST).trimEnd();
+    const cut = cutAtWholeWord(why, WHY_MOST);
     trims.push({ path: 'move.why', predicate: `maxLength(${WHY_MOST})`, before: why.length, after: cut.length });
     why = cut;
   }
