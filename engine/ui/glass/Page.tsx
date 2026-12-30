@@ -18,7 +18,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useKayfa } from '../context.tsx';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
-import { cameFromBoard } from './back.ts';
+import { cameFromBoard, restoreScroll } from './back.ts';
 import { ClaimsProvider } from './claims.tsx';
 import { enterScreen } from './enter.ts';
 import { playFills } from './fills.ts';
@@ -51,7 +51,8 @@ export interface PageProps {
 const LOADED_MS = 4000;
 
 export function Page({ surface, menu = true, children }: PageProps) {
-  const { path, hash, popped } = useLocation();
+  const location = useLocation();
+  const { path, hash, popped } = location;
   const main = useRef<HTMLElement>(null);
   const calm = useSurfaceStyle(surface);
   /* The page's layout is the board's the window is wide enough for, as the HUD's is: the two switch at one width. */
@@ -192,6 +193,11 @@ export function Page({ surface, menu = true, children }: PageProps) {
     if (toTop) globalThis.scrollTo?.(0, 0);
     // Per path, not per screen: two paths that share a key are one screen drawn, but two pages to the player (My characters and Edit profile).
   }, [path]);
+  /*
+   * Back and Forward: the router scrolls once, as the page is drawn, and a page whose reads have not answered is too short for it then (the Wardrobe,
+   * #2932). So the scroll is held until the page is tall enough, and is let go at the reader's first input, at the next move, and as the glass is left.
+   */
+  useEffect(() => (present && location.restored !== undefined ? restoreScroll(window, location.restored) : undefined), [location, present]);
   /* Focus is on the new page's main after it is on show, per path as the scroll is; on the first it stays where the crossing and the load leave it. */
   const first = useRef(true);
   useEffect(() => {

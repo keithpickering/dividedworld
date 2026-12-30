@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { AnswerLost, AnswerRejected, LEAST_ATTEMPT_MS, NotSent, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
+import { AnswerLost, AnswerRejected, LEAST_ATTEMPT_MS, LedgerWriteFailed, NotSent, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
 import type { ModelOptions } from './index.ts';
 import { PRICES } from './prices.ts';
 import { ProviderRefusal, TransportFailure } from './transport.ts';
@@ -179,6 +179,7 @@ test('a fetch that hangs past its timeout is retried', async () => {
 /* ------------------------------------------------------------------ the ledger ---- */
 
 import { ledgerWriter } from './ledger.ts';
+import { DatabaseError } from '../rpc.ts';
 import type { ModelCallRow } from './ledger.ts';
 
 function ledger() {
@@ -585,4 +586,11 @@ test('mostMs stays here: the server is not sent it', async () => {
   const f = fake([json({ model: 'm', choices: [{ text: 'ok' }] })]);
   await models(env, noRecord, { fetch: f.fetch }).complete(carried);
   assert.equal('mostMs' in JSON.parse(String(f.calls[0]?.init.body)), false);
+});
+
+test('a ledger row the database refuses is thrown without the database\'s details, which can carry a row\'s values', async () => {
+  const SENTINEL = 'SECRET-ROW-VALUE-7731';
+  const refused = async () => { throw new DatabaseError(`record_model_call: boom (Failing row contains (${SENTINEL}))`, '23514', 400, 'boom'); };
+  await assert.rejects(models(env, refused, { fetch: fake([message('{"moves":["a"]}')]).fetch, sleep: async () => {} }).chat(asked),
+    (e: unknown) => e instanceof LedgerWriteFailed && e.message === 'the model call could not be recorded in the ledger: record_model_call: boom');
 });

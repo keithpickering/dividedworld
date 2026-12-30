@@ -15,13 +15,16 @@ additional_redirect_urls = []
 enable_signup = true
 
 [auth.rate_limit]
-# Auth's own limits, under the account function's door (the one-account design, section 3), as the
-# live project has them (Dashboard, Authentication, Rate Limits, read by the owner on 2026-12-23,
-# #2240), so a `supabase config push` keeps them rather than resetting them to the CLI's defaults.
+# Auth's own limits, under the account function's door (the one-account design, section 3), for the
+# launch project. All but email_sent are the test project's too (Dashboard, Authentication, Rate
+# Limits, read by the owner on 2026-12-23, #2240), so a `supabase config push` keeps them rather
+# than resetting them to the CLI's defaults.
 # A change made in the dashboard is written here too, before any push.
-# Emails Auth sends an hour, across the project (custom SMTP). The door's own limits are per IP:
+# Emails Auth sends an hour, across the project (custom SMTP). The owner chose 300 for the launch
+# project, on Resend's Pro plan, which has no daily limit; the test project stays at 48, so a push
+# to it would raise it. The door's own limits are per IP:
 # 10 asks an hour from one IP, and 3 for one address's fold from one IP (perIp, perAddress).
-email_sent = 48
+email_sent = 300
 # Sign-in and sign-up requests per 5 minutes, per IP.
 sign_in_sign_ups = 30
 # Code and link verifications per 5 minutes, per IP.

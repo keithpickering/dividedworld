@@ -30,7 +30,7 @@ import { DUTY_SPECS, staffFor } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { DEFAULT_ROSTER_COPY, rosterBodies, rosterCommentary, rosterIsEmpty, rosterPrompt, type RosterCopy, type RosterFacts } from '../../../engine/system/roster.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
-import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, TransportError, said, type Db } from '../_shared/rpc.ts';
 import { LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 
@@ -154,8 +154,6 @@ export async function runSettlement(db: Db, instance: Instance, until: string, o
   }
   return windows.length ? outcome(windows, false) : { status: 'nothing to settle', until };
 }
-
-const said = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 
 /** What the commentary call came to: its words (none where it failed or said nothing), the bounds it overshot, and why it has none where that is a failure. */
 interface Commentary { readonly text: string | null; readonly trims: readonly Trim[]; readonly failed?: string }

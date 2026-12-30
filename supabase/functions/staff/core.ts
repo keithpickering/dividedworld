@@ -65,7 +65,7 @@ import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-r
 import type { Models } from '../../../engine/system/model.ts';
 import { READ_WINDOW, type ThreadReadResult } from '../../../engine/system/read.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
-import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, TransportError, said, type Db } from '../_shared/rpc.ts';
 import { readContext, readOf, type PoolRead, type ReadContext } from '../_shared/pool-read.ts';
 import { readModGroups, type ModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
@@ -152,7 +152,7 @@ export type StaffOutcome =
   | { readonly status: 'ok'; readonly due: number; readonly filings: readonly FilingRecord[] };
 
 export const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
-export const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
+export { said };
 
 /** Errors that are facts about the ledger or the transport to the database, not about one visit: thrown, stopping the run. */
 export const stopsTheRun = (e: unknown): boolean => e instanceof LedgerWriteFailed || e instanceof TransportError;

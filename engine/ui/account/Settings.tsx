@@ -91,7 +91,7 @@ const NOTIFICATIONS: readonly { readonly kind: AlertKind; readonly title: string
   { kind: 'update', title: 'Updates', sentence: 'The developer posts an update.' },
   { kind: 'followed', title: 'Followed threads', sentence: 'A thread you follow has new posts.' },
   { kind: 'hint', title: 'Hints', sentence: 'A hint says one of your posts or cards is drawing a pattern of reactions.' },
-  { kind: 'seasonNews', title: 'Season news', sentence: 'The season has news: results, debuts and Turns, a new Boss.' },
+  { kind: 'seasonNews', title: 'Season news', sentence: 'The season has news: final results, Turns, a new Boss.' },
 ];
 
 type Section = 'account' | 'accessibility' | 'sound' | 'board' | 'notifications';

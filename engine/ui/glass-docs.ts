@@ -317,9 +317,10 @@ export const tradingTab = (query: Query): TradingTab => (query.get('tab') === 'm
 /** The address says nothing the document depends on: `?tab=` picks a phone's part or a desktop's focus, and the item filter and "only ones I can fill" are the page's own, read again when they change. */
 export const tradingKey = (_query: Query): string => 'trading';
 
-/** The reader's own open offers, with how many they hold open and the most one account may (null where the instance has no setting). */
+/** The first page of the reader's own open offers and the cursor of the next, with how many they hold open and the most one account may (null where the instance has no setting). */
 export interface TradingMine {
   readonly rows: readonly TradeOffer[];
+  readonly next: TradeCursor | null;
   readonly open: number;
   readonly openMost: number | null;
 }
@@ -347,7 +348,7 @@ export function loadTrading(env: GlassEnv, query: Query, preload: Preload): Prom
       tab,
       rows: open.status === 'fulfilled' ? open.value.rows : null,
       next: open.status === 'fulfilled' ? open.value.next : null,
-      mine: mine.status === 'fulfilled' ? { rows: mine.value.rows, open: mine.value.open, openMost: mine.value.openMost } : null,
+      mine: mine.status === 'fulfilled' ? { rows: mine.value.rows, next: mine.value.next, open: mine.value.open, openMost: mine.value.openMost } : null,
       traded: recent.status === 'fulfilled' ? recent.value.rows : null,
       tradedNext: recent.status === 'fulfilled' ? recent.value.next : null,
     };

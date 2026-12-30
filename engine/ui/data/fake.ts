@@ -86,6 +86,7 @@ export const TEST_CODE = '123456';
 export const TEST_LINK = 'test-link-hash-0123456789_ABCDEF';
 
 const CODE_MESSAGE = 'If this address can sign in here, a code and a link to sign in are on their way to it. A new login needs an invite where this instance asks for one. If nothing comes in a few minutes, ask again.';
+const CODE_MESSAGE_OPEN = 'If this address can sign in here, a code and a link to sign in are on their way to it. If nothing comes in a few minutes, ask again.';
 const ALREADY_PUBLIC = 'that character\'s class is already public; after a Turn, the new class can be revealed';
 const SYSTEM_BOARD = 'only the staff post here; spin a thread from what they said';
 const MINUTE = 60_000;
@@ -5551,7 +5552,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (door !== undefined) lastDoorAsked = door;
       // Said of the invite alone, never of the address: an answer that differs would say whether it has an account.
       const valid = invite !== null && invites.some((i) => i.code === invite && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime));
-      if (invite === null || settings.registrationMode === 'open' || valid) return ok({ message: CODE_MESSAGE });
+      if (settings.registrationMode === 'open') return ok({ message: CODE_MESSAGE_OPEN });
+      if (invite === null || valid) return ok({ message: CODE_MESSAGE });
       return ok({
         message: CODE_MESSAGE,
         invite: settings.registrationMode === 'closed' ? 'registration is closed, so no new login is made' : 'that invite opens nothing, so no new login is made with it',

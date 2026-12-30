@@ -67,8 +67,8 @@ test("conceal refused for 30 minutes reads stopped from the 11th, the rest runni
     onMinute: async (conn, minute, instance) => {
       first ??= minute;
       const grace = instance.settings.jobGraceMinutes as Record<string, number>;
-      // M is the last minute conceal ran good: noon on day 1, after the day's meeting (11:00): meet's digest fails on a hidden post that drew
-      // reactions (its excerpt is null), a finding of its own and not this test's subject, so the hidden post is made once the meeting has been.
+      // M is the last minute conceal ran good: noon on day 1, after the day's meeting (11:00). A meeting held while a post is hidden is not
+      // this test's subject: supabase/tests/e2e/0068-a-hidden-post-in-the-digest.ts holds that one.
       const planted = first + DAY_MS + 12 * 60 * MINUTE;
       if (minute === planted) {
         M = minute;
