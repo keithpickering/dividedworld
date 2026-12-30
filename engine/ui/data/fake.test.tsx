@@ -315,14 +315,18 @@ describe('a spin picks its board (0444_spin_board.sql)', () => {
     fake.seed.closeBoard('attic', { fallback: 'general' });
     expect((await fake.spinPlaces(opener, anaFace)).boards.map((b) => b.slug)).toEqual(['general', 'side']);
   });
-  test('two bars on one board, one that ends and one with no end: the refusal and spinPlaces read the latest end, as max(expires_at) does, and null only when every bar is open', async () => {
+  test('two bars on one board, one that ends and one with no end: the refusal and spinPlaces name no end while one of them has none (#1136)', async () => {
     const { fake, anaFace, opener, bar } = pickWorld();
     const end = Math.ceil((Date.now() + 86_400_000) / 60_000) * 60_000;
     bar('general', end);
     bar('general', null);
     const said = (await fake.spin(opener, anaFace, 'T', 'b')) as { ok: false; error: string };
-    expect(said.error).toBe(`Ana Face is barred from posting on General until ${new Date(end).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
-    expect((await fake.spinPlaces(opener, anaFace)).boards[0]).toEqual({ slug: 'general', name: 'General', barred: true, until: new Date(end).toISOString() });
+    expect(said.error).toBe('Ana Face is barred from posting on General until a time not yet set');
+    expect((await fake.spinPlaces(opener, anaFace)).boards[0]).toEqual({ slug: 'general', name: 'General', barred: true, until: null });
+    bar('attic', end - 3_600_000);
+    bar('attic', end);
+    expect((await fake.spinPlaces(opener, anaFace)).boards[2]).toEqual({ slug: 'attic', name: 'Attic', barred: true, until: new Date(end).toISOString() });
+    expect(((await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'attic')) as { error: string }).error).toBe(`Ana Face is barred from posting on Attic until ${new Date(end).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
     bar('side', null);
     expect((await fake.spinPlaces(opener, anaFace)).boards[1]).toEqual({ slug: 'side', name: 'Side', barred: true, until: null });
     expect(((await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'side')) as { error: string }).error).toBe('Ana Face is barred from posting on Side until a time not yet set');
@@ -506,7 +510,7 @@ describe('Turns', () => {
     expect(banned.ok).toBe(false);
     expect(banned.ok === false && banned.error).toMatch(/^this character is banned until \d{4}-\d\d-\d\d \d\d:\d\d UTC; the ban ends by itself then, and it holds only this character, not your other characters$/u);
   });
-  test('an announced Turn is refused a bar in the SQL\'s words: not_barred names the latest end over every bar on the board, and "a time not yet set" only when none has one', async () => {
+  test('an announced Turn is refused a bar in the SQL\'s words: not_barred names the latest end over every bar on the board, and "a time not yet set" while any has none', async () => {
     const { fake, anaFace, thread } = world();
     const name = (await fake.boards()).find((b) => b.slug === 'general')!.name;
     const minute = (t: number) => refusalTime(new Date(Math.ceil(t / MINUTE) * MINUTE).toISOString());
@@ -516,6 +520,8 @@ describe('Turns', () => {
     fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: late });
     fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: soon });
     expect(await fake.turn(anaFace, 'lurker', 'announced', false, true, thread)).toEqual(refused(`Ana Face is barred from posting on ${name} until ${minute(late)}`));
+    fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: null });
+    expect(await fake.turn(anaFace, 'lurker', 'announced', false, true, thread)).toEqual(refused(`Ana Face is barred from posting on ${name} until a time not yet set`));
     const open = world();
     open.fake.seed.staff('mod', 'Mod Bot', 'mod');
     open.fake.seed.groupMove('mod', { character: open.anaFace, group: 'trialMembers', board: 'general', expiresAt: null });

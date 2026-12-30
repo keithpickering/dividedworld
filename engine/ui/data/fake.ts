@@ -2547,14 +2547,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return board;
   }
 
-  /** not_barred (0138): the character's words for a bar on the board, with the time it ends rounded up to the minute; null for no bar. */
+  /** When a board's bars end, as not_barred and spin_places read it (0880): the latest end, or null while any of them has none. */
+  function barsEnd(here: readonly { readonly expiresAt: string | null }[]): string | null {
+    return here.reduce<string | null>((latest, { expiresAt }, i) => (i === 0 ? expiresAt : latest === null || expiresAt === null ? null : Date.parse(expiresAt) > Date.parse(latest) ? expiresAt : latest), null);
+  }
+
+  /** not_barred (0880): the character's words for a bar on the board, with the time it ends rounded up to the minute; null for no bar. */
   function barRefusal(character: Id, board: Board): Refusal | null {
     const here = barsOf(character).filter((b) => b.board === board.id);
     if (here.length === 0) return null;
-    /* max(expires_at) ignores a bar with no end: null only when every bar is open. */
-    const ends = here.flatMap((b) => (b.expiresAt === null ? [] : [Date.parse(b.expiresAt)]));
-    const until = ends.length === 0 ? null : Math.max(...ends);
-    const shown = until === null ? 'a time not yet set' : `${iso(Math.ceil(until / 60_000) * 60_000).slice(0, 16).replace('T', ' ')} UTC`;
+    const until = barsEnd(here);
+    const shown = until === null ? 'a time not yet set' : `${iso(Math.ceil(Date.parse(until) / 60_000) * 60_000).slice(0, 16).replace('T', ' ')} UTC`;
     return refuse(`${characters.get(character)!.name} is barred from posting on ${boardNow(board).name} until ${shown}`);
   }
 
@@ -4609,11 +4612,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (lockedOut) return lockedOut;
     const closed = closedRefusal(found.board);
     if (closed) return closed;
-    /* not_barred (0138): the latest end over every bar on the board (max(expires_at)), and "a time not yet set" only when none of them has one. */
+    /* not_barred (0880): the latest end over every bar on the board, and "a time not yet set" while any of them has none. */
     const bars = barsOf(c.id).filter((b) => b.board === found.board.id);
     if (bars.length > 0) {
-      const ends = bars.flatMap((b) => (b.expiresAt === null ? [] : [Date.parse(b.expiresAt)]));
-      return refuse(`${c.name} is barred from posting on ${boardNow(found.board).name} until ${ends.length === 0 ? 'a time not yet set' : refusalTime(iso(Math.ceil(Math.max(...ends) / 60_000) * 60_000))}`);
+      const until = barsEnd(bars);
+      return refuse(`${c.name} is barred from posting on ${boardNow(found.board).name} until ${until === null ? 'a time not yet set' : refusalTime(iso(Math.ceil(Date.parse(until) / 60_000) * 60_000))}`);
     }
     return null;
   }
@@ -5691,10 +5694,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return {
         default: today === null ? null : boardNow(today).slug,
         boards: boards.filter((b) => !b.isSystem && !closedBoards.has(b.id)).map((b) => {
-          const here = bars.filter((x) => x.board === b.id).map((x) => x.expiresAt);
-          const ends = here.flatMap((e) => (e === null ? [] : [e]));
-          const until = ends.length === 0 ? null : ends.reduce((a, e) => (Date.parse(e) > Date.parse(a) ? e : a));
-          return { slug: b.slug, name: boardNow(b).name, barred: here.length > 0, until };
+          const here = bars.filter((x) => x.board === b.id);
+          return { slug: b.slug, name: boardNow(b).name, barred: here.length > 0, until: barsEnd(here) };
         }),
       };
     },
