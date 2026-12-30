@@ -569,6 +569,7 @@ test('the ask says to name a character as the record does, and asks for no id it
   const ask = prompt.slice(prompt.indexOf('Write your recap:'));
   assert.match(ask, /Name a character as the record names them/);
   assert.match(ask, /A name that is only in a tag \(@\) or in somebody's words is nobody's/);
+  assert.match(ask, /favorite characters \(named the same way\)/);
   assert.doesNotMatch(ask, /character by its id|\(their ids\)/);
 });
 
@@ -636,6 +637,12 @@ test('one who only played a card is named as the card\'s own sentence does, and 
   assert.equal(down.chats.length, 0, 'a read that fails costs no answer');
   const none = await recapOf({ records: { [MOD!]: busy() } }, () => ({ changes: { opinions: [opinion('Dot')] } }));
   assert.equal(none.d.count('post_plays'), 0, 'a day with no card in it reads none');
+  // Two hundred posts are one read, and one more is a second.
+  for (const [posts, reads] of [[200, [200]], [201, [200, 1]]] as const) {
+    const acts = Array.from({ length: posts }, (_, i) => ({ ...busy().acts[0]!, act: `aaaaaaaa-aaaa-4aaa-8aaa-${String(i).padStart(12, '0')}`, plays: [play] }));
+    const many = await recapOf({ records: { [MOD!]: busy({ acts }) }, plays: [{ id: PLAY, character: DOT }] }, () => ({}));
+    assert.deepEqual(many.d.calls.filter((c) => c.fn === 'post_plays').map((c) => (c.args['posts'] as string[]).length), reads);
+  }
   // A card whose line names nobody shows nobody, whoever played it.
   const unnamed = await recapOf({ records: { [MOD!]: busy({ acts: [{ ...busy().acts[0]!, plays: [{ ...play, card: null }] }] }) }, plays: [{ id: PLAY, character: DOT }] }, () => ({ changes: { opinions: [opinion('Dot')] } }));
   assert.deepEqual([unnamed.memory?.opinions, unnamed.d.count('post_plays')], [[], 0]);
@@ -652,4 +659,9 @@ test('one shown in the persona\'s own last entries can be named, by a post or by
     changes: { opinions: [opinion(read(p, /^ {2}(.+)'s post in "Pineapple": “Hello/m)), opinion(read(p, /^ {2}(Hall Monitor.*)'s post/m))] }, profile: { ...written().profile, favorites: [read(p, /^ {2}\[(\w+) /m)] },
   }));
   assert.deepEqual([memory?.opinions.map((o) => o.character), favorites], [[CAT], [DOT]]);
+  // A card there whose line names nobody shows nobody, whoever played it.
+  const quiet = { [MOD!]: [{ ...diaries[MOD!]![0]!, items: [said(DOT, 'Dot', { kind: 'card', play: { ...play, card: null } })] }] as DiaryDay[] };
+  const unnamed = await recapOf({ records: { [MOD!]: busy() }, diaries: quiet }, () => ({ changes: { opinions: [opinion('Dot')] } }));
+  assert.doesNotMatch(unnamed.prompt, /Dot/);
+  assert.deepEqual(unnamed.memory?.opinions, []);
 });
