@@ -176,7 +176,7 @@ const grantedKinds = (heldBack: readonly string[] = []): readonly string[] => re
 const REQUEST_PARAM_WORDS: Readonly<Record<string, string>> = {
   moveThread: 'moveThread (board, the board it goes to)', renameBoard: 'renameBoard (board, name, premise)', createBoard: 'createBoard (name, premise)', mergeBoard: 'mergeBoard (board, into)',
 };
-/** The params a Boss's request move is asked for (the staff part's schema): the fields its kinds use, all text, blank where a kind does not use one. No kind uses `thread`: it is asked for blank, since the code fills a `moveThread`'s in (`requestsThread`). */
+/** The params a Boss's request move is asked for (the staff part's schema): the fields its kinds use, all text, blank where a kind does not use one. `thread` is asked for blank: the code fills a `moveThread`'s in (`requestsThread`). */
 const REQUEST_PARAMS = ['thread', 'board', 'into', 'name', 'premise'] as const;
 
 /** The params a role may stand in for: a board's uuid, where a part of a bundle makes the board. */
@@ -1340,7 +1340,7 @@ export function repairProfile(raw: unknown, isPublic: (character: string) => boo
 const TITLE_INSIDE_LEAST = 12;
 
 /**
- * The threads the meeting was shown that `given` names, each by its id: by an id in it, else by a title (as the list of ids cuts it, with other words around it or not; of two titles in it, the longer, since one may hold the other),
+ * The threads of the requests and of the list of ids that `given` names, each by its id (a thread the digest shows elsewhere is not looked for): by an id in it, else by a title (as the list of ids cuts it, with other words around it or not; of two titles in it, the longer, since one may hold the other),
  * else by a request's number. Empty where it names none.
  */
 function threadsNamed(given: string, { shown, threads = [] }: RequestsAsked): readonly string[] {
@@ -1348,8 +1348,8 @@ function threadsNamed(given: string, { shown, threads = [] }: RequestsAsked): re
   const text = nameKey(given);
   const byId = all.filter((t) => text.includes(t.id));
   if (byId.length) return byId.map((t) => t.id);
-  const bare = text.replace(/^\W+|\W+$/g, '');
-  const byTitle = all.filter(({ title }) => title !== '' && (title === text || title === bare || (title.length >= TITLE_INSIDE_LEAST && text.includes(title))));
+  const bare = (s: string): string => s.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const byTitle = all.filter(({ title }) => title !== '' && (title === text || (bare(title) !== '' && bare(title) === bare(text)) || (title.length >= TITLE_INSIDE_LEAST && text.includes(title))));
   const longest = Math.max(...byTitle.map((t) => t.title.length));
   if (byTitle.length) return byTitle.filter((t) => t.title.length === longest).map((t) => t.id);
   const number = /\brequest #?(\d+)\b|^#?(\d+)$/.exec(text);
@@ -1359,7 +1359,7 @@ function threadsNamed(given: string, { shown, threads = [] }: RequestsAsked): re
 
 /**
  * A request's `moveThread` with the request's own thread filled in: the code knows it, a request is shown without its thread's id, and the meeting is told to leave it blank (issue #2919). An answer that names it all the same means
- * it (`threadsNamed`); so does one that names nothing the meeting was shown, and anything but the id alone is recorded (`setByCode`). Null where the answer names another thread the meeting was shown and not its own: granting one
+ * it (`threadsNamed`); so does one that names none of the threads looked for, and anything but the id alone is recorded (`setByCode`). Null where the answer names another of those threads and not its own: granting one
  * request never moves the thread of another, and the Boss's yes may have been for that one. Any other move is left as it is. Pure: nothing given is changed.
  */
 function requestsThread(raw: unknown, own: number, c: RepairContext): { readonly move: unknown; readonly trims: readonly Trim[] } | null {

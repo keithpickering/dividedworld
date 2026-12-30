@@ -203,10 +203,19 @@ export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, 
       const request = requestOf(c);
       const reserved = reservedMicrodollars(request, instance, o.once ? 1 : undefined);
       const send = o.transport ?? ((input: Parameters<typeof fetch>[0], init?: RequestInit) => globalThis.fetch(input, init));
-      let sent = 0;
+      // What came of the one send, so that a retry held back says it in place of the first failure.
+      let came: string | null = null;
       const single = (async (input, init) => {
-        if (++sent > 1) throw new Error('not sent again: each call here is sent once');
-        return send(input, init);
+        if (came !== null) throw new Error(`not sent again, each call here is sent once: ${came}`);
+        came = 'no response';
+        try {
+          const response = await send(input, init);
+          came = `answered ${response.status}`;
+          return response;
+        } catch (e) {
+          came = said(e);
+          throw e;
+        }
       }) as typeof fetch;
       const factory = rehearsalModels({
         mode: o.mode, dir: join(root, o.name, 'cassette', String(n)), cap: { dollars: cap / 1e6 }, spendLedger: ledger,

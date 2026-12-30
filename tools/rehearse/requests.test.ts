@@ -86,6 +86,7 @@ test('each call is sent once and no more, and no call is made past $0.30', async
   assert.equal(await main(['--run', 'busy'], { env: { DIVIDED_ANTHROPIC_KEY: KEY }, root: dir, log: () => {}, transport: busy.transport }), 1);
   assert.equal(busy.sent.length, 3, 'one send for each meeting, though the adapter would retry');
   assert.equal(spentMicrodollars(dir), 0);
+  assert.ok(readFileSync(join(dir, 'busy', 'result.json'), 'utf8').includes('answered 529'), 'the record says why there is no answer');
   appendFileSync(join(dir, 'spend.jsonl'), `${JSON.stringify({ microdollars: 200_000 })}\n`);
   const f = fake(() => []);
   const lines: string[] = [];

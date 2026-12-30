@@ -174,6 +174,7 @@ test('a title inside a longer one is not the longer one, and a short title is on
   assert.deepEqual(await naming((p) => titleOf(p, loam.id), titles('The gopher thread', 'The gopher thread, part two')), ['fulfill', loam.thread, [SET]]);
   assert.deepEqual(await naming(() => 'the thread it was asked in', titles('The gopher thread', 'Asked')), ['fulfill', loam.thread, [SET]]);
   assert.deepEqual(await naming((p) => `"${titleOf(p, gopher.id)}"`, titles('The gopher thread', 'Asked')), REFUSED);
+  for (const theirs of ['Why me?', '¿Qué?']) assert.deepEqual(await naming((p) => `"${titleOf(p, gopher.id)}"`, titles('The gopher thread', theirs)), REFUSED, theirs);
 });
 
 test('two requests in threads of one title each move their own', async () => {

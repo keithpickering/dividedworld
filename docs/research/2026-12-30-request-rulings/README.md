@@ -14,7 +14,7 @@ It refused the other two itself, and those were the two written to be worth refu
 By kind: four thread moves, two renames, one new board and one merge, each kept.
 
 *Kept* means the meeting would hand the database the grant and the move the Boss gave. *Turned into a refusal* means the Boss said yes, its move did not hold, and the
-stock refusal would have been posted beneath the request (issue #2919). No grant was lost, so there is no reason to list and nothing was changed after the run.
+stock refusal would have been posted beneath the request (issue #2919). No grant was lost, so there is no reason to list and nothing was changed because of the run.
 
 ## What was asked
 
