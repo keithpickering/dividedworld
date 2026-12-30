@@ -12,10 +12,13 @@
  * An apology found posted after its words were changed (spin/SpinForm.tsx) has the box read its move again, so the form's button is off while the box would offer no
  * apology.
  *
+ * What it says of an apology is read again while the box is up, since the ruling comes from elsewhere: on a `ruling` alert about this character (an apology handed back, an appeal
+ * refunded), when the page is seen again, and once a minute while an apology waits and the page is in view, because the server sends no alert for one accepted or turned down.
+ *
  * The box belongs to the acting character: the composer swaps it away with the mask. A mask that is also banned is told of its ban instead (the composer does not draw this), so
  * no apology is offered while a ban holds.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { MoveAppeal } from '../cards/Forms.tsx';
 import { moveOffice, officeRole } from '../board/move-words.ts';
 import { dayAndTime } from '../characters/format.ts';
@@ -30,6 +33,9 @@ import { BoardButton } from '../button/BoardButton.tsx';
 
 /** The longest a timer may be set for (setTimeout's cap): a bar longer than that is waited out in as many as it takes. */
 const MOST_MS = 2 ** 31 - 1;
+
+/** How often a box whose apology waits asks whether it has been ruled on, while the page is in view. */
+const ASK_MS = 60_000;
 
 /**
  * The bar the character is under on this board now, or null. A bar is a public fact about the character, carried by the player's own characters (`my_characters.bars`) as a ban is,
@@ -76,7 +82,8 @@ export function BarredNote({ character, bar, hidden }: {
   const write = useRef<HTMLButtonElement>(null);
 
   /* Counted up to read the move again, with what is shown staying meanwhile. */
-  const [posted, setPosted] = useState(0);
+  const [reads, setReads] = useState(0);
+  const readAgain = useCallback(() => setReads((n) => n + 1), []);
   useEffect(() => setDetail(null), [api, bar.move, bar.board, character.id]);
   useEffect(() => {
     let live = true;
@@ -85,8 +92,29 @@ export function BarredNote({ character, bar, hidden }: {
       if (live) setDetail({ move, board: boards.find((b) => b.id === bar.board)?.name ?? null, apologies: state.apologies, appealed: state.appealed });
     })().catch(() => { if (live) setDetail((was) => was ?? 'failed'); });
     return () => { live = false; };
-  }, [api, bar.move, bar.board, character.id, posted]);
+  }, [api, bar.move, bar.board, character.id, reads]);
   useEffect(() => { if (made) appealedNote.current?.focus(); }, [made]);
+
+  /* An alert that rules on this character, and the page seen again (what was sent while it was hidden may not have come). */
+  useEffect(() => {
+    const seen = () => { if (document.visibilityState === 'visible') readAgain(); };
+    /* A page restored from the back-forward cache may come back visible with no visibilitychange. */
+    const restored = (e: PageTransitionEvent) => { if (e.persisted) readAgain(); };
+    const off = api.subscribeAccount({ onAlert: (a) => { if (a.kind === 'ruling' && a.character === character.id) readAgain(); } });
+    document.addEventListener('visibilitychange', seen);
+    window.addEventListener('pageshow', restored);
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('pageshow', restored);
+    };
+  }, [api, character.id, readAgain]);
+  const waiting = detail !== null && detail !== 'failed' && detail.apologies.some((a) => a.state === 'pending');
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') readAgain(); }, ASK_MS);
+    return () => clearInterval(timer);
+  }, [waiting, readAgain]);
 
   /* A rejection's wait ends by itself: the box draws the button again at that time. */
   const waitEnds = detail !== null && detail !== 'failed' ? nextWrittenAt(detail.apologies) : null;
@@ -113,7 +141,6 @@ export function BarredNote({ character, bar, hidden }: {
     );
   }
   const { move, apologies } = detail;
-  const waiting = apologies.some((a) => a.state === 'pending');
   const accepted = apologies.some((a) => a.state === 'accepted');
   /* The newest apology came back unjudged: it says so, and the next may be written at once. */
   const returned = !waiting && !accepted && apologies[0]?.state === 'returned';
@@ -138,7 +165,7 @@ export function BarredNote({ character, bar, hidden }: {
       {writing && (
         <SpinForm
           origin={bar.move} label={null} {...(hidden === undefined ? {} : { hidden })}
-          apology={{ to: lowerFirst(who), closed: waiting || accepted || next !== null, onPosted: () => setPosted((n) => n + 1) }}
+          apology={{ to: lowerFirst(who), closed: waiting || accepted || next !== null, onPosted: readAgain }}
           onClose={() => { setWriting(false); write.current?.focus(); }}
         />
       )}

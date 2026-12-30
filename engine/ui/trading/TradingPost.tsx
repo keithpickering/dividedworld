@@ -6,7 +6,7 @@
  * Three parts, read side by side on every load (`TradingDoc`), drawn together at the boards' width and one at a time on the phone:
  *   the list          every open offer, newest first, 25 to a page ("Show more offers"), filtered by an item and by "Only ones I can fill". Each row is a glass pane: Gives, a swap mark, Wants and the row's one action. The
  *                     reader's own are marked Yours and have no Take. A row the reader's hand fills says so in words.
- *   Your offers       the rail's first pane: the reader's own open offers with the time each has left and Withdraw, which asks once, and how many of the most they hold open.
+ *   Your offers       the rail's first pane: the reader's own open offers, 25 to a page ("Show more"), with the time each has left and Withdraw, which asks once, and how many of the most they hold open.
  *   Recently traded   the rail's second pane: what went for what, how long ago, and no one. Five show, and "Show more" reads on.
  * "Post an offer" (the rail's top, off with the reason at the cap) opens the composer (PostOffer.tsx); a row's Take opens the Take dialog (TakeOffer.tsx). Nothing here is live: a part is read when the page loads and again when a move
  * changes it (a post or a withdrawal reads the list and Your offers; a take reads all three and the hand), and a stale Take is answered "no longer open", which closes the dialog, says so, and reads again. With "Only ones I can fill"
@@ -68,10 +68,13 @@ interface View extends Ask {
   readonly loading: boolean;
   readonly failed: boolean;
   readonly mine: readonly TradeOffer[];
+  readonly mineNext: TradeCursor | null;
   readonly open: number;
   readonly openMost: number | null;
   readonly mineLoading: boolean;
   readonly mineFailed: boolean;
+  /** A "Show more" that failed: the rows read before it stay. */
+  readonly mineMoreFailed: boolean;
   readonly traded: readonly TradedOffer[];
   readonly tradedNext: TradeCursor | null;
   readonly tradedShown: number;
@@ -82,9 +85,15 @@ interface View extends Ask {
 const fresh = (doc: TradingDoc): View => ({
   doc, item: null, fill: false,
   rows: doc.rows ?? [], next: doc.next, loading: false, failed: doc.rows === null,
-  mine: doc.mine?.rows ?? [], open: doc.mine?.open ?? 0, openMost: doc.mine?.openMost ?? null, mineLoading: false, mineFailed: doc.mine === null,
+  mine: doc.mine?.rows ?? [], mineNext: doc.mine?.next ?? null, open: doc.mine?.open ?? 0, openMost: doc.mine?.openMost ?? null, mineLoading: false, mineFailed: doc.mine === null, mineMoreFailed: false,
   traded: doc.traded ?? [], tradedNext: doc.tradedNext, tradedShown: TRADED_FIRST, tradedLoading: false, tradedFailed: doc.traded === null,
 });
+
+/** A page's rows after the ones before it, without any already there. */
+const joined = (before: readonly TradeOffer[], after: readonly TradeOffer[]): readonly TradeOffer[] => {
+  const known = new Set(before.map((o) => o.id));
+  return [...before, ...after.filter((o) => !known.has(o.id))];
+};
 
 /** How long an offer has left, as a line says it ("7 days", "3 hours", "12 min"). */
 export function timeLeft(endsAt: string, nowMs: number): string {
@@ -243,6 +252,10 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   const mineHead = useRef<HTMLHeadingElement>(null);
   const tradedHead = useRef<HTMLHeadingElement>(null);
   const minePane = useRef<HTMLElement>(null);
+  const mineMore = useRef<HTMLButtonElement>(null);
+  /* How many of the reader's own are shown, for a read that starts after an await. */
+  const mineShown = useRef(0);
+  mineShown.current = view.mine.length;
   const phoneNow = useRef(phone);
   phoneNow.current = phone;
 
@@ -285,18 +298,40 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
     }
   }, [api]);
 
-  /** Reads Your offers again, with how many are open. */
+  /** Reads Your offers again, with how many are open: as many pages as it takes to show no fewer rows than it does now (an account holds at most 50 open, so two at most). */
   const readMine = useCallback(async () => {
     const mine = ++mineGen.current;
-    setView((v) => ({ ...v, mineLoading: true, mineFailed: false }));
+    setView((v) => ({ ...v, mineLoading: true, mineFailed: false, mineMoreFailed: false }));
     try {
-      const page = await api.tradingPage('mine', null, false, null);
+      let page = await api.tradingPage('mine', null, false, null);
+      let got = page.rows;
+      while (mine === mineGen.current && page.next !== null && got.length < mineShown.current) {
+        page = await api.tradingPage('mine', null, false, page.next);
+        got = joined(got, page.rows);
+      }
       if (mine !== mineGen.current) return;
-      setView((v) => ({ ...v, mine: page.rows, open: page.open, openMost: page.openMost, mineLoading: false }));
+      setView((v) => ({ ...v, mine: got, mineNext: page.next, open: page.open, openMost: page.openMost, mineLoading: false }));
     } catch {
       if (mine === mineGen.current) setView((v) => ({ ...v, mineLoading: false, mineFailed: true }));
     }
   }, [api]);
+
+  /** "Show more" in Your offers: the next page, after the rows shown. */
+  const moreMine = async () => {
+    if (view.mineLoading || view.mineNext === null) return;
+    const mine = ++mineGen.current;
+    const from = view.mine.length;
+    setView((v) => ({ ...v, mineLoading: true, mineMoreFailed: false }));
+    try {
+      const page = await api.tradingPage('mine', null, false, view.mineNext);
+      if (mine !== mineGen.current) return;
+      /* The last page takes the button with it: focus that was on it goes to the first row it brought. */
+      if (page.next === null && mineMore.current !== null && mineMore.current === document.activeElement) refocus.current = from;
+      setView((v) => ({ ...v, mine: joined(v.mine, page.rows), mineNext: page.next, open: page.open, openMost: page.openMost, mineLoading: false }));
+    } catch {
+      if (mine === mineGen.current) setView((v) => ({ ...v, mineLoading: false, mineMoreFailed: true }));
+    }
+  };
 
   /** Reads Recently traded from `before` (the start where null). */
   const readTraded = useCallback(async (before: TradeCursor | null) => {
@@ -460,6 +495,10 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
               ))}
             </ul>
           )}
+      {!view.mineFailed && view.mineMoreFailed && <Failed retry={() => void moreMine()} />}
+      {!view.mineFailed && !view.mineMoreFailed && view.mineNext !== null && (
+        <button ref={mineMore} type="button" className="kb-trade-fold kb-trade-pane-more" aria-busy={view.mineLoading || undefined} aria-disabled={view.mineLoading || undefined} onClick={() => void moreMine()}>Show more</button>
+      )}
     </Pane>
   );
 

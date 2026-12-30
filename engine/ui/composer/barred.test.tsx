@@ -3,7 +3,7 @@
  * conferGroup move bars Pipewrench from General, and where it would reply the page says so, plainly and truthfully, with the way out. The bar is per character, so the same
  * player's other mask posts freely; the three states of an apology (none, waiting, rejected) each say what is true; a banned mask is told of its ban instead.
  */
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
@@ -325,6 +325,100 @@ describe('a returned apology', () => {
     openThread(w, undefined, { settings: { groups: GROUPS } });
     expect(await screen.findByText('Your last apology couldn\'t be judged. You can write another.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Write an apology' })).toBeInTheDocument();
+  });
+});
+
+describe('an apology ruled on while the box is open', () => {
+  type State = 'pending' | 'accepted' | 'rejected' | 'returned';
+  /** The box open on an apology that waits, and `rule`, which settles it on the server and tells nobody. */
+  async function waiting(moreWords = 'An apology is with the Boss.') {
+    const w = barred();
+    const at = new Date(w.at).toISOString();
+    let state: State = 'pending';
+    const read = vi.spyOn(w.fake, 'barState').mockImplementation(() => Promise.resolve({ appealed: false, apologies: [{ move: w.move, state, at, nextAt: state === 'returned' ? null : new Date(w.at + DAY).toISOString() }] }));
+    openThread(w, undefined, { settings: { groups: GROUPS } });
+    await screen.findByText(moreWords);
+    return { w, read, rule: (to: State) => { state = to; } };
+  }
+  const RETURNED = 'Your last apology couldn\'t be judged. You can write another.';
+  const show = (visibility: 'visible' | 'hidden') => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
+    fireEvent(document, new Event('visibilitychange'));
+  };
+
+  test('handed back: the alert that says "You can write another" has the box say so too', async () => {
+    const { w, rule } = await waiting();
+    rule('returned');
+    act(() => w.fake.seed.alert(w.me, { kind: 'ruling', sub: 'apologyReturned', act: w.move, character: w.pipe }));
+    expect(await screen.findByText(RETURNED)).toBeInTheDocument();
+    expect(screen.queryByText('An apology is with the Boss.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Write an apology' })).toBeInTheDocument();
+  });
+
+  test('another mask\'s ruling, or an alert that is no ruling, has the box read nothing', async () => {
+    const { w, read } = await waiting();
+    const reads = read.mock.calls.length;
+    const zed = (await w.fake.myCharacters()).find((c) => c.name === 'Zed')!.id;
+    act(() => {
+      w.fake.seed.alert(w.me, { kind: 'ruling', sub: 'apologyReturned', act: w.move, character: zed });
+      w.fake.seed.alert(w.me, { kind: 'trapSprang', act: w.move, character: w.pipe });
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(read).toHaveBeenCalledTimes(reads);
+  });
+
+  test('turned down while the page was in the background: the box says so when the page is seen again, and not before', async () => {
+    const { w, read, rule } = await waiting();
+    rule('rejected');
+    const reads = read.mock.calls.length;
+    show('hidden');
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(read).toHaveBeenCalledTimes(reads);
+    show('visible');
+    expect(await screen.findByText(`The last apology was turned down. The next can be written ${dayAndTime(new Date(w.at + DAY).toISOString())}.`)).toBeInTheDocument();
+    expect(screen.queryByText('An apology is with the Boss.')).toBeNull();
+  });
+
+  test('a page brought back by Back reads the state again', async () => {
+    const { rule } = await waiting();
+    rule('returned');
+    const restored = new Event('pageshow');
+    Object.defineProperty(restored, 'persisted', { value: true });
+    fireEvent(window, restored);
+    expect(await screen.findByText(RETURNED)).toBeInTheDocument();
+  });
+
+  /* The server sends no alert for an apology accepted or turned down, so a page left open and watched asks. */
+  test('ruled on with no alert and the page in view: a waiting box asks each minute, and once it is ruled on it asks no more', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { read, rule } = await waiting();
+    const reads = read.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(55_000); });
+    expect(read).toHaveBeenCalledTimes(reads);
+    rule('accepted');
+    await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+    expect(await screen.findByText('The apology was accepted. The bar lifts within a few minutes.')).toBeInTheDocument();
+    const settled = read.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(180_000); });
+    expect(read).toHaveBeenCalledTimes(settled);
+  });
+
+  test('a waiting box asks nothing while the page is in the background', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { read } = await waiting();
+    show('hidden');
+    const reads = read.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(180_000); });
+    expect(read).toHaveBeenCalledTimes(reads);
+  });
+
+  test('a read that fails keeps what the box says', async () => {
+    const { w, read, rule } = await waiting();
+    rule('returned');
+    read.mockRejectedValueOnce(new Error('offline'));
+    act(() => w.fake.seed.alert(w.me, { kind: 'ruling', sub: 'apologyReturned', act: w.move, character: w.pipe }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByText('An apology is with the Boss.')).toBeInTheDocument();
   });
 });
 

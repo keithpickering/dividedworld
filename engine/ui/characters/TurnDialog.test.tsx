@@ -37,6 +37,24 @@ const pick = async (dialog: HTMLElement) => {
   await userEvent.click((await within(await within(dialog).findByRole('listbox')).findAllByRole('option'))[0]!);
 };
 
+describe('who can see the class now', () => {
+  const whoSees = (dialog: HTMLElement) => within(dialog).getByText('Who can see it').parentElement!;
+
+  test('no other player, while the class is secret', async () => {
+    const { dialog } = await dialogOf();
+    expect(whoSees(dialog)).toHaveTextContent(/^Who can see it\s*No other player$/u);
+  });
+
+  test('everyone, once the player has revealed it', async () => {
+    const w = world();
+    const t = thread(w);
+    const mine = (await w.fake.myCharacters()).find((c) => c.name === 'Pipewrench')!;
+    w.fake.seed.reveal(mine.id, t.thread);
+    const { dialog } = await dialogOf({ w });
+    expect(whoSees(dialog)).toHaveTextContent(/^Who can see it\s*Everyone$/u);
+  });
+});
+
 describe('an announced Turn', () => {
   test('needs a thread, and says it commits: it cannot be changed or withdrawn once announced', async () => {
     const { dialog } = await dialogOf();
