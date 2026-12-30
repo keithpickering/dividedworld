@@ -47,6 +47,7 @@ test('a tag stands as the board stores one, the persona\'s own posts are marked 
   assert.equal(read[1]!.marks.you, true);
   assert.equal(read[2]!.replyTo, read[1]!.act);
   assert.equal(read[0]!.replyTo, null);
+  assert.deepEqual(read.map((p) => p.quotes), [[], [], []]);
   // The same character is one author each time, and no other is.
   assert.equal(read[2]!.author, read[0]!.author);
   assert.notEqual(read[1]!.author, read[0]!.author);

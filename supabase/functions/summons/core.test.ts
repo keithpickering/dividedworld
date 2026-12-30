@@ -1223,6 +1223,9 @@ test('a pass is written by pass_summons, publishes each seen in order, writes no
   assert.deepEqual(out.turns, [{ staff: CLERK, thread: T1, session: 1, status: 'passed', answers: [R1, R2, R3], trims: [], chars: size }]);
   assert.deepEqual(d.of('pass_summons'), [{ staff_key: CLERK, in_session: 1, in_thread: T1, answers: [R1, R2, R3], in_chars: size }]);
   assert.deepEqual(d.of('owed_answer'), [{ staff_key: CLERK, authors: ['char-1', 'char-2'] }]);
+  assert.deepEqual(d.state.attempts, [{ staff: CLERK, session: 1, thread: T1, answers: [R1, R2, R3], outcome: 'passed', paid: true, chars: size }]);
+  await runSending(d, m, async () => {}, PASSER);
+  assert.equal(m.chats.length, 1, 'the posts wait no more');
   assert.deepEqual(sent.map((x) => [x.topic, x.event, x.payload.kind, x.payload.target]), [R1, R2, R3].map((r) => [`thread:${T1}`, 'act', 'seen', r]));
   for (const no of ['write_staff_turn', 'write_staff_note', 'record_turn_attempt', 'record_staff_call', 'open_request']) assert.equal(d.count(no), 0, no);
 });
@@ -1332,7 +1335,7 @@ test('a pass the database refuses is a rejected attempt while the visit is open,
   const d = clerkWaiting({ passRefusal: 'a persona does not pass over one character twice running' });
   const m = passModels();
   const out = (await run(d, m, PASSER)) as any;
-  assert.deepEqual(out.turns.map((t: any) => [t.status, t.why, t.chars]), [['skipped', 'a persona does not pass over one character twice running', sizeOf(m.chats[0]!)]]);
+  assert.deepEqual(out.turns.map((t: any) => [t.status, t.why, t.chars, t.trims]), [['skipped', 'a persona does not pass over one character twice running', sizeOf(m.chats[0]!), []]]);
   assert.deepEqual(d.state.attempts.map((a) => [a.outcome, a.paid, a.chars]), [['rejected', true, sizeOf(m.chats[0]!)]]);
   const closed = clerkWaiting({ passRefusal: 'that session is not open now' });
   let now = Date.parse(SLOT);
