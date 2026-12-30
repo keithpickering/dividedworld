@@ -107,8 +107,8 @@ test('a reply that cannot be counted is not asked for again', async () => {
     return new Response(JSON.stringify({ ...body, usage: { ...body.usage, service_tier: 'unheard-of' } }), { status: 200 });
   }) as typeof fetch;
   await main(['--run', 'one'], { env, root: root(), log: () => {}, transport: unpriced });
-  const sends = Map.groupBy(f.sent, (s) => s.body.system + s.body.messages[0].content);
-  assert.equal(Math.max(...[...sends.values()].map((s) => s.length)), 3, 'a case is sent once for each of its three asks');
+  const sent = f.sent.map((s): string => s.body.system + s.body.messages[0].content);
+  assert.equal(Math.max(...sent.map((one) => sent.filter((s) => s === one).length)), 3, 'a case is sent once for each of its three asks');
 });
 
 test('the least, the median and the most', () => {
