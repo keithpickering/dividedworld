@@ -44,6 +44,8 @@ interface World {
   /** The posts whose patrol visit the database refuses at the cap. */
   capped?: string[];
   failOn?: Record<string, 'always'>;  /** What `mod_group_context` answers. */
+  /** Each sampled post's writer, as `pool_read` answers; a `TransportError` where it cannot be asked. */
+  writers?: Record<string, string> | Error;
   groups?: { conferred: { key: string; name: string; tone: string }[]; characters: { id: string; capped: boolean; held: boolean }[] };
 }
 
@@ -84,6 +86,11 @@ function fakeDb(w: World = {}) {
         case 'staff_notes_recent': return ['Games gets bumped.'] as T;
         case 'character_faces': return {} as T;
         case 'patrol_sample': return (w.sample ?? [post(P1), post(P2, 'Ann', 'Hello.'), post(P3, 'Cy', 'FRIDAY')]).slice(0, Number(args.most)) as T;
+        case 'pool_read': {
+          if (w.writers instanceof Error) throw w.writers;
+          const writers = w.writers ?? {};
+          return { title: 'Best Mario game?', self: null, posts: (args.named as string[]).filter((a) => writers[a]).map((a, i) => ({ act: a, seq: i + 1, author: writers[a], name: 'Someone', pronouns: null, body: '', replyTo: null, quotes: [] })) } as T;
+        }
         case 'record_patrol_call': { state.records.push({ patrol: Number(args.patrol), staff: String(args.staff), record: args.record }); return { recorded: true, attempt: 1 } as T; }
         case 'patrol_record': { state.patrolRows.set(Number(args.patrol), { sampled: args.sampled as string[], outcome: args.outcome }); return null as T; }
         case 'start_visit': {
@@ -378,10 +385,10 @@ test('the patrol run beside the filings: its own failure is answered as failed, 
 /* ---- a Mod's patrol confers a group (member groups plan, Task 13) ---- */
 
 const WHO = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
-const confer = (over: Record<string, unknown> = {}) => ({ kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', ...over });
+const confer = (over: Record<string, unknown> = {}) => ({ kind: 'conferGroup', params: { character: 'Bob', group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', ...over });
 
 test('a patrol\'s conferGroup is told the catalog, queued with the apology demand after the first visit, and spends the allowance as the database does', async () => {
-  const d = fakeDb({ standing: { [MON]: mod(2) } });
+  const d = fakeDb({ standing: { [MON]: mod(2) }, writers: { [P1]: WHO } });
   const m = fakeModels(() => ({ findings: [find(P1)], move: confer({ demand: { kind: 'postsOnBoard', params: {} } }) }));
   await run(d, m);
   assert.equal(d.count('mod_group_context'), 1);
@@ -402,12 +409,59 @@ test('a patrol with no allowance reads no groups and queues no move, the conferG
 });
 
 test('a patrol\'s conferGroup on a capped or held character is dropped, and its visit still starts', async () => {
-  const d = fakeDb({ standing: { [MON]: mod(2) }, groups: { conferred: [{ key: 'trial', name: 'Trial Members', tone: 'punishment' }], characters: [{ id: WHO.toUpperCase(), capped: true, held: false }] } });
+  const d = fakeDb({ standing: { [MON]: mod(2) }, writers: { [P1]: WHO }, groups: { conferred: [{ key: 'trial', name: 'Trial Members', tone: 'punishment' }], characters: [{ id: WHO.toUpperCase(), capped: true, held: false }] } });
   const m = fakeModels(() => ({ findings: [find(P1)], move: confer() }));
   await run(d, m);
   assert.equal(d.state.visits.length, 1);
   assert.equal(d.state.moves.length, 0);
   assert.deepEqual(d.state.records[0]!.record.dropped, [{ path: 'move.params.character', predicate: 'underPunishmentCap' }]);
+});
+
+/** What a prompt shows, by its pattern; one it does not show fails the test there. */
+const shownIn = (text: string, pattern: RegExp): string => {
+  const m = pattern.exec(text);
+  assert.ok(m, `the prompt shows ${pattern}: ${text}`);
+  return m[1]!;
+};
+const T2 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2';
+const ANN = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd2';
+const punishShown = (pattern: RegExp) => ({ system, messages: [asked] }: ChatRequest) => ({ findings: [find(P1)], move: confer({ params: {
+  character: shownIn(asked!.content, pattern), group: shownIn(system, /named by its key: (\w+) \(/), board: shownIn(system, /board \(one of your beat: (Games) \(/),
+} }) });
+
+test('a patrol\'s conferGroup names its character as the prompt shows them: the writers are read once a thread, after the call, and the id is what is queued (#2912)', async () => {
+  const sample = [post(P1), { ...post(P2, 'Ann', 'Hello.'), thread: T2 }, post(P3, 'Cy', 'FRIDAY')];
+  const d = fakeDb({ standing: { [MON]: mod(2) }, sample, writers: { [P1]: WHO, [P2]: ANN, [P3]: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd3' } });
+  const m = fakeModels(punishShown(/ by (Ann[^\n]*):$/m));
+  await run(d, m);
+  assert.ok(!(m.chats[0]!.system + m.chats[0]!.messages[0]!.content).includes(ANN), 'no id of a character is shown');
+  assert.deepEqual(d.of('pool_read'), [{ in_thread: T1, staff_key: null, named: [P1, P3], window: 0 }, { in_thread: T2, staff_key: null, named: [P2], window: 0 }]);
+  assert.deepEqual(d.state.moves.map((x) => x.move.params), [{ character: ANN, group: 'trial', board: GAMES }], JSON.stringify(d.state.records[0]!.record.dropped));
+});
+
+test('a patrol reads no writer for a move that names none: a rule, no move, or no allowance to make one; an id is no name', async () => {
+  const rule = { findings: [find(P1)], move: move() };
+  for (const [answer, allowance] of [[rule, 2], [{ findings: [find(P1)] }, 2], [{ findings: [], move: confer({ params: { character: 'Bob', group: 'trial', board: GAMES } }) }, 0]] as const) {
+    const d = fakeDb({ standing: { [MON]: mod(allowance) } });
+    await run(d, fakeModels(() => answer));
+    assert.equal(d.count('pool_read'), 0, JSON.stringify(answer));
+  }
+  const d = fakeDb({ standing: { [MON]: mod(2) }, writers: { [P1]: WHO } });
+  await run(d, fakeModels(() => ({ findings: [find(P1)], move: confer({ params: { character: WHO, group: 'trial', board: GAMES } }) })));
+  assert.deepEqual([d.state.moves.length, d.state.records[0]!.record.dropped], [0, [{ path: 'move.params.character', predicate: 'knownCharacter' }]], 'an id could only have come out of a tag');
+});
+
+test('a patrol whose writers cannot be read loses the group move alone: the call is recorded, its visit starts, and the log says why', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  for (const writers of [new DatabaseError('no', '08006', 500), new TransportError('gone')]) {
+    const d = fakeDb({ standing: { [MON]: mod(2) }, writers });
+    const out = await run(d, fakeModels(punishShown(/ by (Bob[^\n]*):$/m)));
+    assert.ok(out.status === 'ok');
+    assert.deepEqual(d.state.records[0]!.record.dropped, [{ path: 'move.params.character', predicate: 'knownCharacter' }]);
+    assert.deepEqual([d.state.visits.length, d.state.moves.length], [1, 0]);
+    assert.match(warned.mock.calls.at(-1)!.arguments.join(' '), /^the writers of a patrol's posts were not read .*(no|gone)/);
+  }
+  assert.equal(warned.mock.callCount(), 2);
 });
 
 test('a call the model layer did not send skips the patrol, which was claimed already, and records no call (#2602)', async () => {

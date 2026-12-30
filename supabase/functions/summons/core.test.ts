@@ -487,8 +487,8 @@ test('a turn that grants a thread move names no thread, in either office: the pr
 });
 
 test('a Mod\'s turn grants a group move of a group the instance confers, and keeps it as the ruling', async () => {
-  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 2, beat: BEAT }, conferred: [{ key: 'trial', name: 'On Trial', tone: 'punishment' }] });
-  const conferral = { kind: 'conferGroup', params: { character: R4, group: 'trial', board: GENERAL }, expires_in_hours: 48, why: 'Needs a cooling off.' };
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [{ ...reply(R1), author: R4 }] }], standing: { allowance: 2, beat: BEAT }, conferred: [{ key: 'trial', name: 'On Trial', tone: 'punishment' }] });
+  const conferral = { kind: 'conferGroup', params: { character: `Player ${R4}`, group: 'trial', board: GENERAL }, expires_in_hours: 48, why: 'Needs a cooling off.' };
   const out = await run(d, ruling({ reply: R1, ruling: 'fulfill', move: conferral }));
   assert.ok(out.status === 'ok');
   const asked = d.of('write_staff_turn')[0]!.in_ruling;

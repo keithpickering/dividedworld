@@ -36,9 +36,10 @@ import { noteMost, type Memory } from './memory.ts';
 import type { PoolTrigger, PostingOffice } from './pool.ts';
 import { cutAtWord, type Rule, type Trim } from './validate.ts';
 import { feedLink } from './feed.ts';
-import { mentionsOf, parse, type BbNode } from '../bbcode/parse.ts';
+import { parse, type BbNode } from '../bbcode/parse.ts';
 import { cardWordsLine, diarySections, type DiaryRead } from './recap.ts';
 import { readLines, READ_WORDS, type ReadPost, type ThreadReadResult } from './read.ts';
+import { withBoards, type ShownBoard } from './shown.ts';
 import { placeQuotes, postNumber, QUOTE_WORDS_MOST, QUOTES_MOST, type QuotablePost } from './quotes.ts';
 // judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads. quotes.ts is
 // another: it imports cutAtSentence, and this module its placeQuotes and bounds (chatter.test.ts loads each of the two first).
@@ -94,9 +95,9 @@ export interface RulingFacts {
   /** The ids of the replies this turn answers; the ruling's `reply` is one of them. */
   readonly answering: readonly string[];
   /** The posts the turn was shown (`ThreadReadResult.posts`). A ruling names its reply by a post's number and a group move its character by name, as these show them; absent, only ids are known. */
-  readonly posts?: readonly Pick<ReadPost, 'act' | 'seq' | 'author' | 'name' | 'pronouns' | 'body'>[];
+  readonly posts?: readonly Pick<ReadPost, 'act' | 'seq' | 'author' | 'name' | 'pronouns' | 'body' | 'originPost'>[];
   /** The boards the words list, by the name they list each under (a Mod's beat, the Boss's addresses): a move that gives one's name in place of its id is given the id. */
-  readonly boards?: readonly { readonly id: string; readonly name: string }[];
+  readonly boards?: readonly ShownBoard[];
   readonly office: 'boss' | 'mod';
   readonly mod?: ModMoveContext;
   readonly boss?: BossMoveContext;
@@ -305,55 +306,11 @@ function ruledReply(raw: unknown, ruling: RulingFacts): { readonly reply?: strin
   return { reply: answering[0]!, trims: [{ path: 'request.reply', predicate: 'onlyOneAnswered', before: (raw ?? '') === '' ? 0 : 1, after: 1 }] };
 }
 
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const TAG_ALONE = /^@\[[^\]\n]+\]\([0-9a-f-]{36}\)(?: \([^()]+\))?$/i;
-const nameKey = (name: string): string => oneLine(name.normalize('NFKC')).toLowerCase();
-
-/**
- * The id of the character a group move names, or null where the posts show nobody, or more than one, by that name. A name is read as the thread shows it: above a post (with its pronouns or without) or in a tag.
- * A tag's name is what its writer typed, so it counts only for a character with no post here. An id is as it was given, for the office's repair to hold.
- */
-function shownCharacter(raw: unknown, posts: NonNullable<RulingFacts['posts']>): string | null {
-  if (typeof raw !== 'string') return null;
-  const given = raw.trim();
-  if (UUID.test(given)) return given;
-  const names = new Map<string, Set<string>>();
-  for (const p of posts) names.set(p.author.toLowerCase(), new Set([p.name, p.name.slice(0, 60), ...(p.pronouns ? [taggedName(p.name, p.pronouns), taggedName(p.name.slice(0, 60), p.pronouns)] : [])].map(nameKey)));
-  const authors = new Set(names.keys());
-  for (const { id, name } of posts.flatMap((p) => mentionsOf(p.body))) if (!authors.has(id)) names.set(id, (names.get(id) ?? new Set()).add(nameKey(name)));
-  // A tag is read only where it is the whole answer, with its pronouns or without: one inside a sentence may be the character who is not meant.
-  const [tag] = TAG_ALONE.test(given) ? mentionsOf(given) : [];
-  if (tag) return names.has(tag.id) ? tag.id : null;
-  const key = nameKey(given.replace(/^@/, ''));
-  const found = [...names].filter(([, called]) => called.has(key));
-  return found.length === 1 ? found[0]![0] : null;
-}
-
-/** A move's params with a board given by its listed name, or with the id beside it as it is listed, made that id. A name of no board, or of two, is left for the office's repair to refuse. Pure: nothing given is changed. */
-function withBoards(move: unknown, boards: RulingFacts['boards']): unknown {
-  if (!boards || !isObject(move) || !isObject(move['params'])) return move;
-  const params = { ...move['params'] };
-  for (const field of ['board', 'into', 'fallback']) {
-    const given = params[field];
-    if (typeof given !== 'string') continue;
-    const named = boards.filter((b) => [b.name, `${b.name} (${b.id})`].some((shown) => nameKey(shown) === nameKey(given)));
-    if (named.length === 1) params[field] = named[0]!.id;
-  }
-  return { ...move, params };
-}
-
-/** A fulfill's `conferGroup` with its character's name made the id (`shownCharacter`), or `unknown` where it names nobody. Any other move is left as it is. Pure: nothing given is changed. */
-function withCharacter(move: unknown, posts: RulingFacts['posts']): { readonly move: unknown; readonly unknown: boolean } {
-  if (!posts || !isObject(move) || move['kind'] !== 'conferGroup' || !isObject(move['params'])) return { move, unknown: false };
-  const character = shownCharacter(move['params']['character'], posts);
-  return character === null ? { move, unknown: true } : { move: { ...move, params: { ...move['params'], character } }, unknown: false };
-}
-
 /**
  * A ruling after every bound: `reply` is one of the replies this turn answers (`ruledReply`) and `ruling` one of the three, else the block is dropped (`answering`, `oneOf(fulfill, reject, confer)`)
  * and the post stands. A fulfill's move is held by the office's own repair (`repairModMove`, `repairBossMove`); **a fulfill whose move is missing or dropped becomes a confer**
  * (the request is passed up, not lost): the trim `fulfillToConfer`, with the drop's path and predicate beside it in `dropped` and as a trim of its own. A reject or a confer that
- * carries a move has it dropped, `noMove`. A `moveThread` moves the turn's own thread, never one the answer names (`inTurnsThread`), a board may be given by its listed name (`withBoards`), and a `conferGroup` names its character as the thread shows them (`withCharacter`; `knownCharacter`). Every path is under `request`. Pure: nothing given is changed.
+ * carries a move has it dropped, `noMove`. A `moveThread` moves the turn's own thread, never one the answer names (`inTurnsThread`), a board may be given by its listed name, and a `conferGroup` names its character as the thread shows them (shown.ts; `knownCharacter`). Every path is under `request`. Pure: nothing given is changed.
  */
 export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly request: ChatterRequest | null; readonly trims: readonly Trim[]; readonly dropped: Dropped | null } {
   const drop = (path: string, predicate: string) => ({ request: null, trims: [] as Trim[], dropped: { path, predicate } });
@@ -370,7 +327,7 @@ export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly requ
     return { request: { reply: asked, ruling: choice }, trims, dropped: null };
   }
   const inThread = inTurnsThread(given['move'], ruling.thread);
-  const { move, unknown: nobody } = withCharacter(withBoards(inThread.move, ruling.boards), ruling.posts);
+  const move = inThread.move;
   trims.push(...inThread.trims);
   // Both offices are held to the kinds a request may carry, the same way (the Boss's repair checks it itself); a Mod's is checked here, after its allowance, as its repair orders them.
   const allowed = requestKinds('mod');
@@ -382,9 +339,8 @@ export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly requ
       ? !ruling.mod ? { move: null, trims: [], dropped: { path: 'move', predicate: 'allowance' } }
         : ruling.mod.allowance >= 1 && (kindOf(move) === undefined || kindOf(move) === null) && typeof move === 'object' && !Array.isArray(move) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: 'required' } }
         : ruling.mod.allowance >= 1 && outside(move) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: `oneOf(${allowed.join(', ')})` } }
-        : ruling.mod.allowance >= 1 && nobody ? { move: null, trims: [], dropped: { path: 'move.params.character', predicate: 'knownCharacter' } }
-        : repairModMove(move, { ...ruling.mod, here: ruling.thread })
-      : ruling.boss ? withPlace(repairBossMove(move, ruling.boss), move, ruling.thread) : { move: null, trims: [], dropped: { path: 'move', predicate: 'bank' } };
+        : repairModMove(move, { ...ruling.mod, posts: ruling.posts, boards: ruling.boards, here: ruling.thread })
+      : ruling.boss ? withPlace(repairBossMove(withBoards(move, ruling.boards), ruling.boss), move, ruling.thread) : { move: null, trims: [], dropped: { path: 'move', predicate: 'bank' } };
   trims.push(...repaired.trims.map((t) => ({ ...t, path: `request.${t.path}` })));
   // The line a move lands with is posted by itself, with no post offered to quote; one that was only a quote leaves the speaker's stock line.
   const line = repaired.move?.line;
@@ -434,7 +390,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
     ? [`Boards your moves may name, each by its address and its id: ${[...f.boards].sort((a, b) => (a.slug < b.slug ? -1 : 1)).slice(0, REFERENCE_MOST.boards).map((b) => `${clip(b.slug, 60)} (${b.id})`).join('; ')}. A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`]
     : [];
   const group = kinds.includes('conferGroup') && f.office === 'mod'
-    ? [`A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(f)}. Its params: character (their name, as the thread shows it above a post or in a tag), group (a key) and board (one of your beat); no predicate, param or band. It is dropped, and the request passes on, if the character cannot be chosen.`]
+    ? [`A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(f)}. Its params: character (the name of one who wrote a post you are shown, as it stands above the post; one who is only tagged cannot be named), group (a key) and board (one of your beat); no predicate, param or band. It is dropped, and the request passes on, if the character cannot be chosen.`]
     : [];
   // What each kind needs, in the catalog's own field names (`fieldsOf`): the flat params write every field, so one a kind does not use is written blank, and an optional one blank is left out.
   const ids = 'A board is named by its id, as you were shown it; a field the kind does not use is written blank.';

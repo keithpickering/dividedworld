@@ -288,7 +288,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
       }
       const moveContext = (): ModMoveContext => ({
         allowance: standing.allowance, beat: standing.beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours,
-        threadBoards: new Map([[v.thread.toLowerCase(), v.board.id.toLowerCase()]]), here: v.thread,
+        threadBoards: new Map([[v.thread.toLowerCase(), v.board.id.toLowerCase()]]), here: v.thread, posts: heard.read.posts, boards: standing.beat,
         ...(groups ? { groups: groups.facts } : {}),
       });
       const input = (): FilingInput => ({

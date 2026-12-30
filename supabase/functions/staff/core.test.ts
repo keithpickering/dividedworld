@@ -598,10 +598,10 @@ test('the database failing before anything is read fails the run loudly, and a b
 /* ---- a filing's move may confer a group (member groups plan, Task 13) ---- */
 
 const WHO = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
-const confer = (over: Record<string, unknown> = {}) => ({ kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', ...over });
+const confer = (over: Record<string, unknown> = {}) => ({ kind: 'conferGroup', params: { character: 'Bob', group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', ...over });
 
 test('a filing whose answer carries a conferGroup queues it with the apology demand, spends one allowance, and files', async () => {
-  const d = fakeDb({ visits: [due(V1, P1)] });
+  const d = fakeDb({ visits: [due(V1, P1)], extras: { post: { author: WHO } } });
   const m = fakeModels(() => ({ words: 'Cool off.', move: confer({ demand: { kind: 'postsOnBoard', params: {} } }) }));
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
@@ -610,6 +610,27 @@ test('a filing whose answer carries a conferGroup queues it with the apology dem
   assert.equal(d.state.moves.length, 1);
   assert.equal(d.state.allowance.get(MON), 1);
   assert.deepEqual(d.of('file_visit'), [{ visit_act: V1, line: 'Cool off.' }]);
+});
+
+/** What a prompt shows, by its pattern; one it does not show fails the test there. */
+const shownIn = (text: string, pattern: RegExp): string => {
+  const m = pattern.exec(text);
+  assert.ok(m, `the prompt shows ${pattern}: ${text}`);
+  return m[1]!;
+};
+/** A punishment as a model could write it: every value is taken out of the prompt it was sent. */
+const shownPunishment = ({ system, messages: [asked] }: ChatRequest) => confer({ params: {
+  character: shownIn(asked!.content, /^(Bob[^\n]*?) \[post #1\]/m), group: shownIn(system, /named by its key: (\w+) \(/), board: shownIn(system, /board \(one of your beat: (Games) \(/),
+} });
+
+test('a filing\'s conferGroup names its character and its board as the prompt shows them, and the ids are what is queued, with either voice (#2912)', async () => {
+  for (const voice of ['chat', 'oldVoice'] as const) {
+    const d = fakeDb({ visits: [due(V1, P1)], extras: { post: { author: WHO } } });
+    const m = fakeModels((r) => ({ words: 'Cool off.', move: shownPunishment(r) }));
+    await run(d, m, withVoice(MON, voice));
+    assert.ok(!(m.chats[0]!.system + m.chats[0]!.messages[0]!.content).includes(WHO), 'no id of the character is shown');
+    assert.deepEqual(d.of('apply_mod_move').map((c) => c.move.params), [{ character: WHO, group: 'trial', board: GAMES }], `${voice}: ${JSON.stringify(d.state.records)}`);
+  }
 });
 
 test('a filing by a Mod with no allowance drops the conferGroup, reads no groups, and still files', async () => {
@@ -626,7 +647,7 @@ test('the groups are read once per Mod per run, and again after a move is queued
   const quiet = fakeDb({ visits: [due(V1, P1), due(V2, P2)] });
   await run(quiet, fakeModels(() => ({ words: 'Fine.' })));
   assert.equal(quiet.count('mod_group_context'), 1);
-  const moved = fakeDb({ visits: [due(V1, P1), due(V2, P2)] });
+  const moved = fakeDb({ visits: [due(V1, P1), due(V2, P2)], extras: { post: { author: WHO } } });
   await run(moved, fakeModels(() => ({ words: 'Cool off.', move: confer() })));
   assert.equal(moved.count('mod_group_context'), 2, 'a queued move holds its character, so the next filing reads again');
 });

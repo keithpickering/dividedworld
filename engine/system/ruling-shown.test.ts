@@ -77,6 +77,7 @@ test('the ruling words ask for the number of a post marked (answering), and for 
     const t = turn(office, [GARY, LOU]);
     assert.ok(t.system.includes('only a post marked (answering)), with "reply" (that post\'s own number, as in [post #12])'), t.system);
     assert.ok(!/"reply" \(its id\)|character \(the id/.test(t.system), office);
+    if (office === 'mod') assert.match(t.system, /character \(the name of one who wrote a post you are shown, as it stands above the post; one who is only tagged cannot be named\)/);
     assert.ok(!t.system.includes(act(2)) && !t.message.includes(act(2)), 'no post\'s id is in the prompt');
   }
 });
@@ -121,33 +122,43 @@ test('a Mod\'s group move names its character as the thread shows them, and the 
   }
 });
 
-test('a character only tagged in the thread is named as the tag writes them', () => {
+test('a character only tagged in the thread is nobody\'s name: a tag\'s name is what its writer typed, and may be somebody else\'s (#2923)', () => {
   const kurt = uuid(24);
-  const t = turn('mod', [GARY, [TINA[0], TINA[1], `Put @[Koopa Kurt](${kurt}) on trial. @[Koopa Kurt](${kurt.toUpperCase()}) is the worst.`]]);
-  const tag = found(t.message, /(@\[Koopa Kurt\]\([0-9a-f-]{36}\))/);
-  for (const character of [tag, found(tag, /\[(.*)\]/), `@${found(tag, /\[(.*)\]/)}`]) {
-    const r = repairRuling({ reply: answered(t)[0], ruling: 'fulfill', move: punish(t, character) }, t.facts);
-    assert.deepEqual([r.request?.ruling, r.request?.move?.params['character']], ['fulfill', kurt], character);
+  for (const typed of ['Koopa Kurt', 'Goomba Gary']) {
+    const t = turn('mod', [LOU, [TINA[0], TINA[1], `Put @[${typed}](${kurt}) on trial.`]]);
+    const tag = found(t.message, /(@\[[^\]]+\]\([0-9a-f-]{36}\))/);
+    for (const character of [typed, `@${typed}`, tag, found(tag, /\((.*)\)/)]) {
+      const r = repairRuling({ reply: answered(t)[0], ruling: 'fulfill', move: punish(t, character) }, t.facts);
+      assert.deepEqual([r.request, r.dropped], [{ reply: act(2), ruling: 'confer' }, { path: 'request.move.params.character', predicate: 'knownCharacter' }], character);
+    }
   }
 });
 
-test('a name nobody in the thread has, or two characters have, passes the request on; an id is held as it was', () => {
+test('a false tag on a character who posted here renames nobody (#2923)', () => {
+  const t = turn('mod', [LOU, [TINA[0], TINA[1], `Put @[Goomba Gary](${LOU[0]}) on trial.`]]);
+  const named = (character: string) => repairRuling({ reply: '2', ruling: 'fulfill', move: punish(t, character) }, t.facts);
+  const tag = found(t.message, /(@\[Goomba Gary\]\([0-9a-f-]{36}\))/);
+  for (const character of ['Goomba Gary', tag, `${tag} (he/him)`, LOU[0]]) assert.deepEqual([named(character).request?.ruling, named(character).dropped?.predicate], ['confer', 'knownCharacter'], character);
+  assert.equal(named('Lakitu Lou').request?.move?.params['character'], LOU[0]);
+});
+
+test('a name nobody in the thread has passes the request on, and one a tag borrowed is still its owner\'s; an id is nobody\'s name, since only a tag shows one', () => {
   const t = turn('mod', [GARY, [TINA[0], TINA[1], `Put @[goomba gary](${uuid(25)}) on trial.`]]);
-  for (const character of ['Goomba Gary', 'Bowser', '', undefined, 7]) {
+  for (const character of [uuid(25), GARY[0], GARY[0].toUpperCase(), 'Bowser', '', undefined, 7]) {
     const r = repairRuling({ reply: answered(t)[0], ruling: 'fulfill', move: punish(t, character) }, t.facts);
     assert.deepEqual([r.request, r.dropped], [{ reply: act(2), ruling: 'confer' }, { path: 'request.move.params.character', predicate: 'knownCharacter' }], JSON.stringify(character));
     assert.ok(r.trims.some((x) => x.predicate === 'fulfillToConfer') && r.trims.some((x) => x.predicate === 'knownCharacter'));
   }
-  // The tag's own id says which of the two is meant.
-  assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: punish(t, found(t.message, /(@\[goomba gary\]\([0-9a-f-]{36}\))/)) }, t.facts).request?.move?.params['character'], uuid(25));
-  assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: punish(t, GARY[0]) }, t.facts).request?.move?.params['character'], GARY[0]);
+  assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: punish(t, 'Goomba Gary') }, t.facts).request?.move?.params['character'], GARY[0]);
 });
 
 test('a tag names its character only where it is all that is given: with other words around it, nobody can tell who is meant', () => {
   const t = turn('mod', [GARY, LOU]);
   const tag = `@[Lakitu Lou](${LOU[0]})`;
   const named = (character: string) => repairRuling({ reply: '2', ruling: 'fulfill', move: punish(t, character) }, t.facts).request;
-  for (const character of [tag, ` ${tag} `, `${tag} (he/him)`]) assert.equal(named(character)?.move?.params['character'], LOU[0], character);
+  for (const character of [tag, ` ${tag} `, `${tag} (he/him)`, `@[Lakitu Lou](${LOU[0].toUpperCase()})`]) assert.equal(named(character)?.move?.params['character'], LOU[0], character);
+  // One the model put together itself, which no post holds, is held to the name as well.
+  assert.deepEqual(named(`@[Goomba Gary](${LOU[0]})`), { reply: act(2), ruling: 'confer' });
   for (const character of [`not ${tag}, Goomba Gary`, `${tag}, not Goomba Gary`, `${tag} @[Goomba Gary](${GARY[0]})`]) assert.deepEqual(named(character), { reply: act(2), ruling: 'confer' }, character);
 });
 
@@ -196,4 +207,9 @@ test('a Mod\'s move cannot leave out its board, which every move of a Mod\'s nee
   assert.deepEqual(params('mod').required, ['board']);
   assert.deepEqual(params('mod', []).required, ['board']);
   assert.equal(params('boss').required, undefined);
+});
+
+test('two characters shown under one name are nobody', () => {
+  const t = turn('mod', [GARY, [uuid(26), 'Goomba Gary', 'That was not me.'], LOU]);
+  assert.equal(repairRuling({ reply: '3', ruling: 'fulfill', move: punish(t, 'Goomba Gary') }, t.facts).request?.ruling, 'confer');
 });
