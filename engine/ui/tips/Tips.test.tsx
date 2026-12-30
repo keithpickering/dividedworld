@@ -297,12 +297,14 @@ describe('the spotlight', () => {
     const more = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-tips-words') ? need : 0; });
     const room = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-tips-words') ? 200 : 0; });
     try {
-      open(signedIn(), <Wants tip="grid" />);
-      const box = await screen.findByRole('dialog');
+      const step = (n: number) => ({ group: 'tour', step: { n, of: 2 } });
+      const view = open(signedIn(), <><Wants tip="tour-plate" options={step(1)} /><Wants tip="tour-orbs" options={step(2)} /></>);
+      const box = await screen.findByRole('dialog', { name: 'Title of tour-plate' });
+      expect(box, 'the panel takes focus without being a stop').toHaveAttribute('tabindex', '-1');
       const words = box.querySelector<HTMLElement>('.kb-tips-words')!;
       expect(words).toHaveAttribute('tabindex', '0');
-      expect(within(box).getByRole('group', { name: 'Title of grid' }), 'named, so a reader who tabs to it hears what it is').toBe(words);
-      expect(within(words).getByRole('heading', { name: 'Title of grid' })).toBeInTheDocument();
+      expect(within(box).getByRole('group', { name: 'Title of tour-plate' }), 'named, so a reader who tabs to it hears what it is').toBe(words);
+      expect(within(words).getByRole('heading', { name: 'Title of tour-plate' })).toBeInTheDocument();
       expect(within(words).queryByRole('button')).toBeNull();
       expect(within(box).getByRole('button', { name: 'Got it' })).toHaveFocus();
       /* The text is made smaller, or the window taller: nothing is left to scroll, and Tab no longer stops there. */
@@ -313,6 +315,16 @@ describe('the spotlight', () => {
       act(() => { for (const w of of) w.told(); });
       expect(words).not.toHaveAttribute('tabindex');
       expect(within(box).queryByRole('group')).toBeNull();
+      /* The next step's words are measured and watched as the first's were, and the first's are let go. */
+      need = 400;
+      await userEvent.click(within(box).getByRole('button', { name: 'Got it' }));
+      const next = await screen.findByRole('dialog', { name: 'Title of tour-orbs' });
+      expect(within(next).getByRole('group', { name: 'Title of tour-orbs' })).toHaveAttribute('tabindex', '0');
+      expect(of.every((w) => w.on.length === 0)).toBe(true);
+      const later = watched.filter((w) => w.on.includes(next.querySelector('.kb-tips-words')!));
+      expect(later.length).toBeGreaterThan(0);
+      view.unmount();
+      expect(later.every((w) => w.on.length === 0)).toBe(true);
     } finally { more.mockRestore(); room.mockRestore(); vi.unstubAllGlobals(); }
   });
 
