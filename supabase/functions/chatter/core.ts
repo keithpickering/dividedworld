@@ -117,7 +117,7 @@ import {
   type PoolSignals,
 } from '../../../engine/system/pool.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
-import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, TransportError, said, type Db } from '../_shared/rpc.ts';
 import type { Broadcast } from '../_shared/broadcast.ts';
 import { sprungLive } from '../_shared/live.ts';
 import type { QuotablePost } from '../../../engine/system/quotes.ts';
@@ -249,7 +249,7 @@ interface WallsRead {
 const WALLS_OFFERED = 3;
 
 export const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
-export const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
+export { said };
 
 /** Errors that are facts about the ledger or the transport to the database, not about one pick: thrown, stopping the run. */
 export const stopsTheRun = (e: unknown): boolean => e instanceof LedgerWriteFailed || e instanceof TransportError;
