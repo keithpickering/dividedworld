@@ -81,5 +81,5 @@ The longest took 9 seconds. A player waiting on a report has 45.
 - **The meeting's successor asked alone was not asked again, and keeps its cap of 1,000.** In the staff meeting trial it took 225 tokens at most on the Boss's models and 353 at most on the light one.
 - No prompt here had memory, notes or a career in it, as a Mod's on the board may. The prompts there are longer, and so may the thinking be.
 
-The cases were committed before the first call. Every answer is in `answers.md`, beside this file. `npm run caps` asks
-them again, and `npm run caps -- --was` at the old caps.
+The cases were committed before the first call. Every answer is in `answers.md`, beside this file.
+`npm run caps -- --run <name>` asks them again, and `npm run caps -- --was --run <name>` at the old caps.
