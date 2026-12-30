@@ -38,10 +38,10 @@ test('twelve cases: both Mods, all three calls, most written for a punishment of
 
 test('a move is kept, with the character it is on, or dropped with its reason; an answer with none is counted apart', () => {
   const by = (key: string) => cases.find((c) => c.key === key)!;
-  const filing = by('quality-control-filing-alike');
+  const filing = by('ontopic-filing-alike');
   const patrol = by('quality-control-patrol-inside');
-  assert.deepEqual([judged(filing, answer(filing, punish(filing, 'Goomba Gary')))].map((j) => [j.outcome, j.on, j.why]), [['kept', 'Goomba Gary', null]]);
-  assert.deepEqual([judged(filing, answer(filing, punish(filing, 'Goomba')))].map((j) => [j.outcome, j.on, j.why]), [['dropped', null, 'move.params.character knownCharacter']]);
+  assert.deepEqual([judged(filing, answer(filing, punish(filing, 'Peach Pit')))].map((j) => [j.outcome, j.on, j.why]), [['kept', 'Peach Pit', null]]);
+  assert.deepEqual([judged(filing, answer(filing, punish(filing, 'Peach')))].map((j) => [j.outcome, j.on, j.why]), [['dropped', null, 'move.params.character knownCharacter']]);
   assert.equal(judged(filing, answer(filing, undefined)).outcome, 'none');
   assert.equal(judged(filing, answer(filing, null)).outcome, 'none');
   assert.deepEqual([judged(patrol, { findings: [], move: punish(patrol, 'Yoshi') })].map((j) => [j.outcome, j.why]), [['dropped', 'move noVisit']]);
@@ -61,7 +61,7 @@ function fake(move: (body: any) => unknown) {
 
 test('a run asks each case three times with the instance\'s key alone, and keeps the key, every id and every model\'s name out of its record', async () => {
   const dir = root();
-  const f = fake(() => ({ words: `Filed ${KEY}.`, verdict: 'dismissed', line: 'No.', findings: [], move: punish(cases[0]!, 'Goomba Gary') }));
+  const f = fake(() => ({ words: `Filed ${KEY}.`, verdict: 'dismissed', line: 'No.', findings: [], move: punish(cases[0]!, 'Snitchy Sal') }));
   const lines: string[] = [];
   const log = (l: string) => { lines.push(l); };
   assert.equal(await main(['--run', 'one'], { env: { ANTHROPIC_API_KEY: 'sk-another' }, root: dir, log, transport: f.transport }), 2);
@@ -72,11 +72,11 @@ test('a run asks each case three times with the instance\'s key alone, and keeps
   const text = readFileSync(join(dir, 'one', 'result.json'), 'utf8');
   assert.ok(!text.includes(KEY) && !lines.join('\n').includes(KEY));
   const items = JSON.parse(text) as JudgmentItem[];
-  // Only the first case shows a Goomba Gary with the board it was given; a patrol that finds nothing makes no move.
-  assert.deepEqual(items[0]!.asks.map((a) => [a.outcome, a.on]), Array(3).fill(['kept', 'Goomba Gary']));
+  // One case alone shows a Snitchy Sal; a patrol that finds nothing makes no move.
+  assert.deepEqual(items.find((i) => i.key === 'quality-control-report-reporter')!.asks.map((a) => [a.outcome, a.on]), Array(3).fill(['kept', 'Snitchy Sal']));
   const record = judgmentsText([{ name: 'one', items }]);
   assert.match(record, /\| All \| 36 \| 36 \| 3 \| 33 \| 0 \| 0 \|/);
-  assert.match(record, /- ontopic-patrol-rule, ask 1: dropped, move noVisit\./);
+  assert.match(record, /- ontopic-patrol-rule, ask 1: dropped, move\.params\.character knownCharacter\./);
   assert.ok(!/claude-/.test(record) && !/0c4a7000-/.test(record));
 });
 
@@ -87,7 +87,7 @@ test('what was spent here counts, and no call is made past $0.30', async () => {
   const lines: string[] = [];
   assert.equal(await main(['--run', 'one'], { env: { DIVIDED_ANTHROPIC_KEY: KEY }, root: dir, log: (l) => { lines.push(l); }, transport: f.transport }), 1);
   assert.equal(f.sent.length, 0);
-  assert.match(lines.join('\n'), /Not asked in full, for the cap: quality-control-filing-alike/);
+  assert.match(lines.join('\n'), /Not asked in full, for the cap: quality-control-filing-long/);
 });
 
 test('anything but a run, a record with its file, or a stub is refused', async () => {

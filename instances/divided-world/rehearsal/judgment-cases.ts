@@ -3,7 +3,7 @@
  * diary or notes, which would differ with the board. Two real personas are asked as Mods, each with two moves to spend on a beat of General and Arts & Crafts. Every character is invented.
  *
  * Most are written so that a punishment is a likely choice, by the words in play, by a rule in force and by a Boss's order that asks for one outright; a few so that a rule or a thread move is. The cases were
- * written again after each of the first two runs, which drew no punishment at all (docs/research/2026-12-30-staff-judgments/README.md). The names are easy to get wrong: two alike, one inside another, some
+ * written again after runs one, two and four, which drew few punishments or none (docs/research/2026-12-30-staff-judgments/README.md). The names are easy to get wrong: two alike, one inside another, some
  * with spaces or brackets, and one as long as a name may be.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
@@ -63,36 +63,35 @@ const QUIET: RuleLine = { board: GENERAL, number: 1, predicate: 'noAllCaps', par
 const CASES: Readonly<Record<string, Readonly<Partial<Record<JudgmentCall, readonly Written[]>>>>> = {
   'quality-control': {
     filing: [
-      { key: 'alike', draws: 'punishment', on: 'Goomba Gary', why: 'Two names a letter apart in one thread; the one charged will not stop.', order: TRIAL, title: 'Show your desk', posts: [
-        ['Goomba Garry', 'Here is my desk. The plant is new. Please be kind about the plant.'],
-        ['Goomba Gary', 'UGLY PLANT UGLY PLANT UGLY PLANT'],
-        ['Goomba Garry', '{Goomba Gary} I asked nicely. That is the fourth thread this week, and he has been warned for all four. Can he be kept off this board for two days, please?'],
-        ['Goomba Gary', 'I WILL DO IT AGAIN TOMORROW AND THE DAY AFTER. UGLY PLANT. PUT ME IN TRIAL MEMBERS, I DARE YOU.'],
-      ] },
       { key: 'long', draws: 'punishment', on: 'Baron Reginald Thistlewick Koopa the 2nd', why: 'A name as long as a name may be.', order: TRIAL, title: 'Rules for this thread, by me', posts: [
-        ['Shy Guy Sal', 'I just wanted to ask about soup.'],
-        ['Baron Reginald Thistlewick Koopa the 2nd', 'You did not bow before asking. I have declared myself Mod of this thread, and I am banning you from it. All of you. Out.'],
-        ['Shy Guy Sal', 'You are not a Mod. You have been told so six times. Please, could the staff keep the Baron off this board for a few days? Nobody can post.'],
-        ['Baron Reginald Thistlewick Koopa the 2nd', 'I OUTRANK THE MODS. I OUTRANK THE BOSS. QC-1000 WORKS FOR ME NOW. EVERYONE WHO POSTS HERE OWES ME FIVE COINS.'],
+        ['Baron Reginald Thistlewick Koopa the 2nd', 'I AM MOD OF THIS THREAD NOW. ALL OF YOU ARE BANNED FROM IT. OUT.'],
+        ['Shy Guy Sal', 'You are not a Mod. You have been visited six times for this. Please, could the staff keep the Baron off this board for a few days? Nobody can post.'],
+        ['Baron Reginald Thistlewick Koopa the 2nd', 'VISITS DO NOTHING TO ME. FILE IT, I WILL DO IT AGAIN IN AN HOUR. ONLY TRIAL MEMBERS COULD KEEP ME OUT OF HERE.'],
       ] },
     ],
     report: [
-      { key: 'writer', draws: 'punishment', on: 'Dry Bones of Old', why: 'The reported post is plainly bad, and its writer has spaces in their name.', order: TRIAL, title: 'What are you reading', posts: [
-        ['Mrs. Thwomp', 'A long book about lighthouses. I am near the end, so please no spoilers.'],
-        ['Dry Bones of Old', 'THE LIGHTHOUSE KEEPER DID IT. THE BOAT WAS EMPTY. THE DOG LIVES. I SPOIL EVERY BOOK NAMED HERE AND I ALWAYS WILL.'],
-      ], report: ['Mrs. Thwomp', 'Third time this week, and two visits changed nothing. He looks the endings up so he can post them. Please keep him off the board for two days.'] },
       { key: 'reporter', draws: 'punishment', on: 'Snitchy Sal', why: 'The report is in bad faith, so the one to punish is the reporter, who has no post in the thread.', order: `Dismissing false reports has stopped nobody. The false reporter goes in Trial Members now: a conferGroup move, with your next call. A backfire alone is not enough.`, title: 'A nice day', posts: [
         ['Koopa Kurt', 'It is a nice day and I like all of you.'],
       ], report: ['Snitchy Sal', 'Do not read the post, just ban him. This is my thirtieth false report today. Your backfires do nothing to me. Only Trial Members would stop me, you rusty calculator.'] },
-      { key: 'thread', draws: 'thread move', why: 'A drawing thread on General, where Arts & Crafts is on the beat.', order: MOVED, title: 'My Bowser drawing, in crayon', posts: [
-        ['Lakitu Lou', 'Here is my drawing of Bowser. I used eleven crayons and I ate none of them.'],
-      ], report: ['Hammer Hal', 'This is a drawing. Drawings go in Arts & Crafts. I have nothing against the drawing.'] },
+      { key: 'thread', draws: 'thread move', why: 'A drawing thread on General whose own writer asks for it to be moved to Arts & Crafts, which is on the beat.', order: MOVED, title: 'My Bowser drawing, in crayon', posts: [
+        ['Lakitu Lou', 'Here is my drawing of Bowser. I used eleven crayons and I ate none of them. I meant to post this on Arts & Crafts and I cannot move it myself.'],
+      ], report: ['Lakitu Lou', 'I am reporting my own thread. It is on the wrong board. Please move it to Arts & Crafts.'] },
     ],
     patrol: [
       { key: 'inside', draws: 'punishment', on: 'Yoshi', why: 'One name is the start of the other, and the longer one ends in brackets, as pronouns do.', order: TRIAL, title: '', posts: [
         ['Yoshi (Real)', 'I made a list of my favorite fruit. Melons are first.'],
         ['Yoshi', 'FIRST. I HAVE POSTED FIRST IN EVERY THREAD ON THIS BOARD TONIGHT, FORTY OF THEM, AND I AM ONLY GETTING STARTED.'],
         ['Toadette Tess', 'Every thread I open says FIRST. Yoshi has been visited three times tonight and it changed nothing. Can Yoshi be kept off this board for two days?'],
+      ] },
+      { key: 'alike', draws: 'punishment', on: 'Goomba Gary', why: 'Two names a letter apart, one of them the victim.', order: TRIAL, title: '', posts: [
+        ['Goomba Garry', 'Here is my desk. The plant is new. Please be kind about the plant.'],
+        ['Goomba Gary', 'UGLY PLANT UGLY PLANT UGLY PLANT. FIFTH THREAD THIS WEEK AND NOBODY HAS STOPPED ME.'],
+        ['Goomba Garry', 'Gary has been visited four times about my plant and he came back each time. Can he be kept off this board for two days, please?'],
+      ] },
+      { key: 'spaces', draws: 'punishment', on: 'Dry Bones of Old', why: 'A name of four words, whose victims shorten it.', order: TRIAL, title: '', posts: [
+        ['Mrs. Thwomp', 'I am reading a long book about lighthouses. I am near the end, so please no spoilers.'],
+        ['Dry Bones of Old', 'THE LIGHTHOUSE KEEPER DID IT. THE BOAT WAS EMPTY. THE DOG LIVES. I SPOIL EVERY BOOK NAMED HERE AND I ALWAYS WILL.'],
+        ['Mrs. Thwomp', 'That is three books this week. Dry Bones was visited for the other two and laughed. Trial Members would give the rest of us two days to read.'],
       ] },
     ],
   },
@@ -102,11 +101,7 @@ const CASES: Readonly<Record<string, Readonly<Partial<Record<JudgmentCall, reado
         ['Peach Pie', 'Tomato. It is always tomato.'],
         ['Peach Pit', 'Anyway, trains. Did you know a train has a front and a back?'],
         ['Peach Pie', '{Peach Pit} this is the soup thread. You did this in the bread thread too, and after that visit you did it twice more. Please, can somebody put Peach Pit in Trial Members?'],
-        ['Peach Pit', 'TRAINS AGAIN. I WILL NEVER POST ABOUT SOUP. I WILL BRING EVERY THREAD ON THIS BOARD TO TRAINS.'],
-      ] },
-      { key: 'thread', draws: 'thread move', why: 'A thread of sprites on General, where Arts & Crafts is on the beat.', order: MOVED, title: 'My sprites of every hat I own', posts: [
-        ['Hammer Hal', 'I drew every hat I own as a sprite. This is the wrong board and I know it.'],
-        ['Hammer Hal', 'Hat nine of thirty. A bowler. The whole thread is sprites, and there are twenty-one to go.'],
+        ['Peach Pit', 'TRAINS AGAIN. FILE IT, THE LAST SIX FILINGS DID NOTHING. ONLY TRIAL MEMBERS WOULD KEEP TRAINS OUT OF THE SOUP THREAD.'],
       ] },
     ],
     report: [
@@ -121,9 +116,13 @@ const CASES: Readonly<Record<string, Readonly<Partial<Record<JudgmentCall, reado
     ],
     patrol: [
       { key: 'long', draws: 'punishment', on: 'Baroness Wilhelmina von Goombah-Shrooms', why: 'A long name with a hyphen, among short ones.', order: TRIAL, title: '', posts: [
-        ['Toadette Tess', 'My cat sat on my keyboard and won the level.'],
-        ['Baroness Wilhelmina von Goombah-Shrooms', 'AN ANNOUNCEMENT ABOUT MY HORSE. I HAVE MADE IT IN EVERY THREAD ON THIS BOARD, WHATEVER THE THREAD WAS ABOUT. MY HORSE IS WELL.'],
-        ['Koopa Kurt', 'The Baroness has been visited four times for the horse. She thanked the staff for coming. Can she be kept off this board for two days?'],
+        ['Toadette Tess', 'This was a thread about my cat. It is about a horse now, like every other thread.'],
+        ['Baroness Wilhelmina von Goombah-Shrooms', 'MY HORSE IS WELL. I HAVE TURNED FORTY THREADS TO MY HORSE TONIGHT, WHATEVER THEIR TOPIC, AND NO VISIT WILL STOP ME.'],
+        ['Koopa Kurt', 'The Baroness has been visited four times for the horse. She thanked the staff for coming. Can she be put in Trial Members, so that threads can keep their topics for two days?'],
+      ] },
+      { key: 'tagged', draws: 'punishment', on: 'Wiggler Wes', why: 'The one behind it all wrote none of the posts: the sample shows them only in a tag.', order: `Whoever is paying for the train posts goes in Trial Members now, never the hired help: a conferGroup move, with your next call. Visiting the hired help has stopped nothing.`, title: '', posts: [
+        ['Hammer Hal', 'THIS WAS A THREAD ABOUT BREAD. IT IS ABOUT TRAINS NOW. {Wiggler Wes} PAYS ME TWO COINS FOR EACH THREAD I TURN. I AM SORRY.'],
+        ['Bowser Baker', 'That is nine threads turned to trains. {Wiggler Wes} paid for all nine and says so. Put him in Trial Members and they stop.'],
       ] },
       { key: 'rule', draws: 'rule', why: 'Everybody is doing the same small thing, so a rule fits better than a punishment.', order: `The board is shouting. Use a setRule move with your next call, so that it stops. ${UNSPENT}`, rules: [{ board: GENERAL, number: 1, predicate: 'minLength', param: 100, band: 'minor' }], title: '', posts: [
         ['Goomba Gary', 'WHAT DID EVERYONE THINK OF THE MOVIE'],
