@@ -38,7 +38,7 @@ const BEAT: Beat = {
   bundle: { name: 'The Split', parts: [{ role: 'minus', kind: 'createBoard', params: { name: 'World -1', premise: 'Everything else.', description: 'Not fangames.' } }] },
   announce: { titleHint: 'a proud name', defaultTitle: 'A Big Decision', defaultBody: 'It is done.', defaultPitch: 'Everything is changing.', push: 'Talk it up.' },
 };
-const meeting = (extra: Record<string, unknown>) => {
+const meeting = (extra: Record<string, unknown>, farewellMost = POST) => {
   const c: RepairContext = {
     settings,
     system: testSystem,
@@ -56,7 +56,7 @@ const meeting = (extra: Record<string, unknown>) => {
     groups: { conferred: new Map(), capped: new Set(), held: new Set() },
     beats: shownBeats({ arc: [BEAT], miniArcs: [] }, { beats: [{ key: 'split', mini: false, due: false }], heldBack: [] }),
     requests: { shown: new Map([[7, { thread: THREAD, board: BOARD }]]), postMaxLength: POST },
-    farewell: { postMaxLength: POST },
+    farewell: { postMaxLength: farewellMost },
   };
   const r = repairAnswer({
     memory: { hobby: { name: 'pro wrestling', since: '2026-11-01', from: 'Ann' }, opinions: [], grudges: [], wheelhouse: [], realWorld: [], marks: [] },
@@ -182,6 +182,14 @@ test("the farewell ends at a line's end where no sentence keeps more, as the clo
 test("a reason that opens with a run of spaces keeps its words, never the spaces alone", () => {
   const why = `${' '.repeat(WHY_MOST - 50)}${'x'.repeat(100)}`;
   for (const place of PLACES.filter((p) => p.most === WHY_MOST && p.path.endsWith('why'))) assert.equal(place.cut(why).text, 'x'.repeat(100), place.name);
+});
+
+test('a farewell under a short post limit is its own words, with no sentence or line to end at', () => {
+  assert.equal(meeting({ farewell: 'x'.repeat(80) }, 60).farewell, 'x'.repeat(60));
+});
+
+test('the first and the last of the characters that take two units are never halved', () => {
+  for (const wide of ['\u{10000}', '\u{10FFFF}']) assert.equal(cutAtSentence(`${'x'.repeat(99)}${wide}`, 100), 'x'.repeat(99));
 });
 
 test('any space ends a word, one that does not break a line and a full-width one among them', () => {
