@@ -170,7 +170,7 @@ const whyRule: Rule = { type: 'string', maxLength: WHY_MOST, minLength: 1 };
 const PITCH_FIELDS = ['staff', 'board', 'subject', 'interest', 'source'] as const;
 
 /** The kinds of move a request may be granted at a meeting now: those a request may carry, but for the ones the Boss holds back. */
-const grantedKinds = (heldBack: readonly string[] = []): readonly string[] => requestKinds('boss').filter((k) => !heldBack.includes(k));
+const grantedKinds = (heldBack: readonly string[] | undefined): readonly string[] => requestKinds('boss').filter((k) => !heldBack?.includes(k));
 
 /** What each kind a request may carry is asked for, in the prompt's words. */
 const REQUEST_PARAM_WORDS: Readonly<Record<string, string>> = {
@@ -1349,9 +1349,9 @@ function threadsNamed(given: string, { shown, threads = [] }: RequestsAsked): re
   const byId = all.filter((t) => text.includes(t.id));
   if (byId.length) return byId.map((t) => t.id);
   const bare = (s: string): string => s.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
-  const exact = all.filter(({ title }) => title !== '' && title === text);
+  const exact = all.filter(({ title }) => title === text);
   if (exact.length) return exact.map((t) => t.id);
-  const byTitle = all.filter(({ title }) => title !== '' && ((bare(title) !== '' && bare(title) === bare(text)) || (title.length >= TITLE_INSIDE_LEAST && text.includes(title))));
+  const byTitle = all.filter(({ title }) => (bare(title) !== '' && bare(title) === bare(text)) || (title.length >= TITLE_INSIDE_LEAST && text.includes(title)));
   const longest = Math.max(...byTitle.map((t) => t.title.length));
   if (byTitle.length) return byTitle.filter((t) => t.title.length === longest).map((t) => t.id);
   const number = /\brequest #?(\d+)\b|^#?(\d+)$/.exec(text);

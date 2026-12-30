@@ -1907,6 +1907,20 @@ test('a fulfill\'s move names its own request\'s thread only: another shown requ
   assert.ok(own.ok && own.requests.map((r) => r.ruling).join() === 'fulfill,fulfill', JSON.stringify(own));
 });
 
+test('a granted move lasts no longer than the instance\'s most days, where the phase would allow more', () => {
+  const rename = { kind: 'renameBoard', params: { board: BOARD, thread: '', into: '', name: 'The Lounge', premise: 'Where people lounge.' }, expires_in_hours: 9999, why: 'x' };
+  assert.ok(ctx().phase.numbers.moveExpiryMostDays > 1);
+  const r = repairAnswer(withRequests([grant(7, { move: rename })]), requestsCtx({ settings: { ...settings, moveExpiryMostDays: 1 } }));
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.requests[0]!.move?.expires_in_hours, 24, JSON.stringify(r));
+});
+
+test('a granted moveThread whose params are none is a refusal, and costs the meeting nothing else', () => {
+  const r = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: null, expires_in_hours: 0, why: 'x' } }), { id: 8, ruling: 'reject', line: 'No.' }]), requestsCtx());
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.requests.map((x) => [x.id, x.ruling]), [[7, 'reject'], [8, 'reject']]);
+});
+
 test('a reject that carries a move has it dropped (noMove)', () => {
   const r = repairAnswer(withRequests([grant(7, { ruling: 'reject' })]), requestsCtx());
   assert.ok(r.ok && r.requests[0]!.ruling === 'reject' && r.requests[0]!.move === null, JSON.stringify(r));

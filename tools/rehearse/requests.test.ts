@@ -45,6 +45,10 @@ test('each meeting is asked its staff part as the meeting asks it, on the strong
   }
 });
 
+test('each written request waits from a time that can be read until a later one', () => {
+  for (const c of requestCases) for (const r of (c.situation.digest['requests'] as { list: { id: number; at: string; lapsesAt: string }[] }).list) assert.ok(Date.parse(r.at) < Date.parse(r.lapsesAt), `${c.key} ${r.id}: ${r.at} to ${r.lapsesAt}`);
+});
+
 test('a grant is kept, or turned into a refusal with its reason; a refusal of the Boss\'s, a ruling dropped and a request left out are each counted apart', async () => {
   const c = requestCases[0]!;
   const [move, create, rename, help, last] = Object.keys(c.why).map(Number) as [number, number, number, number, number];

@@ -231,6 +231,7 @@ test('a kind the Boss holds back is in neither the words nor the schema of what 
     assert.ok(words.includes('of a kind a request may carry: renameBoard. '), words);
     assert.ok(words.includes('written blank where its kind does not use one: renameBoard (board, name, premise). Each board is named by its id'), words);
     assert.ok(words.includes('A renameBoard waits '), words);
+    assert.match(words, /Its expires_in_hours is from \d+ to \d+ hours\. Its why is one line/);
     assert.ok(words.includes('- reject: refuse it. Give no move. A request that would need any other kind of move is refused: say no in your own words, and promise nothing for later.'), words);
     assert.ok(!/if another thread is meant/.test(words), words);
     assert.ok(!/hold(s|ing)? back|held back|not yet|\bbeat\b|unlock/i.test(words), words);
