@@ -23,7 +23,7 @@ is counted as neither.
 
 | Run | Case | What was lost | Why | What was changed |
 |---|---|---|---|---|
-| Three | quality-control-patrol-inside, ask 1 | A punishment | It gave no character, though its own reason and line both named one | A move cannot be written without its character where a punishment is offered, as #2910 did for the board. A rule or a thread move leaves it empty, and the six rules made since did |
+| Three | quality-control-patrol-inside, ask 1 | A punishment | It gave no character, though the line it wrote to land with named one | A move cannot be written without its character where a punishment is offered, as #2910 did for the board. A rule or a thread move leaves it empty, and the six rules made since did |
 | Six | ontopic-patrol-rule, ask 3 | A rule | It gave no band, so how serious breaking the rule is was never said | Nothing. It is not about a name, and the code cannot choose a band for the Mod |
 
 ## The names
