@@ -97,6 +97,11 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   /* Set when Auth refused the sign-in because the login is barred: shown plainly, the bar's own screen, while signed out. */
   const [barred, setBarred] = useState<{ readonly until: string | null | undefined } | null>(null);
   const codeField = useRef<HTMLInputElement>(null);
+  const emailField = useRef<HTMLInputElement>(null);
+  /* Set by a press that takes the code's form away, so the keyboard goes to the address and not to the top of the page. */
+  const pressedBack = useRef(false);
+  /* The ask under way, by number: going back to the form gives it up, and its answer is then nobody's. */
+  const asking = useRef(0);
   /* The door's two quiet tells: when the form first rendered (set once), and what the hidden website field holds. A person never fills that field; the account function reads both. */
   const shownAt = useRef<number | null>(null);
   shownAt.current ??= Date.now();
@@ -112,6 +117,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   const [held, setHeld] = useState(false);
   /* Back to the form, without an address the browser kept: whoever is here now may not have typed it. */
   const toForm = () => {
+    asking.current += 1;
+    setBusy((was) => (was === 'sending' ? null : was));
     if (awaited !== null) { setEmail(''); setAwaited(null); }
     setStep('email');
     setRefusal(null);
@@ -128,14 +135,20 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
 
   /* While a link is held the screen stays: the link's panel says who is signed in, and its Continue is what moves on. */
   useEffect(() => { if (session?.account && link === null && !held) navigate(next, { replace: true }); }, [session?.account, link, held, navigate, next]);
-  useEffect(() => { if (step === 'code') codeField.current?.focus(); }, [step]);
+  /* The session's first answer draws the form, so the code's field is only there to focus once it has come. */
+  const waiting = session === null;
+  useEffect(() => {
+    if (step === 'code') codeField.current?.focus();
+    else if (pressedBack.current) emailField.current?.focus();
+    pressedBack.current = false;
+  }, [step, waiting]);
 
   const title = <PageHead title={registering ? 'Register' : 'Sign in'} />;
   if (session === null) return <div className="kb-acct" aria-busy="true" />;
   if (link === null && session.signedIn && !session.account) return <div className="kb-acct">{title}<CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
 
   /* The address is given up: nothing of it is come back to. */
-  const another = () => { forgetAsked(deviceStorage()); toForm(); };
+  const another = () => { forgetAsked(deviceStorage()); pressedBack.current = true; toForm(); };
   const leaveBar = () => { setBarred(null); another(); setCode(''); setSent(null); };
   if (barred) return <Barred until={barred.until} signedIn={false} onLeave={leaveBar} />;
 
@@ -143,11 +156,13 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
     e?.preventDefault();
     if (busy || landing.busy) return;
     /* The boxes are the email step's: a page come back to at the code, which knows neither, goes back to them for a new one. */
-    if (registering && !(ack && agreed)) toForm();
+    if (step === 'code' && registering && !(ack && agreed)) { pressedBack.current = true; toForm(); }
     if (registering && !ack) { setRefusal({ text: 'Check the box to say you are 18 or older; then ask for a code.', field: 'ack' }); return; }
     if (registering && !agreed) { setRefusal({ text: 'Check the box to agree to the code of conduct; then ask for a code.', field: 'conduct' }); return; }
     setBusy('sending');
     setRefusal(null);
+    const mine = ++asking.current;
+    const givenUp = () => asking.current !== mine;
     try {
       const who = registering && invite.trim() !== '' ? invite.trim() : null;
       const kept = next === '/' ? null : next;
@@ -158,12 +173,13 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
       if (wait > 0) {
         await new Promise((done) => { setTimeout(done, wait); });
         /* Left, for another page or for the other of the two this screen draws: that ask is not wanted now. */
-        if (!here.current || mountedAt.current !== location.path) return;
+        if (givenUp() || !here.current || mountedAt.current !== location.path) return;
         /* At least what was waited for, whatever the device's clock did meanwhile. */
         shownFor = Math.max(DOOR_MS, openFor());
       }
       const door = { shownFor, website };
       const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version, door) : api.requestCode(email.trim(), who, kept, null, door));
+      if (givenUp()) return;
       if (!r.ok) { setRefusal({ text: sentence(r.field, r.error), field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
       /* The same for every address: it says only what this browser typed. */
       noteAsked(deviceStorage(), email.trim(), api.now(), mode);
@@ -172,9 +188,9 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
       if (again) setAsked((n) => n + 1);
       setStep('code');
     } catch {
-      setRefusal({ text: NO_ANSWER, field: null });
+      if (!givenUp()) setRefusal({ text: NO_ANSWER, field: null });
     } finally {
-      setBusy(null);
+      if (!givenUp()) setBusy(null);
     }
   };
 
@@ -254,7 +270,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
               : 'No password. We email you a code and a link; either one signs you in.'}</p>
             <label className="kb-acct-row kb-acct-field">
               <span className="kb-acct-row-label">Email address</span>
-              <input className="kb-acct-input" type="email" name="email" autoComplete="email" readOnly={busy === 'sending'} value={email} onChange={(e) => setEmail(e.target.value)} {...tie('email')} />
+              <input ref={emailField} className="kb-acct-input" type="email" name="email" autoComplete="email" readOnly={busy === 'sending'} value={email} onChange={(e) => setEmail(e.target.value)} {...tie('email')} />
             </label>
             {asksInvite && (
               <label className="kb-acct-row kb-acct-field">

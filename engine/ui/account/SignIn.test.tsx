@@ -476,6 +476,42 @@ describe('coming back while a code is awaited', () => {
     expect(screen.queryByLabelText(CODE)).toBeNull();
   });
 
+  test('Use another address, pressed while a new code is being asked for, gives that ask up', async () => {
+    const w = world();
+    await askAndLeave(w);
+    open(w, 'sign-in');
+    await screen.findByLabelText(CODE);
+    let answer = () => {};
+    const real = w.fake.requestCode.bind(w.fake);
+    vi.spyOn(w.fake, 'requestCode').mockImplementationOnce(async (...args) => {
+      await new Promise<void>((done) => { answer = done; });
+      return real(...args);
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use another address' }));
+    expect(screen.getByLabelText(EMAIL)).not.toHaveAttribute('readonly');
+    await act(async () => { answer(); await new Promise((done) => { setTimeout(done, 20); }); });
+    expect(screen.queryByLabelText(CODE)).toBeNull();
+    expect(localStorage.getItem('kb-asked')).toBeNull();
+    /* And the next address is asked for as ever. */
+    await ask('other@example.test');
+    expect(await screen.findByLabelText(CODE)).toBeInTheDocument();
+  });
+
+  test('the keyboard is put in the code field on coming back, and in the address field on going back to the form', async () => {
+    const w = world();
+    await askAndLeave(w, 'register');
+    open(w, 'register');
+    expect(await screen.findByLabelText(CODE)).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+    expect(await screen.findByLabelText(EMAIL)).toHaveFocus();
+    cleanup();
+    open(w, 'register');
+    await screen.findByLabelText(CODE);
+    await userEvent.click(screen.getByRole('button', { name: 'Use another address' }));
+    expect(screen.getByLabelText(EMAIL)).toHaveFocus();
+  });
+
   test('an address whose login is barred is not come back to once its screen is left', async () => {
     const w = world();
     vi.spyOn(w.fake, 'verifyCode').mockResolvedValue({ ok: true, value: { account: false, barred: { until: null } } } as never);
