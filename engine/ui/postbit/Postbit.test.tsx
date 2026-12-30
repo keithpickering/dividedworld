@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Character, ShownTrophy } from '../data/api.ts';
 import { widthOf } from '../test-width.ts';
@@ -335,6 +335,17 @@ describe('the warn meter and BANNED (the Mod Bots design, section 9)', () => {
     unmount();
     show(person({}, { bannedUntil: new Date(START - 1000).toISOString() }));
     expect(screen.queryByText('BANNED')).toBeNull();
+  });
+
+  test('BANNED goes by itself when a ban that is not from the bar ends on an open page', () => {
+    vi.useFakeTimers();
+    try {
+      const { fake } = show(person({}, { bannedUntil: new Date(START + 3_600_000).toISOString() }));
+      expect(document.querySelector('.kb-postbit-banned')).not.toBeNull();
+      fake.clock.advance(3_601_000);
+      act(() => { vi.advanceTimersByTime(3_601_000); });
+      expect(document.querySelector('.kb-postbit-banned')).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 
   test('LOCKED OUT is on the title line while the lockout holds, with its date as visible text, and beside BANNED where both hold', () => {
