@@ -12,6 +12,8 @@ import { LoadedThread } from '../loaded.tsx';
 import { reloadPage } from '../release.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { coveredAt, coversOfBody } from './obscure.ts';
+import { stubViewport } from './cue-view-fake.ts';
+import { CUE_DELAY_MS } from './cues.ts';
 import type { CardUi, CoverProps, EffectProps } from './types.ts';
 import { ComposeUnloaded } from './unloaded.tsx';
 
@@ -25,7 +27,7 @@ const GoneCover = lazy<(p: CoverProps) => null>(gone);
 const Works = ({ children }: EffectProps) => <div data-testid="works">{children}</div>;
 
 const flags: Readonly<Record<string, Partial<CardUi>>> = {
-  covers: { Effect: Gone, coversWords: true },
+  covers: { Effect: Gone, coversWords: true, cue: { words: 'Do it', gesture: 'scrub' } },
   covers2: { Effect: Gone, coversWords: true },
   plain: { Effect: Gone },
   filler: { Effect: Gone, fillsRow: true },
@@ -35,6 +37,8 @@ const flags: Readonly<Record<string, Partial<CardUi>>> = {
   curtain: { Effect: Works, Cover: GoneCover, coversRow: true },
   opened: { Effect: Gone, Cover: ({ cover }) => <button type="button" onClick={cover.open}>open it</button>, coversRow: true },
   works: { Effect: Works },
+  holds: { Effect: Gone, drawsReactions: true, cue: { words: 'Do it', gesture: 'scrub' } },
+  cued: { Effect: Works, coversWords: true, cue: { words: 'Do it', gesture: 'scrub' } },
 };
 const rules = (key: string): CardRules => ({
   key, name: key, alignment: 'pepperoni', rarity: 'rare', reaches: ['post'], playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), lasts: { unit: 'day', count: 1 },
@@ -54,6 +58,7 @@ async function wearing(played: readonly string[], release = false) {
   const { thread } = fake.seed.thread('general', spritey, 'A thread', 'post one');
   const post = fake.seed.post(thread, pipe, 'post two [url=https://x.test/]a link[/url]');
   fake.seed.post(thread, spritey, 'post three');
+  fake.seed.react(other, spritey, post, 'fire');
   fake.signInAs(me);
   const plays = played.map((card) => fake.seed.card(spritey, post, card));
   if (release) for (const p of plays) await fake.releaseEffect(p);
@@ -167,6 +172,31 @@ describe('an effect that covers none of the words and did not load', () => {
     expect(within(second).queryByText(MESSAGE)).toBeNull();
     expect(second).toHaveTextContent('post two');
   });
+});
+
+describe('a card that draws the reactions and did not load', () => {
+  const LINE = "This post's reactions are loose inside it.";
+
+  test('the row has its tiles back, and does not say they are loose', async () => {
+    const { second } = await wearing(['holds']);
+    expect(second.querySelector('.kb-reactions [data-kb-reaction="fire"]')).not.toBeNull();
+    expect(within(second).queryByText(LINE)).toBeNull();
+    expect(second).toHaveTextContent('post two');
+  });
+});
+
+describe('the cue of a card that did not load', () => {
+  /** The words of the cue on the page, once it would have shown. */
+  const cueOf = async (card: string) => {
+    const view = stubViewport();
+    const { second } = await wearing([card]);
+    act(() => { view.show(); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, CUE_DELAY_MS + 200); }); });
+    return second.querySelector('.kb-cue-words')?.textContent ?? null;
+  };
+
+  test('a card that loaded shows its cue', async () => { expect(await cueOf('cued')).toBe('Do it'); });
+  test.each(['holds', 'covers'])('%s shows none, since there is nothing to do it on', async (card) => { expect(await cueOf(card)).toBeNull(); });
 });
 
 describe('a card played on the post itself whose drawing did not load', () => {

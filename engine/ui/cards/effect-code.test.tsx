@@ -33,6 +33,8 @@ test('a second failure is the answer', async () => {
 /* The bundler asks for a stylesheet once: after it failed, a second ask lands the script without its styles, and an obstacle drawn without them may cover nothing. */
 test.each([['a stylesheet that did not arrive', new Error('Unable to preload CSS for /assets/Effect-abc.css')], ['code that ran and threw', new Error('no')]])('%s is not asked for again', async (_, error) => {
   const load = vi.fn(() => Promise.reject(error));
-  await expect(loadTwice(load)).rejects.toBe(error);
+  const got = expect(loadTwice(load)).rejects.toBe(error);
+  await vi.advanceTimersByTimeAsync(RETRY_MS * 5);
   expect(load).toHaveBeenCalledOnce();
+  await got;
 });

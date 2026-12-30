@@ -61,6 +61,7 @@ import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
 import { ComposeUnloaded, EffectGuard, LoadGuard } from './unloaded.tsx';
+import { undrawnOf } from './undrawn.ts';
 import { createSettling, LOAD_PREFIX, useSettle, useSettlingMark, type Settling } from './settling.ts';
 import { useCopyGate } from './copy.ts';
 import { usePressGate } from './press-gate.ts';
@@ -757,9 +758,10 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   /* The card's sounds warm while its effect's code loads, so they are ready when the effect asks (`CardUi.sounds`). */
   const ui = useKayfa().ui.cards.find((c) => c.key === card);
   useWarmSounds(ui?.sounds);
+  const undrawn = useCallback(() => undrawnOf(store).add(post, card), [store, post, card]);
   /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. One that cannot load is the guard's (unloaded.tsx). */
   const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} {...(brought ? { brought } : {})} /></Suspense>;
-  return <EffectGuard ui={ui} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children} {...(props.kept ? { kept: true as const } : {})}>{drawn}</EffectGuard>;
+  return <EffectGuard ui={ui} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children} undrawn={own ? undrawn : undefined} {...(props.kept ? { kept: true as const } : {})}>{drawn}</EffectGuard>;
 }
 
 /**

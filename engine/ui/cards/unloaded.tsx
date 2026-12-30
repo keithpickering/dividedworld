@@ -4,7 +4,7 @@
  *
  * - An effect that covers the post's words (`hidesWords`) leaves the post covered: the words are never shown bare, which would be a way around an obstacle card. The cover fills the content area border to border and
  *   goes through the engine's cover contract (`Obscured`, obscure.ts) at every point, so the words under it are out of reach of a press, Tab, a screen reader, a selection, a copy and a quote. Its Reload is the way out.
- * - An effect that covers none of them is not drawn, and the post is as it is without the card.
+ * - An effect that covers none of them is not drawn, and the post is as it is without the card: a card that draws the reactions gives the row its tiles back (undrawn.ts), and no cue asks for a gesture on it.
  * - A card's `Compose` (it is played on the post itself) leaves the post as it was, with a line that says the card cannot be played yet.
  * - A card's `Cover` (`CardUi.coversRow`) leaves the row under the engine's plain cover (thread/cover.tsx), with the same message and Reload.
  */
@@ -123,14 +123,25 @@ function PostCover({ play, card, covers, obscure, show, children }: Pick<EffectP
   );
 }
 
+/** What an effect wraps, in place of one that is not drawn and covers nothing. `undrawn` names the card as not drawn while this stands. */
+function Bare({ card, undrawn, children }: { readonly card: string; readonly undrawn: () => () => void; readonly children: ReactNode }) {
+  const hideCue = useHideCue();
+  useLayoutEffect(() => undrawn(), [undrawn]);
+  useEffect(() => hideCue(card), [hideCue, card]);
+  return children;
+}
+
 /** Around a card's `Effect` on a post, in a moment and on a History version: what the post draws if the effect cannot be. `words` is what the effect wraps. */
-export function EffectGuard({ ui, plays, released, kept, reach, words, children, ...say }: Pick<EffectProps, 'plays' | 'released' | 'kept' | 'reach' | 'obscure' | 'show'> & {
+export function EffectGuard({ ui, plays, released, kept, reach, words, undrawn, children, ...say }: Pick<EffectProps, 'plays' | 'released' | 'kept' | 'reach' | 'obscure' | 'show'> & {
   /** The card whose effect this is. */
   readonly ui: CardUi | undefined; readonly covers: Covers; readonly words: ReactNode; readonly children: ReactNode;
+  /** Names the card as not drawn on its post, and answers what takes that back: for a live effect on the post's own reach alone. */
+  readonly undrawn?: (() => () => void) | undefined;
 }) {
   /* A play beyond the post covers none of its words, one that is over covers nothing, and a reader released from every play has nothing left to go around. */
   const play = reach === 'post' && kept !== true && hidesWords(ui) ? plays.find((p) => !released.has(p.id)) : undefined;
-  return <LoadGuard instead={ui && play ? <PostCover {...say} card={ui.key} play={play}>{words}</PostCover> : words}>{children}</LoadGuard>;
+  const bare = ui && undrawn ? <Bare card={ui.key} undrawn={undrawn}>{words}</Bare> : words;
+  return <LoadGuard instead={ui && play ? <PostCover {...say} card={ui.key} play={play}>{words}</PostCover> : bare}>{children}</LoadGuard>;
 }
 
 /** In place of a card's `Cover` that cannot be drawn: the engine's plain cover over the row, with the message. A reader released from the play is let through, as the card's own cover would. */

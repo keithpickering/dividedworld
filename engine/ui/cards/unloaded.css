@@ -1,4 +1,5 @@
 /* A post whose card did not load (unloaded.tsx): the post's own ground over what the card would have covered, with a plain message and Reload. */
+/* world: board */
 .kb-unloaded-post {
   position: relative;
 }
