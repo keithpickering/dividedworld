@@ -20,6 +20,8 @@ export interface PassCase {
   readonly title: string;
   /** The thread as written, tags as the board stores them. */
   readonly posts: readonly { readonly name: string; readonly body: string }[];
+  /** How many of the last posts the turn answers. */
+  readonly answers: number;
   readonly input: ChatterInput;
   /** The repair's facts for the ruling offered; null for a member. */
   readonly ruling: { readonly facts: RulingFacts; readonly conferred?: readonly ConferredGroup[] } | null;
@@ -94,7 +96,7 @@ export function passCases(instance: Instance, summonses: Readonly<Record<string,
       ...(persona.ignores ? { ignores: persona.ignores } : {}),
     };
     return {
-      key: `${persona.key}-${s.key}`, staff: persona.key, persona: persona.name, label: s.label, request: s.request === true, why: s.why, title: s.title, posts, input,
+      key: `${persona.key}-${s.key}`, staff: persona.key, persona: persona.name, label: s.label, request: s.request === true, why: s.why, title: s.title, posts, answers: answering.length, input,
       ruling: office === 'member' ? null : { facts: { answering, posts: read.posts, boards: office === 'mod' ? beat : everyBoard.map((b) => ({ id: b.id, name: b.slug })), thread: id(9100), office, ...(office === 'mod' ? { mod } : { boss }) }, ...(o.conferred ? { conferred: o.conferred } : {}) },
     };
   };
