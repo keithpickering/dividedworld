@@ -19,7 +19,7 @@ const CUTS = {
   'gif-whoops': { of: [{ deck: '01-whoops', from: 5.8, to: 10.6, speed: 1.15 }, { deck: '01-whoops', from: 11.6, to: 14.4, speed: 1.4 }], hold: 0.8 },
   'gif-adflock': { of: [{ deck: '15-adflock', from: 0.7, to: 5, speed: 1.2 }, { deck: '15-adflock', from: 14.6, to: 16.2 }, { deck: '15-adflock', from: 20.4 }], hold: 0.6 },
   'gif-curtains': { of: [{ take: 'curtains' }], hold: 0.8 },
-  'gif-warned': { of: [{ take: 'warnings' }], hold: 1.5 },
+  'gif-warned': { of: [{ take: 'burst' }], hold: 1.2 },
 };
 const FPS = 15, COLORS = 128;
 
