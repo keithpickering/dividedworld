@@ -2054,7 +2054,7 @@ test('minutes past the bound end at the last whole sentence that fits, not in th
   assert.equal(cutMinutes(`Short. ${spaced(293)}\n${spaced(299)} more`), `Short. ${spaced(293)}`);
 });
 
-test('minutes past the bound with no sentence end to cut at end at a word, and at the bound only where there is no space', () => {
+test('minutes past the bound with no sentence end to cut at end at a word, and at the bound only where no space keeps half of it', () => {
   const words = 'minutes '.repeat(90).trim();
   assert.equal(cutMinutes(words), 'minutes '.repeat(75).trim());
   // A word that ends at the bound exactly is whole.
@@ -2064,8 +2064,8 @@ test('minutes past the bound with no sentence end to cut at end at a word, and a
   // A first sentence too short to stand for the post is passed over, and so is a first line.
   assert.equal(cutMinutes(`Short. ${words}`), `Short. ${'minutes '.repeat(74).trim()}`);
   assert.equal(cutMinutes(`Patch notes\n${words}`), `Patch notes\n${'minutes '.repeat(73).trim()}`);
-  // One space is enough, however early it stands.
-  assert.equal(cutMinutes(`Look: ${'x'.repeat(700)}`), 'Look');
+  // A space that would lose more than half of the room is no place to cut (#2856).
+  assert.equal(cutMinutes(`Look: ${'x'.repeat(700)}`), `Look: ${'x'.repeat(594)}`);
   assert.equal(cutMinutes(`${'a'.repeat(300)} ${'b'.repeat(298)}\u{1F600}${'b'.repeat(50)}`), 'a'.repeat(300));
   // A space past the bound is no place to cut, and a space that does not break a line never carries the cut past it.
   assert.equal(cutMinutes(`${'x'.repeat(601)} more`), 'x'.repeat(600));

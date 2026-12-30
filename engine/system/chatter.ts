@@ -11,7 +11,7 @@
  *
  * **A validator tighter than the schema is a place a paid answer goes to die** (CLAUDE.md). So only what cannot be repaired without
  * inventing content is rejected: words that are missing, blank or not text, and a title that a thread start was asked for and did not
- * give. Everything else is trimmed and the trim named: words over `postMaxLength` cut at the last sentence that fits (at the length where
+ * give. Everything else is trimmed and the trim named: words over `postMaxLength` cut at the last sentence that fits (at a word where
  * no sentence ends), a note over `noteMost` cut, a title cut, a title nobody asked for dropped, and a card that was not offered, whose
  * play does not fit where it says, or whose shape is wrong, dropped, and the options of every card but the one chosen dropped. The card is
  * the one place the model could reach for an effect, so the offer is checked here and again by the database (`staff_play_card`,
@@ -34,7 +34,7 @@ import { moveKind } from './moves.ts';
 import { careerText, type Career } from './career.ts';
 import { noteMost, type Memory } from './memory.ts';
 import type { PoolTrigger, PostingOffice } from './pool.ts';
-import { cutAtWord, type Rule, type Trim } from './validate.ts';
+import { capLength, cutAtWholeWord, cutAtWord, type Rule, type Trim } from './validate.ts';
 import { feedLink } from './feed.ts';
 import { parse, type BbNode } from '../bbcode/parse.ts';
 import { cardWordsLine, diarySections, type DiaryRead } from './recap.ts';
@@ -252,19 +252,11 @@ export type RepairedChatter =
   | { readonly ok: true; readonly answer: ChatterAnswer; readonly said: string; readonly quoted: readonly string[]; readonly trims: readonly Trim[] }
   | { readonly ok: false; readonly path: string; readonly predicate: string; readonly trims: readonly Trim[] };
 
-/** The first `most` UTF-16 units, without a high surrogate the cut would leave alone (Postgres jsonb refuses it). */
-function capLength(text: string, most: number): string {
-  const cut = text.slice(0, most);
-  const last = cut.charCodeAt(cut.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
-}
-
 /**
- * Text cut to `most` at the last sentence end that fits (a . ! or ? with any closing quote or bracket, before a space or the end),
- * or at the length where none does. The sentence cut keeps at least a fifth of the room, so a long first sentence is not cut to a
- * stub when the length would keep more of what was said.
+ * Text cut to `most` at the last sentence end that fits (a . ! or ? with any closing quote or bracket, before a space or the end), or null where none does. The cut keeps at least a fifth
+ * of the room, so a long first sentence is not cut to a stub when the length would keep more of what was said.
  */
-export function cutAtSentence(text: string, most: number): string {
+export function sentenceWithin(text: string, most: number): string | null {
   const head = capLength(text, most);
   let end = -1;
   for (const m of head.matchAll(/[.!?]["')\]]*/g)) {
@@ -272,7 +264,12 @@ export function cutAtSentence(text: string, most: number): string {
     // The sentence ends there only if a space follows it in the whole text, or the text ends there.
     if (at >= text.length || /\s/.test(text.charAt(at))) end = at;
   }
-  return end >= most / 5 ? head.slice(0, end).trimEnd() : head.trimEnd();
+  return end >= most / 5 ? head.slice(0, end).trimEnd() : null;
+}
+
+/** Text over `most`, cut at the last sentence end that fits (`sentenceWithin`), else at a word (`cutAtWholeWord`). Never over `most`. */
+export function cutAtSentence(text: string, most: number): string {
+  return sentenceWithin(text, most) ?? cutAtWholeWord(text, most);
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -476,7 +473,7 @@ export function repairChatter(raw: unknown, f: RepairFacts): RepairedChatter {
     title = oneLine(given['title']);
     if (title === '') return no('title', 'nonEmpty');
     if (title.length > f.titleMaxLength) {
-      const cut = capLength(title, f.titleMaxLength).trimEnd();
+      const cut = cutAtWholeWord(title, f.titleMaxLength);
       trim('title', `maxLength(${f.titleMaxLength})`, title.length, cut.length);
       title = cut;
     }

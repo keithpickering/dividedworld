@@ -36,11 +36,11 @@ import { PREDICATES, readParam, ruleConflict, type RuleInForce } from '../rules/
 import { ASKABLE_MOVE_KINDS, ROLE, UUID, isRoleRef, machineLimits, moveKind, moveParamsProblems, orbs, readBlankOptionals, type MachineLimits, type TrophyFacts } from './moves.ts';
 import { BEAT_WHY, BUNDLE_WORDS, DUE_WHY, RECAP_MOST, announceRepair, beatsText, dependencyOrder, fillBundle, leadInText, ownRoles, plotText, pushOf, type AftermathFile, type PlannedAnnouncement, type PlannedBundle, type PlannedPart, type PlotRead, type ShownBeat } from './beats.ts';
 import type { PhaseAt } from './phases.ts';
-import { cutAtWord, repair, type Repaired, type Rule, type Trim } from './validate.ts';
+import { cutAtWholeWord, cutAtWord, repair, type Repaired, type Rule, type Trim } from './validate.ts';
 // judgment.ts and chatter.ts import this module back, and beats.ts, which this module imports, imports chatter.ts (cutAtSentence), so chatter -> meeting -> beats -> chatter is one too (a cycle, and safe: each side uses the other only inside functions, never while its module loads).
 import { REFUSE_OTHER_WORDS, repairBossMove, requestKinds } from './judgment.ts';
 import { nameKey, withBoards, type ShownBoard } from './shown.ts';
-import { cutAtSentence } from './chatter.ts';
+import { cutAtSentence, sentenceWithin } from './chatter.ts';
 import { repairLandingLine } from './stock.ts';
 
 const HOUR = 3_600_000;
@@ -1294,18 +1294,15 @@ function readLooseFields(raw: unknown): {
 }
 
 /**
- * A trimmed post over `most`, cut at its last sentence end that fits (`cutAtSentence`) or its last line's end, whichever keeps more: a changelog's lines often end in no mark, and the number
- * that opens one ("7.") ends no sentence. Where neither keeps a fifth of the room, it is cut at the last space, and at the bound only where there is none.
+ * A trimmed post over `most`, cut at its last sentence end that fits (`sentenceWithin`) or its last line's end, whichever keeps more: a changelog's lines often end in no mark, and the number
+ * that opens one ("7.") ends no sentence. Where neither keeps a fifth of the room, it is cut at a word (`cutAtWholeWord`).
  */
 function cutPost(text: string, most: number): string {
-  const sentence = cutAtSentence(text, most);
-  const whole = /[.!?]["')\]]*$/.test(sentence) && /^\s/.test(text.slice(sentence.length)) && !/(?:^|\n)\s*\d+\.$/.test(sentence);
+  const end = sentenceWithin(text, most) ?? '';
+  const sentence = /(?:^|\n)\s*\d+\.$/.test(end) ? '' : end;
   const line = text.slice(0, Math.max(0, text.lastIndexOf('\n', most))).trimEnd();
-  const kept = whole && sentence.length > line.length ? sentence : line;
-  if (kept.length >= most / 5) return kept;
-  const space = text.slice(0, most + 1).search(/\s\S*$/);
-  // The slice is for a space `cutAtWord` does not break at (a no-break space), which it may keep.
-  return cutAtWord(text, space < 0 ? most : space + 1).slice(0, most);
+  const kept = sentence.length > line.length ? sentence : line;
+  return kept.length >= most / 5 ? kept : cutAtWholeWord(text, most);
 }
 
 /**
@@ -1664,8 +1661,9 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     const given = e as Record<string, unknown>;
     let why = typeof given['why'] === 'string' && given['why'].trim() !== '' ? given['why'] : BEAT_WHY;
     if (why.length > WHY_MOST) {
-      trims.push({ path: `${path}.why`, predicate: `maxLength(${WHY_MOST})`, before: why.length, after: WHY_MOST });
-      why = why.slice(0, WHY_MOST);
+      const cutTo = cutAtWholeWord(why, WHY_MOST);
+      trims.push({ path: `${path}.why`, predicate: `maxLength(${WHY_MOST})`, before: why.length, after: cutTo.length });
+      why = cutTo;
     }
     if (playBeat(one.beat, given['slots'], why, path)) {
       played.add(key);
@@ -1698,8 +1696,9 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
         name = 'a bundle';
         trims.push({ path: 'bundle.name', predicate: 'default', before: 0, after: name.length });
       } else if (name.length > BUNDLE_NAME_MOST) {
-        trims.push({ path: 'bundle.name', predicate: `maxLength(${BUNDLE_NAME_MOST})`, before: name.length, after: BUNDLE_NAME_MOST });
-        name = name.slice(0, BUNDLE_NAME_MOST);
+        const cutTo = cutAtWholeWord(name, BUNDLE_NAME_MOST);
+        trims.push({ path: 'bundle.name', predicate: `maxLength(${BUNDLE_NAME_MOST})`, before: name.length, after: cutTo.length });
+        name = cutTo;
       }
       const parts: Record<string, unknown>[] = [];
       (raw['parts'] as unknown[]).forEach((p, i) => {
@@ -1724,8 +1723,9 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
           why = NO_REASON;
           trims.push({ path: `${path}.why`, predicate: 'default', before: 0, after: why.length });
         } else if (why.length > WHY_MOST) {
-          trims.push({ path: `${path}.why`, predicate: `maxLength(${WHY_MOST})`, before: why.length, after: WHY_MOST });
-          why = why.slice(0, WHY_MOST);
+          const cutTo = cutAtWholeWord(why, WHY_MOST);
+          trims.push({ path: `${path}.why`, predicate: `maxLength(${WHY_MOST})`, before: why.length, after: cutTo.length });
+          why = cutTo;
         }
         out['why'] = why;
         out['_index'] = i;
@@ -2009,10 +2009,9 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
   const handoff = said('handoff');
   if (farewell !== null && c.farewell && farewell.length > c.farewell.postMaxLength) {
     const most = c.farewell.postMaxLength;
-    const last = farewell.charCodeAt(most - 1);
-    const cutAt = last >= 0xd800 && last <= 0xdbff ? most - 1 : most;
-    trims.push({ path: 'farewell', predicate: `maxLength(${most})`, before: farewell.length, after: cutAt });
-    farewell = farewell.slice(0, cutAt);
+    const cut = cutPost(farewell, most);
+    trims.push({ path: 'farewell', predicate: `maxLength(${most})`, before: farewell.length, after: cut.length });
+    farewell = cut;
   }
 
   // The recap is repaired as the farewell is: from any other meeting it is dropped and recorded, a blank is none, and one over RECAP_MOST is cut at a sentence, else a word, and the trim recorded.
