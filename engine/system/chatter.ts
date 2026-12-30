@@ -735,10 +735,11 @@ const LAST_LINES: Readonly<Record<LastWord, string>> = {
   thread: 'This is your last post in this thread for now. You may say so in your own way, or just stop.',
 };
 
-/** What a persona that may pass is told, in one place. `staff`: the turn is offered a ruling as well, so a request is never passed over. */
-export function passWords(ignores: string, staff: boolean): string {
+/** What a persona that may pass is told, in one place. `staff`: the turn is offered a ruling as well, so a request is never passed over. `several`: it answers more than one post,
+ * and one choice covers them all (issue #2908); `(answering)` is the mark `readLines` puts on each. A turn that answers one keeps the words the owner approved in docs/research/2026-12-30-pass-trial/README.md. */
+export function passWords(ignores: string, staff: boolean, several: boolean): string {
   return [
-    `You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Whom you pass over: ${ignores} When that fits whoever called for you, or what they said, pass. When it does not, or you are not sure, answer: most of the time you do.`,
+    `You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Whom you pass over: ${ignores} When that fits whoever called for you, or what they said, pass. When it does not, or you are not sure, answer: most of the time you do.${several ? ' You are answering more than one post here: every post marked (answering). Your choice is for all of them, so pass only when that fits every one.' : ''}`,
     `Put "reply" or "pass" in "choice". On a pass, leave "words" empty.${staff ? ' A post that asks staff for something is a request, and a request is always answered, never passed over.' : ''}`,
   ].join('\n');
 }
@@ -771,7 +772,7 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
     i.premise,
     ...(i.last ? [LAST_LINES[i.last]] : []),
     ...(i.ruling ? [i.ruling] : []),
-    ...(i.ignores ? [passWords(i.ignores, Boolean(i.ruling))] : []),
+    ...(i.ignores ? [passWords(i.ignores, Boolean(i.ruling), (i.read?.answered.length ?? 0) > 1)] : []),
     ...(i.pitch ? [pitchLines(i.pitch, l.titleMaxLength).join('\n')] : []),
     [
       ...(i.pitch ? [] : [`Why you are posting: ${reasonOf(i, names)}.`]),
