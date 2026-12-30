@@ -99,6 +99,27 @@ async function running(page, { at, posts }, frame, top, quake = 1) {
     from = await frame(page, 1, posts[n], n);
   });
 }
+/** The frame of the warnings' shot that is the song's crash, and how many frames the HUD takes to hear of a ban: its portrait grays on the crash, and the stamp hits half a beat later. */
+const CRASH = 90, HEARD = 17;
+/** Snuckles's warnings filed in turn, and the ban a full bar is: his thermometer, its foot kept `foot` px down the window, climbs and bursts, along the way `path` gives for where it stands. */
+export async function warned({ cam, roll, pathOf, box, wait, tick }, foot, path) {
+  await cam.move(foot > 600 ? 420 : 1400, foot > 600 ? 200 : 500);
+  const METER = `${post(10)}?.querySelector('.kb-postbit-warn')`;
+  /* The thread is drawn afresh with the filing in it, between two frames of the film, and the meter put back where it stood: a banned character's side of the post is another height. */
+  const seat = () => cam.evaluate(`(() => { document.scrollingElement.scrollTop += ${METER}.getBoundingClientRect().bottom - ${foot}; })()`);
+  const redraw = async (says) => {
+    await cam.evaluate(`window.__adStage.show('thread')`);
+    await wait(`${METER}?.getAttribute('aria-label') === 'Warnings: ${says}'`, `the meter at ${says}`);
+    await seat();
+  };
+  await seat(); await tick(20); await seat(); await tick(4);
+  const filed = { 9: [2, '4/10'], 20: [2, '6/10'], 31: [2, '8/10'], 54: [1, '9/10'] };
+  await roll(pathOf(path(await box(METER))), async (_t, i) => {
+    if (filed[i]) { await cam.evaluate(`window.__adStage.warn('Snuckles', ${filed[i][0]})`); await redraw(filed[i][1]); }
+    if (i === CRASH - HEARD) await cam.evaluate(`window.__adStage.ban('Snuckles')`);
+    if (i === CRASH) await redraw('full');
+  });
+}
 const zombie = () => ({ deck: { look: 'house', mode: 'light', view: 'thread:6', world: 'snapshot' } });
 
 const MACHINE = 'boards-booster-packs--machine';
@@ -453,24 +474,10 @@ export const SHOTS = {
 
   exit: line(63, BAR, { stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' } }, 10, { ease: 'glide' }),
 
-  /* His warn bar fills, filing by filing; then his own HUD says what a full one means, on the song's crash. */
+  /* His warn thermometer climbs, filing by filing, and on the song's crash it bursts, his badge above it and his own HUD under it saying what that means. */
   warnings: {
     at: 64.5, length: 3, stage: { view: 'thread', as: 'Snuckles', look: 'midnight', warned: 2 },
-    async run({ cam, scrollTo, roll, pathOf, box, wait }) {
-      await cam.move(1400, 700);
-      const TOP = 226;
-      await scrollTo(10, TOP);
-      const bar = await box(`${post(10)}.querySelector('.kb-postbit-warn')`), face = await box(`document.querySelector('.kb-hud-avatar')`);
-      const filed = { 9: 4, 20: 6, 31: 8, 43: 10 }, BAN = 81;
-      await roll(pathOf([[0, { x: bar.x + 24, y: bar.y - 4, zoom: 5.4 }], [0.72, { x: bar.x + 8, y: bar.y, zoom: 7.4 }, 'drift'], [1, { x: bar.x + 8, y: bar.y, zoom: 7.7 }, 'drift'], [1.42, { x: face.x + 90, y: face.y - 6, zoom: 4.2 }, 'glide'], [3, { x: face.x + 46, y: face.y - 6, zoom: 5.8 }, 'push']]), async (_t, i) => {
-        if (i === BAN) await cam.evaluate(`window.__adStage.ban('Snuckles')`);
-        if (!filed[i]) return;
-        /* The thread is drawn afresh with the filing in it, between two frames of the film. */
-        await cam.evaluate(`(() => { window.__adStage.warn('Snuckles', 2); window.__adStage.show('thread'); })()`);
-        await wait(`(() => { const e = ${post(10)}?.querySelector('.kb-postbit-warn'); return e !== null && e !== undefined && e.getAttribute('aria-label') === 'Warnings: ${filed[i]}/10'; })()`, 'the bar fuller');
-        await scrollTo(10, TOP);
-      });
-    },
+    run: (page) => warned(page, 590, (bar) => [[0, { x: bar.x + 10, y: bar.y, zoom: 6.2 }], [0.9, { x: bar.x + 4, y: bar.y, zoom: 7.2 }, 'drift'], [1.4, { x: bar.x + 50, y: bar.y + 58, zoom: 3.2 }, 'glide'], [3, { x: bar.x + 42, y: bar.y + 57, zoom: 3.5 }, 'push']]),
   },
 
   rankings: {

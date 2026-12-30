@@ -80,7 +80,7 @@ The breaks for footage shorten as it goes, and the last one is a run of posts th
 | **0:52.5** | **The mods,** then, two beats later, **Inhuman** | |
 | 0:54 | | FanGaME's portrait, down to PERSONALITY CORE. QC-1000: "Replay Value: high. Nobody has ever finished this thread." Then the band of FanGaME's own move, playing in full: BOARD RENAMED, "Renamed General to World -1." |
 | **1:01.5** | **The drama,** then, two beats later, **Consequential** | |
-| 1:03 | | Snuckles: "That does it! I'll kindly take my Wigglers elsewhere!!!" His warn bar fills to 10/10, and on the crash at 1:06 his own HUD is stamped BANNED. |
+| 1:03 | | Snuckles: "That does it! I'll kindly take my Wigglers elsewhere!!!" His warn thermometer climbs to 9/10, and on the crash at 1:06 it bursts, with his HUD under it stamped BANNED half a beat later. |
 | **1:07.5** | **Be the Champion?** then, two beats later, **Or get Banned?** | |
 | 1:09 | | The season's rankings; the Champion's trophy; then somebody scrolling down all six of their characters, every one of them banned. |
 | **1:13.5** | **The choice is yours** | |
@@ -233,7 +233,7 @@ Asked for once the long cut was settled. It is the same film with less in it: `c
 | 0:12 | Play a character... / ...or six | The mask list opens. |
 | 0:15 | Perform for Aura | Hotel Mario's insult, whole in the frame; the tomatoes; the ghost fills. |
 | 0:19.5 | Boost posts... / ...or bury them | The rainbow on the crash, a chair, Below the Fold. |
-| 0:24.75 | The mods, / Inhuman | A full warn bar; BANNED on the crash. |
+| 0:24.75 | The mods, / Inhuman | The warn thermometer at 9/10; it bursts on the crash, and BANNED. |
 | 0:28.5 | Divided we stand | Three seconds of posts, faster and faster. |
 | 0:33 | DIVIDED WORLD / dw.gripe | The name, 7 s, the song fading. |
 
