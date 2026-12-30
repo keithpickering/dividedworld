@@ -894,6 +894,8 @@ export interface TrophyItem extends ShownTrophy {
   /** The words it carries: the award's own, else the kind's; null for none. */
   readonly line: string | null;
   readonly at: string;
+  /** When the reign ended: the instant of the next standing award of the same belt; null for a belt held now and for a trophy that is no belt. */
+  readonly ended: string | null;
   /** Who gave it, in plain words ("the season", "a met demand", "an admin", or the Boss's name). */
   readonly by: string;
   /** The season's number for a season's place; null for any other award. */
