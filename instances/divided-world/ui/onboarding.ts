@@ -13,7 +13,7 @@ export const onboarding: OnboardingUi = Object.freeze({
   tips: Object.freeze({
     'tour-plate': {
       title: 'This is your mask',
-      line: 'It\'s the character you\'re posting as. Its class is a secret no other player can see, unless you make it public. Swap masks here, or press the avatar and pick My characters to see all of yours.',
+      line: 'It\'s the character you\'re posting as. The tag beside the name is the class, which no other player can see unless you make it public. Swap masks here, or press the picture to see all of yours.',
     },
     'tour-orbs': {
       title: 'These are your orbs',
