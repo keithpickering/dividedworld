@@ -29,7 +29,7 @@
 import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
 import { shownBeats, type ArcRead, type PlotRead } from '../../../engine/system/beats.ts';
 import type { Career } from '../../../engine/system/career.ts';
-import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, requestsAsked, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { calendarDay, type CalendarEntry } from '../../../engine/system/calendar.ts';
@@ -646,7 +646,7 @@ export async function runMeeting(
       // The threads the model was shown (the reference list is bounded), the only ones a demand may name.
       threads: new Set(digest.threads.slice(0, REFERENCE_MOST.threads).map((t) => t.thread)),
       isPublic: (id) => publicNow.has(id),
-      requests: { shown: new Map(shownReqs.map((r) => [r.id, { thread: r.thread, board: r.board }])), postMaxLength: settings.postMaxLength },
+      requests: { ...requestsAsked(shownReqs, context.boards), postMaxLength: settings.postMaxLength },
       successorAllowed,
       ...(nomination ? { nomination } : {}),
       successors,

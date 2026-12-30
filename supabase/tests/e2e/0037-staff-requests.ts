@@ -15,6 +15,7 @@
  *      or the Boss wrote is in a row, and no asker.
  *
  * What a Mod's fake answers is read out of the prompt it was sent (`shownIn`): the post's number, the boards' ids, the group's key and the character's name (#2910). An id the prompt does not show fails the test there.
+ * So is what the Boss's fake answers at the meeting: the request's number and the board from the digest and the ids beside it, with the thread left blank as it is told to (#2919).
  *
  * Stepped over, as 0017 and 0034 step over theirs: the Mod's order (a finished meeting row and a staff_orders row, written by the superuser) and office, the day's session (written for the whole day), the Mod's pace (`atOnce`, psql-db.ts), the open season's Boss (the instance's first, with a bank) and the age of the waiting request
  * c (the queue's row is back-dated; an Act is never edited, and the queue is a state row). Reads only the scratch database tools/test-sql.mjs made; run by tools/test-sql.mjs. It commits what it sets and leaves it,
@@ -22,7 +23,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isRecap, partOf, partAnswer } from './meeting-fake.ts';
+import { firstMessageOf, isRecap, partOf, partAnswer } from './meeting-fake.ts';
 import { psqlDb, sql, scratchSeed, openSeasonAhead, atOnce } from './psql-db.ts';
 import { runSummons } from '../../functions/summons/core.ts';
 import { runMeeting } from '../../functions/meet/core.ts';
@@ -109,7 +110,9 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   };
   const numberOf = (message: string) => shownIn(message, /\[post #(\d+)\][^\n]*\(answering\)/g);
   const boardIn = (system: string, n: string) => shownIn(system, new RegExp(`Req ${n} ${tag} \\(([0-9a-f-]{36})\\)`, 'g'));
-  const scripted: { meeting: Record<string, unknown> | null } = { meeting: null };
+  // The meeting's answer, but for its rulings on the requests, which `rulings` makes from the first message (the digest and the ids) and the names of the params the staff part's schema asks a move for.
+  const scripted: { meeting: Record<string, unknown> | null; rulings: (message: string, asked: readonly string[]) => unknown[] } = { meeting: null, rulings: () => [] };
+  let misread: unknown;
   const BOSS_LINE = 'Granted by the Boss, with great reluctance.';
   const calls: { duty: string }[] = [];
   const fake = (async (url: string, init?: RequestInit) => {
@@ -125,7 +128,13 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
     if (part) {
       calls.push({ duty: 'meeting' });
       assert.ok(scripted.meeting, 'the meeting is asked only when the scenario set its answer');
-      return new Response(JSON.stringify({ model: tiers.strong, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(partAnswer(scripted.meeting, part)) }], usage: { input_tokens: 4000, output_tokens: 300, service_tier: 'standard' } }), { status: 200 });
+      const answer = { ...scripted.meeting };
+      if (part === 'staff') {
+        const { requests } = body.output_config.format.schema.properties;
+        // A meeting goes on past a part that fails, so a value the prompt does not show is kept and thrown after it.
+        try { answer['requests'] = scripted.rulings(firstMessageOf(body), Object.keys(requests.items.properties.move.properties.params.properties)); } catch (e) { misread = e; }
+      }
+      return new Response(JSON.stringify({ model: tiers.strong, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(partAnswer(answer, part)) }], usage: { input_tokens: 4000, output_tokens: 300, service_tier: 'standard' } }), { status: 200 });
     }
     calls.push({ duty: 'turn' });
     const shown = (body.messages ?? []).map((m: { content: unknown }) => String(m.content)).join('');
@@ -179,12 +188,17 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   const memory = { hobby: { name: 'tag team matches', since: 'today', from: 'a board' }, opinions: [], grudges: [], wheelhouse: ['mario hacks'], realWorld: [], marks: [] };
   scripted.meeting = {
     memory, profile: { interests: ['tag teams'], favorites: [], mood: 'smug', signature: 'It is decided.' }, moves: [],
-    requests: [{ id: idOf(b), ruling: 'fulfill', line: BOSS_LINE, move: { kind: 'moveThread', params: { thread: b.thread, board: boardA }, expires_in_hours: 0, why: 'The Mod passed it up, so it moves.' } }],
+  };
+  scripted.rulings = (message, asked) => {
+    const given: Record<string, string> = { board: shownIn(message, new RegExp(`^- Req a ${tag}: ([0-9a-f-]{36})$`, 'gm')) };
+    const id = Number(shownIn(message, new RegExp(`^Request (\\d+) in "Req thread Bo ${tag}" on Req c ${tag}: `, 'gm')));
+    return [{ id, ruling: 'fulfill', line: BOSS_LINE, move: { kind: 'moveThread', params: Object.fromEntries(asked.map((k) => [k, given[k] ?? ''])), expires_in_hours: 0, why: 'The Mod passed it up, so it moves.' } }];
   };
   // The meeting's slot is the first whole minute after every Act of the scene (the Mod's openings, the requests, the turns' replies), so its recaps' window, which ends at the slot, holds the Mod's whole day
   // wherever the wall clock's minute falls. A slot read from the clock alone held that day or not as a minute turned between the turns and the meeting, and the Mod's recap came and went with it.
   const meetSlot = sql(`select to_char(date_trunc('minute', max(created_at)) + interval '1 minute', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from acts where thread in ('${a.thread}', '${b.thread}', '${c.thread}')`);
   const met = await runMeeting(db, real, quiet, meetSlot, Date.now, fake);
+  if (misread !== undefined) throw misread;
   assert.equal(met.status, 'ok', JSON.stringify(met));
   // The recaps before the meeting: the Mod wrote and was answered, so its day is weighed and its recap asked; every other posting persona's day was quiet and made no call.
   const recapsRun = json<{ staff: string; weight?: string; outcome: string }[]>(sql(`select coalesce(record -> 'recaps', '[]') from meetings where id = ${met.status === 'ok' ? met.meeting : 0}`));
@@ -194,6 +208,7 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   assert.equal(reply.length, 1, 'the Boss replied once in the thread');
   assert.equal(reply[0]!.body, BOSS_LINE, 'the reply is the Boss\'s own line');
   assert.equal(reply[0]!.target, b.request, 'beneath the request');
+  assert.deepEqual(rows(`select kind, params from queued_moves where staff = '${BOSS}' and cause_act = '${b.request}'`), [{ kind: 'moveThread', params: { thread: b.thread, board: boardA } }], 'the queued move is of the request\'s own thread, which the answer left blank');
   // The meeting also credits the bank (a week's accrual, and the allowance the Mods left unspent), so the debit is read in the moves it queued: one, for this request.
   assert.equal(Number(sql(`select count(*) from queued_moves where staff = '${BOSS}' and cause_act = '${b.request}'`)), 1, 'the grant is one queued move of the Boss\'s, caused by the request');
   assert.equal(Number(sql(`select count(*) from queued_moves where staff = '${BOSS}' and meeting = ${met.status === 'ok' ? met.meeting : 0} and kind = 'moveThread'`)), 1, 'and the meeting made no other grant');
