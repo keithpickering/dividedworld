@@ -39,6 +39,20 @@ test('every structured staff call on the light tier is asked, each at CHATTER_TO
   assert.equal(new Set(cases.map((c) => c.request.system + c.request.messages[0]!.content)).size, cases.length, 'no two are asked the same, so a reply is counted for its own case');
 });
 
+test('each case is asked as its own Mod, with what the board would tell the model', () => {
+  const said = (key: string) => { const { request } = cases.find((c) => c.key === key)!; return { by: request.staff, system: request.system, message: request.messages[0]!.content }; };
+  for (const [key, staff] of [['quiz-all-caps', 'quality-control'], ['quiz-off-topic', 'ontopic'], ['owed-lapsed', 'quality-control'], ['owed-arrival', 'ontopic'], ['roster-busy', 'quality-control']] as const) {
+    const mod = instance.system.roster.find((p) => p.key === staff)!;
+    assert.equal(said(key).by, staff, key);
+    assert.ok(said(key).system.includes(mod.selfPrompt), key);
+    if (key.startsWith('quiz')) assert.ok(mod.weakness.kind === 'quiz' && said(key).message.includes(mod.weakness.quizBrief!), key);
+  }
+  assert.match(said('roster-busy').message, /Peach Pit: will Turn from Face into Heel/);
+  assert.match(said('quality-control-filing-long').message, /\(severe; rule\)/);
+  assert.match(said('quality-control-filing-long-move-alone').message, /The line you filed: "I came, I read it/);
+  assert.ok(cases.every((c) => !c.judgment || !('on' in c.judgment) || c.judgment.on !== undefined), 'a case names whom it was written for, or nobody');
+});
+
 test('a run asks each case three times with the instance\'s key alone, and counts each reply as the provider did', async () => {
   const dir = root();
   const f = fake();
