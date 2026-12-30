@@ -427,7 +427,8 @@ the rail's own rule.
 
 Boundary: engine/ui/base.css, web/index.html, engine/ui/frame/Hud.tsx
 
-Spec: the four variables are set on the root's own style, as a phone's `env()` would give them.
+Spec: the insets are the root's `--kb-safe-top`, `--kb-safe-right`, `--kb-safe-bottom` and `--kb-safe-left`, lengths that are
+`0px` where the device has none. A test sets them on the root's own style (`47px`), as a phone's `env()` would give them.
 
 - The page's viewport meta tag has `viewport-fit=cover`.
 - At A with left 47 and right 47: the rail is 167 wide, its controls start at 47 or more, `--kb-hud-side` is `167px`,
