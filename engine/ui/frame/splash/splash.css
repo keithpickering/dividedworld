@@ -337,14 +337,6 @@ html.kb-splash-board .kb-splash-tb {
   margin-right: 4px;
 }
 
-.kb-splash-tb-fs {
-  display: none;
-}
-
-html.kb-splash-fs .kb-splash-tb-fs {
-  display: inline-flex;
-}
-
 .kb-splash-tb-well {
   border: 1px solid;
   border-color: var(--kb-splash-meter-lo) var(--kb-splash-meter-hi) var(--kb-splash-meter-hi) var(--kb-splash-meter-lo);

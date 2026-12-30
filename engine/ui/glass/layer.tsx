@@ -35,6 +35,12 @@ const bare = (t: unknown): unknown => {
 /** A preset with its targets `bare`; its other props, its kept layer's mark among them (motion.ts `KEPT`), are spread as they are, so the mark reaches the box. */
 const trimmed = (p: MotionProps): MotionProps => ({ ...p, initial: bare(p.initial), animate: bare(p.animate), exit: bare(p.exit) }) as MotionProps;
 
+/**
+ * Dispatched by a layer's box, and bubbling to `window`, when its entrance or its exit has played: a box that grows from its anchor holds what it holds smaller and
+ * elsewhere until then, so a thing drawn round something in it (a tip's ring, tips/Spotlight.tsx) measures it again. `FIELD_PLACED` (field.ts) comes before the entrance, with the placement.
+ */
+export const LAYER_RESTED = 'kb-layer-rested';
+
 /** What marks a layer that is leaving, from the first render of its exit. */
 export const LEAVING = { inert: true, 'aria-hidden': true as const, 'data-kb-exiting': true as const };
 
@@ -70,7 +76,7 @@ export function useLayer(
   const feel = useFeel(overrides);
   const present = useIsPresent();
   /* The dialog's box holds the cut-off mark while its own move runs (cutoff.ts; docs/plans/2026-12-17-glass-stand-in-design.md, section 1.4); never the dim, whose opacity cuts off nothing inside the box. */
-  const cut = useCutOffHold(box, true);
+  const cut = useCutOffHold(box, true, { complete: () => box.current?.dispatchEvent(new Event(LAYER_RESTED, { bubbles: true })) });
   const motions = useMemo(() => {
     const preset = trimmed(kind === 'modal' ? modal(feel) : overlay(feel));
     return {

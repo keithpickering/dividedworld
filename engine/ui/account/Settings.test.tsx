@@ -703,7 +703,7 @@ describe('Settings › Notifications', () => {
     ['Updates', 'The developer posts an update.'],
     ['Followed threads', 'A thread you follow has new posts.'],
     ['Hints', 'A hint says one of your posts or cards is drawing a pattern of reactions.'],
-    ['Season news', 'The season has news: results, debuts and Turns, a new Boss.'],
+    ['Season news', 'The season has news: final results, Turns, a new Boss.'],
   ];
   const at = '/settings?section=notifications';
   const kindSwitch = (name: string) => screen.getByRole('switch', { name });

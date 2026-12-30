@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LOST_ANSWER } from '../data/api.ts';
@@ -934,6 +934,157 @@ describe('the hidden website field and the time on the page', () => {
     expect(field.getAttribute('data-bwignore')).toBe('true');
     expect(field.getAttribute('data-form-type')).toBe('other');
     expect(field.getAttribute('autocomplete')).toBe('off');
+  });
+
+  /** The clock stands still but for what a test moves, so a press lands at a known age of the form. */
+  const stilled = async (body: (press: (address: string) => Promise<void>, pass: (ms: number) => Promise<void>) => Promise<void>) => {
+    vi.useFakeTimers();
+    try {
+      const pass = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+      await body(async (address) => {
+        fireEvent.change(screen.getByLabelText('Email address'), { target: { value: address } });
+        fireEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+        await pass(0);
+      }, pass);
+    } finally { vi.useRealTimers(); }
+  };
+
+  test.each(['known@example.test', 'stranger@example.test'])('where anyone may register, a code asked for at once waits out what is left of the two seconds, busy, and is then sent once (%s)', async (address) => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      open(w, 'sign-in', '/sign-in', 'open');
+      await pass(500);
+      const asked = vi.spyOn(w.fake, 'requestCode');
+      await press(address);
+      expect(screen.getByRole('button', { name: 'Send a code' })).toHaveAttribute('aria-busy', 'true');
+      fireEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+      await pass(1499);
+      expect(asked).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText('Code from the email')).toBeNull();
+      await pass(1);
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(w.fake.lastDoor!.shownFor).toBe(2000);
+      expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
+    });
+  });
+
+  test('a form open for two seconds sends at once', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      open(w, 'sign-in', '/sign-in', 'open');
+      await pass(2000);
+      await press('known@example.test');
+      expect(w.fake.lastDoor!.shownFor).toBe(2000);
+      expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
+    });
+  });
+
+  test('where registering takes an invite, a sign-in asked for at once is sent at once: the door drops no such ask', async () => {
+    await stilled(async (press, pass) => {
+      const w = world();
+      open(w, 'sign-in');
+      await pass(500);
+      await press('known@example.test');
+      expect(w.fake.lastDoor!.shownFor).toBe(500);
+    });
+  });
+
+  test('a registration with an invite waits as an open one does', async () => {
+    await stilled(async (press, pass) => {
+      const w = world();
+      open(w, 'register', '/register?invite=abc');
+      await pass(500);
+      for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
+      const asked = vi.spyOn(w.fake, 'requestCode');
+      await press('new@example.test');
+      expect(screen.getByLabelText('Invite')).toHaveAttribute('readonly');
+      expect(asked).not.toHaveBeenCalled();
+      await pass(1500);
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(w.fake.lastDoor!.shownFor).toBe(2000);
+    });
+  });
+
+  test('the address cannot be changed while a code is being asked for, so the code is checked against the address it went to', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      open(w, 'sign-in', '/sign-in', 'open');
+      await pass(500);
+      expect(screen.getByLabelText('Email address')).not.toHaveAttribute('readonly');
+      await press('known@example.test');
+      expect(screen.getByLabelText('Email address')).toHaveAttribute('readonly');
+      await pass(1500);
+      fireEvent.click(screen.getByRole('button', { name: 'Use another address' }));
+      expect(screen.getByLabelText('Email address')).not.toHaveAttribute('readonly');
+    });
+  });
+
+  test('going on to Register during a sign-in\'s wait sends nothing, and Register shows its own form', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      function Door() {
+        const path = useLocation().path;
+        return <SignInScreen mode={path === '/register' ? 'register' : 'sign-in'} />;
+      }
+      renderIn(w.fake, <Door />, { path: '/sign-in', settings: { registrationMode: 'open' } });
+      await pass(500);
+      const asked = vi.spyOn(w.fake, 'requestCode');
+      await press('known@example.test');
+      fireEvent.click(screen.getByRole('link', { name: 'Register' }));
+      await pass(5000);
+      expect(screen.getByRole('heading', { level: 1, name: 'Register' })).toBeInTheDocument();
+      expect(asked).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Send a code' })).not.toHaveAttribute('aria-busy');
+    });
+  });
+
+  test('where registration is closed, an ask is sent at once', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('closed');
+      open(w, 'sign-in', '/sign-in', 'closed');
+      await pass(500);
+      await press('known@example.test');
+      expect(w.fake.lastDoor!.shownFor).toBe(500);
+    });
+  });
+
+  test('a waited ask is still sent where React runs each effect twice', async () => {
+    configure({ reactStrictMode: true });
+    try {
+      await stilled(async (press, pass) => {
+        const w = world('open');
+        open(w, 'sign-in', '/sign-in', 'open');
+        await pass(500);
+        await press('known@example.test');
+        await pass(1500);
+        expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
+      });
+    } finally { configure({ reactStrictMode: false }); }
+  });
+
+  test('leaving the page during the wait sends nothing', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      const view = open(w, 'sign-in', '/sign-in', 'open');
+      await pass(500);
+      const asked = vi.spyOn(w.fake, 'requestCode');
+      await press('known@example.test');
+      view.unmount();
+      await pass(5000);
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
+  test('a device clock set back while the form is open still drops no one: the form waits the two seconds and says so', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      open(w, 'sign-in', '/sign-in', 'open');
+      await pass(500);
+      vi.setSystemTime(Date.now() - 60_000);
+      await press('known@example.test');
+      await pass(2000);
+      expect(w.fake.lastDoor!.shownFor).toBe(2000);
+    });
   });
 
   test('a clock that runs backward gives shownFor 0, and a fractional clock gives a whole number', async () => {

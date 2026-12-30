@@ -1,7 +1,7 @@
 /**
  * The Turn, a glass overlay (engine/ui/glass/Overlay.tsx) on the Turn's own smoke, as the Turn board
  * draws it (docs/research/2026-10-29-two-worlds/06-turn.html): the character on the left (its
- * portrait, rank, season standing and the class it holds, seen by its player alone), then the class
+ * portrait, rank, season standing and the class it holds, with who can see it: its player alone until it is revealed, then everyone), then the class
  * to Turn to among the four class cards, how loud, and the preview of what everyone will see. A
  * Turn takes effect at the next settlement. A silent one is posted nowhere and, until then, can be
  * changed (this dialog again, its choices filled in), withdrawn or announced later (`announce`: the
@@ -151,7 +151,7 @@ export function TurnDialog({ character, face, standing, nextSettlement, onClose,
           <Stats>
             {standing !== undefined && <Stat label="Season standing" value={<span className="kb-num">{figure(standing)}</span>} />}
             <Stat label="Class now" value={<Tag tone={{ class: character.class }}>{now}</Tag>} />
-            <Stat label="Who can see it" value="No other player" />
+            <Stat label="Who can see it" value={character.classShownAt === null ? 'No other player' : 'Everyone'} />
           </Stats>
           <p className="kb-turn-line">
             {character.name} is {withArticle(now)} (since {shortDate(character.classSince)}). After a Turn {pw.they} can Turn again in {spanWords(settings.turnCooldown)}.

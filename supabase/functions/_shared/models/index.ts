@@ -35,6 +35,7 @@ import { complete as completeOverHttp } from './completions.ts';
 import { PRICES, price } from './prices.ts';
 import type { PriceTable } from './prices.ts';
 import type { ModelCallRow, RecordModelCall } from './ledger.ts';
+import { said } from '../rpc.ts';
 import { BodyLost, NotJson, ProviderRefusal, TransportFailure } from './transport.ts';
 import type { Wire } from './transport.ts';
 
@@ -176,7 +177,7 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
           costMicrodollars: call.costMicrodollars, outcome: call.outcome, predicate: call.predicate, trims: call.trims, retries: call.retries, meeting: request.meeting ?? null, play: request.play ?? null,
         });
       } catch (e) {
-        throw new LedgerWriteFailed(`the model call could not be recorded in the ledger: ${e instanceof Error ? e.message : String(e)}`, threw ? { cause: failure } : { cause: e });
+        throw new LedgerWriteFailed(`the model call could not be recorded in the ledger: ${said(e)}`, threw ? { cause: failure } : { cause: e });
       }
     }
   }

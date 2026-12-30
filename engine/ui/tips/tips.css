@@ -41,8 +41,49 @@
   bottom: auto;
   width: var(--kb-tip-width);
   box-sizing: border-box;
-  padding: var(--kb-glass-space-l);
   outline: none;
+  /* What the panel's insides stand in from its edge, and the most room it has: the window, less a little air (8px, Spotlight.tsx's EDGE) over and under it. */
+  --kb-tip-pad: var(--kb-glass-space-l);
+  --kb-tip-room: calc(100dvh - 16px);
+}
+
+/* The panel never stands taller than its room: past it the words scroll over the buttons, which stay where they are (issue #2502). In a window too short for
+   the buttons and a few lines together, the two scroll as one, so every button can still be brought in. */
+.kb-tips-body {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--kb-tip-room);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.kb-tips-words {
+  flex: 0 1 auto;
+  min-height: 4rem;
+  box-sizing: border-box;
+  padding: var(--kb-tip-pad) var(--kb-tip-pad) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* While the words scroll (Spotlight.tsx makes them a Tab stop then) they fade out over the buttons, so a cut that falls between two lines still says there is more; the same
+   room is kept under the last line, which the fade lies over at the end. The focus ring is drawn whole. */
+.kb-tips-words[tabindex='0'] {
+  --kb-tip-fade: 1.5em;
+  padding-bottom: var(--kb-tip-fade);
+  mask-image: linear-gradient(to bottom, var(--kb-glass-ground) calc(100% - var(--kb-tip-fade)), transparent);
+}
+
+.kb-tips-words:focus-visible {
+  outline: var(--kb-glass-focus);
+  outline-offset: -4px;
+  mask-image: none;
+}
+
+/* High contrast fades no words: a line over the buttons says there is more. */
+:root[data-kb-contrast='high'] .kb-tips-words[tabindex='0'] {
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-text);
+  mask-image: none;
 }
 
 .kb-tips-who {
@@ -99,12 +140,13 @@
 }
 
 .kb-tips-acts {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--kb-glass-space-s);
-  margin-top: var(--kb-glass-space-m);
+  padding: var(--kb-glass-space-m) var(--kb-tip-pad) var(--kb-tip-pad);
 }
 
 .kb-tips-step {
@@ -169,7 +211,9 @@
   /* Over the bar, and over a late settlement's strip on it, which is dimmed with the page while a tip is up. */
   bottom: calc(var(--kb-hud-bar-measured, 9em) + 8px);
   width: auto;
-  padding: var(--kb-glass-space-m);
+  --kb-tip-pad: var(--kb-glass-space-m);
+  /* Over the bar, less the air under it and as much over it. */
+  --kb-tip-room: calc(100dvh - var(--kb-hud-bar-measured, 9em) - 16px);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-tips-ava {
@@ -188,7 +232,7 @@
 
 :where(:root[data-kb-layout='phone']) .kb-tips-acts {
   gap: var(--kb-glass-space-xs);
-  margin-top: var(--kb-glass-space-s);
+  padding-top: var(--kb-glass-space-s);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-tips-arrow {

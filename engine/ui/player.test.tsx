@@ -8,6 +8,7 @@ import { seededChance, type Chance } from './chance.ts';
 import { KayfaProvider, type Kayfa } from './context.tsx';
 import { testInstance } from './test-world.tsx';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
+import { presses } from './data/unanswered.ts';
 import { PlayerHold, PlayerProvider, hudKey, usePlayer, type Arrival } from './player.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../rules/pronouns.ts';
 
@@ -455,6 +456,71 @@ describe('from the Task 7 re-review: drafts leave the device only with their acc
     localStorage.setItem('kb-draft:acc-1:t1', JSON.stringify({ text: 'unsent', as: 'a' }));
     w.emit({ signedIn: false, account: null, bar: null, conductAccepted: true });
     expect(localStorage.getItem('kb-draft:acc-1:t1')).toBeNull();
+  });
+});
+
+describe('an account the session lost for a moment still leaves the device (#2659)', () => {
+  const told = (account: string | null, signedIn = true): Session => ({ signedIn, account, bar: null, conductAccepted: true });
+  const HELD = ['kb-draft:acc-1:t1', hudKey('acc-1'), 'kb-ban-stamps'];
+  async function lost() {
+    let listener: (s: Session) => void = () => {};
+    const { api } = stubApi({ onSession: ((l: (s: Session) => void) => { listener = l; return () => {}; }) as KayfaApi['onSession'] });
+    render(<PlayerProvider api={api}><Probe /></PlayerProvider>);
+    await waitFor(() => expect(screen.getByTestId('hud').textContent).toBe('a'));
+    localStorage.setItem('kb-draft:acc-1:t1', JSON.stringify({ text: 'unsent', as: 'a' }));
+    localStorage.setItem(hudKey('acc-1'), 'a');
+    localStorage.setItem('kb-ban-stamps', JSON.stringify(['a|2099-01-01T00:00:00Z']));
+    const forget = vi.spyOn(presses(api), 'forget');
+    const emit = (s: Session) => act(() => listener(s));
+    emit(told(null));
+    return { emit, forget };
+  }
+  const left = () => HELD.filter((k) => localStorage.getItem(k) !== null);
+  test('signed out next: what it held is taken, once, and the next account signed in keeps its own', async () => {
+    const w = await lost();
+    expect(left()).toEqual(HELD);
+    w.emit(told(null, false));
+    expect(left()).toEqual([]);
+    expect(w.forget.mock.calls).toEqual([['acc-1']]);
+    localStorage.setItem('kb-draft:acc-2:t1', JSON.stringify({ text: 'theirs', as: 'b' }));
+    w.emit(told('acc-2'));
+    expect(localStorage.getItem('kb-draft:acc-2:t1')).not.toBeNull();
+    expect(w.forget).toHaveBeenCalledTimes(1);
+  });
+  test('another account next: what it held is taken', async () => {
+    const w = await lost();
+    w.emit(told('acc-2'));
+    expect(left()).toEqual([]);
+    expect(w.forget.mock.calls).toEqual([['acc-1']]);
+  });
+  test('the same account back: what it held stays, and its sign-out then takes it', async () => {
+    const w = await lost();
+    w.emit(told('acc-1'));
+    expect(left()).toEqual(HELD);
+    expect(w.forget).not.toHaveBeenCalled();
+    w.emit(told(null, false));
+    expect(left()).toEqual([]);
+  });
+  test.each([['at once', []], ['after the session lost its account for a moment', [told(null)]]])('an account the first load found barred: what it held is taken by a sign-out %s', async (_, between) => {
+    let listener: (s: Session) => void = () => {};
+    const { api } = stubApi({ onSession: ((l: (s: Session) => void) => { listener = l; return () => {}; }) as KayfaApi['onSession'] });
+    localStorage.setItem('kb-draft:acc-1:t1', JSON.stringify({ text: 'unsent', as: 'a' }));
+    localStorage.setItem(hudKey('acc-1'), 'a');
+    localStorage.setItem('kb-ban-stamps', JSON.stringify(['a|2099-01-01T00:00:00Z']));
+    render(<PlayerProvider api={api} initial={{ session: { ...told('acc-1'), bar: { until: null } }, boot: null, estimate: null }}><Probe /></PlayerProvider>);
+    for (const s of between) act(() => listener(s));
+    expect(left()).toEqual(HELD);
+    act(() => listener(told(null, false)));
+    expect(left()).toEqual([]);
+  });
+  test('an account barred while its page is open: what it held stays, and a sign-out after the session lost it takes it', async () => {
+    const w = await lost();
+    w.emit({ ...told('acc-1'), bar: { until: null } });
+    w.emit(told(null));
+    expect(left()).toEqual(HELD);
+    w.emit(told(null, false));
+    expect(left()).toEqual([]);
+    expect(w.forget.mock.calls).toEqual([['acc-1']]);
   });
 });
 
@@ -955,6 +1021,18 @@ describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md se
     await w.tell(IN({ account: 'acc-2' }));
     expect(w.arrive).not.toHaveBeenCalled();
     expect(player.session.account).toBe('acc-2');
+  });
+
+  test('an account still arriving when the session is told with none leaves nothing on the device once signed out (#2659)', async () => {
+    const w = world();
+    draw(w);
+    localStorage.setItem('kb-draft:acc-1:t1', JSON.stringify({ text: 'unsent', as: 'a' }));
+    await w.tell(IN());
+    await w.tell(IN({ account: null }));
+    expect(w.asked[0]!.signal.aborted).toBe(true);
+    expect(localStorage.getItem('kb-draft:acc-1:t1')).not.toBeNull();
+    await w.tell(OUT);
+    expect(localStorage.getItem('kb-draft:acc-1:t1')).toBeNull();
   });
 
   test('dropArrival aborts the arrival out', async () => {
