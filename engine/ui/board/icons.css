@@ -1,6 +1,7 @@
 /*
  * The pixel icons' tones (Icons.tsx; the drawing is docs/research/2026-11-06-board-look/gen.mjs's). Only color lives here: an icon's size is
- * its SVG's own width and height, which no rule below sets, so no icon is ever scaled and its half-pixel strokes land on the screen's pixels.
+ * its SVG's own width and height, which no rule below sets, so no icon is ever scaled and its half-pixel strokes land on the screen's pixels
+ * (the eye alone is a smooth curve).
  */
 /* world: board */
 
@@ -27,8 +28,8 @@
 .kb-icon .hi { fill: var(--kb-icon-hi); stroke: none; }
 /* A line icon (the boards' bar's, Start a thread's) is drawn in the ink of the control it sits in. */
 .kb-icon .s { fill: none; stroke: currentColor; }
-/* The seen mark's eye: drawn in filled pixels, so it has no stroke to soften, in its own tone. */
-.kb-icon .eye,
+/* The seen mark's eye: a smooth outline and a solid pupil, in its own tone. */
+.kb-icon .eye { fill: none; stroke: var(--kb-icon-eye); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 .kb-icon .pupil { fill: var(--kb-icon-eye); stroke: none; }
 
 /*
@@ -68,7 +69,7 @@
   .kb-icon .paper,
   .kb-icon .hi { fill: Canvas; }
   .kb-icon .front-new { fill: CanvasText; }
-  .kb-icon .eye,
+  .kb-icon .eye { stroke: CanvasText; }
   .kb-icon .pupil { fill: CanvasText; }
   .kb-icon .hot { fill: Highlight; }
   .kb-icon .line,

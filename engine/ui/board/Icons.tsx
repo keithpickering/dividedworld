@@ -4,7 +4,8 @@
  * viewBox's own whole-pixel size, with every stroke on a half pixel, and is never scaled: its width and height are its viewBox's, and no
  * stylesheet resizes it (icons.css sets only the tones), so a line lands on the screen's pixels as a 2003 icon GIF's did. Its tones are
  * the `--kb-icon-*` tokens, so a theme paints them. An icon is decoration: it is `aria-hidden`, and the state a folder shows is said
- * by visually hidden text beside it (`FolderState`).
+ * by visually hidden text beside it (`FolderState`). The eye is the one drawing that is not a pixel one: it is never scaled either, but
+ * its outline is a smooth curve, 1.25 wide, that keeps to no half pixel.
  */
 import type { ReactNode } from 'react';
 import './icons.css';
@@ -47,11 +48,11 @@ const ICONS = {
   )],
   home: [16, 14, <path className="s" d="M1.5,7.5 L8,1.5 L14.5,7.5 M3.5,6.5 V12.5 H12.5 V6.5 M7,12.5 V9.5 H9 V12.5" />],
   board: [16, 14, <path className="s" d="M1.5,2.5 H14.5 V12.5 H1.5 Z M4,5.5 H12 M4,7.5 H12 M4,9.5 H9" />],
-  /* The seen mark's eye (thread/SeenMark.tsx): an outline drawn a pixel at a time, filled on whole pixels, with a square pupil; its tone is its own, the row's gray. */
+  /* The seen mark's eye (thread/SeenMark.tsx): a smooth outline with a solid round pupil, the owner's choice of 2026-12-30; its tone is its own, the row's gray. */
   eye: [16, 12, (
     <>
-      <path className="eye" d="M5,2h6v1h-6zM3,3h2v1h-2zM11,3h2v1h-2zM2,4h1v1h-1zM13,4h1v1h-1zM1,5h1v2h-1zM14,5h1v2h-1zM2,7h1v1h-1zM13,7h1v1h-1zM3,8h2v1h-2zM11,8h2v1h-2zM5,9h6v1h-6z" />
-      <path className="pupil" d="M6,4h4v4h-4z" />
+      <path className="eye" d="M1 6C2.6 3.1 5.1 1.5 8 1.5S13.4 3.1 15 6C13.4 8.9 10.9 10.5 8 10.5S2.6 8.9 1 6Z" />
+      <circle className="pupil" cx="8" cy="6" r="2.2" />
     </>
   )],
   search: [16, 14, <path className="s" d="M6.5,1.5 H8.5 L10.5,3.5 V5.5 L8.5,7.5 H6.5 L4.5,5.5 V3.5 Z M9.5,7.5 L13.5,11.5" />],
