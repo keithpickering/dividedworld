@@ -430,7 +430,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   return [
     'A reply in this thread may ask staff for something the game can do. If one asks you, you may rule on it in "request" (at most one, and only a post marked (answering)), with "reply" (that post\'s own number, as in [post #12]) and "ruling":',
     ...(kinds.length === 0 ? [] : [`- fulfill: grant it with one move in "move", of a kind you may make: ${kinds.join(', ')}. ${spend} ${MOD_PLACE_WORDS} The move carries a "line". ${MOVE_LINE_WORDS} Leave it out and your stock line stands. If the move cannot be made, the request passes to the next staff meeting instead.`]),
-    `- reject: refuse it. Give no move.${all ? '' : ` A request that would need any other kind of move is refused, and not passed on: ${REFUSE_OTHER_WORDS}`}`,
+    `- reject: refuse it. Give no move.${all ? '' : ` A request that would need ${kinds.length === 0 ? 'a move' : 'any other kind of move'} is refused, and not passed on: ${REFUSE_OTHER_WORDS}`}`,
     `- confer: pass it on: ${f.office === 'boss' ? 'you rule on it at your next meeting' : 'the Boss rules on it at its next meeting'}; it lapses unanswered after ${f.daysMost} day${f.daysMost === 1 ? '' : 's'}. Give no move.`,
     ...beat,
     ...boards,

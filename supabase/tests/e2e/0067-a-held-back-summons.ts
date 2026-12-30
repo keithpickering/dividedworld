@@ -84,16 +84,20 @@ test('a player who asks the Boss in a thread for a move it may not make yet is t
     request: { reply: number(message), ruling: 'fulfill', move: { kind: 'moveThread', params: { board: shown(system, new RegExp(`asked-to-${tag} \\(([0-9a-f-]{36})\\)`)) }, expires_in_hours: 0, why: 'They asked.' } },
   });
   /** Holds the prompt and the schema of a turn before the beat to the one kind left, with nothing in either that names a held kind, its beat or the holding. */
-  const onlyRename = (request: any) => {
+  const onlyRename = (system: string, request: any) => {
     assert.deepEqual(request.properties.move.properties.kind.enum, ['renameBoard']);
     const sent = asked.at(-1)!;
-    for (const word of [...HELD.flatMap((h) => [h.kind, h.until]), 'held back', 'holds back', 'hold back']) assert.ok(!sent.includes(word), `the turn is told of ${word}: ${sent}`);
+    for (const word of [...HELD.map((h) => h.kind), 'held back', 'holds back', 'hold back']) assert.ok(!sent.includes(word), `the turn is told of ${word}: ${sent}`);
+    // A beat's key may be a plain word (`split`), so it is looked for only in what is said of a ruling.
+    const choices = system.split('\n').filter((l) => /^- (fulfill|reject|confer): /.test(l));
+    assert.equal(choices.length, 3, system);
+    for (const { until } of HELD) assert.ok(!choices.join('\n').includes(until), `the turn is told of ${until}: ${choices.join('\n')}`);
   };
 
   // ---- Before the beat. ----
   const refused = ask('refused');
   answer = (system, message, request) => {
-    onlyRename(request);
+    onlyRename(system, request);
     assert.ok(system.includes('A request that would need any other kind of move is refused, and not passed on: say no in your own words, and promise nothing for later.'), system);
     return { words: NO, request: { reply: number(message), ruling: 'reject' } };
   };
@@ -101,7 +105,7 @@ test('a player who asks the Boss in a thread for a move it may not make yet is t
   assert.deepEqual([replies(refused), ruled(refused), queued(refused)], [[NO], 'reject', []], 'the Boss\'s own no is the whole of it: nothing waits for a meeting');
 
   const slipped = ask('slipped');
-  answer = (system, message, request) => { onlyRename(request); return granted(system, message); };
+  answer = (system, message, request) => { onlyRename(system, request); return granted(system, message); };
   await turnOn(slipped);
   assert.deepEqual([ruled(slipped), queued(slipped), balance()], ['confer', [], '5'], 'a yes all the same moves nothing and spends nothing: the meeting rules on it');
   assert.ok(sql(`select array_to_string(held_back_kinds('${BOSS}', (select id from seasons where ends_at is null)), ',')`).includes('moveThread'), 'a request unlocks nothing');

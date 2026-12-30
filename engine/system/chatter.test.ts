@@ -996,7 +996,7 @@ test('the ruling words and the schema leave out each kind the Boss holds back, w
 test('a Boss that holds back every kind a request may carry is asked for no move: it refuses or passes on', () => {
   const heldBack = ['moveThread', 'renameBoard', 'createBoard', 'mergeBoard'];
   const words = rulingWords({ office: 'boss', heldBack, bank: 1, boards: [{ id: B1, slug: 'games' }], daysMost: 3, structuralHoldHours: 24, expiryLeastHours: 2, expiryMostHours: 168, nameStyleBrief: 'Names are puns.', boardNameMaxLength: 40 });
-  assert.deepEqual(words.split('\n').slice(1), [OTHERS_REFUSED, '- confer: pass it on: you rule on it at your next meeting; it lapses unanswered after 3 days. Give no move.', words.split('\n').at(-1)!]);
+  assert.deepEqual(words.split('\n').slice(1), [OTHERS_REFUSED.replace('any other kind of move', 'a move'), '- confer: pass it on: you rule on it at your next meeting; it lapses unanswered after 3 days. Give no move.', words.split('\n').at(-1)!]);
   const request = (chatterSchema({ askedTitle: false, offered: [], ruling: { office: 'boss', heldBack } }) as any).properties.request;
   assert.deepEqual([Object.keys(request.properties), request.properties.ruling.enum], [['reply', 'ruling'], ['reject', 'confer']]);
 });
