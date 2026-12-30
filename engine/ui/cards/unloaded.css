@@ -1,0 +1,52 @@
+/* A post whose card did not load (unloaded.tsx): the post's own ground over what the card would have covered, with a plain message and Reload. */
+.kb-unloaded-post {
+  position: relative;
+}
+
+.kb-unloaded {
+  display: grid;
+  place-items: center;
+  color: var(--kb-fg);
+  background: var(--kb-post-bg);
+  text-shadow: none;
+}
+
+/* Over a content area: the ground is the band's slot, border to border, and takes the presses on what it hides. */
+[data-kb-band-slot] > .kb-unloaded {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+
+/* The message stands over the words, which are given the room for it, so it is clear of what the engine lifts over a cover. In a long post it keeps in view. */
+.kb-unloaded-words {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 100%;
+}
+
+.kb-unloaded-message {
+  position: sticky;
+  top: 0;
+  box-sizing: border-box;
+  padding: 1em;
+  text-align: center;
+}
+
+.kb-unloaded-message > p {
+  margin: 0 0 0.75em;
+}
+
+[data-kb-words-box][data-kb-unloaded],
+.kb-unloaded-post:has(> [data-kb-band]),
+[data-kb-post-row]:has(> .kb-row-cover > .kb-unloaded) {
+  min-height: 8em;
+}
+
+/* Over whatever another card has covered: the player's own way out of a play that cannot start. */
+.kb-unloaded-compose {
+  position: relative;
+  z-index: 41;
+  padding: 0.5em 0;
+}

@@ -2,6 +2,7 @@
 import { lazy } from 'react';
 import { withArticle } from '../../../../../engine/ui/copy-words.ts';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { FABRICS } from '../../../cards/its-curtains.ts';
 import { ConfigForm } from '../../its-curtains/ConfigForm.tsx';
 import { isFabric } from '../../its-curtains/fabric.ts';
@@ -17,8 +18,8 @@ import type { Settings } from '../../../../../engine/rules/types.ts';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect slot draws one inside a Suspense whose
  * fallback is the post's words (engine/ui/cards/Effects.tsx). The cover the engine mounts over a thread's row loads the same way.
  */
-const ItsCurtainsEffect = lazy(() => import('../../its-curtains/Effect.tsx').then((m) => ({ default: m.ItsCurtainsEffect })));
-const ItsCurtainsCover = lazy(() => import('../../its-curtains/Cover.tsx').then((m) => ({ default: m.ItsCurtainsCover })));
+const ItsCurtainsEffect = lazy(() => loadTwice(() => import('../../its-curtains/Effect.tsx').then((m) => ({ default: m.ItsCurtainsEffect }))));
+const ItsCurtainsCover = lazy(() => loadTwice(() => import('../../its-curtains/Cover.tsx').then((m) => ({ default: m.ItsCurtainsCover }))));
 
 /*
  * It's Curtains (docs/plans/2026-11-23-its-curtains-design.md; the plan's Task 6): Pepperoni's red. A curtain in a fabric the caster chose hangs over a post, author and

@@ -1,6 +1,7 @@
 /** Feelin' Fab's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { feelinFab } from '../../../cards/feelin-fab.ts';
 import feelinFabCanvas from './art.webp?url';
 import feelinFabCanvas324 from './art-324.webp?url';
@@ -13,7 +14,7 @@ import { countWords } from '../../../../../engine/ui/number-words.ts';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const FeelinFabEffect = lazy(() => import('../../feelin-fab/Effect.tsx').then((m) => ({ default: m.FeelinFabEffect })));
+const FeelinFabEffect = lazy(() => loadTwice(() => import('../../feelin-fab/Effect.tsx').then((m) => ({ default: m.FeelinFabEffect }))));
 
 /*
  * The onboarding's first card (docs/plans/2026-11-02-onboarding-design.md, section 5), the Face's own: Sweet's cyan, as Force Field is.

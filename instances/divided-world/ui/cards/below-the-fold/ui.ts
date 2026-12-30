@@ -1,6 +1,7 @@
 /** Below the Fold's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import belowTheFoldCanvas from './art.webp?url';
 import belowTheFoldCanvas324 from './art-324.webp?url';
 import belowTheFoldCanvas648 from './art-648.webp?url';
@@ -11,7 +12,7 @@ import belowTheFoldArt from './art.json';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const BelowTheFoldEffect = lazy(() => import('../../below-the-fold/Effect.tsx').then((m) => ({ default: m.BelowTheFoldEffect })));
+const BelowTheFoldEffect = lazy(() => loadTwice(() => import('../../below-the-fold/Effect.tsx').then((m) => ({ default: m.BelowTheFoldEffect }))));
 
 /*
  * Below the Fold (docs/plans/2026-11-11-card-notes-design.md, section 2): Salty's pink. The post is one bar until a reader presses it;

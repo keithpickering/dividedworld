@@ -60,6 +60,7 @@ import { useBrought, useBroughtPiece, useBroughtStore, type BroughtStore } from 
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
+import { ComposeUnloaded, EffectGuard, LoadGuard } from './unloaded.tsx';
 import { createSettling, LOAD_PREFIX, useSettle, useSettlingMark, type Settling } from './settling.ts';
 import { useCopyGate } from './copy.ts';
 import { usePressGate } from './press-gate.ts';
@@ -563,7 +564,9 @@ function ComposeSlot({ composing, Compose, post, play, body, children }: {
   }, [play, composing]);
   return (
     <div className="kb-compose-slot">
-      <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} line={play.composeLine} shut={play.composeShut} ready={play.composeReady}>{children}</Compose>
+      <LoadGuard instead={<ComposeUnloaded cancel={play.cancelCompose}>{children}</ComposeUnloaded>}>
+        <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} line={play.composeLine} shut={play.composeShut} ready={play.composeReady}>{children}</Compose>
+      </LoadGuard>
       {/* Esc and Cancel do nothing while the play is out; this is where a sighted player sees why (the status says it aloud). */}
       {play.sending && <p className="kb-notice">Your play is on its way.</p>}
     </div>
@@ -752,9 +755,11 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const tally = useTallyIf(tallies ?? null, props.post.id);
   const brought = useBrought(broughtFrom);
   /* The card's sounds warm while its effect's code loads, so they are ready when the effect asks (`CardUi.sounds`). */
-  useWarmSounds(useKayfa().ui.cards.find((c) => c.key === card)?.sounds);
-  /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. */
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} {...(brought ? { brought } : {})} /></Suspense>;
+  const ui = useKayfa().ui.cards.find((c) => c.key === card);
+  useWarmSounds(ui?.sounds);
+  /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. One that cannot load is the guard's (unloaded.tsx). */
+  const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} {...(brought ? { brought } : {})} /></Suspense>;
+  return <EffectGuard ui={ui} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children} {...(props.kept ? { kept: true as const } : {})}>{drawn}</EffectGuard>;
 }
 
 /**
@@ -1159,12 +1164,14 @@ function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, se
   useEffect(() => () => { if (own) latest.current(card, null); }, [card, own]);
   const obscure = useObscure(covers, slot === undefined ? card : `${PAST_SLOT}${card}`, own);
   const settling = useSettle(settles, slot ?? `${props.reach}:${card}`);
-  useWarmSounds(ui.cards.find((c) => c.key === card)?.sounds);
+  const shown = ui.cards.find((c) => c.key === card);
+  useWarmSounds(shown?.sounds);
   /* The moment's own row's cover (a fill layer's portal gives its own rank), as live: an effect that starts on sight waits behind a shut one (#1841). */
   const covered = useCovered();
   /* The moment's own play lands on it as it does live ("As it landed"), so an effect that draws its own arrival is told where that run is. */
   const { landing } = useEntrance({ store, post: props.post.id, card, plays: props.plays, own, covered });
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} {...holds} /></Suspense>;
+  const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} {...holds} /></Suspense>;
+  return <EffectGuard ui={shown} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children}>{drawn}</EffectGuard>;
 }
 
 /** What a takeover of the picture is given that no other card of it is. */
@@ -1188,12 +1195,13 @@ function PicturedTakeover({ rank, release, marks, ...props }: Omit<Parameters<ty
 function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'ink' | 'landing' | 'holdLandings'> & {
   readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly covers: Covers; readonly settles: Settling;
 }) {
-  const { instance } = useKayfa();
+  const { instance, ui } = useKayfa();
   const rules = instance.cards.find((c) => c.key === card);
   const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings)) : undefined), [rules, card, instance.settings]);
   const obscure = useObscure(covers, card, true);
   const settling = useSettle(settles, `post:${card}`);
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
+  const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
+  return <EffectGuard ui={ui.cards.find((c) => c.key === card)} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={nothing} words={props.children}>{drawn}</EffectGuard>;
 }
 
 export { useNarrow, useSheet } from '../media.ts';

@@ -1,6 +1,7 @@
 /** Steel Chair's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import steelChairCanvas from './art.webp?url';
 import steelChairCanvas324 from './art-324.webp?url';
 import steelChairCanvas648 from './art-648.webp?url';
@@ -9,7 +10,7 @@ import steelChairArt from './art.json';
 import { dentedBy } from './dented.ts';
 
 /* Loaded the first time a post wears it, as every card's effect is (engine/ui/cards/Effects.tsx draws it inside a Suspense). */
-const SteelChairEffect = lazy(() => import('../../steel-chair/Effect.tsx').then((m) => ({ default: m.SteelChairEffect })));
+const SteelChairEffect = lazy(() => loadTwice(() => import('../../steel-chair/Effect.tsx').then((m) => ({ default: m.SteelChairEffect }))));
 
 /*
  * Steel Chair (docs/plans/2026-11-15-steel-chair-plan.md, task 6): Salty's pink. The effect draws the throw, the dent and the chair
