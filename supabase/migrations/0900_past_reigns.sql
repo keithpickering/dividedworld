@@ -83,6 +83,8 @@ $function$;
 
 -- ------------------------------------------------------------------------------------------------------------ 4. show_trophies ----
 
+-- A belt passes by a new award, which no lock here waits for: a save made at that moment can keep a belt just lost, and trophy_shelf leaves it out.
+
 CREATE OR REPLACE FUNCTION public.show_trophies(who uuid, through uuid, awards uuid[])
  RETURNS jsonb
  LANGUAGE plpgsql

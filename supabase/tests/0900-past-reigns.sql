@@ -10,13 +10,12 @@ create function pg_temp.calls(f text) returns bigint language sql as $$
   select coalesce(sum(pg_stat_get_xact_function_calls(p.oid)), 0)::bigint from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = f
 $$;
 
--- The blocks a statement touches, and the time it took. The function's own reads are counted in its caller's.
-create function pg_temp.cost(stmt text, out buffers bigint, out ms numeric) language plpgsql as $$
+-- The blocks a statement touches. The function's own reads are counted in its caller's.
+create function pg_temp.blocks(stmt text) returns bigint language plpgsql as $$
 declare j json;
 begin
   execute 'explain (analyze, buffers, format json) ' || stmt into j;
-  buffers := (j -> 0 -> 'Plan' ->> 'Shared Hit Blocks')::bigint + (j -> 0 -> 'Plan' ->> 'Shared Read Blocks')::bigint;
-  ms := (j -> 0 ->> 'Execution Time')::numeric;
+  return (j -> 0 -> 'Plan' ->> 'Shared Hit Blocks')::bigint + (j -> 0 -> 'Plan' ->> 'Shared Read Blocks')::bigint;
 end $$;
 
 do $$
@@ -24,7 +23,7 @@ declare
   ann uuid := tests.account('pc-ann'); bob uuid := tests.account('pc-bob'); cam uuid := tests.account('pc-cam'); boss uuid := tests.account('pc-boss');
   a uuid := tests.character(ann, 'Pc Ann'); b uuid := tests.character(bob, 'Pc Bob'); c uuid := tests.character(cam, 'Pc Cam');
   start timestamptz := '2025-01-01T00:00:00Z';
-  reigns bigint; items bigint; ends bigint; spent record; first uuid; kept uuid; lost uuid; pet uuid; at_c timestamptz; got jsonb; said text;
+  reigns bigint; items bigint; ends bigint; spent bigint; first uuid; kept uuid; lost uuid; pet uuid; at_c timestamptz; got jsonb; said text;
   body text; ln record; plan text := '';
 begin
   insert into admins (account) values (boss);
@@ -59,14 +58,14 @@ begin
   perform trophy_shelf(a);
   items := pg_temp.calls('trophy_item');
   ends := pg_temp.calls('reign_end');
-  spent := pg_temp.cost(format('select trophy_shelf(%L)', a));
+  spent := pg_temp.blocks(format('select trophy_shelf(%L)', a));
   select count(*) into reigns from trophy_awards x join trophy_kinds k on k.key = x.trophy and k.belt where x.character = a;
   got := trophy_shelf(a);
   if jsonb_array_length(got) <> 1 then raise exception 'setup: Ann holds the busy belt and nothing else: %', got; end if;
   -- Two calls since `items` and `ends` were read: the timed one and `got`'s. Each builds the held belt's answer (one trophy_item, which asks reign_end once more).
   if pg_temp.calls('trophy_item') - items <> 2 then raise exception 'the shelf builds % answers in two reads of one held belt', pg_temp.calls('trophy_item') - items; end if;
   if pg_temp.calls('reign_end') - ends <> 2 * (reigns + 1) then raise exception 'two reads of % belt awards ask for a reign''s end % times', reigns, pg_temp.calls('reign_end') - ends; end if;
-  if spent.buffers > 12 * reigns then raise exception 'the shelf of % reigns touches % blocks', reigns, spent.buffers; end if;
+  if spent > 12 * reigns then raise exception 'the shelf of % reigns touches % blocks', reigns, spent; end if;
 
   -- Awards taken back are stepped over, however long the run: the reign ends at the next standing award, and has no end when none stands.
   select jsonb_build_object('first', reign_end(x), 'cam', (select reign_end(y) from trophy_awards y where y.trophy = 'pc-taken' and y.character = c)) into got from trophy_awards x where x.id = first;

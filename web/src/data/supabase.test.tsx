@@ -792,6 +792,12 @@ describe('reads and their rows', () => {
     expect((await h.api.trophies(B)).awards.map((a) => a.sprite)).toEqual(cases.map(([, want]) => want));
   });
 
+  it('reads an award\'s season only where it is a number', async () => {
+    const row = (season: unknown) => ({ award: A, trophy: 'p1', name: 'N', line: null, art: null, sprite: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'the season', season, move: null, shown: false, held: null });
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/trophies_of') ? json({ awards: [row(3), row(null), row('3')], more: false }) : undefined));
+    expect((await h.api.trophies(B)).awards.map((a) => a.season)).toEqual([3, null, null]);
+  });
+
   it('marks a set as unread only where a profile row came without one: a row with a set, and a character with no row, carry no marker', async () => {
     const h = harness((r) => (r.url.pathname.endsWith('/characters_public') ? rows([{ id: A, name: 'Al', joined: '2026-09-01' }, { id: B, name: 'Bea', joined: '2026-10-01' }, { id: C, name: 'Cy', joined: '2026-10-02' }]) : rows([{ character: A, title: 'T' }, { character: B, pronouns: PRONOUN_PRESETS.she }])));
     const [al, bea, cy] = await h.api.characters([A, B, C]);

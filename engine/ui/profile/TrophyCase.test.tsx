@@ -47,7 +47,11 @@ describe('a past reign in the trophy case', () => {
     expect(getComputedStyle(words).filter).not.toBe('grayscale(1)');
   });
 
+  // The fake's clock is in 2026 whatever the real year is, so a case that read the real clock is caught by one half or the other.
   test('says the year by the clock the page reads', async () => {
+    const now = await lost();
+    expect(now.getByAltText('Test Belt').closest('tr')).toHaveTextContent(/champion Oct 18 – Oct 24(?!, 2026)/u);
+    cleanup();
     const table = await lost(400 * 24 * 60 * 60_000);
     expect(table.getByAltText('Test Belt').closest('tr')).toHaveTextContent('champion Oct 18 – Oct 24, 2026');
   });
