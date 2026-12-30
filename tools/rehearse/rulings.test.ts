@@ -24,8 +24,8 @@ function fake(request: unknown) {
   return { transport, sent };
 }
 
-test('twelve requests: two Mods offered the punishment groups and a pass, the Boss every board and no pass, and some turns with two posts to answer', () => {
-  assert.equal(cases.length, 12);
+test('fourteen requests: two Mods offered the punishment groups and a pass, the Boss every board and no pass, and some turns with two posts to answer', () => {
+  assert.equal(cases.length, 14);
   assert.ok(cases.filter((c) => c.input.read!.answered.length === 2).length >= 3);
   for (const c of cases) {
     const { system, schema } = passAsk(c);
@@ -63,14 +63,14 @@ test('a run asks each request three times with the instance\'s key alone, reads 
   assert.equal(await main(['--run', 'one'], { env: { ANTHROPIC_API_KEY: 'sk-another' }, root: dir, log, transport: f.transport }), 2);
   assert.equal(f.sent.length, 0);
   assert.equal(await main(['--run', 'one'], { env, root: dir, log, transport: f.transport }), 0);
-  assert.equal(f.sent.length, 36);
+  assert.equal(f.sent.length, 42);
   assert.ok(f.sent.every((s) => s.headers['x-api-key'] === KEY));
   const text = readFileSync(join(dir, 'one', 'result.json'), 'utf8');
   assert.ok(!text.includes(KEY) && !lines.join('\n').includes(KEY));
   const items = JSON.parse(text) as RulingItem[];
   assert.deepEqual(items.map((i) => i.asks.map((a) => a.outcome)), cases.map((c) => Array(3).fill(c.input.read!.answered.length === 1 ? 'kept' : 'dropped')));
   const record = rulingsText([{ name: 'one', items }]);
-  assert.match(record, /\| All \| 36 \| 36 \| 24 \| 0 \| 12 \| 0 \| 0 \| 0 \|/);
+  assert.match(record, /\| All \| 42 \| 42 \| 27 \| 0 \| 15 \| 0 \| 0 \| 0 \|/);
   assert.match(record, /- quality-control-move-of-two, ask 1: dropped, request\.reply answering\./);
   assert.ok(!/claude-/.test(record));
 });

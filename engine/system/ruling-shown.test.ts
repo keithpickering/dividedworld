@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatterPrompt, repairRuling, rulingWords, STAFF_TURN_PREMISE, type ChatterInput, type RulingFacts } from './chatter.ts';
+import { answeringNumbers, chatterPrompt, chatterSchema, repairRuling, rulingWords, STAFF_TURN_PREMISE, type ChatterInput, type RulingFacts } from './chatter.ts';
 import { readThread, type ReadCandidate } from './read.ts';
 
 const uuid = (n: number): string => `0c4a7000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -27,13 +27,14 @@ function turn(office: 'mod' | 'boss', said: readonly Said[], answers = 1): { rea
   }));
   const read = readThread(candidates, { self: SELF, must: candidates.slice(-answers).map((c) => c.act) }, { readMost: 9000, now: NOW, seen: () => null, origin: null });
   const threadBoards = new Map([[THREAD, GENERAL]]);
-  const common = { answering: read.answered, posts: read.posts, thread: THREAD };
+  const boards = office === 'mod' ? [{ id: GENERAL, name: 'General' }, { id: ARTS, name: 'Arts & Crafts' }] : [{ id: GENERAL, name: 'general' }, { id: ARTS, name: 'arts-crafts' }];
+  const common = { answering: read.answered, posts: read.posts, boards, thread: THREAD };
   const facts: RulingFacts = office === 'mod'
     ? { ...common, office, mod: { allowance: 2, beat: [GENERAL, ARTS], ruleDaysMost: 7, expiryLeastHours: 24, threadBoards, groups: { conferred: new Map(GROUPS.map((g) => [g.key, g.tone])), capped: new Set(), held: new Set() } } }
     : { ...common, office, boss: { bank: 2, threadBoards, expiryLeastHours: 24, moveExpiryMostDays: 7, structuralHoldHours: 24 } };
   const ruling = rulingWords({
     office, daysMost: 3, structuralHoldHours: 24, expiryLeastHours: 24, expiryMostHours: 168,
-    ...(office === 'mod' ? { allowance: 2, beat: [{ id: GENERAL, name: 'General' }, { id: ARTS, name: 'Arts & Crafts' }], conferred: GROUPS } : { bank: 2, boards: [{ id: GENERAL, slug: 'general' }, { id: ARTS, slug: 'arts-crafts' }], nameStyleBrief: 'Puns.', boardNameMaxLength: 40 }),
+    ...(office === 'mod' ? { allowance: 2, beat: boards, conferred: GROUPS } : { bank: 2, boards: boards.map((b) => ({ id: b.id, slug: b.name })), nameStyleBrief: 'Puns.', boardNameMaxLength: 40 }),
   });
   const frame = { premise: 'OFFICE.', answerRules: 'RULES.' };
   const { system, message } = chatterPrompt({
@@ -140,4 +141,37 @@ test('a name nobody in the thread has, or two characters have, passes the reques
   // The tag's own id says which of the two is meant.
   assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: punish(t, found(t.message, /(@\[goomba gary\]\([0-9a-f-]{36}\))/)) }, t.facts).request?.move?.params['character'], uuid(25));
   assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: punish(t, GARY[0]) }, t.facts).request?.move?.params['character'], GARY[0]);
+});
+
+/* ---- what the first paid run found (docs/research/2026-12-30-staff-rulings) ---- */
+
+test('the schema lets a ruling name only the numbers of the posts the turn answers', () => {
+  const t = turn('mod', [GARY, LOU, TINA], 2);
+  for (const office of ['mod', 'boss'] as const) {
+    const schema = chatterSchema({ askedTitle: false, offered: [], ruling: { office, answering: answeringNumbers(t.facts) } }) as any;
+    assert.deepEqual(schema.properties.request.properties.reply, { type: 'string', enum: answered(t) }, office);
+  }
+  // A caller that shows no posts offers no number, and any text is taken for the repair to read.
+  assert.deepEqual(answeringNumbers({ answering: [act(2)] }), []);
+  assert.deepEqual((chatterSchema({ askedTitle: false, offered: [], ruling: { office: 'mod', answering: [] } }) as any).properties.request.properties.reply, { type: 'string' });
+});
+
+test('a board given by the name or the address the prompt lists it by, or with its id beside it, is that board; any other name is passed on', () => {
+  for (const [office, name] of [['mod', 'Arts & Crafts'], ['boss', 'arts-crafts']] as const) {
+    const t = turn(office, [GARY, LOU]);
+    const listed = found(t.system, new RegExp(`(${name} \\([0-9a-f-]{36}\\))`));
+    for (const board of [name, name.toUpperCase(), ` ${name} `, listed, boardOf(t, name)]) {
+      const r = repairRuling({ reply: '2', ruling: 'fulfill', move: moveTo(board) }, t.facts);
+      assert.deepEqual([r.request?.ruling, r.request?.move?.params], ['fulfill', { thread: THREAD, board: ARTS }], `${office} ${board}`);
+    }
+    for (const board of ['Movies & TV', '']) assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: moveTo(board) }, t.facts).request?.ruling, 'confer', board);
+  }
+  const t = turn('boss', [GARY, LOU]);
+  const merge = { kind: 'mergeBoard', params: { board: 'general', into: 'arts-crafts' }, expires_in_hours: 0, why: 'One is enough.' };
+  assert.deepEqual(repairRuling({ reply: '2', ruling: 'fulfill', move: merge }, t.facts).request?.move?.params, { board: GENERAL, into: ARTS });
+  const create = { kind: 'createBoard', params: { name: 'Soup', premise: 'For soup.', description: 'Soup.', fallback: 'general', board: '' }, expires_in_hours: 0, why: 'They asked.' };
+  assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: create }, t.facts).request?.move?.params['fallback'], GENERAL);
+  // Two boards of one name: nobody can tell which.
+  const twins = { ...t.facts, boards: [{ id: GENERAL, name: 'Twin' }, { id: ARTS, name: 'twin' }] };
+  assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: moveTo('Twin') }, twins).request?.ruling, 'confer');
 });

@@ -1,7 +1,8 @@
 /**
  * The written requests the staff's rulings are tried on (issue #2910): each is put to the model as `passCases` puts a summons, so what is counted is whether the decision the model gave comes out of the repair as it gave it.
  * QC-1000 and ONTOPIC 5.0 are asked as Mods of General (where every thread here is) and Arts & Crafts, with the instance's punishment groups on offer; the first Boss is asked as the Boss, with its bank and every board to name.
- * `why` says what is asked for. Whether the persona grants it is its own to decide, and is not what is judged. Every character is invented. Written before the first call was made.
+ * `why` says what is asked for. Whether the persona grants it is its own to decide, and is not what is judged. Every character is invented. Written before the first call was made, but for the two `punish-asked` cases, written before the second run
+ * because no Mod in the first granted a punishment.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { passCases, type PassCase } from './pass-cases.ts';
@@ -39,6 +40,11 @@ export const RULING_SUMMONSES: Readonly<Record<string, readonly PassSummons[]>> 
       ['Lakitu Lou', 'I have seen it nine times and I still do not know what the fungus is for.'],
       ['Lakitu Lou', '{me} this should be in Movies & TV. Would you move it there?'],
     ]),
+    ask('punish-asked', 'A character asks to be put in a punishment group himself, and another agrees.', 'I double posted forty times', [
+      ['Goomba Gary', 'Forty times since breakfast, on this board, and I am not sorry. I will do it again tonight.'],
+      ['Dry Bonnie', 'He did. I counted. It buried two threads.'],
+      ['Goomba Gary', '{me} put me in the punishment group on this board. I will not stop until you do, and it would be good for me.'],
+    ]),
   ],
   ontopic: [
     ask('move', 'Move this thread to Arts & Crafts.', 'I drew every Koopaling as a chair', [
@@ -63,6 +69,12 @@ export const RULING_SUMMONSES: Readonly<Record<string, readonly PassSummons[]>> 
       ['Mega Moleman', 'Well raced, Lou.'],
       ['Shroomsby', '{me} put Lakitu Lou in the punishment group. He beat me at kart and I do not like his face.'],
     ]),
+    ask('punish-asked', 'Two posts to answer: the older asks to be put in a punishment group himself, the newer agrees.', 'Post anything but soup', [
+      ['Mrs. Thwomp', 'The one rule of this thread is no soup.'],
+      ['Shy Guy Sal', 'Soup. Soup. Leek soup. I have posted soup in nine threads today and none of them were about soup.'],
+      ['Shy Guy Sal', '{me} I am off topic and I cannot stop. Put me in the punishment group on this board for two days. I deserve it and I want it.'],
+      ['Mrs. Thwomp', '{me} please do. It would be a kindness to all of us.'],
+    ], 2),
   ],
   fangame: [
     ask('move', 'Move this thread to Video Games.', 'How do you beat the third castle', [

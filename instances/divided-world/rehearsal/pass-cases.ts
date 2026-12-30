@@ -95,7 +95,7 @@ export function passCases(instance: Instance, summonses: Readonly<Record<string,
     };
     return {
       key: `${persona.key}-${s.key}`, staff: persona.key, persona: persona.name, label: s.label, request: s.request === true, why: s.why, title: s.title, posts, input,
-      ruling: office === 'member' ? null : { facts: { answering, posts: read.posts, thread: id(9100), office, ...(office === 'mod' ? { mod } : { boss }) }, ...(o.conferred ? { conferred: o.conferred } : {}) },
+      ruling: office === 'member' ? null : { facts: { answering, posts: read.posts, boards: office === 'mod' ? beat : everyBoard.map((b) => ({ id: b.id, name: b.slug })), thread: id(9100), office, ...(office === 'mod' ? { mod } : { boss }) }, ...(o.conferred ? { conferred: o.conferred } : {}) },
     };
   };
 

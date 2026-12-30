@@ -561,6 +561,18 @@ test('a ruling names its post and its character as the prompt shows them, and th
   assert.deepEqual([asked?.reply, asked?.ruling, (asked?.move as any)?.params], [R1, 'fulfill', { character: R4, group: 'trial', board: GENERAL }], JSON.stringify(out.turns[0]!.trims));
 });
 
+test('either office\'s turn may rule only on the numbers it answers, and may give a board by the name it is listed by', async () => {
+  for (const [staff, w] of [[SIGH, { sessions: [SIGH_NOW], standing: { allowance: 2, beat: BEAT } }], [HYPE, { sessions: [HYPE_NOW], bank: 2, boards: { [OTHER]: 'other', [GENERAL]: 'general' } }]] as const) {
+    const d = fakeDb({ ...w, sessions: [...w.sessions], waiting: [{ staff, thread: T1, replies: [reply(R1), reply(R2, '16:30')] }] } as World);
+    const m = fakeModels(({ schema }: any) => ({ words: 'Moved.', request: { reply: schema.properties.request.properties.reply.enum?.[0], ruling: 'fulfill', move: { ...moveThread, params: { board: 'other' } } } }));
+    assert.equal((await run(d, m)).status, 'ok');
+    const marked = [...m.chats[0]!.messages[0]!.content.matchAll(/\[post #(\d+)\][^\n]*\(answering\)/g)].map((x) => x[1]);
+    assert.deepEqual((m.chats[0]!.schema as any).properties.request.properties.reply.enum, marked, staff);
+    const asked = d.of('write_staff_turn')[0]!.in_ruling;
+    assert.deepEqual([asked?.reply, asked?.ruling, (asked?.move as any)?.params], [R1, 'fulfill', { thread: T1, board: OTHER }], staff);
+  }
+});
+
 test('a ruling on a reply the turn did not answer is dropped, writes no request and the record says so', async () => {
   const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1), reply(R2, '16:30')] }] });
   const out = await run(d, ruling({ reply: R4, ruling: 'reject' }));

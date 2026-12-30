@@ -9,7 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHATTER_PASS_RULE, CHATTER_RULE, CHATTER_TOKENS, chatterPrompt, chatterSchema, repairChatter, type ChatterRequest } from '../../engine/system/chatter.ts';
+import { answeringNumbers, CHATTER_PASS_RULE, CHATTER_RULE, CHATTER_TOKENS, chatterPrompt, chatterSchema, repairChatter, type ChatterRequest } from '../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../engine/system/duties.ts';
 import type { ChatRequest } from '../../engine/system/model.ts';
 import { turnChoice } from '../../engine/system/pass.ts';
@@ -77,7 +77,7 @@ export function passAsk(c: PassCase): ChatRequest {
   const frame = chatterPrompt(c.input);
   return {
     duty: 'conversation', tier: DUTY_SPECS.conversation.tier, staff: c.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-    schema: chatterSchema({ askedTitle: false, offered: [], ...(c.ruling ? { ruling: { office: c.ruling.facts.office, ...(c.ruling.conferred ? { conferred: c.ruling.conferred } : {}) } } : {}), mayPass: mayPass(c) }), rules: mayPass(c) ? CHATTER_PASS_RULE : CHATTER_RULE, maxTokens: CHATTER_TOKENS,
+    schema: chatterSchema({ askedTitle: false, offered: [], ...(c.ruling ? { ruling: { office: c.ruling.facts.office, answering: answeringNumbers(c.ruling.facts), ...(c.ruling.conferred ? { conferred: c.ruling.conferred } : {}) } } : {}), mayPass: mayPass(c) }), rules: mayPass(c) ? CHATTER_PASS_RULE : CHATTER_RULE, maxTokens: CHATTER_TOKENS,
   };
 }
 
