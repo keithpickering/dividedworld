@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Fighter Application, shorter</title>
+<meta name="claude:search" content="A clickable mock-up of a forum's registration form: a gray 2003 message-board application sheet set in a dark neon page. Answer four questions to be placed in a class, review the class cards, and read the emails a new and an unknown address would get.">
+<!-- Boards of the design session of 2026-12-30, which shortens docs/research/2026-12-05-fighter-application. gen.mjs inlines the fonts. -->
+<style>
+/*FONTS*/
+:root { color-scheme:dark; --g:#07050d; --t:#f1ecff; --t2:#e4def7; --pale:#c9f8ff; --neon:#19e3ff; --ntext:#9ef4ff; --bmuted:#454545; --frame:#4a4a4a; }
+* { box-sizing:border-box; min-width:0; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--g); color:var(--t); font:500 20px/1.45 "Barlow Condensed", sans-serif; overflow-x:clip; }
+nav { display:flex; flex-wrap:wrap; gap:4px 8px; padding:8px 16px; background:#2b2b2b; font:14px/1.4 Verdana, sans-serif; align-items:center; }
+nav button { font:inherit; color:#fff; background:none; border:1px solid #777; min-height:44px; padding:0 14px; cursor:pointer; }
+nav button[aria-pressed=true] { background:#fff; color:#000; }
+main { min-height:100vh; padding:28px 16px 60px; background:radial-gradient(60% 500px at 10% 180px, rgb(140 36 250 / .5), transparent 70%), radial-gradient(50% 500px at 92% 700px, rgb(20 217 255 / .22), transparent 70%); }
+.view { max-width:900px; margin:0 auto; }
+.top { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 20px; }
+h1, .dlg h2 { font:400 48px/1.05 Anton, sans-serif; margin:0; text-transform:uppercase; }
+.step { font-weight:700; color:var(--ntext); }
+.lead { max-width:70ch; margin:8px 0 18px; color:var(--t2); }
+.gbtn { transform:skewX(-10deg); background:var(--neon); color:#03141a; border:0; padding:0 26px; min-height:48px; font:800 22px "Barlow Condensed", sans-serif; cursor:pointer; margin-top:14px; }
+.gbtn span { display:inline-block; transform:skewX(10deg); }
+:focus-visible { outline:3px solid #ffd93d; outline-offset:2px; }
+/* the sheet: the board */
+.paper { color-scheme:light; background:#d9d9d9; color:#000; padding:16px 22px 22px; font:14px/1.45 Verdana, Geneva, "DejaVu Sans", sans-serif; box-shadow:0 0 0 1px var(--pale), 0 0 18px rgb(25 227 255 / .45); }
+.banner { background:linear-gradient(#fff,#cfcfcf); border:1px solid var(--frame); padding:12px 16px; display:flex; flex-wrap:wrap; gap:4px 16px; justify-content:space-between; align-items:center; margin-bottom:12px; }
+.banner b { font:bold 27px/1 "Courier New", monospace; letter-spacing:.09em; text-shadow:1px 1px 0 #fff, 2px 2px 0 #9a9a9a; }
+.banner span { font:bold 13px "Courier New", monospace; color:var(--bmuted); }
+.sheet { border:1px solid var(--frame); }
+.sheet h2 { margin:0; background:linear-gradient(#6a6a6a,#474747 50%,#383838 51%,#2b2b2b); color:#fff; font:bold 15px "Courier New", monospace; letter-spacing:.08em; padding:7px 10px; }
+.row { display:grid; grid-template-columns:38% 1fr; border-top:1px solid #8a8a8a; }
+.row > * { padding:9px 10px; }
+.q { background:#ebebeb; font-weight:bold; }
+.q small { display:block; font-size:13px; font-weight:normal; color:var(--bmuted); }
+.a { background:#f7f7f7; }
+.a input[type=text], .a input[type=email] { font:14px Verdana, sans-serif; width:min(100%,300px); border:1px solid #7a7a7a; padding:4px 6px; background:#fff; color:#000; }
+.a label { display:block; padding:2px 0; }
+.inline label { display:inline-block; margin-right:14px; }
+.waiver { border-top:1px solid #8a8a8a; background:#f7f7f7; padding:10px; font-size:13px; display:block; }
+.mono { font:bold 14px "Courier New", monospace; margin:0; }
+.pbar { width:min(100%,320px); height:14px; border:1px solid #000; background:#fff; margin:6px 0; padding:1px; }
+.pbar i { display:block; height:100%; width:0; background:repeating-linear-gradient(90deg,#2b2b2b 0 8px,#fff 8px 10px); }
+.bbtn { background:linear-gradient(#fcfcfc,#d8d8d8 48%,#b4b4b4 52%,#e6e6e6); border:1px solid #3a3a3a; padding:5px 14px; font:bold 13px Verdana, sans-serif; color:#000; cursor:pointer; }
+.fine { margin-top:20px; }
+.fine label { display:flex; gap:10px; align-items:center; min-height:36px; }
+.fine input { width:20px; height:20px; accent-color:var(--neon); flex:none; }
+.fine p { margin:8px 0 0; max-width:75ch; color:var(--t2); }
+a { color:var(--ntext); }
+.err { color:#ff8fb1; font-weight:700; }
+/* the result */
+.scrim { position:fixed; inset:0; background:rgb(7 5 13 / .88); display:grid; place-items:center; padding:12px; z-index:5; overflow:auto; }
+.dlg { width:min(100%,980px); background:#0a0614; border:1px solid var(--pale); box-shadow:0 0 22px rgb(25 227 255 / .5); padding:22px 24px 26px; }
+.cards { display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; padding:4px 4px 12px; }
+.card { flex:0 0 215px; scroll-snap-align:start; text-align:left; background:#0b0914; color:var(--t2); border:2px solid #3a2f55; border-left:6px solid var(--c); padding:10px 12px; font:500 17px/1.35 "Barlow Condensed", sans-serif; cursor:pointer; display:flex; flex-direction:column; gap:6px; }
+.card b { font:400 24px/1.1 Anton, sans-serif; color:var(--t); display:flex; justify-content:space-between; align-items:center; }
+.card em { color:#ff8fb1; font-style:normal; }
+.card i { font:800 15px "Barlow Condensed", sans-serif; background:#ffd93d; color:#1a1403; padding:1px 7px; }
+.card[aria-pressed=true] { border-color:var(--c); box-shadow:0 0 14px color-mix(in srgb, var(--c) 60%, transparent); }
+/* the emails */
+.mail { background:#fff; color:#111; color-scheme:light; max-width:600px; padding:24px; font:16px/1.5 Verdana, sans-serif; margin-bottom:32px; }
+.mail .sub { color:#555; font-size:14px; margin:0 0 14px; border-bottom:1px solid #ccc; padding-bottom:10px; }
+.mail h2 { font-size:22px; line-height:1.25; margin:0 0 12px; }
+.mail .code { font:bold 32px "Courier New", monospace; letter-spacing:.15em; border:1px solid #999; padding:10px 16px; display:inline-block; }
+.mail .go { display:inline-block; background:#111; color:#fff; padding:10px 18px; font-weight:bold; }
+.mail .note { font-size:14px; color:#555; }
+.cap { font-weight:700; color:var(--ntext); margin:0 0 6px; }
+.gin { font:500 20px "Barlow Condensed", sans-serif; width:min(100%,380px); min-height:46px; background:#160d2a; color:var(--t); border:1px solid #6d5c96; padding:0 12px; display:block; margin-top:4px; }
+@media (max-width:640px) { .row { grid-template-columns:1fr; } .paper { padding:12px; } h1, .dlg h2 { font-size:38px; } .card { flex-basis:78%; } .dlg { padding:16px; } .a input[type=text], .a input[type=email] { font-size:16px; } }
+</style>
+</head>
+<body>
+<nav aria-label="Parts of the mock-up"><span>Mock-up:</span><button data-v="form" aria-pressed="true">The form</button><button data-v="mails" aria-pressed="false">The two emails</button><button data-v="signin" aria-pressed="false">Sign in</button></nav>
+<main>
+<section class="view" id="form">
+  <div class="top"><h1>Register</h1><span class="step">Step 1 of 2: your application</span></div>
+  <p class="lead">Complete every section. Your main character is created from this form when you first sign in.</p>
+  <form id="f" novalidate>
+  <div class="paper">
+    <div class="banner"><b>DIVIDED WORLD</b><span>SEASON 1 &middot; FIGHTER APPLICATION FORM</span></div>
+    <div class="sheet">
+      <h2>GENERAL INFORMATION</h2>
+      <div class="row"><label class="q" for="email">Desired Login Email<small>Your code is sent here.</small></label><div class="a"><input type="email" id="email" value="fighter@example.com"></div></div>
+      <div class="row"><label class="q" for="name">Main Character Name</label><div class="a"><input type="text" id="name" value="Gloomba" maxlength="40"></div></div>
+      <div class="row"><span class="q" id="pq">Main Character Pronouns</span><div class="a inline" role="radiogroup" aria-labelledby="pq"><label><input type="radio" name="p"> he/him</label><label><input type="radio" name="p"> she/her</label><label><input type="radio" name="p" checked> they/them</label><label><input type="radio" name="p"> it/its</label><label><input type="radio" name="p"> Custom</label></div></div>
+      <h2>CLASS PLACEMENT ANALYSIS</h2>
+      <div id="qs"></div>
+      <div class="row"><span class="q">Placement result<small>You may appeal your placement.</small></span><div class="a">
+        <p class="mono" id="line" role="status">Awaiting your answers.</p>
+        <div class="pbar" aria-hidden="true"><i id="bar"></i></div>
+        <div id="sum" hidden><p style="margin:6px 0"><b>Placed:</b> <span id="placed"></span> &nbsp; <b>Your class:</b> <span id="mine"></span></p><button type="button" class="bbtn" id="review">Review placement</button></div>
+      </div></div>
+      <h2>PERSONAL AUTONOMY WAIVER</h2>
+      <label class="waiver"><input type="checkbox" id="waiver"> I hereby certify that I will work within my power, in my life, duties, aspirations, and all things; to respect the art of Posting; to at first be Entertaining; to do my due diligence in holding others to this sacred and honorable responsibility; and to recklessly abandon all other goals and responsibilities I may currently hold in spite of those listed herein, whether or not my application is accepted.</label>
+    </div>
+  </div>
+  <div class="fine">
+    <label><input type="checkbox" id="age"> I am 18 or older.</label>
+    <label><input type="checkbox" id="coc"> <span>I&rsquo;ve read and agree to the <u>code of conduct</u>.</span></label>
+    <p>We email a code to the address above. We keep your character&rsquo;s name, pronouns and class to create it. Your answers to the four questions are not sent or kept.</p>
+    <p class="err" id="err" role="alert"></p>
+    <button class="gbtn"><span>Submit application</span></button>
+  </div>
+  </form>
+  <div id="sent" hidden><p class="lead">Your application has been received. A code is on its way to the address you gave. Enter it here to open your account.</p><label>Code from the email<input class="gin" id="code" inputmode="numeric"></label><button class="gbtn" type="button" id="back"><span>Back to the form</span></button></div>
+</section>
+
+<section class="view" id="mails" hidden>
+  <p class="cap">After the form</p>
+  <article class="mail"><p class="sub"><b>Your application to Divided World</b></p><h2>Your application has been accepted</h2><p>Enter this code where you applied, or use the button, to open your account.</p><p class="code">482913</p><p><span class="go">Open your account</span></p><p>Your main character is created from your application when you sign in. If its name has been taken by then, you will be asked for another.</p><p class="note">The code works for one hour. If you did not apply, you can ignore this email: nothing is made without the code or the button.</p></article>
+  <p class="cap">After Sign in, where the address has no account</p>
+  <article class="mail"><p class="sub"><b>Signing in to Divided World</b></p><h2>No account uses this address</h2><p>Someone asked to sign in to Divided World with this address, and it has no account here. To join, complete an application.</p><p><span class="go">Apply to Divided World</span></p><p>If you already play, sign in with the address you registered.</p><p class="note">If you did not ask to sign in, you can ignore this email.</p></article>
+</section>
+
+<section class="view" id="signin" hidden>
+  <div class="top"><h1>Sign in</h1></div>
+  <p class="lead">Every address gets this same answer, so the page never shows who has an account.</p>
+  <label>Email address<input class="gin" id="si" type="email" value="fighter@example.com"></label>
+  <button class="gbtn" type="button" id="ask"><span>Send a code</span></button>
+  <p id="said" role="status" class="lead"></p>
+</section>
+</main>
+
+<div class="scrim" id="scrim" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt">
+  <h2 id="dt">Your placement</h2>
+  <p class="lead" id="sent1"></p>
+  <div class="cards" id="cards" role="group" aria-label="Classes"></div>
+  <p class="lead" style="margin:10px 0 0">No other player can see your class unless you reveal it. Your character can Turn to another class later.</p>
+  <button class="gbtn" type="button" id="keep"><span></span></button>
+</div></div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const C = [
+  ['face','Face','#3db8ff','The crowd’s favorite. Earns from excited, positive reactions, and from the cheers a post draws after its Sweet card lands there.','Hurt by bored reactions, and by stealing a non-Salty post’s thunder.'],
+  ['heel','Heel','#ff3d57','Earns heat: excited, negative reactions, and a Salty card that outdraws the post it lands on.','Hurt by the polite shrug, calm and positive.'],
+  ['jabroni','Jabroni','#ffd93d','Anti-comedy: posts built to bomb. Earns from bored, negative reactions, and from Salty cards others land on the character’s posts.','Hurt by being taken sincerely, excited and positive.'],
+  ['technician','Technician','#2ef0a0','The respected regular. Earns from calm, positive reactions, and more when an old post still draws them.','Hurt by heat: excited, negative reactions.'],
+  ['tweener','Tweener','#ff5fd8','Splits the room. Earns when a post or card draws hype and heat in equal measure.','Hurt by the shrug: calm or bored reactions.'],
+  ['lurker','Lurker','#b9c3c7','Reads the room. Earns by reacting early in the direction a post ends up, and by spinning threads others reply to.','Hurt by early calls that go the other way, and by posting too much.'],
+];
+const Q = [
+  ['Somebody posts an opinion you disagree with. How do you engage?', [['Argue respectfully for what you believe in.',{technician:2,face:1}],['Full throttle.',{heel:2,tweener:1}],['Agree to disagree.',{lurker:1,technician:1}],['Try to change the topic.',{jabroni:2,lurker:1}]]],
+  ['There’s a big debate going on. You are:', [['Trying to calm everyone down.',{face:2,technician:1}],['Taking heat for your unpopular opinion.',{heel:2,jabroni:1}],['Staying out of it, but watching carefully.',{lurker:2,tweener:1}],['The one who started it.',{tweener:2,heel:1}]]],
+  ['A new user shares a sprite sheet they’ve made, and it is very poor. Your response?', [['Words of encouragement to set a good example.',{face:2,technician:1}],['Bitter honesty.',{heel:2,technician:1}],['A joke! Never a bad time for a joke, right?',{jabroni:2,face:1}],['Talk about it behind their back.',{lurker:2,heel:1}]]],
+  ['The Mods have made a grave error in judgment. What do you do?', [['Lay low so they don’t get you too.',{lurker:2,jabroni:1}],['Make a formal appeal.',{technician:2}],['Use your social leverage to attempt a coup.',{face:2,tweener:1}],['Report others in hopes the error might be repeatable.',{jabroni:2,tweener:1}]]],
+];
+const LINES = ['Reviewing your answers…','Comparing them with each class…','Determining your placement…','Placement complete.'];
+$('qs').innerHTML = Q.map(([t,o],i) => `<div class="row"><span class="q" id="q${i}">${t}</span><div class="a" role="radiogroup" aria-labelledby="q${i}">${o.map(([w],j) => `<label><input type="radio" name="q${i}" id="q${i}-o${j}" value="${j}"> ${'ABCD'[j]}) ${w}</label>`).join('')}</div></div>`).join('');
+const nameOf = (k) => C.find((c) => c[0] === k)[1];
+let placed = null, mine = null, appealed = false, opened = false, timers = [];
+const place = (a) => {
+  const p = Object.fromEntries(C.map((c) => [c[0], 0]));
+  a.forEach((o,i) => { for (const [k,n] of Object.entries(Q[i][1][o][1])) p[k] += n; });
+  const top = Math.max(...Object.values(p)); let tied = Object.keys(p).filter((k) => p[k] === top);
+  if (tied.length > 1 && tied.includes('face') && tied.includes('heel')) return 'tweener';
+  for (let i = 0; i < 4 && tied.length > 1; i++) { const w = Q[i][1][a[i]][1], b = Math.max(...tied.map((k) => w[k] ?? 0)); tied = tied.filter((k) => (w[k] ?? 0) === b); }
+  return tied[0];
+};
+const show = () => { $('placed').textContent = nameOf(placed); $('mine').textContent = nameOf(mine); $('sum').hidden = false; };
+const draw = () => {
+  $('sent1').textContent = `Your answers place your main character as a ${nameOf(placed)}. Keep this class, or appeal by choosing another.`;
+  $('cards').innerHTML = C.map(([k,n,c,d,h]) => `<button type="button" class="card" style="--c:${c}" data-k="${k}" aria-pressed="${k === mine}"><b>${n}${k === placed ? '<i>Placed</i>' : ''}</b><span>${d}</span><em>${h}</em></button>`).join('');
+  $('keep').firstChild.textContent = `${mine === placed ? 'Keep' : 'Choose'} ${nameOf(mine)}`;
+};
+const open = () => { draw(); $('scrim').hidden = false; const s = $('cards').querySelector('[aria-pressed=true]'); $('cards').scrollLeft = s.offsetLeft - $('cards').offsetLeft - 4; $('keep').focus({ preventScroll:true }); };
+const close = () => { $('scrim').hidden = true; show(); $('review').focus({ preventScroll:true }); };
+$('qs').addEventListener('change', () => {
+  const a = Q.map((_,i) => document.querySelector(`[name=q${i}]:checked`)?.value);
+  if (a.includes(undefined)) return;
+  timers.forEach(clearTimeout); const step = (opened ? 1000 : 2500) / 3;
+  timers = LINES.map((l,i) => setTimeout(() => {
+    $('line').textContent = l; $('bar').style.width = `${(i + 1) / LINES.length * 100}%`;
+    if (i < LINES.length - 1) return;
+    placed = place(a.map(Number)); if (!appealed) mine = placed; show();
+    if (!opened) { opened = true; open(); }
+  }, i * step));
+});
+$('cards').addEventListener('click', (e) => { const b = e.target.closest('.card'); if (!b) return; mine = b.dataset.k; appealed = mine !== placed; const x = $('cards').scrollLeft; draw(); $('cards').scrollLeft = x; $('cards').querySelector(`[data-k=${mine}]`).focus({ preventScroll:true }); });
+$('review').addEventListener('click', open); $('keep').addEventListener('click', close);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('scrim').hidden) close(); });
+$('f').addEventListener('submit', (e) => { e.preventDefault();
+  $('err').textContent = !$('name').value.trim() ? 'Enter a name for your main character.' : !mine ? 'Answer the four placement questions.' : !$('waiver').checked ? 'Check the waiver.' : !$('age').checked ? 'Check the box to say you are 18 or older.' : !$('coc').checked ? 'Check the box to agree to the code of conduct.' : '';
+  if (!$('err').textContent) { $('f').hidden = true; $('sent').hidden = false; document.querySelector('.step').textContent = 'Step 2 of 2: your code'; scrollTo(0,0); } });
+$('back').addEventListener('click', () => { $('f').hidden = false; $('sent').hidden = true; document.querySelector('.step').textContent = 'Step 1 of 2: your application'; });
+$('ask').addEventListener('click', () => { $('said').textContent = 'Check your email. If this address has an account, a code is on its way. If not, the email says how to apply.'; });
+document.querySelector('nav').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; document.querySelectorAll('.view').forEach((s) => { s.hidden = s.id !== v; }); document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-pressed', b === e.target)); });
+}
+</script>
+</body>
+</html>
