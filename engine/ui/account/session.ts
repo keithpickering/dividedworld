@@ -2,6 +2,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Session } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
+import { sameAddress } from './asked.ts';
 
 /*
  * Why the account did not open (the server's words after a code), kept where it outlives the
@@ -25,10 +26,21 @@ export function useWhy(): string | null {
  */
 let unchecked: string | null = null;
 export function setUnchecked(asked: string | null): void {
+  if (asked !== null) wentOn = undefined;
   unchecked = asked;
   for (const l of [...listeners]) l();
 }
 export const clearUnchecked = (): void => setUnchecked(null);
+/* The address (null where it could not be read) the player went on with from the gate's notice, so the link's own late answer asks nothing again. */
+let wentOn: string | null | undefined;
+export function goOnAs(address: string | null): void {
+  wentOn = address;
+  clearUnchecked();
+}
+/** A link used with nothing pressed answered after its panel had gone: `address` is compared again where nothing is waiting to be, since a code typed meanwhile settled another sign-in. */
+export function answeredLate(asked: string, address: string | null): void {
+  if (unchecked === null && address !== wentOn && !(address !== null && sameAddress(address, asked))) setUnchecked(asked);
+}
 export function useUnchecked(): string | null {
   return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unchecked);
 }

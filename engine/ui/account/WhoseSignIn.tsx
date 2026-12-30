@@ -13,7 +13,7 @@ import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayerIfAny } from '../player.tsx';
 import { sameAddress } from './asked.ts';
-import { clearUnchecked } from './session.ts';
+import { clearUnchecked, goOnAs } from './session.ts';
 import './account.css';
 
 /** The longest a sign-in waits to read its address before it says so without it. */
@@ -44,6 +44,9 @@ export function WhoseSignIn({ asked }: { readonly asked: string }) {
     return () => { live = false; };
   }, [api, asked]);
   useEffect(() => { lead.current?.focus(); }, [address]);
+  /* A sign-out is told a moment after it answers: the notice stands until the gate takes it away, so nothing past it shows meanwhile. */
+  const out = useRef(false);
+  useEffect(() => () => { if (out.current) clearUnchecked(); }, []);
 
   const leave = async () => {
     if (busy) return;
@@ -52,7 +55,7 @@ export function WhoseSignIn({ asked }: { readonly asked: string }) {
     try {
       await api.signOut();
       player?.dropArrival();
-      clearUnchecked();
+      out.current = true;
     } catch {
       setRefusal(SIGN_OUT_FAILED);
     } finally {
@@ -68,7 +71,7 @@ export function WhoseSignIn({ asked }: { readonly asked: string }) {
         {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
         {address !== undefined && (
           <ButtonRow>
-            <GlassButton kind="primary" onClick={clearUnchecked}>Continue</GlassButton>
+            <GlassButton kind="primary" onClick={() => goOnAs(address)}>Continue</GlassButton>
             <GlassButton busy={busy} onClick={() => void leave()}>Not you? Sign out</GlassButton>
           </ButtonRow>
         )}

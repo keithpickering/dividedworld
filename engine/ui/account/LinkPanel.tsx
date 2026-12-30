@@ -24,7 +24,7 @@ import { askedFor, deviceStorage, forgetAsked, sameAddress } from './asked.ts';
 import { addressSignedIn } from './WhoseSignIn.tsx';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
-import { clearUnchecked, setUnchecked, setWhy, useSession } from './session.ts';
+import { answeredLate, clearUnchecked, setUnchecked, setWhy, useSession } from './session.ts';
 
 type Props = {
   readonly tokenHash: string;
@@ -119,7 +119,10 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       if (!r.ok || r.value.barred) clearUnchecked();
       else if (!r.value.account) setWhy(r.value.why ?? null);
       /* The player took the way out, or the screen started afresh: what is here now is not this press's to change. */
-      if (!mounted.current) return;
+      if (!mounted.current) {
+        if (r.ok && !r.value.barred && asked.current !== null) answeredLate(asked.current, await addressSignedIn(api));
+        return;
+      }
       if (!r.ok) { free(); markPressed(false); onRefused(r.error); return; }
       if (r.value.barred) { free(); markPressed(false); onBarred(r.value.barred); return; }
       if (!r.value.account) { free(); markPressed(false); onAside(); return; }

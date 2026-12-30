@@ -151,3 +151,79 @@ test('an answer that comes after the player took a code instead still names anot
   expect(await screen.findByText(NOTICE, {}, WAIT)).toBeInTheDocument();
   expect(past('plays')).toBeNull();
 });
+
+/* The backend tells a session a macrotask after the call that changed it has answered, as supabase.ts does. */
+function tellLate(fake: Fake) {
+  const real = fake.onSession.bind(fake);
+  vi.spyOn(fake, 'onSession').mockImplementation((listener) => real((s) => { setTimeout(() => listener(s), 30); }));
+}
+
+test('"Not you? Sign out" never shows the page past the notice while the sign-out is still to be told', async () => {
+  const fake = await world('not agreed', 'asked@example.test');
+  tellLate(fake);
+  const code = watch(PAST['not agreed']);
+  render(<App api={fake} />);
+  await screen.findByText(NOTICE, {}, WAIT);
+  await settle();
+  await userEvent.click(screen.getByRole('button', { name: 'Not you? Sign out' }));
+  expect(await screen.findByLabelText('Email address', {}, WAIT)).toBeInTheDocument();
+  await settle();
+  expect(code()).toEqual([]);
+  expect(screen.getByLabelText('Email address')).toBeInTheDocument();
+  /* What was asked is settled: the next sign-in here is not stopped by it. */
+  act(() => { fake.signInAs(fake.seed.account('next', { email: 'next@example.test', seasoned: true })); });
+  await waitFor(() => expect(past('plays')).not.toBeNull(), WAIT);
+});
+
+test('the notice says who is signed in now, where another tab signs in under it', async () => {
+  const fake = await world('not agreed', 'asked@example.test');
+  render(<App api={fake} />);
+  await screen.findByText(NOTICE, {}, WAIT);
+  act(() => { fake.signInAs(fake.seed.account('third', { email: 'third@example.test', seasoned: true })); });
+  expect(await screen.findByText('You are signed in as third@example.test.', {}, WAIT)).toBeInTheDocument();
+  expect(screen.queryByText(NOTICE)).toBeNull();
+});
+
+/** The link's own answer held until `answer()`, its session told first where `told`. */
+function heldAnswer(fake: Fake, told: boolean) {
+  const real = fake.verifyLink.bind(fake);
+  let answer = () => {};
+  const gate = new Promise<void>((r) => { answer = r; });
+  vi.spyOn(fake, 'verifyLink').mockImplementation(async (hash) => { if (!told) await gate; const r = await real(hash); if (told) await gate; return r; });
+  return () => act(async () => { answer(); await new Promise((r) => setTimeout(r, 200)); });
+}
+
+test('a link that answers after a code signed in, and signs in another address over it, is named', async () => {
+  const fake = await world('plays', 'asked@example.test');
+  const mine = fake.seed.account('asked', { email: 'asked@example.test', seasoned: true });
+  const answer = heldAnswer(fake, false);
+  vi.spyOn(fake, 'verifyCode').mockImplementation(async () => { fake.signInAs(mine); return { ok: true, value: { account: true } }; });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  render(<App api={fake} />);
+  await waitFor(() => expect(fake.verifyLink).toHaveBeenCalled(), WAIT);
+  await act(async () => { await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS + 100); });
+  vi.useRealTimers();
+  await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+  await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), 'asked@example.test');
+  const send = vi.spyOn(fake, 'requestCode').mockResolvedValue({ ok: true, value: { message: 'sent' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+  expect(send).toHaveBeenCalled();
+  await userEvent.type(await screen.findByLabelText('Code from the email', {}, WAIT), TEST_CODE);
+  await userEvent.click(screen.getByRole('button', { name: /^Sign in$/u }));
+  await waitFor(() => expect(past('plays')).not.toBeNull(), WAIT);
+  await answer();
+  expect(await screen.findByText(NOTICE, {}, WAIT)).toBeInTheDocument();
+});
+
+test.each([['asked@example.test', true], [LINKED, false]])('an answer that comes once the notice is settled asks nothing again (asked for %s)', async (asked, notice) => {
+  const fake = await world('not agreed', asked);
+  const answer = heldAnswer(fake, true);
+  render(<App api={fake} />);
+  if (notice) await userEvent.click(await screen.findByRole('button', { name: 'Continue' }, WAIT));
+  await waitFor(() => expect(past('not agreed')).not.toBeNull(), WAIT);
+  const again = watch('Signing you in…', 'You are signed in as');
+  await answer();
+  await settle();
+  expect(again()).toEqual([]);
+  expect(past('not agreed')).not.toBeNull();
+});

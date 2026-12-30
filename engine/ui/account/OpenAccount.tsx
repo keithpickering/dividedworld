@@ -102,7 +102,7 @@ export function AccountGate({ children }: { readonly children: ReactNode }) {
   /* A bar comes first, then the code; neither lets any page through, and a stale suspension (its date passed on this clock) is no bar. */
   if (path !== CONTACT_PATH && session && (!session.signedIn || session.account !== null) && barHolds(session.bar, api.now())) return <Barred until={session.bar.unknown ? undefined : session.bar.until} signedIn={session.signedIn} />;
   /* A sign-in the emailed link's panel made by itself is no one's to go on with until its address is the one asked for, or is said. */
-  if (session?.signedIn && unchecked !== null && path !== CONTACT_PATH) return <WhoseSignIn asked={unchecked} />;
+  if (session?.signedIn && unchecked !== null && path !== CONTACT_PATH) return <WhoseSignIn key={session.account ?? ''} asked={unchecked} />;
   if (session?.signedIn && session.account && !session.conductAccepted) return <Accept />;
   if (session?.signedIn && !session.account && path !== '/sign-in' && path !== '/register' && path !== CONTACT_PATH) {
     return <div className="kb-acct"><CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
