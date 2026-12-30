@@ -855,11 +855,11 @@ export interface Character {
   readonly office?: Office;
   /** The key of the group it is in now (characters_public's `group`, 0128): the look is in `ScreenSettings.groups`. */
   readonly group: string;
-  /** The points on its warn bar now (characters_public, carried by a thread's page); absent when it has none. */
+  /** The points on its warn bar now (characters_public, carried by a thread's page and by `characters`); absent when it has none. */
   readonly warnPoints?: number;
-  /** When its ban ends (characters_public, carried by a thread's page); absent when it is not banned. A ban holds only this character, and ends by itself at that time. */
+  /** When its ban ends (characters_public, carried by a thread's page and by `characters`); absent when it is not banned. A ban holds only this character, and ends by itself at that time. */
   readonly bannedUntil?: string;
-  /** When the ban from its full warn bar ends (`thread_page`'s `bar_full_until`, carried by a thread's page alone); absent while no such ban runs (a ban a card laid leaves it absent). */
+  /** When the ban from its full warn bar ends (`bar_full_until`, carried by a thread's page and by `characters`); absent while no such ban runs (a ban a card laid leaves it absent), and when `characters` could not read it. */
   readonly barFullUntil?: string;
   /** When a lockout from the thread the page is for ends (`thread_page`'s `locked_until`, a public fact about the character there); absent when it is not locked out. A lockout holds only this character, in that thread, and ends by itself or by an admin. */
   readonly lockedUntil?: string;
