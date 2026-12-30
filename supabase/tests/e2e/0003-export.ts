@@ -140,6 +140,8 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into trophy_awards (id, trophy, character, by, act) values ('00000000-0000-4000-8000-0000000000a3', 'expbelt', a, 'boss', p);
       insert into trophy_reversals (award, by) values ('00000000-0000-4000-8000-0000000000a1', ann);
       insert into trophies_shown (character, award, position) values (a, '00000000-0000-4000-8000-0000000000a3', 0);
+      -- The belt then passes to b, so the choice a saved is of a belt since lost (0900): the row is left as it is, and imports again.
+      insert into trophy_awards (id, trophy, character, by, line) values ('00000000-0000-4000-8000-0000000000a4', 'expbelt', b, 'admin', 'Taken over.');
       insert into trophy_award_failures (id, move_act, error) values ('00000000-0000-4000-8000-0000000000f1', p, 'a failure kept for an admin (23514)');
       insert into trophy_failure_resolutions (failure, character, award, by) values ('00000000-0000-4000-8000-0000000000f1', a, '00000000-0000-4000-8000-0000000000a3', ann);
       insert into invites (code_hash, inviter) values (invite_hash('exported'), ann);
@@ -1433,7 +1435,7 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.equal(psqlOn(from, `select count(*) from gift_box where gear is not null and not exists (select 1 from acts o where o.kind = 'open_gift' and o.target_act_id = box)`), '1', 'one gear box is still unopened');
     assert.equal(giveRows(fresh.toString()), giveRows(from), 'gift_box, the given card rows and the open Acts survive the round trip');
 
-    // The trophies' six tables are carried as they were: the kinds (an instance's with its place, a belt, an admin's with its art), the three awards, the taking back, the shown award, a met demand's failure and its giving by hand.
+    // The trophies' six tables are carried as they were: the kinds (an instance's with its place, a belt, an admin's with its art), the four awards, the taking back, the shown award of a belt since lost, a met demand's failure and its giving by hand.
     for (const t of ['trophy_kinds', 'trophy_awards', 'trophy_reversals', 'trophies_shown', 'trophy_award_failures', 'trophy_failure_resolutions']) assert.notEqual(psqlOn(from, `select count(*) from public.${t}`), '0', `the exported instance holds ${t} rows`);
     const trophyRows = (url: string) => psqlOn(url, `select coalesce(string_agg(x, ' | ' order by x), '') from (
       select to_jsonb(k)::text x from trophy_kinds k union all select to_jsonb(w)::text from trophy_awards w union all select to_jsonb(r)::text from trophy_reversals r
@@ -1443,11 +1445,13 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.match(trophyRows(from), /"art_width": 16, "art_height": 14/, 'the admin\'s kind carries its picture\'s size');
     assert.match(trophyRows(from), /"by": "boss"/, 'the Boss\'s award is in the export');
     assert.equal(trophyRows(fresh.toString()), trophyRows(from), 'the trophies survive the round trip');
-    // What the imported instance shows is what the old one did: the admin's taken back, the Boss's belt held and shown.
+    // What the imported instance shows is what the old one did: the admin's taken back, the Boss's belt since lost with its reign's end, and the holder's belt held.
     const exportedA = sql(`select id from characters where name = 'Exported A'`);
+    const exportedB = sql(`select id from characters where name = 'Exported B'`);
     const shelf = (url: string, who: string) => psqlOn(url, `select (trophies_of('${who}') -> 'awards')::text`);
-    assert.equal(shelf(fresh.toString(), exportedA), shelf(from, exportedA), 'a character\'s trophies are the same after the round trip');
-    assert.match(shelf(from, exportedA), /"held": true/, 'the belt is held in the exported instance');
+    for (const who of [exportedA, exportedB]) assert.equal(shelf(fresh.toString(), who), shelf(from, who), 'a character\'s trophies are the same after the round trip');
+    assert.match(shelf(from, exportedA), /"held": false/, 'the belt since lost is not held in the exported instance');
+    assert.match(shelf(from, exportedB), /"held": true/, 'the belt is held by the one it passed to');
 
     // The imported instance goes on: each identity column's next value is past every row it holds.
     const identities = psqlOn(fresh.toString(), `
