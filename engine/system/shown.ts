@@ -11,7 +11,8 @@ import { taggedName, type PronounSet } from '../rules/pronouns.ts';
 
 /** A post (or anything else with a name on it and words under it, such as a report) as a prompt showed it, with the id the prompt does not show. */
 export interface ShownPost {
-  readonly author: string;
+  /** Null where the caller could not learn it: the name was shown all the same. */
+  readonly author: string | null;
   readonly name: string;
   readonly pronouns: PronounSet | null;
   /** The words as shown: the tags in them name characters too. */
@@ -33,7 +34,7 @@ const nameKey = (name: string): string => name.normalize('NFKC').replace(/\s+/g,
 
 /**
  * The id of the character a group move names, or null where the posts show nobody, or more than one, by that name. A name is read as the prompt shows it: with a post (with its pronouns or without) or in a tag.
- * A tag's name is what its writer typed, so it counts only for a character with no post here. An id is as it was given, for the office's repair to hold.
+ * A tag's name is what its writer typed, so it counts only for a character with no post here, and never for the name on a post whose writer is not known: that name is nobody's, unless another post here has it. An id is as it was given, for the office's repair to hold.
  */
 export function shownCharacter(raw: unknown, shown: readonly ShownPost[]): string | null {
   if (typeof raw !== 'string') return null;
@@ -41,7 +42,8 @@ export function shownCharacter(raw: unknown, shown: readonly ShownPost[]): strin
   if (UUID.test(given)) return given;
   const posts = shown.flatMap((p) => (p.originPost ? [p.originPost, p] : [p]));
   const names = new Map<string, Set<string>>();
-  for (const p of posts) names.set(p.author.toLowerCase(), new Set([p.name, p.name.slice(0, 60), ...(p.pronouns ? [taggedName(p.name, p.pronouns), taggedName(p.name.slice(0, 60), p.pronouns)] : [])].map(nameKey)));
+  const calledBy = (p: ShownPost): Set<string> => new Set([p.name, p.name.slice(0, 60), ...(p.pronouns ? [taggedName(p.name, p.pronouns), taggedName(p.name.slice(0, 60), p.pronouns)] : [])].map(nameKey));
+  for (const p of posts) if (p.author !== null) names.set(p.author.toLowerCase(), calledBy(p));
   const authors = new Set(names.keys());
   for (const { id, name } of posts.flatMap((p) => mentionsOf(p.body))) if (!authors.has(id)) names.set(id, (names.get(id) ?? new Set()).add(nameKey(name)));
   // A tag is read only where it is the whole answer, with its pronouns or without: one inside a sentence may be the character who is not meant.
@@ -49,7 +51,9 @@ export function shownCharacter(raw: unknown, shown: readonly ShownPost[]): strin
   if (tag) return names.has(tag.id) ? tag.id : null;
   const key = nameKey(given.replace(/^@/, ''));
   const found = [...names].filter(([, called]) => called.has(key));
-  return found.length === 1 ? found[0]![0] : null;
+  if (found.length !== 1) return null;
+  const id = found[0]![0];
+  return !authors.has(id) && posts.some((p) => p.author === null && calledBy(p).has(key)) ? null : id;
 }
 
 /** A move's params with a board given by its listed name, or with the id beside it as it is listed, made that id. A name of no board, or of two, is left for the office's repair to refuse. Pure: nothing given is changed. */

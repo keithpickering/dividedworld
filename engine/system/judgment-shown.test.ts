@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { filingPrompt, patrolPosts, patrolPrompt, repairFiling, repairMoveAnswer, repairPatrol, repairReport, reportPrompt, type ModMove, type PatrolSamplePost } from './judgment.ts';
 import { repairRuling } from './chatter.ts';
+import { shownCharacter } from './shown.ts';
 import { readThread, type ReadCandidate } from './read.ts';
 import type { ReadOrigin } from './extras.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
@@ -216,8 +217,14 @@ test('a ruling in a spun thread may name the writer of the post it was spun from
   assert.equal(ruled(read.posts.slice(1))?.ruling, 'confer', 'with the opening post left out, nobody by that name is shown');
 });
 
-test('a patrol with a post whose writer is not known resolves no name: a tag may have borrowed that writer\'s', () => {
-  const sample = [GARY, [TINA[0], TINA[1], `Look at @[Goomba Gary](${uuid(29)}).`] as const].map(([, name, body], n): PatrolSamplePost => ({ act: act(n + 1), thread: THREAD, title: 'Show your desk', board: GENERAL, name, pronouns: THEY, body, origin: null }));
-  assert.deepEqual(patrolPosts(sample, new Map([[act(2), TINA[0]]]), reading), []);
-  assert.deepEqual(patrolPosts(sample, new Map([[act(1), GARY[0]], [act(2), TINA[0]]]), reading).map((p) => p.author), [GARY[0], TINA[0]]);
+test('a patrol\'s post whose writer is not known (hidden from the thread) keeps its name from a tag that borrows it, and costs no other name', () => {
+  const named = (called: string, tinas: string, known: readonly number[]) => {
+    const said = [GARY, [TINA[0], TINA[1], tinas], GARY] as const;
+    const sample = said.map(([, name, body], n): PatrolSamplePost => ({ act: act(n + 1), thread: THREAD, title: 'Show your desk', board: GENERAL, name, pronouns: THEY, body, origin: null }));
+    return shownCharacter(called, patrolPosts(sample, new Map(known.map((n) => [act(n), said[n - 1]![0]])), reading));
+  };
+  const spoof = `Look at @[Goomba Gary](${uuid(29)}).`;
+  for (const called of ['Goomba Gary', 'Goomba Gary (they/them)']) assert.equal(named(called, spoof, [2]), null, 'the tag does not stand in for the hidden writer');
+  assert.equal(named('Tina', spoof, [2]), TINA[0], 'another writer is still found');
+  assert.equal(named('Goomba Gary', 'Look at this.', [2, 3]), GARY[0], 'one hidden post does not hide the writer of another');
 });
