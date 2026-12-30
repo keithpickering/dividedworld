@@ -693,3 +693,8 @@ test('the words about a shortened excerpt are said only where some excerpt is sh
   assert.ok(renderDigest({ ...none, excerpts: [...none.excerpts, small.excerpts[0]!] }, null, []).includes(EXCERPT_WORDS), 'one top post shown is enough');
   assert.ok(renderDigest({ ...none, conversations: [conv(1)] }, null, []).includes(EXCERPT_WORDS), 'and so is one exchange');
 });
+
+test('reaction kinds counted the same are in the order of their names, whatever order the database gave them', () => {
+  const text = renderDigest({ ...small, bossReactions: [{ ...small.bossReactions[0]!, total: 11, tally: { fire: 2, skull: 2, ant: 2, wow: 5 } }] }, null, []);
+  assert.ok(text.includes('11 in all: wow 5, ant 2, fire 2, skull 2.'), text);
+});

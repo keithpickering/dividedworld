@@ -459,7 +459,7 @@ export function renderDigest(digest: Digest, memory: Memory | null, feed: readon
   // An excerpt's words as the board shows them: covered by the plays its extras carry, before `excerpt` cuts them. A request's body carries no plays and is never covered.
   // A text the digest already holds cut (its `cut`) is covered within what it holds: an occurrence the cut splits is not laid, and the words read as written there.
   const shownText = (text: string, x: DigestSee): string => (words.covers === undefined || (x.extras?.plays ?? []).length === 0 ? text : coveredBody(text, x.extras!.plays, words.covers, words.coveredMost ?? 0));
-  // A shown post's words as an excerpt, or null where the board shows none of them (its text is null): every post's words are read through here, so a post an admin hid leaves out its words and never stops the meeting.
+  // A shown post's words as an excerpt, or null where the board shows none of them (its text is null): every excerpt's words are read through here, so a post an admin hid leaves out its words and never stops the meeting. A request's post is shown whole and never null (`staff_request_shown`, 0424).
   const wordsOf = (x: DigestSee & { readonly text?: string | null; readonly cut?: boolean }): string | null => (typeof x.text === 'string' ? excerpt(shownText(x.text, x), DIGEST_MOST.excerptChars, x.cut === true) : null);
   const { threads: T, boards: B, excerpts: E, feed: F } = DIGEST_MOST;
   const known = new Map(digest.characters.slice(0, (4 + DIGEST_MOST.metBy) * E + (2 + DIGEST_MOST.conversationWith) * DIGEST_MOST.conversations).map((c) => [c.id, taggedName(clip(line(c.name), CLIPS.name), c.pronouns)]));

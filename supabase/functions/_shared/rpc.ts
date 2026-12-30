@@ -49,7 +49,7 @@ export class DatabaseError extends Error {
 
 /**
  * What a stored record says of an error: its message, at most 500 characters. A database error's is cut after its `reason`, so it names the function and what the function said and never PostgREST's details,
- * which can carry a row's values (or it is the reason alone, where the message does not hold it). The one copy: every function that records an error reads it here.
+ * which can carry a row's values (or it is the reason alone, where the message does not hold it). The meeting, the settlement, the staff and the chatter all record an error through it.
  */
 export function said(e: unknown): string {
   if (!(e instanceof DatabaseError)) return (e instanceof Error ? e.message : String(e)).slice(0, 500);
