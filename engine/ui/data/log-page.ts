@@ -8,7 +8,7 @@
  * shares and crowd rows are none, and a back whose time passed is one though it gives a card row and a set-end row.
  */
 import { lineKey } from '../../rules/settle.ts';
-import type { LetterRow, LogBallot, PoundRow, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogDuel, LogInfraction, LogLine, LogPage, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
+import type { LetterRow, LogBallot, PoundRow, LogPollClose, LogSeen, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogDuel, LogInfraction, LogLine, LogPage, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
 
 /** The most lines a page holds. */
 export const LOG_ROWS = 200;
@@ -55,6 +55,8 @@ export interface LogRead {
   readonly pollCloses?: readonly LogPollClose[];
   /** The moves of threads the caller's characters started (`my_threads_moved`); a backend or an older payload that has none leaves it out. */
   readonly moved?: readonly LogThreadMoved[];
+  /** The personas that passed over the caller's characters' posts (`log_page`'s `seen`, 0840); a backend or an older payload that has none leaves it out. */
+  readonly seen?: readonly LogSeen[];
   readonly saves: readonly EffectSaved[];
   readonly setEnds: readonly FaceDownEnd[];
   readonly caught: readonly CaughtPlay[];
@@ -133,6 +135,7 @@ function file(read: LogRead, keep: (iso: string) => boolean): Omit<Log, 'before'
     ...(read.ballots === undefined ? {} : { ballots: read.ballots.filter((e) => keep(e.at)) }),
     ...(read.pollCloses === undefined ? {} : { pollCloses: read.pollCloses.filter((e) => keep(e.at)) }),
     ...(read.moved === undefined ? {} : { moved: read.moved.filter((e) => keep(e.at)) }),
+    ...(read.seen === undefined ? {} : { seen: read.seen.filter((e) => keep(e.at)) }),
     saves: read.saves.filter((e) => keep(e.savedAt)),
     setEnds: read.setEnds.filter((e) => keep(e.endedAt)),
     caught: read.caught.filter((e) => keep(e.at)),
@@ -165,7 +168,7 @@ function lineTimes(read: LogRead): string[] {
   const at = (rows: readonly { readonly at: string }[] = []) => rows.map((r) => r.at);
   return [
     ...new Map(read.ledger.map((r) => [r.settlement, r.endsAt])).values(), ...at(read.wallet), ...at(read.cards), ...at(read.packs), ...at(read.playsOnMine), ...at(read.writes), ...at(read.draws), ...at(read.wallsDrawn),
-    ...at(read.ballots), ...at(read.pollCloses), ...at(read.moved), ...read.saves.map((r) => r.savedAt), ...alone.map((r) => r.endedAt), ...at(read.caught),
+    ...at(read.ballots), ...at(read.pollCloses), ...at(read.moved), ...at(read.seen), ...read.saves.map((r) => r.savedAt), ...alone.map((r) => r.endedAt), ...at(read.caught),
     ...(read.scoredAs ?? []).map((r) => r.endsAt), ...at(read.ended), ...at(read.infractions), ...at(read.bans), ...(read.duels ?? []).map((r) => r.endsAt), ...at(read.falls),
     ...at(read.groupMoves), ...at(read.reports), ...at(read.appeals), ...at(read.cosmetics), ...at(read.trades), ...at(read.letters), ...at(read.pound),
   ];
@@ -220,6 +223,7 @@ export function mergeLogs(newer: Log, older: Log): Log {
     ballots: some(newer.ballots, older.ballots),
     pollCloses: some(newer.pollCloses, older.pollCloses),
     moved: some(newer.moved, older.moved),
+    seen: some(newer.seen, older.seen),
     saves: rows(newer.saves, older.saves),
     setEnds: rows(newer.setEnds, older.setEnds),
     caught: rows(newer.caught, older.caught),

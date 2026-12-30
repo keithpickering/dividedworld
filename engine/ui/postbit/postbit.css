@@ -32,8 +32,7 @@
   font-weight: bold;
 }
 
-.kb-postbit-counts,
-.kb-postbit-class {
+.kb-postbit-counts {
   display: flex;
   flex-direction: column;
 }
@@ -143,8 +142,7 @@
   display: contents;
 }
 
-.kb-postbit[data-kb-postbit="side"] .kb-postbit-counts,
-.kb-postbit[data-kb-postbit="side"] .kb-postbit-class {
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-counts {
   order: 4;
 }
 
@@ -233,8 +231,8 @@
  */
 @media not all and (max-width: 40em) {
   /*
-   * Side by side, the rank sits above the avatar (order 0, ahead of it), the group directly under the avatar, and the warn meter, counts
-   * and revealed class follow the group (order 4, above). Wide windows only: a phone keeps its own order (below).
+   * Side by side, the rank sits above the avatar (order 0, ahead of it), the group directly under the avatar, and the warn meter and counts
+   * follow the group (order 4, above). Wide windows only: a phone keeps its own order (below).
    */
   .kb-postbit[data-kb-postbit="side"] .kb-postbit-rank {
     order: 0;
@@ -282,7 +280,7 @@
     aspect-ratio: 1;
   }
 
-  /* The text reads name, rank, title, group, then the warn meter and the revealed class. The marks strip is out of the flow and takes no order. */
+  /* The text reads name, rank, title, group, then the warn meter. The marks strip is out of the flow and takes no order. */
   .kb-postbit[data-kb-postbit="side"] .kb-postbit-name {
     order: 0;
   }
@@ -302,10 +300,6 @@
   .kb-postbit[data-kb-postbit="side"] .kb-postbit-warn {
     order: 4;
   }
-
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-class {
-    order: 5;
-  }
 }
 
 .kb-signature {
@@ -316,8 +310,8 @@
 
 /*
  * The group bar (GroupBar.tsx, docs/plans/2026-12-13-group-bars-design.md): a game piece drawn whole, 72 by 11 art pixels shown at two screen
- * pixels each (144 by 22), so no theme restyles it. Only the group's color is the instance's, inline as --kb-group-color. The lettering is
- * the bar's own pixel face (bar-face.otf, 16px so one art pixel is two screen pixels) in capitals, outlined in the halo.
+ * pixels each (144 by 22), so no theme restyles it. Only the group's color is the instance's, inline as --kb-group-color,
+ * and the BANNED bar's red a theme's to set (--kb-banned-bar-color). The lettering is the bar's own pixel face (bar-face.otf, 16px so one art pixel is two screen pixels) in capitals, outlined in the halo.
  * Layout, in screen pixels: a 2px edge, 2px of padding, and the 2px the 16px line leaves above the face's 12px (ascender to descender), so
  * the capitals' top three art pixels sit under the bar's top (6px) with 10px of capitals and 6px below. The face is one of three (data-kb-face): the hatch, the stripe, or the group's own picture.
  */
@@ -356,9 +350,18 @@
     -2px 2px 0 var(--kb-group-bar-halo), 0 2px 0 var(--kb-group-bar-halo), 2px 2px 0 var(--kb-group-bar-halo);
 }
 
-/* A staff office's bar takes the instance's color inline where it names one, else this neutral gray, in every style. */
+/* A staff office's bar and a class's take the instance's color inline where it names one, else this neutral gray, in every style. */
 .kb-group-bar[data-kb-office] {
   --kb-group-color: var(--kb-office-bar-color);
+}
+
+.kb-group-bar[data-kb-class] {
+  --kb-group-color: var(--kb-office-bar-color);
+}
+
+/* The bar in place of a banned character's group: the engine's red, in every style. */
+.kb-group-bar[data-kb-banned] {
+  --kb-group-color: var(--kb-banned-bar-color);
 }
 
 /* The hatch and the stripe: the color, a one-art-pixel bevel inside the edge (the top and left lit, the bottom and right shaded; the right and bottom over the others as drawn), and a pattern under the words. */
@@ -517,16 +520,17 @@
   }
 }
 
-/* The group's bar and, for a Boss or a Mod Bot, the office's bar under it (Postbit.tsx): a column with a 2px gap, side by side and on a phone alike. */
+/* The group's bar and, under it, a Boss's or a Mod Bot's office bar or a member's public class (Postbit.tsx): a column with a 2px gap, and 2px above and below it, side by side and on a phone alike. */
 .kb-postbit-group {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
+  padding-block: 2px;
 }
 
-/* The gap is the whole spacing between the two bars: the bar's own 2px margin would make it 6px. */
-.kb-postbit-group .kb-group-bar {
+/* The gap is the whole spacing between the two bars: the bar's own 2px margin would make it 6px. `:root` makes this as specific as each style's rule above, which gives the margin. */
+:root .kb-postbit-group .kb-group-bar {
   margin: 0;
 }
 
@@ -562,18 +566,104 @@
   color: var(--kb-muted);
 }
 
+/*
+ * The thermometer (docs/plans/2026-12-29-warn-thermometer-design.md, sections 2 to 4): two pictures and a width. The empty one is the background, and ::before lays the full one over it
+ * from the left, cut at the fill's reach: past the bulb, then each point of a bar of 10 the same step. The burst is one picture alone. The pictures carry their own colors, so no theme
+ * restyles them, and forced colors leaves them: the words carry the number.
+ */
 .kb-postbit-thermo {
+  position: relative;
   display: block;
   flex: none;
+  width: 144px;
   max-width: 100%;
+  height: 26px;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+}
+
+.kb-postbit-thermo::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(24px + 115px * var(--kb-warn-share));
+  max-width: 100%;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+}
+
+.kb-postbit-thermo[data-kb-burst]::before {
+  content: none;
+}
+
+/* The three styles, chosen as the group bar's are: by the root's data-kb-bars, and gel where it marks none. */
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-postbit-thermo {
+  background-image: url("art/warn-gel-empty.svg");
+}
+
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-postbit-thermo::before {
+  background-image: url("art/warn-gel-full.svg");
+}
+
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-postbit-thermo[data-kb-burst] {
+  background-image: url("art/warn-gel-burst.svg");
+}
+
+:root[data-kb-bars="flat"] .kb-postbit-thermo {
+  background-image: url("art/warn-flat-empty.svg");
+}
+
+:root[data-kb-bars="flat"] .kb-postbit-thermo::before {
+  background-image: url("art/warn-flat-full.svg");
+}
+
+:root[data-kb-bars="flat"] .kb-postbit-thermo[data-kb-burst] {
+  background-image: url("art/warn-flat-burst.svg");
+}
+
+/* Pixel: 72 art pixels wide shown at two screen pixels each, so the fill ends on a whole one. Its burst spills 10px further down. */
+:root[data-kb-bars="pixel"] .kb-postbit-thermo {
+  background-image: url("art/warn-pixel-empty.svg");
+  image-rendering: pixelated;
+}
+
+:root[data-kb-bars="pixel"] .kb-postbit-thermo::before {
+  background-image: url("art/warn-pixel-full.svg");
+  width: calc(40px + 100px * var(--kb-warn-share));
+}
+
+/* A value holding var() is kept at parsing even where round() is unknown, so the rounding sits behind a test for it. */
+@supports (width: round(3px, 2px)) {
+  :root[data-kb-bars="pixel"] .kb-postbit-thermo::before {
+    width: round(40px + 100px * var(--kb-warn-share), 2px);
+  }
+}
+
+:root[data-kb-bars="pixel"] .kb-postbit-thermo[data-kb-burst] {
+  height: 36px;
+  background-image: url("art/warn-pixel-burst.svg");
+}
+
+/* More contrast: gel takes the flat pictures; flat and pixel stand. */
+@media (prefers-contrast: more) {
+  :root:not([data-kb-bars="pixel"]) .kb-postbit-thermo {
+    background-image: url("art/warn-flat-empty.svg");
+  }
+
+  :root:not([data-kb-bars="pixel"]) .kb-postbit-thermo::before {
+    background-image: url("art/warn-flat-full.svg");
+  }
+
+  :root:not([data-kb-bars="pixel"]) .kb-postbit-thermo[data-kb-burst] {
+    background-image: url("art/warn-flat-burst.svg");
+  }
 }
 
 .kb-postbit[data-kb-postbit="side"] .kb-postbit-warn {
   order: 4;
 }
 
-/* BANNED on the title line: bold, in the board's own foreground, so it reads whatever the title's muted ink. */
-.kb-postbit-banned,
+/* LOCKED OUT on the title line: bold, in the board's own foreground, so it reads whatever the title's muted ink. */
 .kb-postbit-locked {
   color: var(--kb-fg);
   letter-spacing: 0.05em;

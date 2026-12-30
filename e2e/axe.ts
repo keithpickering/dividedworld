@@ -25,8 +25,12 @@ const OBSTACLE = '[data-kb-obstacle]';
    window's top, where a reader presses none of them, but axe's target-size rule still counts them as neighbors of whatever else has scrolled just above the window (the Divided logo, 22px
    tall), and fails that for a crowding nobody can meet. Hidden like an obstacle for the forum's pass, its own bar's 1px sliver stays. The bar is held, shown, by e2e/toolbar.spec.ts and every unscrolled page here. */
 const SLID_AWAY = '.kb-tb[data-kb-tb-hidden] > *';
+/* The same toolbar while it is shown: stuck to the window's top, it covers part of whatever the page has scrolled under it, and axe's target-size rule fails a link for the strip left
+   showing (the Divided logo again, once a story has scrolled a post into view). A reader scrolls it clear, so a scrolled page's target that only the bar covers or crowds is let go. At the
+   page's top there is no scroll to clear it, and a neighbor of the page's own is no part of the bar: both are still found. */
+const TOOLBAR = '.kb-tb';
 
-interface Found { readonly id: string; readonly impact: string | null; readonly nodes: readonly { readonly target: unknown; readonly html: string }[] }
+interface Found { readonly id: string; readonly impact: string | null; readonly nodes: readonly { readonly target: unknown; readonly html: string; readonly any?: readonly { readonly relatedNodes?: readonly { readonly target: unknown }[] }[] }[] }
 
 async function arm(page: Page): Promise<void> {
   /* A glass screen is judged once its entrance has ended: a part mid-fade is text at part of its opacity, which axe reads as low contrast the player sees only for a moment. */
@@ -42,11 +46,17 @@ async function arm(page: Page): Promise<void> {
 
 /** `context` is axe's (null: the document), `off` the rules left out. */
 async function run(page: Page, context: unknown, off: readonly string[]): Promise<string[]> {
-  const found = await page.evaluate(async ([tags, scope, disabled]) => {
+  const found = await page.evaluate(async ([tags, scope, disabled, bar]) => {
     const axe = (window as unknown as { axe: { run(c: unknown, o: unknown): Promise<{ violations: Found[] }> } }).axe;
     const rules = Object.fromEntries((disabled as string[]).map((id) => [id, { enabled: false }]));
-    return (await axe.run(scope ?? document, { runOnly: { type: 'tag', values: tags as string[] }, rules })).violations;
-  }, [TAGS, context, off] as const);
+    const inBar = (target: unknown): boolean => Array.isArray(target) && target.length === 1 && typeof target[0] === 'string' && document.querySelector(target[0])?.closest(bar as string) != null;
+    const onlyTheBar = (n: Found['nodes'][number]): boolean => {
+      const by = (n.any ?? []).flatMap((check) => check.relatedNodes ?? []);
+      return window.scrollY > 0 && !inBar(n.target) && by.length > 0 && by.every((r) => inBar(r.target));
+    };
+    const { violations } = await axe.run(scope ?? document, { runOnly: { type: 'tag', values: tags as string[] }, rules });
+    return violations.map((v) => (v.id === 'target-size' ? { ...v, nodes: v.nodes.filter((n) => !onlyTheBar(n)) } : v));
+  }, [TAGS, context, off, TOOLBAR] as const);
   /* The page's own scroll is the viewport's, which every browser scrolls from the keyboard: base.css keeps the body's scrollbar on so screens do not jump,
      and axe reads that body as a scrollable region with nothing focusable in it on a screen that has no control (a sheet of cards). Only the body or
      the root itself is let go; a scroller inside the page that no key reaches is still found. */

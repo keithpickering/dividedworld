@@ -47,7 +47,9 @@ declare
                            -- My log's moved threads (0423): the moves of threads the caller's own characters started, read by the log alone.
                            'my_threads_moved',
                            -- The Pound (0575): the adoptions, a character and a time, both public on the Act; and the caller's own letters and give-ups (auth.uid()).
-                           'placements_public', 'my_letters', 'my_pound'];
+                           'placements_public', 'my_letters', 'my_pound',
+                           -- A persona's `seen` on a post of the caller's own characters (0840), read by the log alone.
+                           'my_seen'];
   callable text[] := array['react(uuid,uuid,text)', 'start_thread(text,uuid,text,text,uuid[],jsonb)', 'post(uuid,uuid,text,uuid,uuid[],jsonb)',
                            -- A press run once (0570): run as the player, run_call reaches only what the caller may call already; the answers are the caller's own account's; request_keep_mine writes nothing outside act_once.
                            'act_once(uuid,text,text,jsonb)', 'run_call(text,jsonb)', 'request_answer(uuid,text)', 'settle_request(uuid)', 'request_keep_mine(uuid,text,jsonb)',
@@ -137,6 +139,8 @@ declare
                            'admin_contact()', 'set_admin_contact(jsonb)',
                            -- The bar and the ban (0104): columns of characters_public, whose reader executes the functions that compute them; public facts, the same for any id. The lockout (0402) is the same: thread_page and my_characters read lockout_ends and locked_out_until as their readers.
                            'warn_points(uuid)', 'banned_until(uuid)', 'lockout_ends(uuid)', 'locked_out_until(uuid,uuid)',
+                           -- The bar's own ban (0850): thread_page asks it as its reader; which kind a ban is is public in its payload, the same for any id.
+                           'bar_full_until(uuid)',
                            -- The group (0128): a column of characters_public and my_characters, whose reader executes the function; public facts, the same for any id.
                            'group_now(uuid)', 'move_expires_at(uuid)',
                            -- A request's days to wait (0461): moves_log's lapses_at, whose reader executes the function; one setting, the same for every caller.
@@ -423,6 +427,20 @@ begin
     foreach f in array array['persona_tags_of(text)', 'write_persona_tags(acts)', 'acts_persona_tags()', 'persona_tags_append_only()'] loop
       if has_function_privilege(who, f, 'execute') then raise exception '% can execute %', who, f; end if;
     end loop;
+  end loop;
+end $$;
+
+-- What is settled (0830) is no API role's to read or write; a pass and the bound's read are the service's alone.
+do $$
+declare who text; f text;
+begin
+  if not exists (select 1 from pg_class c where c.relname = 'summons_settled' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'summons_settled has no row-level security'; end if;
+  foreach who in array array['anon', 'authenticated', 'service_role'] loop
+    if has_table_privilege(who, 'summons_settled', 'select,insert,update,delete,truncate') then raise exception '% can reach summons_settled', who; end if;
+  end loop;
+  foreach f in array array['pass_summons(text,bigint,uuid,uuid[],integer)', 'owed_answer(text,uuid[])', 'open_request(uuid[])'] loop
+    if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 'an API role can execute %', f; end if;
+    if not has_function_privilege('service_role', f, 'execute') then raise exception 'service_role cannot execute %', f; end if;
   end loop;
 end $$;
 

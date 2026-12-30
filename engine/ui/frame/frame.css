@@ -2895,8 +2895,15 @@ button.kb-hud-secret:hover {
     border-radius: var(--kb-radius) var(--kb-radius) 0 0;
   }
 
-  /* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). */
+  /* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). The tagline
+     is hidden here (the front door keeps it: front-door.css), so the mark takes the name's row alone and the two share a middle: over two
+     rows, half the mark's spare height would go to the empty second one and leave the name at the top. */
+  .kb-masthead {
+    align-items: center;
+  }
+
   .kb-masthead::before {
+    grid-row: 1;
     width: var(--kb-logo-mark-size-phone);
     height: var(--kb-logo-mark-size-phone);
   }

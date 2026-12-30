@@ -176,6 +176,7 @@ export const ontopic: Persona = {
   habits: { perDay: 5, minutes: { least: 15, most: 30 }, hours: [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 1, 2, 3] },
   // How soon it answers a summons while online, in minutes (the summoned staff design, section 2).
   pace: { least: 1, most: 10 },
+  ignores: 'A summons that is beneath you: a bare tag, a greeting, or a post with nothing in it to review.',
   // DRAFT for the owner: what a regular could work out from how she reviews.
   weakness: {
     kind: 'quiz',

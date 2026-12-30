@@ -327,6 +327,8 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['--kb-fg', '--kb-input-bg', 4.5, 'text in a text box'],
   ['--kb-badge-a-fg', '--kb-badge-a', 3, 'the first footer badge (decorative)'],
   ['--kb-badge-b-fg', '--kb-badge-b', 3, 'the second footer badge (decorative)'],
+  /* The one bar color a theme may set. Its stripe is the color toward the halo and its words are outlined, so the flat color is the least reading but for the gel's gloss, as on every group's bar. */
+  ['--kb-group-bar-ink', '--kb-banned-bar-color', 4.5, 'BANNED on its bar'],
 ];
 
 /**

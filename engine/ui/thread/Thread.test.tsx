@@ -408,7 +408,7 @@ describe('the postbit in a thread', () => {
     expect(within(bit).getByRole('img', { name: 'Rank 2 of 3: Midcarder' })).toBeInTheDocument();
     expect(bit).toHaveTextContent('Posts: 2');
     expect(bit).toHaveTextContent('Joined Oct 2026');
-    expect(bit).toHaveTextContent('Revealed: Heel (Oct 3)');
+    expect(bit.querySelector('.kb-group-bar[data-kb-class="heel"]')).toHaveTextContent(/^Heel$/u);
   });
 
   test('a null-character Act has the staff word for a name (staffWord) and no postbit', async () => {
@@ -4059,7 +4059,7 @@ describe('the re-debut', () => {
       write(w, 'old self');
       const tapped = tapThread(w.fake);
       await opened(w, 2);
-      const shown = () => within(post(2)).queryByText(/^Revealed:/u);
+      const shown = () => post(2).querySelector('.kb-group-bar[data-kb-class]');
       const placement = await placementHeard(w, await adopt(w));
       /* What the month gone by redraws is redrawn first, and the class is looked for as soon as the adoption is taken: a redraw for anything else would take it off too. */
       await act(async () => { await pause(50); });

@@ -354,6 +354,14 @@ test('two classes with one key are a problem', () => {
   assert.match(instanceProblems(bad).join('\n'), /class key "a" is used twice/);
 });
 
+test('a class name the postbit\'s bar cannot hold is a problem: too wide for either bar, or a character the face lacks', () => {
+  const named = (name: string) => instanceProblems({ ...good, classes: [{ key: 'a', name, earn: () => [] }] }).join('\n');
+  assert.doesNotMatch(named('Technician'), /class "a"/);
+  assert.match(named('The Unreasonably Long One'), /class "a": its name is \d+ art pixels wide; the bar has room for/);
+  assert.match(named('OOOOOOOOOOOOOOO'), /class "a": its name is \d+ pixels wide on the gel and flat bars/);
+  assert.match(named('Café'), /class "a": its name uses "é"/);
+});
+
 test('an instance with no class or no board is a problem', () => {
   assert.match(instanceProblems({ ...good, classes: [] }).join('\n'), /no class/);
   assert.match(instanceProblems({ ...good, boards: [] }).join('\n'), /no board/);
@@ -2781,6 +2789,12 @@ test('the Aura multiplier may be left out, and holds exactly its five fields, ea
   for (const group of [null, 5, 'x', []]) assert.match(problems(group), /it must be an object giving reactionsPerPost .* and no other field$/, JSON.stringify(group));
   assert.deepEqual(SETTING_FIELDS.auraMultiplier, Object.keys(good));
   assert.deepEqual(dropUnknownFields({ ...settings, auraMultiplier: { ...good, later: 1 } as Settings['auraMultiplier'] }).dropped, ['auraMultiplier.later']);
+});
+
+test('a persona\'s ignores is a line of at most 300 characters', () => {
+  const passing = (ignores: unknown) => said(withBot({ ignores } as never));
+  for (const fine of [undefined, 'Whoever is rude.', 'x'.repeat(300)]) assert.equal(passing(fine), '', JSON.stringify(fine));
+  for (const bad of ['', '   ', 'x'.repeat(301), 5, null]) assert.match(passing(bad), /persona "bot-a" has an ignores that is not a line of at most 300 characters/, JSON.stringify(bad));
 });
 
 test('a persona\'s pace is held by paceProblem, and its sentence is what the check says', () => {

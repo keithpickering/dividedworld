@@ -240,7 +240,7 @@ describe('profile edit', () => {
     expect((await w.fake.unmask(w.pipe, thread, '')).ok).toBe(true);
     await open(w);
     const postbit = await within(await screen.findByRole('complementary', { name: 'What everyone will see' })).findByRole('group', { name: 'About Pipewrench' });
-    expect(postbit).toHaveTextContent(/Revealed: Face/u);
+    expect(postbit.querySelector('.kb-group-bar[data-kb-class="face"]')).toHaveTextContent(/^Face$/u);
     expect(postbit).not.toHaveTextContent(/Has Turned/u);
   });
 

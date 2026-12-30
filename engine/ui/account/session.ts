@@ -2,6 +2,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Session } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
+import { sameAddress } from './asked.ts';
 
 /*
  * Why the account did not open (the server's words after a code), kept where it outlives the
@@ -16,6 +17,32 @@ export function setWhy(next: string | null): void {
 export const clearWhy = (): void => setWhy(null);
 export function useWhy(): string | null {
   return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => why);
+}
+
+/*
+ * The address this browser asked for, from a link its panel used by itself until the address that signed in is known to be it (asked.ts), or
+ * the player goes on from the notice that says whose it is. It is kept here, as the reason is, because the session the link brings can take
+ * the sign-in screen away before the two are compared: the gate (OpenAccount.tsx) then compares them, before any page it would show.
+ */
+let unchecked: string | null = null;
+export function setUnchecked(asked: string | null): void {
+  if (asked !== null) wentOn = undefined;
+  unchecked = asked;
+  for (const l of [...listeners]) l();
+}
+export const clearUnchecked = (): void => setUnchecked(null);
+/* The address (null where it could not be read) the player went on with from the gate's notice, so the link's own late answer asks nothing again. */
+let wentOn: string | null | undefined;
+export function goOnAs(address: string | null): void {
+  wentOn = address;
+  clearUnchecked();
+}
+/** A link used with nothing pressed answered after its panel had gone: `address` is compared again where nothing is waiting to be, since a code typed meanwhile settled another sign-in. */
+export function answeredLate(asked: string, address: string | null): void {
+  if (unchecked === null && address !== wentOn && !(address !== null && sameAddress(address, asked))) setUnchecked(asked);
+}
+export function useUnchecked(): string | null {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unchecked);
 }
 
 /**

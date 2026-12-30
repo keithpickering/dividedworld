@@ -4,6 +4,8 @@
  * given and opens nothing otherwise, so the two screens differ only in what they ask for (an
  * invite while the instance is invite-only, and the 18+ acknowledgement on registration).
  *
+ * A code asked for leaves a note in this browser (asked.ts), so the email's link needs no press here.
+ *
  * On the glass, in the Settings board's parts (the glass plan, section 8): its heading, its fields and its
  * buttons; signed out the menu bar holds Back to the board alone. The form stands in a 680px column and the
  * other ways in in an aside to its right (the backfill design, section 2; boards 14 and 15): on Sign in "New
@@ -24,11 +26,12 @@ import { addressOf, Link, useLocation, useNavigate } from '../router.tsx';
 import { useLanding } from './landing.ts';
 import { LinkPanel } from './LinkPanel.tsx';
 import { useLinkHand } from './LinkHand.tsx';
+import { deviceStorage, forgetAsked, noteAsked } from './asked.ts';
 import { tokenHashOf } from './link.ts';
 import { safeNext } from './next.ts';
 import { Barred } from './Barred.tsx';
 import { OpenAccount } from './OpenAccount.tsx';
-import { setWhy, useSession } from './session.ts';
+import { clearUnchecked, setWhy, useSession } from './session.ts';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -125,6 +128,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
       const door = { shownFor: Math.max(0, Math.floor(Date.now() - shownAt.current!)), website };
       const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version, door) : api.requestCode(email.trim(), who, kept, null, door));
       if (!r.ok) { setRefusal({ text: sentence(r.field, r.error), field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
+      /* The same for every address: it says only what this browser typed. */
+      noteAsked(deviceStorage(), email.trim(), api.now());
       setSent(r.value);
       setCode('');
       if (again) setAsked((n) => n + 1);
@@ -152,6 +157,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
         return;
       }
       if (r.value.barred) { setBarred(r.value.barred); return; }
+      forgetAsked(deviceStorage());
+      clearUnchecked();
       /* An open account moves this screen on through the session; one that is not open shows the way on, with its reason. */
       if (!r.value.account) setWhy(r.value.why ?? null);
       else landed();

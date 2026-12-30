@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { handle as deployed } from './handler.ts';
 import { POOL_DEADLINE_MS } from './core.ts';
 import { KEY, SLOT, TIERS, VARS, fakeDeps, hangingProvider, heldByAnother, post, ran, refusals } from '../_shared/handler-test-kit.ts';
-import { fakeDb, dividedWorld, SIGH, T1, R1, SIGH_NOW, reply, turnModels, SLOT as POOL_SLOT } from '../_shared/pool-test-kit.ts';
+import { fakeDb, dividedWorld, SIGH, T1, R1, SIGH_NOW, reply, turnModels, fakeModels, SLOT as POOL_SLOT } from '../_shared/pool-test-kit.ts';
 import type { Db } from '../_shared/rpc.ts';
 
 /** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
@@ -22,7 +22,7 @@ test('summons: a good request runs on deps.db with the WRITES set, and models bu
   assert.deepEqual(await res.json(), { status: 'ok', turns: [] });
   assert.equal(d.dbs[0]!.env.secret, KEY);
   const safe = d.dbs[0]!.safeToRepeat!;
-  for (const w of ['write_staff_turn', 'record_turn_attempt', 'write_staff_note', 'record_staff_call', 'record_model_call']) assert.equal(safe(w), false, w);
+  for (const w of ['write_staff_turn', 'record_turn_attempt', 'write_staff_note', 'record_staff_call', 'record_model_call', 'pass_summons']) assert.equal(safe(w), false, w);
   for (const r of ['sessions_awake', 'turn_chars_since', 'pool_waiting', 'pool_context', 'pool_read']) assert.equal(safe(r), true, r);
   assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS]);
   assert.equal(d.built[0]!.options.deadline, Date.parse(SLOT) - 3_000 + POOL_DEADLINE_MS, 'counted from the worker\'s start');
@@ -73,6 +73,16 @@ test('summons: the handler\'s log names no turn of a run in which each did its w
   const out = await (await handle(post({ slot: POOL_SLOT }), d.deps, () => dividedWorld)).json() as any;
   assert.deepEqual(out.turns.map((x: any) => x.status), ['taken']);
   assert.deepEqual(warned.mock.calls.map((c) => c.arguments[0]).filter((m) => String(m).startsWith('summons ')), []);
+});
+
+test('summons: the handler\'s log names no pass among the turns that wrote nothing', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  t.mock.method(Date, 'now', () => Date.parse(POOL_SLOT));
+  const world = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => ({ ...p, ignores: 'Everybody.' })) } };
+  const d = onPool(oneWaiting(), { models: () => fakeModels(() => ({ choice: 'pass', words: '' })).models });
+  const out = await (await handle(post({ slot: POOL_SLOT }), d.deps, () => world)).json() as any;
+  assert.deepEqual(out.turns.map((x: any) => x.status), ['passed']);
+  assert.deepEqual(warned.mock.calls.filter((c) => c.arguments[0] === 'summons turns that wrote nothing'), []);
 });
 
 test('summons: a worker that has served its time begins no turn, which waits for the next run', async (t) => {

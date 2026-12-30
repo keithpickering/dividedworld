@@ -402,6 +402,8 @@ export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | '
   | 'give_up' | 'reclaim'
   /* The adoption agency's ruling on a mask's file (0545): a place in the season's Pound thread, on the give-up it rules on, its payload a verdict and a line. */
   | 'placement'
+  /* A persona passing over a summons (0830): an Act of the post's thread on the post, no place in the thread (`seq` null) and no words; its payload is empty. */
+  | 'seen'
   /* A gift to a drive (0153): an Act of the drive's thread on its opening play, no place in the thread (`seq` null). */
   | 'donation'
   /* A surface's layer (0317): a draw adds strokes to a play, a wash by the post's character takes ink off. Acts of the play's thread on the play, no place in the thread (`seq` null), and no post to draw. */
@@ -853,10 +855,12 @@ export interface Character {
   readonly office?: Office;
   /** The key of the group it is in now (characters_public's `group`, 0128): the look is in `ScreenSettings.groups`. */
   readonly group: string;
-  /** The points on its warn bar now (characters_public, carried by a thread's page); absent when it has none. */
+  /** The points on its warn bar now (characters_public, carried by a thread's page and by `characters`); absent when it has none. */
   readonly warnPoints?: number;
-  /** When its ban ends (characters_public, carried by a thread's page); absent when it is not banned. A ban holds only this character, and ends by itself at that time. */
+  /** When its ban ends (characters_public, carried by a thread's page and by `characters`); absent when it is not banned. A ban holds only this character, and ends by itself at that time. */
   readonly bannedUntil?: string;
+  /** When the ban from its full warn bar ends (`bar_full_until`, carried by a thread's page and by `characters`); absent while no such ban runs (a ban a card laid leaves it absent), and when `characters` could not read it. */
+  readonly barFullUntil?: string;
   /** When a lockout from the thread the page is for ends (`thread_page`'s `locked_until`, a public fact about the character there); absent when it is not locked out. A lockout holds only this character, in that thread, and ends by itself or by an admin. */
   readonly lockedUntil?: string;
 }
@@ -2222,6 +2226,21 @@ export interface LogBallot {
   readonly place: LogPlace;
 }
 
+/** A staff persona's mark that it read a player's post and will not answer it (a `seen` Act, `thread_page`'s `seen`, 0840): the Act, the post, the persona's character and when. A post under a live veil that hides its author has none. */
+export interface Seen {
+  readonly act: Id;
+  readonly post: Id;
+  readonly by: Id;
+  readonly at: string;
+}
+
+/** A persona passed over a post of the player's own, as the log reads it (`log_page`'s `seen`, 0840): the character that wrote the post, the persona's character and name, and where the post is. */
+export interface LogSeen extends Seen {
+  readonly character: Id;
+  readonly byName: string;
+  readonly place: LogPlace;
+}
+
 /** A landed `moveThread` of a thread one of the caller's characters started (`my_threads_moved`): the board it left and the board it went to, and the names they and the thread have now. */
 export interface LogThreadMoved {
   readonly move: Id;
@@ -2568,6 +2587,8 @@ export interface Log {
   readonly pollCloses?: readonly LogPollClose[];
   /** The moves of threads the player's characters started, by when each landed (`my_threads_moved`). Absent from a payload older than the move line; read it as none. */
   readonly moved?: readonly LogThreadMoved[];
+  /** The personas that passed over posts the player's characters wrote, newest first. Absent from a payload older than the mark; read it as none. */
+  readonly seen?: readonly LogSeen[];
   readonly saves: readonly EffectSaved[];
   /** The player's cards set face down that sprang or ended, by when. */
   readonly setEnds: readonly FaceDownEnd[];
@@ -2997,6 +3018,8 @@ export interface PageOrigin {
   readonly voters: readonly PollVoter[];
   readonly votersMore: readonly Id[];
   readonly myBallots: readonly Ballot[];
+  /** Who passed over the origin's post, oldest first; `cast` holds each of them. Absent from a payload older than the mark; read it as none. */
+  readonly seen?: readonly Seen[];
 }
 
 /** A thread's page (thread_page, 0094): the page a page number or a seq lands on, with everything it draws. */
@@ -3040,6 +3063,8 @@ export interface ThreadPage {
   readonly spun: Awaited<ReturnType<KayfaApi['spunFromMany']>>;
   /** Each page post's latest visit, if it has one. */
   readonly visits: readonly Visit[];
+  /** Who passed over the page's posts and the replies nested under their plays, oldest first; `people` holds each of them. Absent from a payload older than the mark; read it as none. */
+  readonly seen?: readonly Seen[];
   /** `reading([thread])` */
   readonly reading: Awaited<ReturnType<KayfaApi['reading']>>;
   /** `board(thread.board)`; null where it cannot be read. */

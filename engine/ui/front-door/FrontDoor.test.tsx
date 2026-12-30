@@ -480,10 +480,10 @@ describe('the front door', () => {
     expect([...withDoor].filter((n) => !baseline.has(n))).toEqual([]);
   });
 
-  test('a cast member the front door reveals carries the postbit\'s own revealed line, and one it does not carries none', () => {
+  test('a cast member the front door reveals carries the postbit\'s own class bar, and one it does not carries none', () => {
     draw();
-    expect(within(screen.getByRole('group', { name: 'About Bo' })).getByText(/^Revealed: Heel \(/u)).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'About Ann' })).queryByText(/^Revealed:/u)).toBeNull();
+    expect(screen.getByRole('group', { name: 'About Bo' }).querySelector('.kb-group-bar[data-kb-class]')).toHaveTextContent(/^Heel$/u);
+    expect(screen.getByRole('group', { name: 'About Ann' }).querySelector('.kb-group-bar[data-kb-class]')).toBeNull();
   });
 
   test("each cast member's postbit shows the rank the front door gives it", () => {

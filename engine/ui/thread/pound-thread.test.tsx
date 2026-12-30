@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); });
 const open = (w: ReturnType<typeof poundWorld>, thread: string) => renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance: adoptionInstance });
 const article = (seq: number) => document.getElementById(`post-${seq}`)!;
 const shown = () => [...document.querySelectorAll('.kb-postbit')].map((p) => p.textContent ?? '');
-const revealedIn = (seq: number) => within(article(seq)).queryByText(/^Revealed:/u);
+const revealedIn = (seq: number) => article(seq).querySelector('.kb-group-bar[data-kb-class]');
 const read = async (w: ReturnType<typeof poundWorld>, id: string): Promise<Act> => (await w.fake.actsById([id]))[0]!;
 
 describe('the Pound in a thread', () => {
@@ -54,7 +54,7 @@ describe('the Pound in a thread', () => {
     await screen.findByText('Spritey was adopted.');
   });
 
-  test('a placement landing live takes "Revealed:" off the given-up mask\'s postbit', async () => {
+  test('a placement landing live takes the class bar off the given-up mask\'s postbit', async () => {
     const w = poundWorld();
     const pound = await w.giveUp();
     const tap = tapThread(w.fake);
@@ -80,7 +80,7 @@ describe('the Pound in a thread', () => {
     await act(async () => { tap().onAct?.(live); });
     await screen.findByText('back again');
     await waitFor(() => expect(shown().some((t) => t.includes('Spritey'))).toBe(true));
-    expect(within(article(live.seq!)).queryByText(/^Revealed:/u)).toBeNull();
+    expect(revealedIn(live.seq!)).toBeNull();
   });
 
   test('a take-back and a file nobody was chosen from are lines naming the mask, and clear no class', async () => {
@@ -118,7 +118,7 @@ describe('the Pound in a thread', () => {
     expect(await reactable(w.viewer)).toEqual(['give_up', 'placement', 'reclaim']);
   });
 
-  test('nobody chosen, landing live, leaves "Revealed:" on the waiting mask\'s postbit', async () => {
+  test('nobody chosen, landing live, leaves the class bar on the waiting mask\'s postbit', async () => {
     const w = poundWorld();
     const pound = await w.giveUp();
     const tap = tapThread(w.fake);
@@ -176,7 +176,7 @@ describe('the Pound in a thread', () => {
     const live = await read(w, w.fake.seed.post(w.thread, w.mask, 'back again', { at: w.fake.now() }));
     await act(async () => { tap().onAct?.(live); });
     await screen.findByText('back again');
-    expect(within(article(live.seq!)).queryByText(/^Revealed:/u)).toBeNull();
+    expect(revealedIn(live.seq!)).toBeNull();
   });
 
   test('a placement whose give-up is on the page names the mask at once, with no read of the give-up', async () => {
@@ -274,7 +274,7 @@ describe('the Pound in a thread', () => {
     const live = await read(w, w.fake.seed.post(w.thread, w.mask, 'back again', { at: w.fake.now() }));
     await act(async () => { tap().onAct?.(live); });
     await screen.findByText('back again');
-    await waitFor(() => expect(within(article(live.seq!)).queryByText(/^Revealed:/u)).not.toBeNull());
+    await waitFor(() => expect(revealedIn(live.seq!)).not.toBeNull());
   });
 
   test.each([['at the same moment', 0], ['since', 60_000]])('an adoption heard late leaves a class revealed %s on the postbit', async (_, after) => {
