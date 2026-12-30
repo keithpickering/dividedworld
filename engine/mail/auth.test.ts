@@ -22,7 +22,7 @@ test('sign-in words', () => {
   assert.equal(m.preheader, 'Your code is {{ .Token }}.');
   assert.deepEqual(m.blocks, [
     { type: 'heading', text: 'Sign in to Fixture Forum' },
-    { type: 'paragraph', text: 'Type this code where you asked for it, or use the button: it opens Fixture Forum, where one more press signs you in.' },
+    { type: 'paragraph', text: 'Type this code where you asked for it, or use the button to sign in.' },
     { type: 'code', label: 'Your code', code: '{{ .Token }}' },
     { type: 'button', label: 'Sign in', href: LINK },
     { type: 'note', text: 'If you did not ask to sign in, you can ignore this email: nobody can sign in without the code or the link.' },
@@ -35,7 +35,7 @@ test('sign-up words', () => {
   assert.equal(m.preheader, 'Your code is {{ .Token }}.');
   assert.deepEqual(m.blocks, [
     { type: 'heading', text: 'Finish signing up for Fixture Forum' },
-    { type: 'paragraph', text: 'Type this code where you asked for it, or use the button: it opens Fixture Forum, where one more press finishes signing you up.' },
+    { type: 'paragraph', text: 'Type this code where you asked for it, or use the button to finish signing up.' },
     { type: 'code', label: 'Your code', code: '{{ .Token }}' },
     { type: 'button', label: 'Finish signing up', href: LINK },
     { type: 'note', text: 'If you did not ask to sign up, you can ignore this email: nothing is made without the code or the link.' },

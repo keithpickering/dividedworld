@@ -641,6 +641,8 @@ test('the emailed link\'s panel: its button is reached and pressed by keyboard, 
   await expect(page.getByLabel('Code from the email')).toBeVisible();
   await goInApp('/');
   await expect(page.getByLabel('Code from the email')).toHaveCount(0);
+  /* As another browser finds it: with the note that this one asked gone, the panel waits for its press. */
+  await page.evaluate(() => localStorage.removeItem('kb-asked'));
   await goInApp(`/sign-in?next=${encodeURIComponent(thread)}#token_hash=test-link-hash-0123456789_ABCDEF`);
   /* The panel's first sentence has focus as it stands, and the button is the next stop. */
   const lead = page.getByText('This link signs you in. It works once.');
