@@ -17,6 +17,7 @@
     "rehearse": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/cli.ts",
     "recaps": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/recaps.ts",
     "meetings": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/meetings.ts",
+    "requests": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/requests.ts",
     "quotes": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/quotes.ts",
     "passes": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/passes.ts",
     "rulings": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/rulings.ts",

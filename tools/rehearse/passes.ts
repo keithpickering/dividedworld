@@ -89,7 +89,7 @@ export function passAsk(c: PassCase): ChatRequest {
 
 /** One billed attempt at its most, in microdollars: the whole prompt over-counted and an answer as long as it may be, at the standard rate. */
 export function attemptMicrodollars(r: ChatRequest, instance: Instance): number {
-  const inputTokens = Math.ceil(Buffer.byteLength(r.system + r.messages[0]!.content + JSON.stringify(r.schema)) / BYTES_A_TOKEN);
+  const inputTokens = Math.ceil(Buffer.byteLength(r.system + r.messages.map((m) => m.content).join('') + JSON.stringify(r.schema)) / BYTES_A_TOKEN);
   return price('anthropic', instance.settings.modelTiers[r.tier], { serviceTier: 'standard', inputTokens, outputTokens: r.maxTokens });
 }
 /** What is held under the cap for one call: the first attempt and every transport retry, each at its most. */
@@ -170,13 +170,20 @@ export interface Asking<C, A> {
   readonly none: (error: string) => A;
 }
 
-/** A transport that sends one request and refuses every later one unsent, as a request the provider turns away, which is not tried again. */
+/** A transport that sends one request and refuses every later one unsent, as a request the provider turns away, which is not tried again. The refusal says what came of the one that was sent. */
 function sentOnce(send: typeof fetch): typeof fetch {
-  let sent = false;
-  return (input, init) => {
-    if (sent) return Promise.resolve(new Response('not sent again', { status: 400 }));
-    sent = true;
-    return send(input, init);
+  let came: string | null = null;
+  return async (input, init) => {
+    if (came !== null) return new Response(`not sent again: ${came}`, { status: 400 });
+    came = 'no response';
+    try {
+      const response = await send(input, init);
+      came = `answered ${response.status}`;
+      return response;
+    } catch (e) {
+      came = said(e);
+      throw e;
+    }
   };
 }
 

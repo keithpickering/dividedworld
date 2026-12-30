@@ -1,6 +1,6 @@
 /**
- * What a staff answer may name, as its prompt showed it (issues #2910 and #2912): a character by the name written with their post, a board by the name it is listed by. The one rule, for a ruling in a thread
- * (chatter.ts) and for a Mod's move with a filing, a report or a patrol (judgment.ts).
+ * What a staff answer may name, as its prompt showed it (issues #2910, #2912 and #2919): a character by the name written with their post, a board by the name it is listed by. The one rule, for a ruling in a thread
+ * (chatter.ts), for a Mod's move with a filing, a report or a patrol (judgment.ts) and, of its boards, for a meeting's ruling on a request (meeting.ts).
  *
  * A name is looked for only among the characters the prompt showed, never the board's, and a name of nobody, or of two, is nobody: the caller says no more than that. Nothing here reads who owns a character.
  *
@@ -29,10 +29,13 @@ export interface ShownBoard {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const TAG_ALONE = /^@\[[^\]\n]+\]\([0-9a-f-]{36}\)(?: \([^()]+\))?$/i;
-const nameKey = (name: string): string => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+/** A name as a reader sees it: spacing, letter case and a letter's compatible forms aside. */
+export const nameKey = (name: string): string => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+/** Whether two names are one name as a reader sees it (`nameKey`). */
+const sameName = (a: string, b: string): boolean => nameKey(a) === nameKey(b);
 
 /** What the board calls a post's writer, as a prompt writes it: the name, or the name with its pronouns. */
-const calls = (p: ShownPost, name: string): boolean => [p.name, p.name.slice(0, 60)].some((n) => [n, ...(p.pronouns ? [taggedName(n, p.pronouns)] : [])].some((shown) => nameKey(shown) === nameKey(name)));
+const calls = (p: ShownPost, name: string): boolean => [p.name, p.name.slice(0, 60)].some((n) => [n, ...(p.pronouns ? [taggedName(n, p.pronouns)] : [])].some((shown) => sameName(shown, name)));
 
 /**
  * The id of the character a group move names, or null where no post shown is by somebody of that name, or two of them are. A name is read as the prompt shows it with a post, with its pronouns or without.
@@ -58,14 +61,14 @@ export function shownCharacter(raw: unknown, shown: readonly ShownPost[]): strin
   return found.size === 1 ? [...found][0]! : null;
 }
 
-/** A move's params with a board given by its listed name, or with the id beside it as it is listed, made that id. A name of no board, or of two, is left for the office's repair to refuse. Pure: nothing given is changed. */
+/** A move's params with a board given by its listed name, or with the id beside it as it is listed (`name (id)` in a turn, `name: id` in a meeting), made that id. A name of no board, or of two, is left for the office's repair to refuse. Pure: nothing given is changed. */
 export function withBoards(move: unknown, boards: readonly ShownBoard[] | undefined): unknown {
   if (!boards || !isObject(move) || !isObject(move['params'])) return move;
   const params = { ...move['params'] };
   for (const field of ['board', 'into', 'fallback']) {
     const given = params[field];
     if (typeof given !== 'string') continue;
-    const named = boards.filter((b) => [b.name, `${b.name} (${b.id})`].some((shown) => nameKey(shown) === nameKey(given)));
+    const named = boards.filter((b) => [b.name, `${b.name} (${b.id})`, `${b.name}: ${b.id}`].some((shown) => sameName(shown, given)));
     if (named.length === 1) params[field] = named[0]!.id;
   }
   return { ...move, params };

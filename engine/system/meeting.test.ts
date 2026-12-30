@@ -1884,7 +1884,7 @@ test('a Mod\'s allowance is cut after the requests are paid: they come out of th
   assert.ok(r.trims.some((t) => t.path === 'orders[0].allowance' && t.predicate === 'withinBank'));
 });
 
-test('a fulfill that loses its move (none, a kind outside a request\'s, a thread not shown) becomes a reject with fulfillToReject and the reason of the drop', () => {
+test('a fulfill that loses its move (none, a kind outside a request\'s, a board that is none) becomes a reject with fulfillToReject and the reason of the drop', () => {
   const none = repairAnswer(withRequests([{ id: 7, ruling: 'fulfill', line: 'Yes.' }]), requestsCtx());
   assert.ok(none.ok && none.requests[0]!.ruling === 'reject' && none.requests[0]!.move === null, JSON.stringify(none));
   assert.ok(none.trims.some((t) => t.path === 'requests[0].ruling' && t.predicate === 'fulfillToReject'));
@@ -1892,9 +1892,9 @@ test('a fulfill that loses its move (none, a kind outside a request\'s, a thread
   const other = repairAnswer(withRequests([grant(7, { move: { kind: 'setRule', params: { board: BOARD, thread: '', into: '', name: '', premise: '' }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
   assert.ok(other.ok && other.requests[0]!.ruling === 'reject', JSON.stringify(other));
   assert.ok(other.trims.some((t) => t.path === 'requests[0].move.kind' && /^oneOf\(/.test(t.predicate)), JSON.stringify(other.trims));
-  const elsewhere = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: { thread: OTHER_THREAD, board: BOARD, into: '', name: '', premise: '' }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
-  assert.ok(elsewhere.ok && elsewhere.requests[0]!.ruling === 'reject');
-  assert.ok(elsewhere.trims.some((t) => t.path === 'requests[0].move.params.thread' && t.predicate === 'knownThread'), JSON.stringify(elsewhere.trims));
+  const nowhere = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: { board: 'Nowhere', into: '', name: '', premise: '' }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
+  assert.ok(nowhere.ok && nowhere.requests[0]!.ruling === 'reject');
+  assert.ok(nowhere.trims.some((t) => t.path === 'requests[0].move.params.board'), JSON.stringify(nowhere.trims));
 });
 
 test('a fulfill\'s move names its own request\'s thread only: another shown request\'s thread is dropped with ownRequestThread, and its own is kept', () => {
@@ -1905,6 +1905,20 @@ test('a fulfill\'s move names its own request\'s thread only: another shown requ
   assert.ok(across.trims.some((t) => t.path === 'requests[0].move.params.thread' && t.predicate === 'ownRequestThread'), JSON.stringify(across.trims));
   const own = repairAnswer(withRequests([grant(7, { move: move(R_THREAD) }), grant(8, { move: move(OTHER_THREAD) })]), ctxTwo);
   assert.ok(own.ok && own.requests.map((r) => r.ruling).join() === 'fulfill,fulfill', JSON.stringify(own));
+});
+
+test('a granted move lasts no longer than the instance\'s most days, where the phase would allow more', () => {
+  const rename = { kind: 'renameBoard', params: { board: BOARD, thread: '', into: '', name: 'The Lounge', premise: 'Where people lounge.' }, expires_in_hours: 9999, why: 'x' };
+  assert.ok(ctx().phase.numbers.moveExpiryMostDays > 1);
+  const r = repairAnswer(withRequests([grant(7, { move: rename })]), requestsCtx({ settings: { ...settings, moveExpiryMostDays: 1 } }));
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.requests[0]!.move?.expires_in_hours, 24, JSON.stringify(r));
+});
+
+test('a granted moveThread whose params are none is a refusal, and costs the meeting nothing else', () => {
+  const r = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: null, expires_in_hours: 0, why: 'x' } }), { id: 8, ruling: 'reject', line: 'No.' }]), requestsCtx());
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.requests.map((x) => [x.id, x.ruling]), [[7, 'reject'], [8, 'reject']]);
 });
 
 test('a reject that carries a move has it dropped (noMove)', () => {

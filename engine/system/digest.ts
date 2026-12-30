@@ -19,8 +19,9 @@ import { amountWords, ago } from './when.ts';
 import { originLine, playLine, pollLines, pollStanding, pollTime, rewoundLine, type ReadOrigin, type ReadPlay, type ReadPoll, type Extras } from './extras.ts';
 import type { Cover, CoverPlay, SeenPlay } from '../rules/cards.ts';
 import { coveredBody } from './cover.ts';
-import { CATCH_UP_DAYS } from './meeting.ts';
+import { CATCH_UP_DAYS, type RequestsAsked } from './meeting.ts';
 import type { CalendarEntry } from './calendar.ts';
+import type { ShownBoard } from './shown.ts';
 
 /**
  * What the board shows on a post besides its words, as `system_digest` answers it (0433; the digest-sees-the-board design, section 1): `post_extras`' entry minus the post and its body.
@@ -319,6 +320,17 @@ export function shownRequests(all: readonly DigestRequest[], o: RequestLimits = 
   }
   // `waitingInAll` is the database's count of every request that waits, which can pass what the read held (it holds at most meetingMost).
   return { shown, leftOut: Math.max(all.length, Number.isFinite(waitingInAll) ? Math.trunc(waitingInAll!) : 0) - shown.length };
+}
+
+/**
+ * What the meeting's answer about the requests is read against (`RepairContext.requests`): each request shown, with its thread, that thread's title and its board; the threads the reference list
+ * names (`threads`); and the boards an answer may name. Those are the ones the reference
+ * list gives (`boards`), and each request's own board, which its line names: a list cut at its length may leave that one out, and the player who asks for it to be renamed has shown the Boss its name all the same.
+ */
+export function requestsAsked(shown: readonly DigestRequest[], boards: readonly ShownBoard[], threads: readonly { readonly id: string; readonly title: string }[]): RequestsAsked {
+  const named = new Map(boards.map((b) => [b.id.toLowerCase(), b]));
+  for (const r of shown) if (r.board !== null && !named.has(r.board.toLowerCase())) named.set(r.board.toLowerCase(), { id: r.board, name: r.boardName });
+  return { shown: new Map(shown.map((r) => [r.id, { thread: r.thread, board: r.board, title: unquote(line(r.title)) }])), threads, boards: [...named.values()] };
 }
 
 const waited = (from: string, to: string): string => {

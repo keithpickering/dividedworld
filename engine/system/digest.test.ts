@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS } from './read.ts';
-import { CLIPS, DIGEST_MOST, DIGEST_PARTS, DIGEST_PART_WORDS, renderDigest, standingWords, type Digest, type DigestConversation } from './digest.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, DIGEST_PART_WORDS, renderDigest, requestsAsked, standingWords, type Digest, type DigestConversation } from './digest.ts';
 import type { Memory } from './memory.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 
@@ -652,4 +652,11 @@ test('where the Boss\'s own posts drew nothing the digest says so, and where the
   const text = renderDigest({ ...small, bossReactions: [], missing: ['bossReactions', 'requests'] }, null, []);
   assert.match(text, /could not be read today: the reactions to your own posts, the requests waiting for your ruling\./);
   assert.match(text, /\n## Reactions to your own posts\n(.*\n)?Your posts drew nothing\./);
+});
+
+test('the boards an answer about the requests may name are the listed ones, under their listed names, and each request\'s own; a request on no board adds none', () => {
+  const r = request(1, 'Move it.');
+  const asked = requestsAsked([r, { ...r, id: 2, board: null }, { ...r, id: 3, board: id(61), boardName: 'Off the List' }], [{ id: id(60), name: 'General, as listed' }], []);
+  assert.deepEqual(asked.boards, [{ id: id(60), name: 'General, as listed' }, { id: id(61), name: 'Off the List' }]);
+  assert.equal(asked.shown.get(2)!.board, null);
 });
