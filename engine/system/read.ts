@@ -182,10 +182,10 @@ export function originBlock(origin: ReadOrigin, o: ReadOptions): string[] {
   return [...out, `${who} [origin, ${where}]`, ...x.before, coverRead(post.body, post.plays, o), ...x.after];
 }
 
-/** The post an origin's lines show, as its writer and words are shown; null where they show none, or one no character wrote (an Updates post). */
+/** The post an origin's lines show, as its writer and words are shown; null where they show none. An Updates post has a name and no writer. */
 export function shownOrigin(origin: ReadOrigin, o: Pick<ReadOptions, 'covers' | 'coveredMost'>): ShownPost | null {
   const post = origin.post;
-  return post === null || post.author === null ? null : { author: post.author, name: post.name, pronouns: post.pronouns ?? null, body: coverRead(post.body, post.plays, o) };
+  return post === null ? null : { author: post.author, name: post.name, pronouns: post.pronouns ?? null, body: coverRead(post.body, post.plays, o) };
 }
 
 /** A body as the board shows it: covered by its plays (`o.covers`). Reading only: the quote comparison (`sourceOf`) and every rule check keep the post's own words. */

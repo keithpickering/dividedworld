@@ -86,7 +86,7 @@ interface Claimed { readonly id: number; readonly meeting: number; readonly staf
 
 /**
  * Each sampled post's writer by its Act, for a group move that names one by the name the prompt shows: `patrol_sample` answers with names alone. One `pool_read` for each thread of the sample, of the sampled posts only.
- * It is read after the call it is for, so where it cannot be read nobody is known and the move alone is lost: the billed call still has its record and its visits.
+ * It is read after the call it is for, so where it cannot be read no writer is known and a move naming one is lost alone: the billed call still has its record and its visits.
  */
 async function writersOf(db: Db, sample: readonly PatrolSamplePost[]): Promise<ReadonlyMap<string, string>> {
   try {

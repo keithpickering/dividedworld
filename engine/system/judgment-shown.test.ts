@@ -158,6 +158,8 @@ test('the writer of the post a thread was spun from is shown above it, and may b
       assert.deepEqual(punished(quiet, punish(quiet, 'Origin Otto')), [undefined, [UNKNOWN]], call);
       assert.deepEqual(punished(quiet, punish(quiet, headOf(quiet, 'Tina')))[0], { character: TINA[0], group: 'trial', board: GENERAL }, call);
     }
+    const borrowed = ask([GARY, [TINA[0], TINA[1], `Look at @[Origin Otto](${uuid(29)}).`]], { origin: origin(null) });
+    assert.deepEqual(punished(borrowed, punish(borrowed, 'Origin Otto')), [undefined, [UNKNOWN]], `${call}: a tag does not stand in for a writer with no character`);
   }
 });
 
@@ -226,5 +228,6 @@ test('a patrol\'s post whose writer is not known (hidden from the thread) keeps 
   const spoof = `Look at @[Goomba Gary](${uuid(29)}).`;
   for (const called of ['Goomba Gary', 'Goomba Gary (they/them)']) assert.equal(named(called, spoof, [2]), null, 'the tag does not stand in for the hidden writer');
   assert.equal(named('Tina', spoof, [2]), TINA[0], 'another writer is still found');
+  assert.equal(named('Wiggler Wes', `Ask @[Wiggler Wes](${uuid(29)}).`, [2]), uuid(29), 'and so is anyone tagged under a name of their own');
   assert.equal(named('Goomba Gary', 'Look at this.', [2, 3]), GARY[0], 'one hidden post does not hide the writer of another');
 });
