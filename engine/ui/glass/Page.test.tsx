@@ -212,6 +212,8 @@ describe('a page and the router\'s key', () => {
         <Link to={`${path}?page=2`}>to page 2</Link><Link to={`${path}?page=3`} replace>replaced</Link><Link to={path} replace>itself</Link></>, { path, seed: signedIn });
       await screen.findByText(`at ${path}`);
     };
+    /* Focus is moved in a passive effect, which can run a moment after the words are found. */
+    const onMain = () => waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
     const press = (name: string) => userEvent.click(screen.getByRole('link', { name }));
 
     test('a move either way goes to the top and puts focus on main', async () => {
@@ -221,11 +223,11 @@ describe('a page and the router\'s key', () => {
       await press('to two');
       await screen.findByText(`at ${two}`);
       expect(scrolled.mock.calls).toEqual([[0, 0]]);
-      expect(screen.getByRole('main')).toHaveFocus();
+      await onMain();
       await press('to one');
       await screen.findByText(`at ${one}`);
       expect(scrolled.mock.calls).toEqual([[0, 0], [0, 0]]);
-      expect(screen.getByRole('main')).toHaveFocus();
+      await onMain();
     });
 
     test('Back keeps the scroll the router restores, and an address with a fragment is left to the page', async () => {
@@ -233,12 +235,12 @@ describe('a page and the router\'s key', () => {
       await press('to a part');
       await screen.findByText(`at ${two}`);
       expect(scrolled).not.toHaveBeenCalled();
-      expect(screen.getByRole('main')).toHaveFocus();
+      await onMain();
       act(() => screen.getByRole('link', { name: 'to a part' }).focus());
       act(() => { window.history.pushState(null, '', one); window.dispatchEvent(new PopStateEvent('popstate')); });
       await screen.findByText(`at ${one}`);
       expect(scrolled).not.toHaveBeenCalled();
-      expect(screen.getByRole('main')).toHaveFocus();
+      await onMain();
     });
 
     test('a move to the same path, by another query or a replace, moves neither scroll nor focus', async () => {
