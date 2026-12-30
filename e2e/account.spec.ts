@@ -12,9 +12,10 @@ const goInApp = (page: Page, to: string) => page.evaluate((p) => { history.pushS
 
 /**
  * A reader of a thread signs out and asks for a code on `/sign-in?next=<the thread>`, then opens the emailed link as
- * its button does. Returns the thread's path.
+ * its button does: in the browser that asked, or (`elsewhere`) with the note that says so gone, as another browser finds it. `before`
+ * runs just ahead of the link. Returns the thread's path.
  */
-async function openLinkFromThread(page: Page, hash: string): Promise<string> {
+async function openLinkFromThread(page: Page, hash: string, { elsewhere = false, before }: { elsewhere?: boolean; before?: () => Promise<void> } = {}): Promise<string> {
   await page.goto('/b/general');
   await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Your reply' })).toBeVisible();
@@ -30,6 +31,8 @@ async function openLinkFromThread(page: Page, hash: string): Promise<string> {
   /* The page the email's button opens: the same query, and the link in the fragment. */
   await goInApp(page, '/');
   await expect(page.getByLabel('Code from the email')).toHaveCount(0);
+  if (elsewhere) await page.evaluate(() => localStorage.removeItem('kb-asked'));
+  await before?.();
   await goInApp(page, `/sign-in?next=${encodeURIComponent(thread)}#token_hash=${hash}`);
   return thread;
 }
@@ -103,8 +106,31 @@ test('on a phone the door\'s field rows are bare: the generic phone row\'s 16px 
   }
 });
 
-test('the emailed link: the page shows the panel, the press signs in, and Continue lands on the thread the code was asked from', async ({ page }) => {
-  const thread = await openLinkFromThread(page, TEST_LINK);
+/** The thread the code was asked from, as a player finds it once signed in. */
+async function onThread(page: Page, thread: string): Promise<void> {
+  await expect(page).toHaveURL((u) => u.pathname === thread);
+  await expect(page.getByRole('textbox', { name: 'Your reply' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Game HUD' }).getByRole('combobox', { name: 'Swap mask' })).toBeVisible();
+}
+
+test('the emailed link in the browser that asked signs in and lands on the thread with nothing pressed', async ({ page }) => {
+  await onThread(page, await openLinkFromThread(page, TEST_LINK));
+});
+
+test('the emailed link on a page not on show waits until it is looked at', async ({ page }) => {
+  const thread = await openLinkFromThread(page, TEST_LINK, {
+    before: () => page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); }),
+  });
+  await expect(page.getByText('Signing you in…')).toBeVisible();
+  /* Nothing to wait for says nothing was spent: a second is far past the tick a page on show takes. */
+  await page.waitForTimeout(1_000);
+  expect(new URL(page.url()).pathname).toBe('/sign-in');
+  await page.evaluate(() => { Reflect.deleteProperty(document, 'visibilityState'); document.dispatchEvent(new Event('visibilitychange')); });
+  await onThread(page, thread);
+});
+
+test('the emailed link in another browser: the page shows the panel, the press signs in, and Continue lands on the thread the code was asked from', async ({ page }) => {
+  const thread = await openLinkFromThread(page, TEST_LINK, { elsewhere: true });
   await expect(page.getByText('This link signs you in. It works once.')).toBeVisible();
   await expect(page.getByLabel('Email address')).toHaveCount(0);
   /* Opening the page spent nothing, and no history entry holds the fragment. */
@@ -112,17 +138,17 @@ test('the emailed link: the page shows the panel, the press signs in, and Contin
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByText(`You are signed in as ${EMAIL}.`)).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page).toHaveURL((u) => u.pathname === thread);
-  await expect(page.getByRole('textbox', { name: 'Your reply' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Game HUD' }).getByRole('combobox', { name: 'Swap mask' })).toBeVisible();
+  await onThread(page, thread);
 });
 
-test('a refused link ends on the form with the sentence', async ({ page }) => {
-  await openLinkFromThread(page, 'not-the-link-0123456789_ABCDEF');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText('That link does not work, or it has expired: ask for a new code.');
-  await expect(page.getByLabel('Email address')).toBeVisible();
-});
+for (const elsewhere of [false, true]) {
+  test(`a refused link ends on the form with the sentence (${elsewhere ? 'after the press' : 'with nothing pressed'})`, async ({ page }) => {
+    await openLinkFromThread(page, 'not-the-link-0123456789_ABCDEF', { elsewhere });
+    if (elsewhere) await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText('That link does not work, or it has expired: ask for a new code.');
+    await expect(page.getByLabel('Email address')).toBeVisible();
+  });
+}
 
 /*
  * The sections' navigation on the phone layout is a row that scrolls sideways under the page head (the glass screens plan, Task 4): every section's tab is there, and the one for the
