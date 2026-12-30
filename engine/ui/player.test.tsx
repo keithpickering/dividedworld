@@ -874,6 +874,17 @@ describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md se
     expect(w.estimate).not.toHaveBeenCalled();
   });
 
+  test('rows the first load brought are not kept past a bar: let back in to a code it has not agreed to, the account\'s are read afresh', async () => {
+    const w = world(IN());
+    render(<PlayerProvider api={w.api} initial={{ session: IN(), boot: boot('acc-1'), estimate: null }} arrive={w.arrive}><See /></PlayerProvider>);
+    expect(who()).toBe('acc-1 still a 5');
+    await w.tell(IN({ bar: { until: null } }));
+    expect(w.reads.wallet).not.toHaveBeenCalled();
+    await w.tell(IN({ conductAccepted: false }));
+    expect(w.arrive).not.toHaveBeenCalled();
+    expect(who()).toBe('acc-1 still a 240');
+  });
+
   test('whether the session plays is worked out once for a session, not on each render: what a screen asks of the backend does not turn on how often it draws', async () => {
     const w = world(IN());
     const now = vi.spyOn(w.api, 'now');
