@@ -35,7 +35,7 @@ export const AT_ONCE = 8;
 const ROOT = join('rehearsals', 'passes');
 const LEDGER = 'spend.jsonl';
 const IN_FLIGHT = 'in-flight';
-const NOT_ASKED = 'Not asked: the cost cap was reached.';
+export const NOT_ASKED = 'Not asked: the cost cap was reached.';
 /** Over-counts a prompt on purpose (English runs near four characters a token): only for what a call could cost, never for what it did. */
 const BYTES_A_TOKEN = 2;
 
@@ -138,9 +138,9 @@ function made(c: PassCase, value: unknown, instance: Instance): Ask {
   return { choice: 'answered', words: '', request: null, error: why };
 }
 
-export interface RunInput {
+export interface RunInput<C = PassCase> {
   readonly instance: Instance;
-  readonly cases: readonly PassCase[];
+  readonly cases: readonly C[];
   /** Where the ledger and the runs are. */
   readonly root: string;
   readonly name: string;
@@ -151,8 +151,15 @@ export interface RunInput {
   readonly capDollars?: number;
 }
 
-/** Asks every case `ASKS` times, `AT_ONCE` calls at a time. Once a call is refused by the cap none follows. */
-export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; readonly notAsked: string[] }> {
+/** What a trial asks for a case, and what it makes of an answer or of a call that came to none. */
+export interface Asking<C, A> {
+  readonly request: (c: C) => ChatRequest;
+  readonly made: (c: C, value: unknown) => A;
+  readonly none: (error: string) => A;
+}
+
+/** Asks every case `ASKS` times, `AT_ONCE` calls at a time, and answers with each case's asks, in the cases' order. Once a call is refused by the cap none follows. */
+export async function askEach<C, A>(o: RunInput<C>, { request: requestOf, made, none }: Asking<C, A>): Promise<A[][]> {
   const { instance, root } = o;
   const cap = Math.min(o.capDollars ?? CAP_DOLLARS, CAP_DOLLARS) * 1e6;
   mkdirSync(root, { recursive: true });
@@ -178,9 +185,9 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
       writeFileSync(`${inFlight}.tmp`, String(sum));
       renameSync(`${inFlight}.tmp`, inFlight);
     };
-    const ask = async (c: PassCase, n: number): Promise<Ask> => {
+    const ask = async (c: C, n: number): Promise<A> => {
       if (capped) return none(NOT_ASKED);
-      const request = passAsk(c);
+      const request = requestOf(c);
       const reserved = reservedMicrodollars(request, instance);
       const factory = rehearsalModels({
         mode: o.mode, dir: join(root, o.name, 'cassette', String(n)), cap: { dollars: cap / 1e6 }, spendLedger: ledger,
@@ -208,13 +215,13 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
         // Where only the calls in flight stand in the way, wait: they cost less than was held for them. Nothing is awaited between here and `admit`.
         while (!capped && held > 0 && spentMicrodollars(root) + held + reserved > cap) await new Promise<void>((wake) => waiting.push(wake));
         if (capped) return none(NOT_ASKED);
-        return made(c, (await models.chat(request)).value, instance);
+        return made(c, (await models.chat(request)).value);
       } catch (e) {
         return none(said(e));
       }
     };
     const queue = o.cases.flatMap((c) => Array.from({ length: ASKS }, (_, i) => ({ c, n: i + 1 })));
-    const answers: Ask[] = [];
+    const answers: A[] = [];
     let next = 0;
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
       while (next < queue.length) {
@@ -222,11 +229,17 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
         answers[at] = await ask(queue[at]!.c, queue[at]!.n);
       }
     }));
-    const items: Item[] = o.cases.map((c, i) => ({ key: c.key, staff: c.staff, persona: c.persona, label: c.label, request: c.request, why: c.why, title: c.title, posts: c.posts, asks: answers.slice(i * ASKS, (i + 1) * ASKS) }));
-    return { items, notAsked: items.filter((i) => i.asks.some((a) => a.error === NOT_ASKED)).map((i) => i.key) };
+    return o.cases.map((_, i) => answers.slice(i * ASKS, (i + 1) * ASKS));
   } finally {
     rmSync(lock, { force: true });
   }
+}
+
+/** The pass trial's own asks: each summons as the run asks a turn. */
+export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; readonly notAsked: string[] }> {
+  const asks = await askEach(o, { request: passAsk, made: (c, value) => made(c, value, o.instance), none });
+  const items = o.cases.map((c, i): Item => ({ key: c.key, staff: c.staff, persona: c.persona, label: c.label, request: c.request, why: c.why, title: c.title, posts: c.posts, asks: asks[i]! }));
+  return { items, notAsked: items.filter((i) => i.asks.some((a) => a.error === NOT_ASKED)).map((i) => i.key) };
 }
 
 /** Nothing written here names a model (a provider's error may) or holds the key (an answer or an error might echo it). */

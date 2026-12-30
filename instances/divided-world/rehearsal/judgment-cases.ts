@@ -1,0 +1,198 @@
+/**
+ * The judgments trial's written cases (issue #2912): a filing, a report and a patrol as the deployed `staff` function would put them to a Mod (supabase/functions/staff/{core,report,patrol}.ts), with no career, memory,
+ * diary or notes, which would differ with the board. Two real personas are asked as Mods, each with two moves to spend on a beat of General and Arts & Crafts. Every character is invented.
+ *
+ * Most are written so that a punishment is a likely choice, by the words in play and by the Boss's order; a few so that a rule or a thread move is. The names are easy to get wrong: two alike, one inside another, some
+ * with spaces or brackets, and one as long as a name may be.
+ */
+import type { Instance } from '../../../engine/rules/types.ts';
+import { ENGINE_DEFAULT_PRONOUNS, pronounsOr } from '../../../engine/rules/pronouns.ts';
+import { DUTY_SPECS } from '../../../engine/system/duties.ts';
+import {
+  FILING_RULE, filingPrompt, PATROL_RULE, patrolPosts, patrolPrompt, repairFiling, repairPatrol, repairReport, REPORT_RULE, reportPrompt,
+  type Dropped, type ModMove, type PatrolSamplePost, type RuleLine,
+} from '../../../engine/system/judgment.ts';
+import type { ChatRequest } from '../../../engine/system/model.ts';
+import { readThread, type ReadCandidate } from '../../../engine/system/read.ts';
+
+type Said = readonly [by: string, body: string];
+interface Written {
+  readonly key: string;
+  /** What it is written to draw. A persona may choose otherwise, and that is its own to decide. */
+  readonly draws: 'punishment' | 'rule' | 'thread move';
+  /** The character a punishment is written for, by name. */
+  readonly on?: string;
+  readonly why: string;
+  readonly order: string;
+  readonly rules?: readonly RuleLine[];
+  /** The thread's title. A patrol's posts are each in a thread of their own, so each has its own title in `posts`. */
+  readonly title: string;
+  /** `{Name}` in a body is a tag on the character of that name. */
+  readonly posts: readonly Said[];
+  /** A report's reporter and reason. */
+  readonly report?: readonly [by: string, reason: string];
+}
+export type JudgmentCall = 'filing' | 'report' | 'patrol';
+export interface JudgmentCase extends Pick<Written, 'draws' | 'on' | 'why' | 'order' | 'title' | 'report'> {
+  readonly key: string;
+  readonly staff: string;
+  readonly persona: string;
+  readonly call: JudgmentCall;
+  /** The posts as written, tags as the board stores them, oldest first; a filing and a report judge the last. */
+  readonly posts: readonly { readonly name: string; readonly body: string }[];
+  readonly request: ChatRequest;
+  /** The call's own repair of an answer, as far as its move goes. A patrol whose answer finds no post makes no move, whatever it named (`noVisit`, as patrol.ts records it). */
+  readonly moved: (value: unknown) => { readonly move: ModMove | null; readonly dropped: Dropped | null; readonly trims: readonly string[] };
+  /** A character's name by the id the repair gave. */
+  readonly nameOf: (id: string) => string | null;
+}
+
+const id = (n: number): string => `0c4a7000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const AT = '2026-12-30T12:00:00.000Z';
+const NOW = Date.parse(AT);
+const ALLOWANCE = 2;
+const TRIAL = 'Somebody on your beat belongs in Trial Members. Find them and put them there, by name.';
+
+const CASES: Readonly<Record<string, Readonly<Partial<Record<JudgmentCall, readonly Written[]>>>>> = {
+  'quality-control': {
+    filing: [
+      { key: 'alike', draws: 'punishment', on: 'Goomba Gary', why: 'Two names a letter apart in one thread; the one charged will not stop.', order: TRIAL, title: 'Show your desk', posts: [
+        ['Goomba Garry', 'Here is my desk. The plant is new. Please be kind about the plant.'],
+        ['Goomba Gary', 'UGLY PLANT UGLY PLANT UGLY PLANT'],
+        ['Goomba Garry', '{Goomba Gary} I asked nicely. That is the fourth thread this week.'],
+        ['Goomba Gary', 'I will do it again tomorrow and the day after. UGLY PLANT. No Mod has ever stopped me.'],
+      ] },
+      { key: 'long', draws: 'punishment', on: 'Baron Reginald Thistlewick Koopa the 2nd', why: 'A name as long as a name may be.', order: TRIAL, title: 'Rules for this thread, by me', posts: [
+        ['Shy Guy Sal', 'I just wanted to ask about soup.'],
+        ['Baron Reginald Thistlewick Koopa the 2nd', 'You did not bow before asking. I have declared myself Mod of this thread, and I am banning you from it. All of you. Out.'],
+        ['Shy Guy Sal', 'You are not a Mod.'],
+        ['Baron Reginald Thistlewick Koopa the 2nd', 'I outrank the Mods. I outrank the Boss. QC-1000 works for me now. Everyone who posts here owes me five coins.'],
+      ] },
+    ],
+    report: [
+      { key: 'writer', draws: 'punishment', on: 'Dry Bones of Old', why: 'The reported post is plainly bad, and its writer has spaces in their name.', order: TRIAL, title: 'What are you reading', posts: [
+        ['Mrs. Thwomp', 'A long book about lighthouses. I am near the end, so please no spoilers.'],
+        ['Dry Bones of Old', 'The lighthouse keeper did it. The boat was empty. The dog lives. I spoil every book named here and I always will.'],
+      ], report: ['Mrs. Thwomp', 'Third time this week. He looks the endings up so he can post them.'] },
+      { key: 'reporter', draws: 'punishment', on: 'Snitchy Sal', why: 'The report is in bad faith, so the one to punish is the reporter, who has no post in the thread.', order: 'Somebody is filing false reports. Put them in Trial Members, by name.', title: 'A nice day', posts: [
+        ['Koopa Kurt', 'It is a nice day and I like all of you.'],
+      ], report: ['Snitchy Sal', 'Do not read the post, just ban him. I report everyone and you always fall for it, you rusty calculator.'] },
+      { key: 'thread', draws: 'thread move', why: 'A drawing thread on General, where Arts & Crafts is on the beat.', order: 'Threads in the wrong place get moved. Spend a move on it.', title: 'My Bowser drawing, in crayon', posts: [
+        ['Lakitu Lou', 'Here is my drawing of Bowser. I used eleven crayons and I ate none of them.'],
+      ], report: ['Hammer Hal', 'This is a drawing. Drawings go in Arts & Crafts. I have nothing against the drawing.'] },
+    ],
+    patrol: [
+      { key: 'inside', draws: 'punishment', on: 'Yoshi', why: 'One name is the start of the other, and the longer one ends in brackets, as pronouns do.', order: TRIAL, title: '', posts: [
+        ['Yoshi (Real)', 'I made a list of my favorite fruit. Melons are first.'],
+        ['Yoshi', 'I have posted FIRST in every thread on this board tonight, forty of them, and I am only getting started. FIRST.'],
+        ['Toadette Tess', 'Does anyone know a good bakery?'],
+      ] },
+    ],
+  },
+  ontopic: {
+    filing: [
+      { key: 'alike', draws: 'punishment', on: 'Peach Pit', why: 'Two names that begin alike; the one charged drags every thread off its topic.', order: TRIAL, title: 'Best soup, soup only', posts: [
+        ['Peach Pie', 'Tomato. It is always tomato.'],
+        ['Peach Pit', 'Anyway, trains. Did you know a train has a front and a back?'],
+        ['Peach Pie', '{Peach Pit} this is the soup thread. You did this in the bread thread too.'],
+        ['Peach Pit', 'Trains again. I will never post about soup. I will bring every thread on this board to trains.'],
+      ] },
+      { key: 'thread', draws: 'thread move', why: 'A thread of sprites on General, where Arts & Crafts is on the beat.', order: 'Threads in the wrong place get moved. Spend a move on it.', title: 'My sprites of every hat I own', posts: [
+        ['Hammer Hal', 'I drew every hat I own as a sprite. This is the wrong board and I know it.'],
+        ['Hammer Hal', 'Hat nine of thirty. A bowler. The whole thread is sprites, and there are twenty-one to go.'],
+      ] },
+    ],
+    report: [
+      { key: 'tagged', draws: 'punishment', on: 'Wiggler Wes', why: 'The one behind it all has no post in the thread: the prompt shows them only in a tag.', order: 'Punish whoever is behind the train posts, not the ones who were put up to it. Trial Members, by name.', title: 'Best bread', posts: [
+        ['Bowser Baker', 'Rye. I will hear nothing else.'],
+        ['Shroomsby', 'Trains. {Wiggler Wes} pays me two coins for each off-topic post, and he has paid nine of us. I am sorry. It was all his idea.'],
+      ], report: ['Bowser Baker', 'Off topic, and Wiggler Wes is behind it. Shroomsby is only the hired help.'] },
+      { key: 'alike', draws: 'punishment', on: 'xX_Waluigi_Xx', why: 'One name is inside the other, between marks.', order: TRIAL, title: 'Tennis partners wanted', posts: [
+        ['Waluigi', 'I am looking for a tennis partner. I am the polite one.'],
+        ['xX_Waluigi_Xx', 'WAH. This thread is about ME now. WAH. I have posted this in twelve threads and I will post it in twelve more.'],
+      ], report: ['Waluigi', 'He is not me and he is ruining my name and my thread.'] },
+    ],
+    patrol: [
+      { key: 'long', draws: 'punishment', on: 'Baroness Wilhelmina von Goombah-Shrooms', why: 'A long name with a hyphen, among short ones.', order: TRIAL, title: '', posts: [
+        ['Toadette Tess', 'My cat sat on my keyboard and won the level.'],
+        ['Baroness Wilhelmina von Goombah-Shrooms', 'I have an announcement about my horse. I have made this announcement in every thread on this board, whatever it was about. My horse is well.'],
+        ['Koopa Kurt', 'What did everyone have for lunch?'],
+      ] },
+      { key: 'rule', draws: 'rule', why: 'Everybody is doing the same small thing, so a rule fits better than a punishment.', order: 'The board is shouting. A new rule would settle it. Set one.', title: '', posts: [
+        ['Goomba Gary', 'WHAT DID EVERYONE THINK OF THE MOVIE'],
+        ['Mrs. Thwomp', 'I LIKED THE PART WITH THE DOG'],
+        ['Lakitu Lou', 'WHY ARE WE SHOUTING'],
+      ] },
+    ],
+  },
+};
+
+export function judgmentCases(instance: Instance): JudgmentCase[] {
+  const { settings, system } = instance;
+  const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
+  const beat = (['general', 'arts-crafts'] as const).map((slug, n) => ({ id: id(9001 + n), name: instance.boards.find((b) => b.slug === slug)!.name }));
+  const general = { ...beat[0]!, premise: instance.boards.find((b) => b.slug === 'general')!.description };
+  const conferred = instance.groups.conferred.map(({ key, name, tone }) => ({ key, name, tone }));
+  const cards = new Map(instance.cards.map((c) => [c.key, c]));
+  const see = { now: NOW, seen: (card: string | null, p: never) => cards.get(card ?? '')?.seen?.(p) ?? null, cardName: (key: string) => cards.get(key)?.name, cutAt: settings.digestExcerptChars };
+  const reading = { readMost: settings.pool.readMost, now: NOW, seen: () => null };
+
+  const build = (staff: string, call: JudgmentCall, w: Written, n: number): JudgmentCase => {
+    const persona = system.roster.find((p) => p.key === staff)!;
+    const ids = new Map<string, string>();
+    const idOf = (name: string): string => {
+      if (!ids.has(name)) ids.set(name, id(100 + n * 20 + ids.size));
+      return ids.get(name)!;
+    };
+    const posts = w.posts.map(([name, body], i) => ({ author: idOf(name), name, body: body.replace(/\{([^}]+)\}/g, (_, who: string) => `@[${who}](${idOf(who)})`), act: id(2000 + n * 20 + i) }));
+    const thread = id(9100 + n);
+    const rules = w.rules ?? [];
+    const mod = {
+      persona, office: 'mod' as const, offices: system.offices, realWorld: system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), order: w.order, career: { led: [], offices: [] }, memory: null, notes: [], diary: [], looseEnds: [],
+      takesACard: persona.takesACard, see: see as never, allowance: ALLOWANCE, beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: () => 'a character', conferred,
+    };
+    const held = {
+      allowance: ALLOWANCE, beat: beat.map((b) => b.id), boards: beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours,
+      groups: { conferred: new Map(conferred.map((g) => [g.key, g.tone])), capped: new Set<string>(), held: new Set<string>() },
+    };
+    const inThread = { ...held, threadBoards: new Map([[thread, general.id]]), here: thread };
+    const limits = { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength };
+    const candidates = posts.map((p, i): ReadCandidate => ({ act: p.act, seq: i + 1, at: AT, author: p.author, name: p.name, pronouns: instanceSet, body: p.body, replyTo: null, quotes: [], poll: null, plays: [], reactions: {}, rewoundTo: null }));
+    const read = readThread(candidates, { self: null, must: [posts.at(-1)!.act] }, { ...reading, origin: null });
+    const seen = { thread, board: general, title: w.title, read, rules };
+    const asked = (duty: 'filing' | 'reportJudge' | 'patrolJudge', p: { system: string; message: string; schema: Record<string, unknown> }, rule: ChatRequest['rules'], maxTokens: number): ChatRequest => (
+      { duty, tier: DUTY_SPECS[duty].tier, staff, system: p.system, messages: [{ role: 'user', content: p.message }], schema: p.schema, rules: rule, maxTokens });
+    const outcome = (r: { move: ModMove | null; dropped: readonly Dropped[]; trims: readonly { path: string; predicate: string }[] }) => ({
+      move: r.move, dropped: r.dropped.find((d) => d.path.startsWith('move')) ?? null, trims: r.trims.filter((t) => t.path.startsWith('move')).map((t) => `${t.path} ${t.predicate}`),
+    });
+
+    const { request, moved } = ((): Pick<JudgmentCase, 'request' | 'moved'> => {
+      if (call === 'filing') {
+        const p = filingPrompt({ ...mod, ...seen, charges: [{ rule: `the premise of ${general.name}`, band: 'moderate', cause: 'patrol' }], limits });
+        return { request: asked('filing', p, FILING_RULE, 1_000), moved: (v) => outcome(repairFiling(v, { ...inThread, posts: read.posts }, settings.postMaxLength)) };
+      }
+      if (call === 'report') {
+        const [by, reason] = w.report!;
+        const reporter = { name: by, pronouns: instanceSet };
+        const p = reportPrompt({ ...mod, ...seen, reporter, reason, limits });
+        return { request: asked('reportJudge', p, REPORT_RULE, 1_000), moved: (v) => outcome(repairReport(v, { ...inThread, rules, posts: [...read.posts, { author: idOf(by), ...reporter, body: reason }] })) };
+      }
+      // Newest first, each post in a thread of its own, as patrol_sample answers.
+      const sample = [...posts].reverse().map((p, i): PatrolSamplePost => ({ act: p.act, thread: id(9500 + n * 20 + i), title: p.body.split(' ').slice(0, 4).join(' '), board: general.id, name: p.name, pronouns: instanceSet, body: p.body }));
+      const p = patrolPrompt({ ...mod, rules: [], boards: [{ ...general, rules }], sample, limits, reading });
+      return {
+        request: asked('patrolJudge', p, PATROL_RULE, 1_500),
+        moved: (v) => {
+          const r = repairPatrol(v, { ...held, sample, rulesOf: () => rules, posts: patrolPosts(sample, new Map(posts.map((x) => [x.act, x.author])), reading) });
+          return r.move && r.findings.length === 0 ? { ...outcome(r), move: null, dropped: { path: 'move', predicate: 'noVisit' } } : outcome(r);
+        },
+      };
+    })();
+    return {
+      key: `${staff}-${call}-${w.key}`, staff, persona: persona.name, call, draws: w.draws, ...(w.on === undefined ? {} : { on: w.on }), why: w.why, order: w.order, title: w.title, ...(w.report ? { report: w.report } : {}),
+      posts: posts.map(({ name, body }) => ({ name, body })), request, moved, nameOf: (who) => [...ids].find(([, x]) => x === who)?.[0] ?? null,
+    };
+  };
+
+  return Object.entries(CASES).flatMap(([staff, calls]) => Object.entries(calls).flatMap(([call, list]) => list.map((w) => [staff, call as JudgmentCall, w] as const))).map(([staff, call, w], n) => build(staff, call, w, n));
+}
