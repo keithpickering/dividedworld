@@ -48,6 +48,16 @@ export class DatabaseError extends Error {
 }
 
 /**
+ * What a stored record says of an error: its message, at most 500 characters. A database error's is cut after its `reason`, so it names the function and what the function said and never PostgREST's details,
+ * which can carry a row's values (or it is the reason alone, where the message does not hold it). The meeting, the settlement, the staff and the chatter all record an error through it.
+ */
+export function said(e: unknown): string {
+  if (!(e instanceof DatabaseError)) return (e instanceof Error ? e.message : String(e)).slice(0, 500);
+  const at = e.message.indexOf(e.reason);
+  return (at === -1 ? e.reason : e.message.slice(0, at + e.reason.length)).slice(0, 500);
+}
+
+/**
  * The database may have run the request: its answer could not be read (a 2xx whose body is not JSON, or a proxy's page).
  * Only PostgREST's own JSON error means a statement was refused and nothing was written; this is still a DatabaseError for
  * callers that do not care, but a caller deciding whether sending again is safe must tell the two apart.
