@@ -17,7 +17,7 @@ Flags: landscape-phone
 | 5 | The React picker and other anchored surfaces | 2 |
 | 6 | The hand | 2 |
 | 7 | Toasts, captions, tips and the glass menu bar | 4 |
-| 8 | Notches and rounded corners | 2 |
+| 8 | Notches and rounded corners | 4 |
 | 9 | Turning the phone keeps the reader's place | 4 |
 | 10 | The lift | 4, 5, 6, 7, 8, 9 |
 
@@ -60,6 +60,9 @@ PR: 1
 `data-kb-layout` also sets and removes `data-kb-hud`; the last caller to unmount removes it), and the short windows in
 `e2e/reactions.spec.ts` (844×390) and `e2e/scrollbar.spec.ts` (1100×360), whose expectations are read again at PRs 2, 5
 and 7 as those pieces move.
+
+The pack's stub of `side.ts` also carries `sideLens` for Task 4's test, since a pack may hold one stub for a file. This PR
+leaves it out, and PR 4 adds it.
 
 `useBoard`'s returned value keeps its shape, since laid tests compare it. A component that needs to know uses
 `useSideHud()`, one subscription shared by every caller, as `media.ts` shares its queries.
@@ -121,9 +124,13 @@ bottom), `engine/ui/frame/frame.css` (one new section, "the side HUD", after the
 takes a left limit), `engine/ui/frame/AccountMenu.tsx` (`place`), `engine/ui/glass/side.ts` (the room's foot, below),
 and the left edges of `engine/ui/base.css` (`.kb-sheet`, `.kb-overlay`), `engine/ui/thread/thread.css` (`.kb-new-bar`),
 `engine/ui/frame/frame.css` (the frame's padding, the title bar, the vignette, the taskbar item, the footer),
-`engine/ui/frame/toolbar.css`, `engine/ui/frame/scrollbar.css`, `engine/ui/glass/shell.css` (a float's and an anchored
-overlay's sheet), `engine/ui/alerts/toasts.css`, `engine/ui/audio/captions.css` and
-`instances/divided-world/cards/graffiti/graffiti.css`.
+`engine/ui/frame/toolbar.css`, `engine/ui/frame/scrollbar.css`, `engine/ui/glass/shell.css` (a float's sheet), and
+`engine/ui/audio/captions.css`.
+
+Left to the PRs that shape them, whose tests are red until then: anchored overlays (5), the hand's drawer (6), and the
+toasts, tips and Tag Up's dock (7). Between PRs they may stand over the rail in the dev server. Each keeps its own Close,
+so nobody is stuck, and no player sees it. Captions have no acceptance case; the builder's own test holds that they center
+on the room.
 
 The new styles hang on `:where(:root[data-kb-hud='side'])` and come after the Phone board's, so they win by order and no
 Phone rule is edited. The elements are never moved in the DOM. The rail's bar is a column that scrolls; Alerts, Menu and
@@ -240,8 +247,9 @@ bar's rule (their right edge), `engine/ui/room.ts` (reads what the Lens takes).
 
 - *Beside* publishes `--kb-float-right` as a dock does (the Lens's width and its 8px), and brings the post back into the
   window after the column narrows, as a dock does.
-- *Over* publishes no room and makes `.kb-frame` inert until the float leaves, turns or drops low. The inert mark goes
-  before focus is given back.
+- *Over* publishes no room and makes the page's parts of the frame inert until the float leaves, turns or drops low: the
+  title bar, the toolbar, the drawn scrollbar, the banner, the nav, `.kb-page` and the footer. Never `.kb-frame` itself,
+  which holds the HUD, the hand and the toasts. The inert marks go before focus is given back.
 - *Low* (`FloatProps.low`) matters only over the room: beside, the page is in view and the Lens stays.
 - Styles that ask for `data-kb-lens='dock'` or `data-kb-float='dock'` or `'sheet'` are read once each for whether the
   new two belong with them.
@@ -280,8 +288,8 @@ With `w` the room's width and `h` its height:
   fourth.
 - At A the page (`.kb-page`), `.kb-titlebar` and `.kb-tb` end at or left of the Lens's left edge, nothing scrolls
   sideways, and post 41's mark that opened it is whole in the window.
-- At A at 200%, while it is open Tab never moves focus into `.kb-frame`, and it can reach the HUD. After it closes
-  `.kb-frame` takes focus again.
+- At A at 200%, while it is open Tab never moves focus into the page's parts of the frame (all of `.kb-frame` but the HUD,
+  the hand and the toasts), and it can reach the HUD. After it closes `.kb-page` takes focus again.
 - Esc closes it and so does its Close button, and focus returns to the mark that opened it when it was opened by a
   press.
 - Report on post 42 of the thread opens in the Lens at A with the same box. Words typed in its text box are still there
@@ -410,7 +418,7 @@ Acceptance: e2e/landscape-over.acceptance.spec.ts
 ## Task 8. Notches and rounded corners
 
 Model: sonnet
-PR: 8, after 2
+PR: 8, after 4
 
 **Files:** `web/index.html` (`viewport-fit=cover`), `engine/ui/base.css` (`--kb-safe-top`, `-right`, `-bottom`, `-left`
 on the root, from `env()` with 0), and every edge that holds words or controls: `engine/ui/frame/frame.css` (the frame,
