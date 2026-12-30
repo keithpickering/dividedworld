@@ -3,7 +3,7 @@
  * in the chatter's shape: the jobs key it accepts (kayfabb_jobs, in apikey), the environment, the model adapters (supabase/functions/_shared/models/) and an answer, at once, that the run began (_shared/job.ts).
  * It is the job's only run (`onlyRun`), so two minutes never answer one reply twice. No secret is ever logged or returned.
  *
- * The database client does not repeat a write after a failure that may have followed its commit (`safeToRepeat`): a turn, a note, a call record or a ledger row written twice is a second one of each, and an attempt
+ * The database client does not repeat a write after a failure that may have followed its commit (`safeToRepeat`): a turn, a note, a call record or a ledger row written twice is a second one of each, and a pass or an attempt
  * recorded twice counts as two, which ends a reply's wait. A read is repeated; a write is thrown, and the next run finds what was written.
  */
 import { POOL_DEADLINE_MS, runSummons } from './core.ts';
@@ -15,7 +15,7 @@ import type { JobDeps } from '../_shared/handler.ts';
 import { answerFirst, asJob, onlyRun, runBegan, scheduledTime } from '../_shared/job.ts';
 
 /** The calls that write: not sent again after an answer that may have been lost on the way back. */
-const WRITES = new Set(['write_staff_turn', 'record_turn_attempt', 'write_staff_note', 'record_staff_call', 'record_model_call']);
+const WRITES = new Set(['write_staff_turn', 'record_turn_attempt', 'write_staff_note', 'record_staff_call', 'record_model_call', 'pass_summons']);
 
 const run = asJob('kayfabb-summons', async (_request: Request, deps: JobDeps, slot: string, choose: typeof chooseInstance = chooseInstance): Promise<Response> => {
   const begun = runBegan(deps);
@@ -30,7 +30,7 @@ const run = asJob('kayfabb-summons', async (_request: Request, deps: JobDeps, sl
       const outcome = await runSummons(db, modelsUntil(begun + POOL_DEADLINE_MS, deps, db, settings), instance, slot, Date.now, begun,
         (messages) => deps.broadcaster({ url: env.url, key: env.secret, fetch: deps.fetch }).send(messages));
       if (outcome.status === 'ok') {
-        const unanswered = outcome.turns.filter((t) => t.status !== 'taken');
+        const unanswered = outcome.turns.filter((t) => t.status !== 'taken' && t.status !== 'passed');
         if (unanswered.length) console.warn('summons turns that wrote nothing', slot, JSON.stringify(unanswered.map((t) => ({ staff: t.staff, thread: t.thread, status: t.status, why: t.why }))));
       }
       return json(200, outcome);

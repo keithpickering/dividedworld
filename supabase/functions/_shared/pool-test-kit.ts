@@ -118,6 +118,14 @@ export interface World {
   chains?: { act: string; thread: string; depth: number; authors: string[]; reaim: string | null }[];
   /** `pool_chains` fails with a database error. */
   chainsFail?: boolean;
+  /** The characters `owed_answer` names among those it is asked about; none by default. */
+  owed?: string[];
+  /** The posts `open_request` finds a waiting request on; none by default. */
+  openRequests?: string[];
+  /** `pass_summons` refuses with this reason (the kayfabb.refusal hint). */
+  passRefusal?: string;
+  /** `pass_summons` commits, then its answer is lost (a transport error). */
+  lostPassAnswer?: boolean;
   /** The threads `on_system_board` lists as on The System's board; none by default. */
   systemThreads?: string[];
   /** `on_system_board` fails when asked about one thread (a pick's own), with a database error or a transport failure. */
@@ -252,6 +260,17 @@ export function fakeDb(w: World = {}) {
           }
           if (state.lost) { state.lost = false; throw new TransportError('the answer was lost'); }
           return { turn: state.turns.length, post: w.springs ? { id: post, kind: 'post', thread: args.in_thread, ...w.springs } : { id: post }, ...ruled } as T;
+        }
+        case 'owed_answer': return (args.authors as string[]).filter((a) => (w.owed ?? []).includes(a)) as T;
+        case 'open_request': return (args.answers as string[]).some((a) => (w.openRequests ?? []).includes(a)) as T;
+        // As the database: the attempt (no turn), a `seen` for each post in the order given, and the posts wait no more.
+        case 'pass_summons': {
+          if (w.passRefusal) throw new DatabaseError(`pass_summons: ${w.passRefusal}`, '55000', 400, w.passRefusal, 'kayfabb.refusal');
+          const answers = args.answers as string[];
+          state.attempts.push({ staff: String(args.staff_key), session: Number(args.in_session), thread: String(args.in_thread), answers, outcome: 'passed', paid: true, chars: Number(args.in_chars) });
+          for (const a of answers) state.answered.add(a);
+          if (w.lostPassAnswer) throw new TransportError('the answer was lost');
+          return answers.map((a) => ({ id: nextId('seen'), kind: 'seen', thread: args.in_thread, target: a })) as T;
         }
         case 'thread_place': return GENERAL as T;
         // A queued move spends one of the allowance (and of the bank), as the database counts it.
