@@ -991,6 +991,18 @@ describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md se
     expect(player.session.account).toBe('acc-2');
   });
 
+  test('an account still arriving when the session is told with none leaves nothing on the device once signed out (#2659)', async () => {
+    const w = world();
+    draw(w);
+    localStorage.setItem('kb-draft:acc-1:t1', JSON.stringify({ text: 'unsent', as: 'a' }));
+    await w.tell(IN());
+    await w.tell(IN({ account: null }));
+    expect(w.asked[0]!.signal.aborted).toBe(true);
+    expect(localStorage.getItem('kb-draft:acc-1:t1')).not.toBeNull();
+    await w.tell(OUT);
+    expect(localStorage.getItem('kb-draft:acc-1:t1')).toBeNull();
+  });
+
   test('dropArrival aborts the arrival out', async () => {
     const w = world();
     draw(w);

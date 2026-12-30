@@ -138,6 +138,33 @@ describe('a boot that is not to be used again', () => {
     expect(boot).toHaveBeenCalledTimes(2);
   });
 
+  test('one that answered for no account is asked for afresh when the session has its account again', async () => {
+    const { fake, demo } = await world();
+    const listeners: ((s: Session) => void)[] = [];
+    const real = fake.onSession.bind(fake);
+    vi.spyOn(fake, 'onSession').mockImplementation((l) => { listeners.push(l); return real(l); });
+    render(<App api={fake} />);
+    await settle();
+    /* A barred account's session is taken at once, with no arrival to read its boot. */
+    fake.signInAs(demo.me);
+    await settle();
+    const whole = await fake.boot();
+    await act(async () => { await fake.signOut(); });
+    await settle();
+    const barred: Session = { signedIn: true, account: demo.me, bar: { until: null }, conductAccepted: true };
+    const boot = vi.spyOn(fake, 'boot').mockResolvedValue(whole).mockResolvedValueOnce({ ...whole, account: null });
+    const tell = (s: Session) => act(async () => { for (const l of listeners) l(s); });
+    await tell(barred);
+    await settle();
+    expect(boot).toHaveBeenCalledTimes(1);
+    await tell({ ...barred, account: null });
+    await settle();
+    expect(boot).toHaveBeenCalledTimes(2);
+    await tell(barred);
+    await settle();
+    expect(boot).toHaveBeenCalledTimes(3);
+  });
+
   test('one read before the session lost its account for a moment is not the arrival\'s', async () => {
     const { fake, demo } = await world();
     fake.signInAs(demo.me);
