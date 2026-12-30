@@ -46,8 +46,8 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   const session = useSession();
   const hand = useLinkHand();
   const markPressed = (pressed: boolean) => hand?.setPressed(pressed);
-  /* Whether a session was here before the press: it says who the link would sign out. Read once, as the panel stands. */
-  const [wasSignedIn] = useState(() => session?.signedIn === true);
+  /* Whether a session was here before the press: it says who the link would sign out. Read as the panel stands, and again as it would press for itself. */
+  const [wasSignedIn, setWasSignedIn] = useState(() => session?.signedIn === true);
   const [phase, setPhase] = useState<Phase>(() => (signedIn ? 'done' : session?.signedIn !== true && askedFor(deviceStorage(), api.now()) !== null ? 'auto' : 'ready'));
   /* The address this browser asked for, read again as the panel presses for itself; none where the player presses. */
   const asked = useRef<string | null>(null);
@@ -67,6 +67,8 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   const [stillIn, setStillIn] = useState(false);
   const { path } = useLocation();
   const player = usePlayerIfAny();
+  const playerNow = useRef(player);
+  playerNow.current = player;
   const landing = useLanding();
   const landed = useRef<() => void>(() => {});
   const release = useRef<(() => void) | null>(null);
@@ -162,7 +164,9 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       tick = setTimeout(() => {
         began.current = true;
         document.removeEventListener('visibilitychange', start);
-        /* Read again: another tab may have signed in, or asked for another address, while this one was not looked at. */
+        /* Another tab may have signed in while this one was not looked at (taken already, or still arriving): the link would sign that account out, so it asks as it does in any signed-in browser. */
+        if (latest.current?.signedIn || playerNow.current?.heard?.signedIn) { setWasSignedIn(true); setPhase('ready'); return; }
+        /* Read again: another tab may have asked for another address. */
         asked.current = askedFor(deviceStorage(), api.now());
         if (asked.current === null) setPhase('ready');
         else void pressNow.current();

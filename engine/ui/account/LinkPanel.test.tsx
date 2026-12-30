@@ -118,6 +118,23 @@ describe('the press the panel makes itself', () => {
     expect(verify).not.toHaveBeenCalled();
   });
 
+  /* The other tab's sign-in, with its note gone and with its note still there; told to this one, and still on its way as an arrival. */
+  test.each([[true, false], [false, false], [false, true]])('spends nothing, and says who is signed in, where another tab signed in meanwhile (note gone: %s, still arriving: %s)', async (gone, arriving) => {
+    const fake = await world();
+    const verify = vi.spyOn(fake, 'verifyLink');
+    state = 'hidden';
+    await open(fake);
+    if (gone) localStorage.clear();
+    if (arriving) {
+      vi.spyOn(fake, 'signInAddress').mockResolvedValue(OTHER);
+      Object.assign(player.value!, { arriving: true, heard: { signedIn: true, account: 'other', bar: null, conductAccepted: true } });
+    } else await act(async () => { fake.signInAs(fake.seed.account('third', { email: 'third@example.test' })); });
+    await show('visible');
+    expect(verify).not.toHaveBeenCalled();
+    expect(says(`This browser is signed in as ${arriving ? OTHER : 'third@example.test'}. Using the link signs that account out.`)).toBe(true);
+    expect(button('Stay signed in')).not.toBeNull();
+  });
+
   test('compares with the note as it reads at the press', async () => {
     const fake = await world();
     state = 'hidden';
