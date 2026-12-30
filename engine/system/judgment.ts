@@ -550,7 +550,7 @@ export function modPrompt(i: ModPromptInput): string {
       ruleParamsText(i.beat, 'one of the catalog above'),
       ...(punishmentsOf(i).length
         ? [
-          `A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(i)}. Its params: character (their name, as you are shown it with a post, with a report or in a tag), group (a key above) and board (one of your beat, as above; no predicate, param or band). The rule: one board, on your beat, and an apology you will judge. The character cannot post on that board until you accept an apology or the move runs out. The code sets its demand to the apology whatever you write. Characters who were punished as often as staff may be, or who are in a group move already, cannot be chosen: a move that names one is dropped.`,
+          `A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(i)}. Its params: character (their name, as you are shown it with a post, with a report or in a tag), group (a key above) and board (one of your beat, as above; no predicate, param or band). The rule: one board, on your beat, and an apology you will judge. The character cannot post on that board until you accept an apology or the move runs out. The code sets its demand to the apology whatever you write. Characters who were punished as often as staff may be, or who are in a group move already, cannot be chosen: a move that names one is dropped. Every move's params carry a character: leave it empty ("") for any kind but conferGroup.`,
         ]
         : []),
       ...(i.thread !== undefined
@@ -617,8 +617,9 @@ const MOVE_SCHEMA = (i: Pick<ModPromptInput, 'beat' | 'conferred' | 'thread'>): 
         band: { type: 'string', enum: [...BANDS] },
         ...(punishments.length ? { character: { type: 'string' }, group: { type: 'string', enum: punishments.map((g) => g.key) } } : {}),
       },
-      // A rule needs its predicate and band, a conferGroup its character and group; one schema holds both, and the repair holds each kind to its own.
-      required: ['board'],
+      // A rule needs its predicate and band, a conferGroup its character and group; one schema holds both, and the repair holds each kind to its own. The board and the character are required of every kind, since a model left
+      // each of them out of a punishment it had written the rest of (#2910, #2912); a kind with no character is told to leave it empty.
+      required: ['board', ...(punishments.length ? ['character'] : [])],
       additionalProperties: false,
     },
     expires_in_hours: { type: 'number' },

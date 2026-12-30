@@ -181,10 +181,25 @@ test('the schema takes no move without a board, and only a board, a group, a thr
   for (const [call, ask] of EVERY) {
     const s = ask([GARY, TINA]);
     const move = s.schema.properties.move.properties;
-    assert.deepEqual(move.params.required, ['board'], call);
+    assert.ok(move.params.required.includes('board'), call);
     const text = s.system + s.message;
     const ids = [...move.params.properties.board.enum, ...move.params.properties.group.enum, ...(move.params.properties.thread?.enum ?? []), ...(s.schema.properties.findings?.items.properties.post.enum ?? [])];
     assert.equal(ids.length, call === 'patrol' ? 5 : 4, call);
     for (const id of ids) assert.ok(text.includes(id), `${call}: ${id}`);
+  }
+});
+
+test('a move cannot be written without its character where a punishment is offered, and any other kind leaves it empty and is kept', () => {
+  for (const [call, ask] of EVERY) {
+    const s = ask([GARY, TINA]);
+    assert.deepEqual(s.schema.properties.move.properties.params.required, ['board', 'character'], call);
+    assert.match(s.system, /Every move's params carry a character: leave it empty \(""\) for any kind but conferGroup\./, call);
+    for (const character of ['', 'Goomba Gary']) {
+      const rule = { kind: 'setRule', params: { board: boardOf(s, 'General'), character, predicate: 'noAllCaps', band: 'minor' }, expires_in_hours: 48, why: 'It shouts.' };
+      assert.deepEqual(punished(s, rule), [{ board: GENERAL, predicate: 'noAllCaps', param: null, band: 'minor' }, []], `${call}: ${JSON.stringify(character)}`);
+      if (call === 'patrol') continue;
+      const thread = { kind: 'moveThread', params: { board: boardOf(s, 'Arts & Crafts'), character, thread: found(s.system, /takes this thread, ([0-9a-f-]{36}),/) }, expires_in_hours: 0, why: 'It belongs there.' };
+      assert.deepEqual(punished(s, thread), [{ board: ARTS, thread: THREAD }, []], `${call}: ${JSON.stringify(character)}`);
+    }
   }
 });
