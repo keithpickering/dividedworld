@@ -1,5 +1,5 @@
 /**
- * What a staff answer may name, as its prompt showed it (issues #2910 and #2912): a character by the name written with their post or in a tag, a board by the name it is listed by. The one rule, for a ruling in a thread
+ * What a staff answer may name, as its prompt showed it (issues #2910 and #2912): a character by the name written with their post, a board by the name it is listed by. The one rule, for a ruling in a thread
  * (chatter.ts) and for a Mod's move with a filing, a report or a patrol (judgment.ts).
  *
  * A name is looked for only among the characters the prompt showed, never the board's, and a name of nobody, or of two, is nobody: the caller says no more than that. Nothing here reads who owns a character.
@@ -15,7 +15,7 @@ export interface ShownPost {
   readonly author: string | null;
   readonly name: string;
   readonly pronouns: PronounSet | null;
-  /** The words as shown: the tags in them name characters too. */
+  /** The words as shown. */
   readonly body: string;
   /** The post its thread was spun from, shown above it. */
   readonly originPost?: ShownPost | null;
@@ -32,28 +32,29 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const TAG_ALONE = /^@\[[^\]\n]+\]\([0-9a-f-]{36}\)(?: \([^()]+\))?$/i;
 const nameKey = (name: string): string => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 
+/** What the board calls a post's writer, as a prompt writes it: the name, or the name with its pronouns. */
+const calls = (p: ShownPost, name: string): boolean => [p.name, p.name.slice(0, 60)].some((n) => [n, ...(p.pronouns ? [taggedName(n, p.pronouns)] : [])].some((shown) => nameKey(shown) === nameKey(name)));
+
 /**
- * The id of the character a group move names, or null where the posts show nobody, or more than one, by that name. A name is read as the prompt shows it: with a post (with its pronouns or without) or in a tag.
- * A tag's name is what its writer typed, so it counts only for a character with no post here, and never for the name on a post whose writer is not known: that name is nobody's, unless another post here has it. An id is as it was given, for the office's repair to hold.
+ * The id of the character a group move names, or null where no post shown is by somebody of that name, or two of them are. A name is read as the prompt shows it with a post, with its pronouns or without.
+ *
+ * A tag shows the name its writer typed, which may be anybody's (issue #2923): so one who is only tagged is nobody here, and an answer that copies a tag, or the id out of one, counts only where every name typed on that id is its own.
  */
 export function shownCharacter(raw: unknown, shown: readonly ShownPost[]): string | null {
   if (typeof raw !== 'string') return null;
   const given = raw.trim();
-  if (UUID.test(given)) return given;
   const posts = shown.flatMap((p) => (p.originPost ? [p.originPost, p] : [p]));
-  const names = new Map<string, Set<string>>();
-  const calledBy = (p: ShownPost): Set<string> => new Set([p.name, p.name.slice(0, 60), ...(p.pronouns ? [taggedName(p.name, p.pronouns), taggedName(p.name.slice(0, 60), p.pronouns)] : [])].map(nameKey));
-  for (const p of posts) if (p.author !== null) names.set(p.author.toLowerCase(), calledBy(p));
-  const authors = new Set(names.keys());
-  for (const { id, name } of posts.flatMap((p) => mentionsOf(p.body))) if (!authors.has(id)) names.set(id, (names.get(id) ?? new Set()).add(nameKey(name)));
+  const written = posts.filter((p) => p.author !== null);
   // A tag is read only where it is the whole answer, with its pronouns or without: one inside a sentence may be the character who is not meant.
   const [tag] = TAG_ALONE.test(given) ? mentionsOf(given) : [];
-  if (tag) return names.has(tag.id) ? tag.id : null;
-  const key = nameKey(given.replace(/^@/, ''));
-  const found = [...names].filter(([, called]) => called.has(key));
-  if (found.length !== 1) return null;
-  const id = found[0]![0];
-  return !authors.has(id) && posts.some((p) => p.author === null && calledBy(p).has(key)) ? null : id;
+  const id = tag?.id ?? (UUID.test(given) ? given.toLowerCase() : null);
+  if (id !== null) {
+    const own = written.find((p) => p.author!.toLowerCase() === id);
+    const typed = [...posts.flatMap((p) => mentionsOf(p.body)), ...(tag ? [tag] : [])].filter((m) => m.id === id);
+    return own && typed.every((m) => calls(own, m.name)) ? id : null;
+  }
+  const found = new Set(written.filter((p) => calls(p, given.replace(/^@/, ''))).map((p) => p.author!.toLowerCase()));
+  return found.size === 1 ? [...found][0]! : null;
 }
 
 /** A move's params with a board given by its listed name, or with the id beside it as it is listed, made that id. A name of no board, or of two, is left for the office's repair to refuse. Pure: nothing given is changed. */
@@ -69,8 +70,8 @@ export function withBoards(move: unknown, boards: readonly ShownBoard[] | undefi
   return { ...move, params };
 }
 
-/** Whether a move names its character by anything but an id: only then does a caller that must read the shown posts' writers need to. */
-export const namesCharacter = (move: unknown): boolean => isObject(move) && move['kind'] === 'conferGroup' && isObject(move['params']) && typeof move['params']['character'] === 'string' && !UUID.test(move['params']['character'].trim());
+/** Whether a move is a group move that gives a character: only then does a caller that must read the shown posts' writers need to. */
+export const namesCharacter = (move: unknown): boolean => isObject(move) && move['kind'] === 'conferGroup' && isObject(move['params']) && typeof move['params']['character'] === 'string';
 
 /** A `conferGroup` with its character's name made the id (`shownCharacter`), or `unknown` where it names nobody. Any other move, and any where the posts are not given, is left as it is. Pure: nothing given is changed. */
 export function withCharacter(move: unknown, posts: readonly ShownPost[] | undefined): { readonly move: unknown; readonly unknown: boolean } {

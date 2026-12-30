@@ -550,7 +550,7 @@ export function modPrompt(i: ModPromptInput): string {
       ruleParamsText(i.beat, 'one of the catalog above'),
       ...(punishmentsOf(i).length
         ? [
-          `A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(i)}. Its params: character (their name, as you are shown it with a post, with a report or in a tag), group (a key above) and board (one of your beat, as above; no predicate, param or band). The rule: one board, on your beat, and an apology you will judge. The character cannot post on that board until you accept an apology or the move runs out. The code sets its demand to the apology whatever you write. Characters who were punished as often as staff may be, or who are in a group move already, cannot be chosen: a move that names one is dropped. Every move's params carry a character: leave it empty ("") for any kind but conferGroup.`,
+          `A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(i)}. Its params: character (their name, as you are shown it with a post or with a report; one who is only tagged cannot be named), group (a key above) and board (one of your beat, as above; no predicate, param or band). The rule: one board, on your beat, and an apology you will judge. The character cannot post on that board until you accept an apology or the move runs out. The code sets its demand to the apology whatever you write. Characters who were punished as often as staff may be, or who are in a group move already, cannot be chosen: a move that names one is dropped. Every move's params carry a character: leave it empty ("") for any kind but conferGroup.`,
         ]
         : []),
       ...(i.thread !== undefined

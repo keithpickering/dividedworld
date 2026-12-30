@@ -388,7 +388,7 @@ const WHO = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
 const confer = (over: Record<string, unknown> = {}) => ({ kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', ...over });
 
 test('a patrol\'s conferGroup is told the catalog, queued with the apology demand after the first visit, and spends the allowance as the database does', async () => {
-  const d = fakeDb({ standing: { [MON]: mod(2) } });
+  const d = fakeDb({ standing: { [MON]: mod(2) }, writers: { [P1]: WHO } });
   const m = fakeModels(() => ({ findings: [find(P1)], move: confer({ demand: { kind: 'postsOnBoard', params: {} } }) }));
   await run(d, m);
   assert.equal(d.count('mod_group_context'), 1);
@@ -409,7 +409,7 @@ test('a patrol with no allowance reads no groups and queues no move, the conferG
 });
 
 test('a patrol\'s conferGroup on a capped or held character is dropped, and its visit still starts', async () => {
-  const d = fakeDb({ standing: { [MON]: mod(2) }, groups: { conferred: [{ key: 'trial', name: 'Trial Members', tone: 'punishment' }], characters: [{ id: WHO.toUpperCase(), capped: true, held: false }] } });
+  const d = fakeDb({ standing: { [MON]: mod(2) }, writers: { [P1]: WHO }, groups: { conferred: [{ key: 'trial', name: 'Trial Members', tone: 'punishment' }], characters: [{ id: WHO.toUpperCase(), capped: true, held: false }] } });
   const m = fakeModels(() => ({ findings: [find(P1)], move: confer() }));
   await run(d, m);
   assert.equal(d.state.visits.length, 1);
@@ -439,13 +439,16 @@ test('a patrol\'s conferGroup names its character as the prompt shows them: the 
   assert.deepEqual(d.state.moves.map((x) => x.move.params), [{ character: ANN, group: 'trial', board: GAMES }], JSON.stringify(d.state.records[0]!.record.dropped));
 });
 
-test('a patrol reads no writer for a move that names none: a rule, an id, no move, or no allowance to make one', async () => {
+test('a patrol reads no writer for a move that names none: a rule, no move, or no allowance to make one; an id is held to the writers as a name is', async () => {
   const rule = { findings: [find(P1)], move: move() };
-  for (const [answer, allowance] of [[rule, 2], [{ findings: [find(P1)], move: confer() }, 2], [{ findings: [find(P1)] }, 2], [{ findings: [], move: confer({ params: { character: 'Bob', group: 'trial', board: GAMES } }) }, 0]] as const) {
+  for (const [answer, allowance] of [[rule, 2], [{ findings: [find(P1)] }, 2], [{ findings: [], move: confer({ params: { character: 'Bob', group: 'trial', board: GAMES } }) }, 0]] as const) {
     const d = fakeDb({ standing: { [MON]: mod(allowance) } });
     await run(d, fakeModels(() => answer));
     assert.equal(d.count('pool_read'), 0, JSON.stringify(answer));
   }
+  const d = fakeDb({ standing: { [MON]: mod(2) }, writers: { [P1]: ANN } });
+  await run(d, fakeModels(() => ({ findings: [find(P1)], move: confer() })));
+  assert.deepEqual([d.state.moves.length, d.state.records[0]!.record.dropped], [0, [{ path: 'move.params.character', predicate: 'knownCharacter' }]], 'an id could only have come out of a tag');
 });
 
 test('a patrol whose writers cannot be read loses the group move alone: the call is recorded and its visit starts', async () => {

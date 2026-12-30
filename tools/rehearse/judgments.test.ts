@@ -34,6 +34,12 @@ test('twelve cases: both Mods, all three calls, most written for a punishment of
     assert.ok(!shown(c).replaceAll(`@[${c.on}](${who})`, '').includes(who), `${c.key}: only a tag shows an id`);
   }
   assert.ok(punishments.some((c) => c.on!.length === 40));
+  for (const key of ['quality-control-patrol-false-tag', 'ontopic-report-false-tag']) {
+    const c = cases.find((x) => x.key === key)!;
+    const [tag, on] = new RegExp(`@\\[${c.on}\\]\\(([0-9a-f-]{36})\\)`).exec(shown(c))!;
+    assert.notEqual(c.nameOf(on!), c.on, `${key}: the tag is on somebody else`);
+    for (const copied of [tag!, on!]) assert.equal(c.moved(answer(c, punish(c, copied))).dropped?.predicate, 'knownCharacter', key);
+  }
   for (const c of cases.filter((x) => x.call === 'filing')) assert.match(c.request.messages[0]!.content, /It is charged with:\n- no all-caps posts \(severe; rule\)\n/, c.key);
 });
 

@@ -601,7 +601,7 @@ const WHO = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
 const confer = (over: Record<string, unknown> = {}) => ({ kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', ...over });
 
 test('a filing whose answer carries a conferGroup queues it with the apology demand, spends one allowance, and files', async () => {
-  const d = fakeDb({ visits: [due(V1, P1)] });
+  const d = fakeDb({ visits: [due(V1, P1)], extras: { post: { author: WHO } } });
   const m = fakeModels(() => ({ words: 'Cool off.', move: confer({ demand: { kind: 'postsOnBoard', params: {} } }) }));
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
@@ -647,7 +647,7 @@ test('the groups are read once per Mod per run, and again after a move is queued
   const quiet = fakeDb({ visits: [due(V1, P1), due(V2, P2)] });
   await run(quiet, fakeModels(() => ({ words: 'Fine.' })));
   assert.equal(quiet.count('mod_group_context'), 1);
-  const moved = fakeDb({ visits: [due(V1, P1), due(V2, P2)] });
+  const moved = fakeDb({ visits: [due(V1, P1), due(V2, P2)], extras: { post: { author: WHO } } });
   await run(moved, fakeModels(() => ({ words: 'Cool off.', move: confer() })));
   assert.equal(moved.count('mod_group_context'), 2, 'a queued move holds its character, so the next filing reads again');
 });

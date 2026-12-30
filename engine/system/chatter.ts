@@ -390,7 +390,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
     ? [`Boards your moves may name, each by its address and its id: ${[...f.boards].sort((a, b) => (a.slug < b.slug ? -1 : 1)).slice(0, REFERENCE_MOST.boards).map((b) => `${clip(b.slug, 60)} (${b.id})`).join('; ')}. A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`]
     : [];
   const group = kinds.includes('conferGroup') && f.office === 'mod'
-    ? [`A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(f)}. Its params: character (their name, as the thread shows it above a post or in a tag), group (a key) and board (one of your beat); no predicate, param or band. It is dropped, and the request passes on, if the character cannot be chosen.`]
+    ? [`A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(f)}. Its params: character (the name of one who wrote a post you are shown, as it stands above the post; one who is only tagged cannot be named), group (a key) and board (one of your beat); no predicate, param or band. It is dropped, and the request passes on, if the character cannot be chosen.`]
     : [];
   // What each kind needs, in the catalog's own field names (`fieldsOf`): the flat params write every field, so one a kind does not use is written blank, and an optional one blank is left out.
   const ids = 'A board is named by its id, as you were shown it; a field the kind does not use is written blank.';

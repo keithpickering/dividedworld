@@ -108,36 +108,36 @@ test('a punishment names its character as the prompt shows them, and the move ca
 test('the prompt asks for the character\'s name, and shows no id of a character who posted', () => {
   for (const [call, ask] of EVERY) {
     const s = ask([GARY, TINA]);
-    assert.match(s.system, /Its params: character \(their name, as you are shown it with a post, with a report or in a tag\), group/, call);
+    assert.match(s.system, /Its params: character \(their name, as you are shown it with a post or with a report; one who is only tagged cannot be named\), group/, call);
     assert.ok(!s.system.includes('the id of the character'), call);
     assert.ok(![GARY[0], TINA[0], REPORTER.id].some((id) => (s.system + s.message).includes(id)), call);
   }
 });
 
-test('a character only tagged is named as the tag writes them, by the name or by the whole tag', () => {
-  const kurt = uuid(25);
-  for (const [call, ask] of EVERY) {
-    const s = ask([GARY, [TINA[0], TINA[1], `It was @[Koopa Kurt](${kurt.toUpperCase()}) all along.`]]);
-    const tag = found(s.message, /(@\[Koopa Kurt\]\([0-9a-fA-F-]{36}\))/);
-    for (const character of [tag, found(tag, /\[(.*)\]/)]) assert.deepEqual(punished(s, punish(s, character)), [{ character: kurt, group: 'trial', board: GENERAL }, []], `${call}: ${character}`);
+test('a character only tagged is nobody\'s name, by the name, the whole tag or the id in it: a tag\'s name is what its writer typed (#2923)', () => {
+  for (const [call, ask] of EVERY) for (const typed of ['Koopa Kurt', 'Lakitu Lou']) {
+    const s = ask([GARY, [TINA[0], TINA[1], `It was @[${typed}](${uuid(25)}) all along.`]]);
+    const tag = found(s.message, /(@\[[^\]]+\]\([0-9a-f-]{36}\))/);
+    for (const character of [typed, tag, found(tag, /\((.*)\)/)]) assert.deepEqual(punished(s, punish(s, character)), [undefined, [UNKNOWN]], `${call}: ${character}`);
   }
 });
 
-test('a name of nobody shown, or of two, drops the move and says only that; the pronouns beside it say which of the two is meant', () => {
+test('a name of nobody shown drops the move and says only that; a name a tag borrowed is still its owner\'s', () => {
   for (const [call, ask] of EVERY) {
     const s = ask([GARY, [TINA[0], TINA[1], `Put @[goomba gary](${uuid(26)}) on trial.`]]);
     const head = headOf(s, 'Goomba Gary');
     assert.deepEqual(punished(s, punish(s, head)), [{ character: GARY[0], group: 'trial', board: GENERAL }, []], call);
-    for (const character of [found(head, /^(.*) \(/), 'Lakitu Lou', 'Goomba', '', undefined, 7]) assert.deepEqual(punished(s, punish(s, character)), [undefined, [UNKNOWN]], `${call}: ${JSON.stringify(character)}`);
+    assert.deepEqual(punished(s, punish(s, found(head, /^(.*) \(/)))[0], { character: GARY[0], group: 'trial', board: GENERAL }, call);
+    for (const character of [uuid(26), 'Lakitu Lou', 'Goomba', '', undefined, 7]) assert.deepEqual(punished(s, punish(s, character)), [undefined, [UNKNOWN]], `${call}: ${JSON.stringify(character)}`);
   }
 });
 
-test('a report\'s reporter is shown by name, and may be the one punished; a tag in the reason is read as any other', () => {
+test('a report\'s reporter is shown by name, and may be the one punished; a tag in the reason names nobody', () => {
   const kurt = uuid(27);
   const s = CALLS.report([GARY, TINA], { reason: `He is @[Koopa Kurt](${kurt}) in a hat.` });
   const head = found(s.message, /The report, from (.*?): "/);
   for (const character of [head, found(head, /^(.*) \(/)]) assert.deepEqual(punished(s, punish(s, character)), [{ character: REPORTER.id, group: 'trial', board: GENERAL }, []], character);
-  assert.deepEqual(punished(s, punish(s, found(s.message, /@\[(Koopa Kurt)\]/)))[0], { character: kurt, group: 'trial', board: GENERAL });
+  assert.deepEqual(punished(s, punish(s, found(s.message, /@\[(Koopa Kurt)\]/))), [undefined, [UNKNOWN]]);
   // The same name where no report shows it is nobody.
   const filed = CALLS.filing([GARY, TINA]);
   assert.deepEqual(punished(filed, punish(filed, head)), [undefined, [UNKNOWN]]);
@@ -228,6 +228,5 @@ test('a patrol\'s post whose writer is not known (hidden from the thread) keeps 
   const spoof = `Look at @[Goomba Gary](${uuid(29)}).`;
   for (const called of ['Goomba Gary', 'Goomba Gary (they/them)']) assert.equal(named(called, spoof, [2]), null, 'the tag does not stand in for the hidden writer');
   assert.equal(named('Tina', spoof, [2]), TINA[0], 'another writer is still found');
-  assert.equal(named('Wiggler Wes', `Ask @[Wiggler Wes](${uuid(29)}).`, [2]), uuid(29), 'and so is anyone tagged under a name of their own');
   assert.equal(named('Goomba Gary', 'Look at this.', [2, 3]), GARY[0], 'one hidden post does not hide the writer of another');
 });

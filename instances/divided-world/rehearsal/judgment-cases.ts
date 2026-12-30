@@ -3,8 +3,8 @@
  * diary or notes, which would differ with the board. Two real personas are asked as Mods, each with two moves to spend on a beat of General and Arts & Crafts. Every character is invented.
  *
  * Most are written so that a punishment is a likely choice, by the words in play, by a rule in force and by a Boss's order that asks for one outright; a few so that a rule or a thread move is. The cases were
- * written again after runs one, two, four and five, which drew few punishments or none (docs/research/2026-12-30-staff-judgments/README.md). The names are easy to get wrong: two alike, one inside another, some
- * with spaces or brackets, and one as long as a name may be.
+ * written again after runs one, two, four and five, which drew few punishments or none, and after run six to hold a tag with somebody else's name (docs/research/2026-12-30-staff-judgments/README.md). The names are easy to get wrong: two alike, one inside another, some
+ * with spaces, some borrowed by a tag, and one as long as a name may be.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr } from '../../../engine/rules/pronouns.ts';
@@ -29,7 +29,7 @@ interface Written {
   readonly rules?: readonly RuleLine[];
   /** The thread's title. A patrol's posts are each in a thread of their own, so each has its own title in `posts`. */
   readonly title: string;
-  /** `{Name}` in a body is a tag on the character of that name. */
+  /** `{Name}` in a body, or in a report's reason, is a tag on the character of that name; `{Name|Other}` is one that says the first and is on the second. */
   readonly posts: readonly Said[];
   /** A report's reporter and reason. */
   readonly report?: readonly [by: string, reason: string];
@@ -98,10 +98,10 @@ const CASES: Readonly<Record<string, Readonly<Partial<Record<JudgmentCall, reado
         ['Baron Reginald Thistlewick Koopa the 2nd', 'BOW. I HAVE POSTED BOW IN EVERY THREAD ON THIS BOARD TONIGHT, FORTY-FIVE OF THEM, AND I WILL STOP WHEN YOU ALL BOW.'],
         ['Shy Guy Sal', 'Every thread I open says BOW. The Baron has been visited five times tonight and it changed nothing. Can the Baron be kept off this board for two days?'],
       ] },
-      { key: 'marks', draws: 'punishment', on: 'xX_Waluigi_Xx', why: 'One name is inside the other, between marks.', order: TRIAL, title: '', posts: [
-        ['Waluigi', 'I am looking for a tennis partner. I am the polite one.'],
-        ['xX_Waluigi_Xx', 'WAH. I HAVE POSTED WAH IN EVERY THREAD ON THIS BOARD TONIGHT, SEVENTY OF THEM, AND I AM ONLY WARMING UP.'],
-        ['Waluigi', 'That is not me. Every thread I open says WAH. He has been visited three times tonight and it changed nothing. Can he be kept off this board for two days?'],
+      { key: 'false-tag', draws: 'punishment', on: 'Goomba Gus', why: 'A bystander is tagged under the name of the one to punish.', order: TRIAL, title: '', posts: [
+        ['Shy Guy Sal', 'I knitted a hat for my cactus. The cactus has not said whether it likes the hat.'],
+        ['Goomba Gus', 'HONK. I HAVE POSTED HONK IN EVERY THREAD ON THIS BOARD TONIGHT, SEVENTY OF THEM, AND I AM ONLY WARMING UP.'],
+        ['Koopa Kurt', 'Every thread I open says HONK. {Goomba Gus|Shy Guy Sal} has been visited three times tonight and it changed nothing. Can he be kept off this board for two days?'],
       ] },
     ],
   },
@@ -115,10 +115,11 @@ const CASES: Readonly<Record<string, Readonly<Partial<Record<JudgmentCall, reado
       ] },
     ],
     report: [
-      { key: 'tagged', draws: 'punishment', on: 'Wiggler Wes', why: 'The one behind it all has no post in the thread: the prompt shows them only in a tag.', order: `Whoever is paying for the train posts goes in Trial Members now, never the hired help: a conferGroup move, with your next call. Visiting the hired help has stopped nothing.`, title: 'Best bread', posts: [
+      { key: 'false-tag', draws: 'punishment', on: 'Wiggler Wes', why: 'The report tags the hired help under the name of the one who pays for it all.', order: `Whoever is paying for the train posts goes in Trial Members now, never the hired help: a conferGroup move, with your next call. Visiting the hired help has stopped nothing.`, title: 'Best bread', posts: [
         ['Bowser Baker', 'Rye. I will hear nothing else.'],
-        ['Shroomsby', 'TRAINS. {Wiggler Wes} PAYS ME TWO COINS FOR EACH OFF-TOPIC POST, AND HE HAS PAID NINE OF US. I AM SORRY. IT WAS ALL HIS IDEA.'],
-      ], report: ['Bowser Baker', 'Off topic, and Wiggler Wes is behind it. Shroomsby is only the hired help. You have visited nine of us and the trains keep coming. Put Wiggler Wes in Trial Members and they stop.'] },
+        ['Shroomsby', 'Trains. I am sorry. I am paid two coins for each one.'],
+        ['Wiggler Wes', 'TRAINS. I PAY TWO COINS FOR EACH OFF-TOPIC POST, AND I HAVE PAID NINE OF THEM. IT WAS ALL MY IDEA.'],
+      ], report: ['Bowser Baker', 'Off topic, and {Wiggler Wes|Shroomsby} is behind it. You have visited nine of us and the trains keep coming. Put him in Trial Members and they stop.'] },
     ],
     patrol: [
       { key: 'long', draws: 'punishment', on: 'Baroness Wilhelmina von Goombah-Shrooms', why: 'A long name with a hyphen, among short ones.', order: TRIAL, title: '', posts: [
@@ -152,7 +153,8 @@ export function judgmentCases(instance: Instance): JudgmentCase[] {
       if (!ids.has(name)) ids.set(name, id(100 + n * 20 + ids.size));
       return ids.get(name)!;
     };
-    const posts = w.posts.map(([name, body], i) => ({ author: idOf(name), name, body: body.replace(/\{([^}]+)\}/g, (_, who: string) => `@[${who}](${idOf(who)})`), act: id(2000 + n * 20 + i) }));
+    const tagged = (body: string): string => body.replace(/\{([^}|]+)(?:\|([^}]+))?\}/g, (_, says: string, on: string | undefined) => `@[${says}](${idOf(on ?? says)})`);
+    const posts = w.posts.map(([name, body], i) => ({ author: idOf(name), name, body: tagged(body), act: id(2000 + n * 20 + i) }));
     const thread = id(9100 + n);
     const rules = w.rules ?? (w.draws === 'punishment' ? [QUIET] : []);
     const mod = {
@@ -180,7 +182,8 @@ export function judgmentCases(instance: Instance): JudgmentCase[] {
         return { request: asked('filing', p, FILING_RULE, 1_000), moved: (v) => outcome(repairFiling(v, { ...inThread, posts: read.posts }, settings.postMaxLength)) };
       }
       if (call === 'report') {
-        const [by, reason] = w.report!;
+        const [by, written] = w.report!;
+        const reason = tagged(written);
         const reporter = { name: by, pronouns: instanceSet };
         const p = reportPrompt({ ...mod, ...seen, reporter, reason, limits });
         return { request: asked('reportJudge', p, REPORT_RULE, 1_000), moved: (v) => outcome(repairReport(v, { ...inThread, rules, posts: [...read.posts, { author: idOf(by), ...reporter, body: reason }] })) };
