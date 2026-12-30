@@ -483,6 +483,18 @@ describe('the page', () => {
     expect(screen.queryByRole('button', { name: 'Save shown trophies' })).toBeNull();
   });
 
+  test('shown on posts: with only a lost belt there is no count, no list, no save button and nothing always shown', async () => {
+    const { fake, pipe } = seeded({ instance: belted });
+    const rival = fake.seed.character(fake.seed.account('bob'), 'Bob', 'face');
+    fake.seed.award(pipe, 'belt', { at: Date.parse('2026-10-01T00:00:00Z') });
+    fake.seed.award(rival, 'belt', { at: Date.parse('2026-10-02T00:00:00Z') });
+    open(fake, 'Pipewrench', belted);
+    expect(await screen.findByText(/A belt .*is not a choice\.$/u)).toHaveTextContent(/^A belt/u);
+    expect(screen.queryByText(/Always shown/u)).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Shown on posts' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save shown trophies' })).toBeNull();
+  });
+
   test('shown on posts: one trophy beside a belt brings the count, the list and the save button', async () => {
     const { fake, pipe } = seeded({ instance: belted });
     fake.seed.award(pipe, 'belt', { at: Date.parse('2026-10-01T00:00:00Z') });
