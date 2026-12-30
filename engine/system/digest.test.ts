@@ -660,3 +660,36 @@ test('the boards an answer about the requests may name are the listed ones, unde
   assert.deepEqual(asked.boards, [{ id: id(60), name: 'General, as listed' }, { id: id(61), name: 'Off the List' }]);
   assert.equal(asked.shown.get(2)!.board, null);
 });
+
+// ---- A post whose words the board does not show (#1198): one an admin hid, or one still waiting for its quote of a hidden post to be emptied. The database answers its text as null ----
+test('a top post whose words are not shown keeps its author and its reactions and says nothing of its words', () => {
+  const [shown] = small.excerpts;
+  const text = renderDigest({ ...small, excerpts: [{ ...shown!, act: id(20), character: id(2), reactions: 9, text: null, cut: false }, shown!] }, null, []);
+  const rows = text.split('## Top posts\n')[1]!.split('\n\n')[0]!.split('\n');
+  assert.deepEqual(rows, ['Mario (she/her), 9 reactions.', 'Luigi (they/them), 7 reactions: It was me all along']);
+});
+
+test('one of the Boss\'s own posts whose words are not shown keeps its reactions alone', () => {
+  const text = renderDigest({ ...small, bossReactions: [{ ...small.bossReactions[0]!, text: null, cut: false }] }, null, []);
+  assert.equal(text.split('## Reactions to your own posts\n')[1]!.split('\n\n')[0], '5 in all: fire 4, skull 1.');
+});
+
+test('an exchange with either half\'s words not shown is left out, and its conversation still reads', () => {
+  const bare = renderDigest({ ...withStaff, conversations: [conv(1, { exchange: null })] }, null, []).split('\n').find((l) => l.startsWith('1. Modly'))!;
+  const reply = { character: id(3), text: 'It was fresh.', cut: false };
+  for (const [what, exchange] of [
+    ['the reply', { text: 'Your pie is cold.', cut: false, reply: { ...reply, text: null } }],
+    ['the answer', { text: null, cut: false, reply }],
+    ['both', { text: null, cut: false, reply: { ...reply, text: null } }],
+  ] as const) {
+    const text = renderDigest({ ...withStaff, conversations: [conv(1, { exchange })] }, null, []);
+    assert.equal(text.split('\n').find((l) => l.startsWith('1. Modly')), bare, what);
+  }
+});
+
+test('the words about a shortened excerpt are said only where some excerpt is shown', () => {
+  const none = { ...withStaff, excerpts: [{ ...small.excerpts[0]!, text: null }], conversations: [conv(1, { exchange: { text: null, reply: { character: id(3), text: 'It was fresh.' } } })] };
+  assert.ok(!renderDigest(none, null, []).includes(EXCERPT_WORDS));
+  assert.ok(renderDigest({ ...none, excerpts: [...none.excerpts, small.excerpts[0]!] }, null, []).includes(EXCERPT_WORDS), 'one top post shown is enough');
+  assert.ok(renderDigest({ ...none, conversations: [conv(1)] }, null, []).includes(EXCERPT_WORDS), 'and so is one exchange');
+});
