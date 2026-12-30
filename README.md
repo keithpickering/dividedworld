@@ -111,8 +111,10 @@ instead (`docs/plans/2026-11-02-api-keys-design.md`).
 
 ### 2. Supabase: the project
 
-1. Create a project in your Pro organization. Choose the region nearest the players, and a strong database password,
-   which goes in your password manager.
+1. Create a project in your Pro organization, at the **Micro** compute size (1 GB of memory) or larger. Do not run the
+   board on Nano, the free plan's size: its half gigabyte is too small, and the server lives in swap. Choose the region
+   nearest the players, and a strong database password, which goes in your password manager. Leave Postgres's own memory
+   settings, `shared_buffers` among them, as Supabase sets them for the size.
 2. Note the project's ref (the `<ref>` in `https://<ref>.supabase.co`).
 3. Under **Project Settings > API Keys**, note the `default` publishable key and the `default` secret key. Then
    create a second secret key named `kayfabb_jobs`: the scheduled jobs and the seed call the functions with it, and
@@ -122,24 +124,30 @@ instead (`docs/plans/2026-11-02-api-keys-design.md`).
    Content-Security-Policy, which allows `https://*.supabase.co` and `wss://*.supabase.co` alone (`netlify.toml`, kept
    equal to `web/headers.ts`); adding one means changing both in a pull request first.
 5. **The Data API's pool.** PostgREST, which answers every read, keeps a pool of database connections, and a page's
-   query plan is kept on the connection that made it. A plan is only used again if the same connection is used
-   again, so the pool is kept small and its connections are kept alive. Each connection holds about 26 MB of kept
-   plans once it has served every kind of page, and a planning needs about 105 MB for a moment. Divided World
-   declares a pool of 2 and an idle time of 60 seconds in `instances/divided-world/data-api.json`, and the release
-   (step 9) sets the project to that every night, writing only when the deployed value differs, so a night with
-   nothing to change does not restart the API's pool. Nothing is set by hand. To choose a pool on a larger compute
-   size, add up the pool times 26 MB, plus 105 MB for each connection that could plan at once, and keep the sum
-   inside the memory Postgres leaves free; with room to spare, declare a bigger `pool`, or `null` for Supabase's
-   automatic pool. A self-hosted Supabase has no management API for this: set PostgREST's `db-pool` and
-   `db-pool-max-idletime` to the same two values instead. `tools/check-data-api.mjs` is the tool the release runs,
-   and `docs/plans/2026-11-15-warm-reads-design.md` has the reasoning.
+   query plan is kept on the connection that made it. A plan is only used again if the same connection is used again, so
+   the pool is kept small and its connections are kept alive. Each connection holds about 65 MB once it has served every
+   kind of page, and about 45 MB after the pages a first visit reads. Planning needs no more than that at its peak.
+   Divided World declares a pool of 2 and an idle time of 60 seconds in `instances/divided-world/data-api.json`, and the
+   release (step 9) sets the project to that every night, writing only when the deployed value differs, so a night with
+   nothing to change does not restart the API's pool. Nothing is set by hand. Keep the pool at 2 on Micro, where it
+   comes to about 130 MB. To choose a pool on a larger compute size, multiply it by 65 MB and keep the result inside the
+   memory Postgres leaves free; with room to spare, declare a bigger `pool`, or `null` for Supabase's automatic pool. A
+   self-hosted Supabase has no management API for this: set PostgREST's `db-pool` and `db-pool-max-idletime` to the same
+   two values instead. `tools/check-data-api.mjs` is the tool the release runs, and
+   `docs/plans/2026-11-15-warm-reads-design.md` has the reasoning.
+
+   The two figures are the private memory of one Postgres 17 connection as Linux counts it (`RssAnon` in
+   `/proc/<pid>/status`), measured on a local database on 2026-12-30 with about 9,000 Acts and pages that hold a poll, a
+   spin and card plays. Postgres's own count (`pg_backend_memory_contexts`) says 47 MB where Linux says 65, so do not size
+   a pool from it. `docs/plans/2026-12-30-database-memory-design.md` has the measurements.
 
    The setting `warmConnections` in `instances/divided-world/settings.ts` is how many of the pool's connections the
    `kayfabb-warm-reads` job keeps ready, with their plans made, so the first page after a quiet spell is quick
    (`docs/plans/2026-12-28-first-arrival-design.md`, section 4). It is changed together with `pool`, and 0 is off. With
    `pool` `null` or above 10 it takes a number of its own, from 0 to 10. Divided World's tests hold it at 2 and equal
    to `pool` (`instances/divided-world/warm-connections.acceptance.test.ts`), so a change to either number changes that
-   test too, by an amendment.
+   test too, by an amendment. A new project gets the 2 from its first seed, which is right for Micro. The `0` set by hand on
+   the test project on 2026-12-30, because Nano has no room for it, stays there and is not carried over.
 
 ### 3. Supabase: the schema
 
@@ -509,9 +517,10 @@ Two facts set the order:
 
 #### Before launch day
 
-1. **Build the new project.** Do steps 2 to 5 of the first deploy on it: the project and its keys, the schema, Auth and
-   email, the Edge Functions and all their secrets, with `KAYFABB_PROFILE` left unset. The domain and the keys of step 1
-   carry over from the test project. Do not seed (step 6.1). Leave the `production` environment's secrets as they are.
+1. **Build the new project**, at the Micro compute size even if the test project runs on Nano. Do steps 2 to 5 of the
+   first deploy on it: the project and its keys, the schema, Auth and email, the Edge Functions and all their secrets,
+   with `KAYFABB_PROFILE` left unset. The domain and the keys of step 1 carry over from the test project. Do not seed
+   (step 6.1). Leave the `production` environment's secrets as they are.
 
    `supabase migration list` should show every version under both Local and Remote.
 2. **Look it over from a branch deploy.** In Netlify, under **Site configuration > Environment variables**, set
