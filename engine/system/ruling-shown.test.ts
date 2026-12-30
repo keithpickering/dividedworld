@@ -143,6 +143,14 @@ test('a name nobody in the thread has, or two characters have, passes the reques
   assert.equal(repairRuling({ reply: '2', ruling: 'fulfill', move: punish(t, GARY[0]) }, t.facts).request?.move?.params['character'], GARY[0]);
 });
 
+test('a tag names its character only where it is all that is given: with other words around it, nobody can tell who is meant', () => {
+  const t = turn('mod', [GARY, LOU]);
+  const tag = `@[Lakitu Lou](${LOU[0]})`;
+  const named = (character: string) => repairRuling({ reply: '2', ruling: 'fulfill', move: punish(t, character) }, t.facts).request;
+  for (const character of [tag, ` ${tag} `, `${tag} (he/him)`]) assert.equal(named(character)?.move?.params['character'], LOU[0], character);
+  for (const character of [`not ${tag}, Goomba Gary`, `${tag}, not Goomba Gary`, `${tag} @[Goomba Gary](${GARY[0]})`]) assert.deepEqual(named(character), { reply: act(2), ruling: 'confer' }, character);
+});
+
 /* ---- what the first paid run found (docs/research/2026-12-30-staff-rulings) ---- */
 
 test('the schema lets a ruling name only the numbers of the posts the turn answers', () => {

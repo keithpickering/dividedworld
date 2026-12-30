@@ -306,6 +306,7 @@ function ruledReply(raw: unknown, ruling: RulingFacts): { readonly reply?: strin
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const TAG_ALONE = /^@\[[^\]\n]+\]\([0-9a-f-]{36}\)(?: \([^()]+\))?$/i;
 const nameKey = (name: string): string => oneLine(name.normalize('NFKC')).toLowerCase();
 
 /**
@@ -320,7 +321,8 @@ function shownCharacter(raw: unknown, posts: NonNullable<RulingFacts['posts']>):
   for (const p of posts) names.set(p.author.toLowerCase(), new Set([p.name, p.name.slice(0, 60), ...(p.pronouns ? [taggedName(p.name, p.pronouns), taggedName(p.name.slice(0, 60), p.pronouns)] : [])].map(nameKey)));
   const authors = new Set(names.keys());
   for (const { id, name } of posts.flatMap((p) => mentionsOf(p.body))) if (!authors.has(id)) names.set(id, (names.get(id) ?? new Set()).add(nameKey(name)));
-  const [tag] = mentionsOf(given);
+  // A tag is read only where it is the whole answer, with its pronouns or without: one inside a sentence may be the character who is not meant.
+  const [tag] = TAG_ALONE.test(given) ? mentionsOf(given) : [];
   if (tag) return names.has(tag.id) ? tag.id : null;
   const key = nameKey(given.replace(/^@/, ''));
   const found = [...names].filter(([, called]) => called.has(key));
