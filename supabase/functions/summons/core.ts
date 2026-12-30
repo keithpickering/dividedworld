@@ -155,7 +155,7 @@ interface RulingRead {
 
 /**
  * What a staff persona's turn needs to rule: its office (the run's `pool_context`), and for a Mod its standing (`mod_standing`: allowance and beat) and group catalog (`readModGroups`, as a judgment reads
- * it), for the Boss its bank now (`bank_now` over the phase's numbers); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
+ * it), for the Boss its bank now (`bank_now` over the phase's numbers) and the open boards the run read (`pool_context`); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
  * nothing. A read the database cannot answer, or a season that is not a number, costs the turn its ruling only (the post stands, and the answer says why); a transport failure stops the run as everywhere.
  */
 async function readRuling(r: TurnRun, answering: readonly string[]): Promise<RulingRead | { readonly unoffered: string } | null> {
@@ -192,7 +192,7 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
     return {
       facts: { answering, office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
-      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
+      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, boards: Object.entries(r.context.boards).map(([id, slug]) => ({ id, slug })), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
       schema: { office: 'boss' },
       numbers: { weeklyMoves, bankCap },
     };

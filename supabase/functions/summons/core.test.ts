@@ -468,6 +468,24 @@ test('a Mod\'s turn that grants a thread move hands the ruling to write_staff_tu
   assert.deepEqual([d.state.callRecords[0]!.duty, d.state.callRecords[0]!.cause_act, d.state.callRecords[0]!.record.ruling], ['ruling', t.post, 'fulfill']);
 });
 
+test('a turn that grants a thread move names no thread, in either office: the prompt asks for none, and the thread it answers in is the one queued', async () => {
+  const unnamed = { ...moveThread, params: { board: OTHER } };
+  for (const [staff, w] of [[SIGH, { sessions: [SIGH_NOW], standing: { allowance: 2, beat: BEAT } }], [HYPE, { sessions: [HYPE_NOW], bank: 2, boards: { [OTHER]: 'other', [GENERAL]: 'general' } }]] as const) {
+    const d = fakeDb({ ...w, sessions: [...w.sessions], waiting: [{ staff, thread: T1, replies: [reply(R1)] }] } as World);
+    const m = ruling({ reply: R1, ruling: 'fulfill', move: unnamed });
+    const out = await run(d, m);
+    assert.ok(out.status === 'ok');
+    const asked = d.of('write_staff_turn')[0]!.in_ruling;
+    assert.deepEqual([asked.ruling, (asked.move as any)?.params], ['fulfill', { thread: T1, board: OTHER }], staff);
+    assert.deepEqual(d.state.requests.map((x) => [x.ruling, x.move]), [['fulfill', { queued: true, structural: false }]], staff);
+    assert.deepEqual(d.state.callRecords[0]!.record.trims, [], staff);
+    const { system, schema } = m.chats[0]!;
+    assert.equal('thread' in (schema as any).properties.request.properties.move.properties.params.properties, false, staff);
+    assert.ok(!system.includes('this thread\'s id'), staff);
+    assert.ok(system.includes(`other (${OTHER})`), `${staff} is shown the id of the board it moves the thread to`);
+  }
+});
+
 test('a Mod\'s turn grants a group move of a group the instance confers, and keeps it as the ruling', async () => {
   const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 2, beat: BEAT }, conferred: [{ key: 'trial', name: 'On Trial', tone: 'punishment' }] });
   const conferral = { kind: 'conferGroup', params: { character: R4, group: 'trial', board: GENERAL }, expires_in_hours: 48, why: 'Needs a cooling off.' };
