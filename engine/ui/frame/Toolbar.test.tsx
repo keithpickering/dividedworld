@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import type { Location, Navigation } from '../router.tsx';
 import { takeSplashLanding } from './splash/handoff.ts';
+import { splashHtml } from './splash/markup.ts';
 import { SPLASH_BOARD_KEY } from './splash/stored.ts';
 import { Toolbar } from './Toolbar.tsx';
 
@@ -64,6 +65,20 @@ describe('the toolbar', () => {
     for (const name of ['Back', 'Forward', 'Stop', 'Refresh', 'Home', 'Search']) {
       expect(group.contains(button(name))).toBe(true);
     }
+  });
+
+  /* The splash draws the row before the app is there, so a button in one and not the other moves every one after it at the hand-off (issue #2095). */
+  test('its row holds the same buttons as the first-load splash\'s, in the same order: each one\'s drawing, its words and the widths it is shown at', () => {
+    const read = (buttons: Iterable<Element>, prefix: string) => [...buttons].map((b) => ({
+      icon: [...b.querySelectorAll('svg *')].map((shape) => shape.getAttribute('d') ?? shape.localName),
+      words: b.querySelector(`.${prefix}label`)?.textContent ?? '',
+      only: [...b.classList].map((c) => c.replace(prefix, '')).sort(),
+    }));
+    const { container } = view();
+    const splash = new DOMParser().parseFromString(splashHtml(false), 'text/html');
+    const real = read(container.querySelectorAll('.kb-tb-btn'), 'kb-tb-');
+    expect(real).toHaveLength(7);
+    expect(read(splash.querySelectorAll('.kb-splash-tb .kb-splash-tb-btn'), 'kb-splash-tb-')).toEqual(real);
   });
 
   test('Stop is enabled only while a click is opening a page', () => {

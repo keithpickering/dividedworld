@@ -11,6 +11,7 @@ import { axeViolations, describeViolations } from '../a11y.ts';
 import type { CardUi } from '../cards/types.ts';
 import type { Fake } from '../data/fake.ts';
 import { FIELD_PLACED } from '../glass/field.ts';
+import { LAYER_RESTED } from '../glass/layer.tsx';
 import { Modal } from '../modal.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
@@ -257,7 +258,8 @@ describe('the spotlight', () => {
 
   /* An overlay that grows moves its target without the target changing size or the page scrolling (the React picker when the control hints appear
      under a tablet's first arrow press): the overlay says it has placed itself again (FIELD_PLACED), and the ring follows. */
-  test('follows the target when the overlay holding it places itself again', async () => {
+  /* The React menu grows out of its button as the tip about its grid opens: measured on the way, the grid is smaller than it comes to rest (issue #2691). */
+  test.each([['places itself again', FIELD_PLACED], ['comes to rest at the end of its entrance', LAYER_RESTED]])('follows the target when the overlay holding it %s', async (_what, event) => {
     const fake = signedIn();
     let rect = { left: 100, top: 200, width: 50, height: 30 };
     const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -267,24 +269,49 @@ describe('the spotlight', () => {
     open(fake, <Wants tip="grid" />);
     await screen.findByRole('dialog');
     rect = { left: 100, top: 144, width: 50, height: 30 };
-    act(() => { window.dispatchEvent(new Event(FIELD_PLACED)); });
+    act(() => { window.dispatchEvent(new Event(event)); });
     await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
     expect(document.querySelector<HTMLElement>('.kb-tips-ring')!.style.top).toBe('138px');
     spy.mockRestore();
   });
 
-  test('stops hearing an overlay\'s placements once it closes', async () => {
+  test.each([FIELD_PLACED, LAYER_RESTED])('stops hearing an overlay\'s %s once it closes', async (event) => {
     const added = vi.spyOn(window, 'addEventListener');
     const removed = vi.spyOn(window, 'removeEventListener');
     const view = open(signedIn(), <Wants tip="grid" />);
     await screen.findByRole('dialog');
-    const heard = (calls: readonly (readonly unknown[])[]) => new Set(calls.filter(([type]) => type === FIELD_PLACED).map(([, listener]) => listener));
+    const heard = (calls: readonly (readonly unknown[])[]) => new Set(calls.filter(([type]) => type === event).map(([, listener]) => listener));
     const ours = heard(added.mock.calls);
     expect(ours.size).toBeGreaterThan(0);
     view.unmount();
     expect(heard(removed.mock.calls)).toEqual(ours);
     added.mockRestore();
     removed.mockRestore();
+  });
+
+  /* On a phone at large text the words can need more than the room over the HUD: they scroll, and only then are they a stop for Tab (issue #2502). jsdom lays nothing out, so their sizes are given. */
+  test('the words are a stop for Tab only while they need more than their room, and the buttons stand outside what scrolls', async () => {
+    let need = 400;
+    const watched: { readonly on: Element[]; readonly told: () => void }[] = [];
+    vi.stubGlobal('ResizeObserver', class { readonly on: Element[] = []; constructor(told: () => void) { watched.push({ on: this.on, told }); } observe(el: Element) { this.on.push(el); } unobserve() {} disconnect() { this.on.length = 0; } });
+    const more = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-tips-words') ? need : 0; });
+    const room = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-tips-words') ? 200 : 0; });
+    try {
+      open(signedIn(), <Wants tip="grid" />);
+      const box = await screen.findByRole('dialog');
+      const words = box.querySelector<HTMLElement>('.kb-tips-words')!;
+      expect(words).toHaveAttribute('tabindex', '0');
+      expect(within(words).getByRole('heading', { name: 'Title of grid' })).toBeInTheDocument();
+      expect(within(words).queryByRole('button')).toBeNull();
+      expect(within(box).getByRole('button', { name: 'Got it' })).toHaveFocus();
+      /* The text is made smaller, or the window taller: nothing is left to scroll, and Tab no longer stops there. */
+      const of = watched.filter((w) => w.on.includes(words));
+      expect(of.length, 'the words\' own box is watched').toBeGreaterThan(0);
+      expect(of.some((w) => [...words.children].every((c) => w.on.includes(c))), 'and what it holds, which can grow while a full box keeps its size').toBe(true);
+      need = 200;
+      act(() => { for (const w of of) w.told(); });
+      expect(words).not.toHaveAttribute('tabindex');
+    } finally { more.mockRestore(); room.mockRestore(); vi.unstubAllGlobals(); }
   });
 
   /** Sizes for the geometry tests: the target's rect, and a dialog of a given height; everything else is empty. */
