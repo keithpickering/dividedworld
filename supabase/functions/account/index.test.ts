@@ -72,6 +72,14 @@ test('a code request is answered in the same words whatever Auth then says to th
   assert.deepEqual(seen, [['auth otp refused', 422]]);
 });
 
+test('the answer goes by the registration mode in force: no word of an invite while anyone may register', async () => {
+  const ask = { action: 'requestCode', email: 'a@b.c', shownFor: 60_000 };
+  for (const [mode, says] of [['open', false], ['invite', true], ['closed', true]] as const) {
+    const { text } = await run(ask, undefined, { answer: { instance_settings: { ...rows, registrationMode: mode } } });
+    assert.equal(text.includes('needs an invite'), says, mode);
+  }
+});
+
 test('with the secret key missing, every request fails before anything is sent, whatever its action, and says which key', async () => {
   const real = globalThis.fetch;
   let sent = 0;

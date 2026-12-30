@@ -19,7 +19,7 @@ const noAuth: Auth = { requestCode: async () => {}, verifyCode: async () => ({ r
  * A virtual clock, and a Supabase Auth whose work takes longer for an address it knows, as
  * finding a login and sending it a code takes longer than finding none: the answer must not show it.
  */
-function world(options: { mode?: 'open' | 'invite' | 'closed' } = {}) {
+function world(options: { mode?: 'open' | 'invite' | 'closed'; told?: 'open' | 'invite' | 'closed' } = {}) {
   let now = 0;
   const clock = { now: () => now, sleep: async (ms: number) => { now += ms; } };
   const calls: string[] = [];
@@ -37,7 +37,7 @@ function world(options: { mode?: 'open' | 'invite' | 'closed' } = {}) {
     const start = now;
     // A person has had the form open a while unless the case says otherwise (the door's time check, step 6).
     const asked = typeof request === 'object' && request !== null && (request as { action?: unknown }).action === 'requestCode' && !('shownFor' in request) ? { ...request, shownFor: 5_000 } : request;
-    const out = await runAccount({ auth, service, player, clock, site: SITE }, asked);
+    const out = await runAccount({ auth, service, player, clock, site: SITE, ...(options.told === undefined ? {} : { mode: options.told }) }, asked);
     return { ...out, took: now - start };
   };
   return { answer, calls, clock, answerWith: (user: Partial<Session['user']>) => { override = user; } };
@@ -63,6 +63,16 @@ test('the answer to a code request says what a new player needs and what to do i
   const message = (out.body as { message: string }).message;
   assert.match(message, /invite/);
   assert.match(message, /ask again/);
+});
+
+test('while registration is open the answer says nothing of an invite, whether anything is sent or not; in any other mode, or with the mode unread, it does', async () => {
+  const open = 'If this address can sign in here, a code and a link to sign in are on their way to it. If nothing comes in a few minutes, ask again.';
+  const said = async (told: 'open' | 'invite' | 'closed' | undefined, extra: Record<string, unknown> = {}) =>
+    (await world(told === undefined ? {} : { mode: told, told }).answer({ action: 'requestCode', email: UNKNOWN, ...extra })).body;
+  for (const extra of [{}, { website: 'http://spam.example' }, { shownFor: 0 }, { invite: INVITE }]) {
+    assert.deepEqual(await said('open', extra), { message: open }, JSON.stringify(extra));
+    for (const mode of ['invite', 'closed', undefined] as const) assert.match(((await said(mode, extra)) as { message: string }).message, /A new login needs an invite where this instance asks for one\./, `${mode} ${JSON.stringify(extra)}`);
+  }
 });
 
 test('a code asked for with an invite that opens may make a login; one asked for without, where an invite is needed, only signs one in', async () => {
