@@ -1013,6 +1013,14 @@ describe('the account', () => {
     expect(known).toMatchObject({ ok: true, value: { message: expect.stringContaining('If this address can sign in here') } });
     expect(await fake.requestCode('not an address', null, null)).toEqual(refused('is not an email address', 'email'));
   });
+  test('a code request names an invite except while registration is open, as the account function does', async () => {
+    const said = async (registrationMode: 'open' | 'invite' | 'closed') => {
+      const r = await createFake({ instance, settings: { registrationMode } }).requestCode('nobody@example.test', null, null);
+      return r.ok ? r.value.message : r.error;
+    };
+    expect(await said('open')).toBe('If this address can sign in here, a code and a link to sign in are on their way to it. If nothing comes in a few minutes, ask again.');
+    for (const mode of ['invite', 'closed'] as const) expect(await said(mode)).toContain('A new login needs an invite where this instance asks for one.');
+  });
   test('the fake keeps the last next a code was asked with, and says the same whatever it was', async () => {
     const { fake, ana } = world();
     fake.signInAs(null);

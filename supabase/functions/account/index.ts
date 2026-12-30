@@ -37,11 +37,13 @@ Deno.serve(async (request) => {
   const service = postgrest({ url: env.url, key: env.secret });
   // The settings once per request. Where the rows cannot be read the door's defaults hold (and say so), so a sign-in never fails on them.
   let door: NonNullable<DoorDeps['door']> = DEFAULT_DOOR;
+  let mode: DoorDeps['mode'];
   // undefined until the settings are read: variantMail sends nothing while it is unknown whether an admin address is set.
   let replyTo: string | null | undefined;
   try {
     const settings = (await withDatabaseSettings(chooseInstance(Deno.env.get('KAYFABB_PROFILE')), service)).settings;
     door = doorOf(settings);
+    mode = settings.registrationMode;
     replyTo = settings.conduct.adminAddress;
   } catch (e) {
     console.error('account: the settings could not be read, so the door uses its defaults', e instanceof Error ? e.message : 'unknown');
@@ -50,6 +52,7 @@ Deno.serve(async (request) => {
     auth: gotrue({ url: env.url, publishable: env.publishable, secret: env.secret }),
     service,
     door,
+    ...(mode === undefined ? {} : { mode }),
     ip: ipFrom(door.ipHeader, request.headers),
     secret: ipSecretOf(Deno.env.get('DOOR_IP_SECRET'), env.secret),
     // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins; with no admin address the email is still sent, in the wording with no reply line; with the settings unread it is not sent.
