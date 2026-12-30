@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { noteAsked } from '../../engine/ui/account/asked.ts';
 import { clearUnchecked } from '../../engine/ui/account/session.ts';
 import { LOAD_LIMIT_MS } from '../../engine/ui/router.tsx';
-import { createFake, TEST_LINK, type Fake } from '../../engine/ui/data/fake.ts';
+import { createFake, TEST_CODE, TEST_LINK, type Fake } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { App } from './App.tsx';
 import { fallbackSettings } from './data/settings.ts';
@@ -104,14 +104,36 @@ test('an address that cannot be read is said without it, before the code of cond
 
 test('a sign-out that fails says so, keeps the notice, and can be pressed again', async () => {
   const fake = await world('not agreed', 'asked@example.test');
-  vi.spyOn(fake, 'signOut').mockRejectedValueOnce(new Error('no'));
+  const real = fake.signOut.bind(fake);
+  let go = () => {};
+  vi.spyOn(fake, 'signOut').mockRejectedValueOnce(new Error('no')).mockImplementation(async () => { await new Promise<void>((r) => { go = r; }); await real(); });
   render(<App api={fake} />);
   await screen.findByText(NOTICE, {}, WAIT);
   await userEvent.click(screen.getByRole('button', { name: 'Not you? Sign out' }));
   expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('Signing out could not be done right now; try again.');
   expect(screen.getByText(NOTICE)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Not you? Sign out' }));
+  const out = screen.getByRole('button', { name: 'Not you? Sign out' });
+  expect(out).not.toHaveAttribute('aria-busy');
+  await userEvent.click(out);
+  /* While the second is out: busy, and the first one's words gone. */
+  expect(out).toHaveAttribute('aria-busy', 'true');
+  expect(screen.queryByRole('alert')).toBeNull();
+  await act(async () => { go(); });
   expect(await screen.findByLabelText('Email address', {}, WAIT)).toBeInTheDocument();
+});
+
+test('a code typed after the link had no answer is the player\'s own sign-in, whatever the address: no notice', async () => {
+  const fake = await world('plays', 'asked@example.test');
+  vi.spyOn(fake, 'verifyLink').mockRejectedValue(new Error('lost'));
+  const notice = watch('You are signed in as', 'Not you?');
+  render(<App api={fake} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Use a code instead' }, WAIT));
+  await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), LINKED);
+  await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+  await userEvent.type(await screen.findByLabelText('Code from the email', {}, WAIT), TEST_CODE);
+  await userEvent.click(screen.getByRole('button', { name: /^Sign in$/u }));
+  await waitFor(() => expect(past('plays')).not.toBeNull(), WAIT);
+  expect(notice()).toEqual([]);
 });
 
 test('an answer that comes after the player took a code instead still names another address', async () => {
