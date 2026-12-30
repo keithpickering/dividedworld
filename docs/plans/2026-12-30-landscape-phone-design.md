@@ -21,9 +21,10 @@ Mockups, drawn on the real app at 844×390 and 667×375, at 100% and 200% text, 
 - `6-react-all-sixteen.jpg`: the picker with each group in one row. It replaces the picker in picture 3.
 - `7-column-at-200.jpg`: the HUD at 200% text, and with a 40-letter name. It replaces the HUDs of pictures 3 and 4.
 
-Spacing in the pictures is rough. Where a picture and this text differ, the text is the design. Two faults are the
-mockup's own: picture 7 cuts the first and last words of the long name, and picture 6 fades out the picker's lowest
-label.
+Spacing in the pictures is rough. Where a picture and this text differ, the text is the design. Three
+faults are the mockup's own, and the plan's tests hold each: picture 7 cuts the long name, which shows whole; picture 6
+runs the emoji over each other at 667×375 and 200%, where the groups go back to two rows; and it loses "Low-key" at the
+foot of the picker at 100%, which stays, with all sixteen reactions in view above it.
 
 ## 1. The world and the layers
 

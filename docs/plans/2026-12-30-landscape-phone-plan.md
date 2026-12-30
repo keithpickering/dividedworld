@@ -155,9 +155,10 @@ Spec:
   above the pinned part can each be scrolled whole into the part of the rail above it, at A and B at 100% and 200% text;
   and wherever the rail is scrolled, the element at the middle of Alerts, of Menu and of Hand is that button or
   something in it.
-- With the mask renamed to 40 letters (`The Extraordinarily Long Name of Gloomba` put in as the text of `.kb-hud-picked`
-  and a `resize` fired is enough), that element's text is not wider or taller than the picker's box (`.kb-hud-pick`), at
-  A and B at 100% and 200%.
+- A 40-letter name shows whole. With `The Extraordinarily Long Name of Gloomba` put in as the text of `.kb-hud-picked` and
+  a `resize` fired, at A and B at 100% and 200% text: every line of that text (a range's rects) lies inside the picker's box
+  (`.kb-hud-pick`), that box lies inside the rail from side to side, and its first line and its last can each be scrolled
+  whole into the part of the rail above the pinned part.
 - "Posting as" (`.kb-hud-swap-label`) lies wholly inside the rail at A and B at 100% text, its `scrollWidth` no more
   than its `clientWidth`. At 200% the picker's accessible name is still "Posting as".
 - At A at 100% text the picker (`.kb-hud-select`) and the orbs (`.kb-hud-orbs`) are whole in the window and inside the
@@ -326,6 +327,10 @@ export function layQuadrant(houseKinds: number, cardKinds: number, width: number
 - On the thread at A and at B at 100% text, all sixteen reaction buttons are whole inside the picker's scrolling part
   and the window with nothing scrolled, on two rows, each at least 44 by 44.
 
+- At A and at B, at 100% and 200% text, no reaction's emoji (the button's own `span`) is wider than its button. At B at
+  200% text each group stands on two rows.
+- At A and at B at 100% text both axis words, "Excited" and "Low-key" (`.kb-picker-axis`), are whole inside the scrolling part
+  and the window with nothing scrolled, along with all sixteen.
 - On the thread, pressing React on post 42 at A and at B, at 100% and 200% text, opens the picker (a dialog named `React
   to …`) with `data-kb-place="sheet"`: its left edge is the rail's right edge, its right edge the window's, its foot the
   window's foot, and its top 4 or more from the window's top.
