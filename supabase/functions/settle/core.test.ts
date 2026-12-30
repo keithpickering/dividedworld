@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { MOST_RUN_MS, MOST_WINDOWS_PER_RUN, runSettlement } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
@@ -404,6 +405,7 @@ test('the Roster Report: after the windows, a due window with something to repor
   assert.equal(asked.length, 1);
   assert.equal(asked[0]!.duty, 'roster');
   assert.equal(asked[0]!.tier, 'light');
+  assert.equal(asked[0]!.maxTokens, CHATTER_TOKENS);
   assert.equal(asked[0]!.staff, BOSS);
   assert.equal(written.length, 1);
   assert.equal(written[0]!.window_end, W_END);
