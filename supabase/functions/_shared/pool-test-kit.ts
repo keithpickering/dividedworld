@@ -108,6 +108,8 @@ export interface World {
   recordRefusal?: boolean;
   /** What `bank_now` reports for the Boss. */
   bank?: number;
+  /** The kinds `held_back_kinds` reports; left out, the read fails with a database error, and null, there is no season for `standings_season` to give. */
+  heldBack?: string[] | null;
   /** `rule_request` refuses with this database error code (a refusal is a 4xx: 22023 or 23514). */
   ruleRefusal?: string;
   /** `rule_request` turns a fulfill into a confer for this reason (the guard refused the move). */
@@ -277,6 +279,10 @@ export function fakeDb(w: World = {}) {
         case 'mod_standing': return { office: 'mod', allowance: Math.max(0, (w.standing?.allowance ?? 0) - state.requests.filter((x) => x.staff === args.staff && (x.move as any)?.queued).length), order: null, beat: w.standing?.beat ?? [] } as T;
         case 'mod_group_context': return { conferred: w.conferred ?? [], characters: [] } as T;
         case 'bank_now': return Math.max(0, (w.bank ?? 3) - state.requests.filter((x) => x.staff === args.staff && (x.move as any)?.queued).length) as T;
+        case 'standings_season': return (w.heldBack === null ? null : 7) as T;
+        case 'held_back_kinds':
+          if (!w.heldBack) throw new DatabaseError('held_back_kinds: no', '55000', 400, 'no');
+          return w.heldBack as T;
         case 'rule_request': return ruleIt(args) as T;
         case 'record_staff_call': { if (w.recordRefusal) throw new DatabaseError('record_staff_call: refused', '55000', 400, 'nope'); state.callRecords.push({ cause_act: String(args.cause_act), duty: String(args.duty), staff: String(args.staff), record: args.record as any }); return { recorded: true, attempt: state.callRecords.length } as T; }
         case 'claim_pool_run': return (state.held ? null : 'run-0001') as T;
