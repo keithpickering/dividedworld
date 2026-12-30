@@ -75,6 +75,7 @@ export const CLAIM_SECONDS = WORKER_LIFE_MS / 1000;
 /**
  * Runs `run` as the job's only run (claim_job_run, supabase/migrations/0650_job_claims.sql), for a job whose work is not all claimed piece by piece: a schedule may start a run while another is going. A run that finds another does nothing and is no
  * heartbeat, and what is due waits for the next; or it does `beside`, the part that is safe beside another run and must not wait. A claim that cannot be let go lapses.
+ * On a project with no settings yet no job can be claimed (0880), so a run called there by hand is answered the same way.
  */
 export async function onlyRun(job: JobName, db: Db, run: () => Promise<Response>, beside?: () => Promise<Response>): Promise<Response> {
   const claim = crypto.randomUUID();

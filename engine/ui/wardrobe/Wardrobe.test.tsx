@@ -469,7 +469,7 @@ describe('the page', () => {
     open(fake);
     const group = await screen.findByRole('group', { name: 'Shown on posts' });
     await waitFor(() => expect(within(group).getAllByRole('checkbox').filter((b) => (b as HTMLInputElement).checked)).toHaveLength(2));
-    expect(screen.getByText('2 of 3 checked. A belt held shows on its own, and is not a choice.')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3 checked. A belt shows on its own while it is held, and is not a choice.')).toBeInTheDocument();
   });
 
   test('shown on posts: with only a belt there is no count, no list and no save button, and the words about belts stay', async () => {

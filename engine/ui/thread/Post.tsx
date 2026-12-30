@@ -516,7 +516,7 @@ const PostArticle = memo(function PostArticle({ act, person, own: author, layout
   /* A press that asks for a form sounds as the React button does (useLensCue), from the press itself: its open as it opens the Lens (Marks's `ask` effect toggles it after), its close as the same control, pressed again, closes the form it opened. */
   const lensStore = useLensStore();
   const lensCue = useLensCue();
-  /* The strip the ask opens on reports its Lens owner here while it is on the date row; the press is sounded as the store will toggle it (owner and card, `togglesShut`), and a post with no such strip (a folded one) sounds nothing, as nothing opens: that press is a known dead end, #1728. */
+  /* The strip the ask opens on reports its Lens owner here while it is on the date row or the fold bar; the press is sounded as the store will toggle it (owner and card, `togglesShut`), and with no such strip it sounds nothing, as nothing opens. */
   const askOwner = useRef<string | null>(null);
   const soundAsk = useCallback((kind: string): boolean => {
     if (askOwner.current === null) return false;

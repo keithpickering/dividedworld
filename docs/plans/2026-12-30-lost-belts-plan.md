@@ -19,7 +19,7 @@ Model: sonnet
 
 **Files:**
 
-- `supabase/migrations/0880_past_reigns.sql` (new; the next free number if main has taken it):
+- `supabase/migrations/0900_past_reigns.sql` (new; the next free number if main has taken it):
   - `reign_end(a trophy_awards) returns timestamptz`: the reign end, by the probe `belt_lineage` makes for its `ended`.
     Written with the settings `trophy_item` has (`stable security definer`, `search_path`, `plan_cache_mode`, `jit`).
     Revoked from public, anon and authenticated, as `trophy_item` is.
@@ -40,7 +40,7 @@ Model: sonnet
 - The existing tests that name a whole `TrophyItem` gain `ended`. In the database `held` is null for a trophy that is no
   belt; the page's `ShownTrophy` says false, as today.
 
-Boundary: supabase/migrations/0880_past_reigns.sql, engine/ui/data/fake.ts, engine/ui/data/api.ts, web/src/data/supabase.ts
+Boundary: supabase/migrations/0900_past_reigns.sql, engine/ui/data/fake.ts, engine/ui/data/api.ts, web/src/data/supabase.ts
 
 Spec:
 
@@ -73,7 +73,7 @@ In the backend (`web/src/data/supabase.ts`), `trophies` read from a stubbed `tro
 
 13. `ended` is passed on as the same text; null, or absent (an older database), is null.
 
-Acceptance: `supabase/tests/0880-past-reigns.acceptance.sql`, `supabase/tests/0880-past-reigns.holds.acceptance.sql`,
+Acceptance: `supabase/tests/0900-past-reigns.acceptance.sql`, `supabase/tests/0900-past-reigns.holds.acceptance.sql`,
 `engine/ui/data/past-reigns.acceptance.test.tsx`, `web/src/data/past-reigns-read.acceptance.test.tsx`
 
 ## Task 2. The case, the postbit and the wardrobe
