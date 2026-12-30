@@ -21,6 +21,7 @@
       "supabase/functions/staff/core.ts",
       "supabase/functions/staff/report.ts",
       "supabase/functions/chatter/core.ts",
+      "supabase/functions/summons/core.ts",
       "engine/system/judgment.ts",
       "engine/system/chatter.ts",
       "instances/divided-world/index.ts",

@@ -171,6 +171,9 @@ export const coolguy: Persona = {
   strictness: { visitHours: { least: 2, most: 2 }, bands: ['minor'] },
   // Short visits, four a day, in the hours players post: 17 UTC (noon Eastern) through 4 UTC (11pm Eastern). Drafts to tune.
   habits: { perDay: 4, minutes: { least: 10, most: 20 }, hours: [17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4] },
+  // How soon it answers a summons while online, in minutes (the summoned staff design, section 2).
+  pace: { least: 1, most: 2 },
+  ignores: 'Whoever you are sulking at: someone who was mean to you or sided against you in what you can see here, until somebody is nice to you.',
   // DRAFT for the owner: he can be bought, which suits him.
   weakness: { kind: 'bribe', price: 75 },
   voice: 'chat',

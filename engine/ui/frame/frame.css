@@ -928,6 +928,15 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 .kb-hud-avatar {
+  /* A button (AccountMenu.tsx) drawn as the picture it holds: the browser's own padding, face and ink are taken off. */
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  /* A link's ink on the glass, as the avatar's letter has always had. */
+  color: var(--kb-glass-pale);
+  text-align: center;
+  cursor: pointer;
   /* The ban stamp (glass/BanStamp.tsx) fills it, border to border. */
   position: relative;
   display: block;
@@ -1426,6 +1435,111 @@ button.kb-hud-secret:hover {
  */
 .kb-hud-make::after {
   background: var(--kb-glass-pane-solid);
+}
+
+/*
+ * The blank avatar (no character yet, or the characters not read): a plain figure in the avatar's frame, beside what the plate shows in its
+ * place. On the Main board the two stand side by side in the plate's column, which has no panel of its own here.
+ */
+.kb-hud-avatar--blank {
+  flex: none;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-hud-avatar--blank > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-plate-in:has(> .kb-hud-avatar--blank) {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-glass-space-m);
+}
+
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-avatar--blank ~ .kb-hud-failed {
+  min-width: 0;
+}
+
+/*
+ * The account menu (AccountMenu.tsx): a solid glass panel over the toasts (the HUD is above them), out of the HUD's flow, so it changes no
+ * height of it, and placed from the avatar's box by the component. It is as wide as its longest item and never wider than the window; taller
+ * than the room above the avatar, it scrolls. It opens and closes at once.
+ */
+.kb-account-pop {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(15rem, calc(100% - 16px));
+  max-width: calc(100% - 16px);
+  overflow-y: auto;
+  pointer-events: auto;
+  /* The glass's opaque ground, not a pane's fill: a theme's pane lets the page's words through, and this panel stands over them. */
+  background: var(--kb-glass-field);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+}
+
+.kb-account-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.kb-account-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-glass-space-s);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-l);
+  border: 0;
+  background: none;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  color: var(--kb-glass-text-hi);
+  cursor: pointer;
+}
+
+.kb-account-item:visited {
+  color: var(--kb-glass-text-hi);
+}
+
+.kb-account-item + .kb-account-item {
+  border-top-style: solid;
+  border-top-width: var(--kb-glass-line-edge);
+  border-top-color: var(--kb-glass-control-edge);
+}
+
+.kb-account-item[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* The panel cuts what reaches past it, so the ring is drawn inside the item. */
+.kb-account-pop .kb-account-item:focus-visible {
+  outline: var(--kb-glass-focus);
+  outline-offset: calc(-1 * var(--kb-glass-line-mark));
+}
+
+/* A sign-out's failure, under the menu: as wide as the menu, so it wraps and does not widen it. */
+.kb-account-refusal {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-l);
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
+  color: var(--kb-glass-over);
 }
 
 /*
@@ -2365,7 +2479,8 @@ button.kb-hud-secret:hover {
  * Not `grid-column-start` alone: the one-row place's end is `auto`, so the picker would span only the empty avatar column.
  */
 @media (max-width: 371px) {
-  :where(:root[data-kb-layout='phone']) .kb-hud-avatar {
+  /* The blank avatar has no picker to crowd, and is drawn at these widths too. */
+  :where(:root[data-kb-layout='phone']) .kb-hud-avatar:not(.kb-hud-avatar--blank) {
     display: none;
   }
 
@@ -2657,6 +2772,37 @@ button.kb-hud-secret:hover {
   grid-column: 1 / -1;
 }
 
+/*
+ * The blank avatar takes column 1, and Make a character or the failed words the rest of the same row, under the cluster's: its row is named,
+ * since the avatar's own (the controls') holds the cluster. The past-the-cap line, where there is one, moves a row down for it. Past 100%
+ * text the cluster is a row lower already (or, with no aura, in the first), and the two take the second row.
+ */
+:where(:root[data-kb-layout='phone']) .kb-hud-avatar--blank,
+:where(:root[data-kb-layout='phone']) .kb-hud-avatar--blank ~ :is(.kb-hud-make, .kb-hud-failed) {
+  grid-row: calc(var(--kb-hud-controls-row, 2) + 1);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-avatar--blank ~ :is(.kb-hud-make, .kb-hud-failed) {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
+/* Beside the avatar Make a character has less than the row: its own wide padding would leave its words none at 320px and 200% text. */
+:where(:root[data-kb-layout='phone']) .kb-hud-avatar--blank ~ .kb-hud-make {
+  justify-content: center;
+  padding-inline: var(--kb-glass-space-xs);
+  text-align: center;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud:has(.kb-hud-avatar--blank) .kb-hud-orbs-note {
+  grid-row: calc(var(--kb-hud-controls-row, 2) + 2);
+}
+
+:where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-avatar--blank,
+:where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-avatar--blank ~ :is(.kb-hud-make, .kb-hud-failed) {
+  grid-row: 2;
+}
+
 :where(:root[data-kb-layout='phone']) .kb-hud-aura {
   grid-column: 1 / -1;
   grid-row: 1;
@@ -2749,8 +2895,15 @@ button.kb-hud-secret:hover {
     border-radius: var(--kb-radius) var(--kb-radius) 0 0;
   }
 
-  /* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). */
+  /* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). The tagline
+     is hidden here (the front door keeps it: front-door.css), so the mark takes the name's row alone and the two share a middle: over two
+     rows, half the mark's spare height would go to the empty second one and leave the name at the top. */
+  .kb-masthead {
+    align-items: center;
+  }
+
   .kb-masthead::before {
+    grid-row: 1;
     width: var(--kb-logo-mark-size-phone);
     height: var(--kb-logo-mark-size-phone);
   }

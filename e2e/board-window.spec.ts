@@ -324,7 +324,7 @@ async function openWaitingThread(page: Page): Promise<void> {
   await page.getByRole('navigation', { name: 'Pages, top' }).getByRole('link', { name: 'Page 9' }).click();
   await expect(page.locator('#post-170')).toBeAttached();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
   await expect(page.locator('.kb-world')).toHaveCount(1);
   await page.evaluate(async () => {

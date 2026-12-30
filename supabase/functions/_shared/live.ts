@@ -1,5 +1,5 @@
 /**
- * The live messages of a written Act and of the cards it sprang: one list, sent by the act function after a player's write (act/core.ts) and by the chatter after a staff reply (chatter/core.ts).
+ * The live messages of a written Act and of the cards it sprang: one list, sent by the act function after a player's write (act/core.ts) and, after a staff reply, by the summons run (summons/core.ts) and the chatter's round (chatter/core.ts).
  * Each payload is the public projection the SQL function returned, never more.
  */
 import type { Broadcast } from './broadcast.ts';

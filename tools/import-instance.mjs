@@ -26,7 +26,7 @@
  * replica skipped would have scheduled it (supabase/migrations/0004_schedule.sql), and so is the
  * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post, post_kinds and landed, which triggers
  * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql, 0685_landed.sql), are held to the Acts by
- * play_post_drift() and landed_drift(), and a row either names refuses the import; post_quotes (0689_post_quotes.sql) is held to post_quotes_of the same way, and its `at` to its Act's time, as pool_answered.staff is to its turn's (0694_quotes_wait.sql). Each character's owner, whose agreement with
+ * play_post_drift() and landed_drift(), and a row either names refuses the import; post_quotes (0689_post_quotes.sql) is held to post_quotes_of the same way, and its `at` to its Act's time, as pool_answered.staff is to its turn's (0694_quotes_wait.sql); each persona_tags row (0800_staff_tags_wait.sql) is held to what its Act's words tag. Each summons_settled row (0830_seen.sql) is held to the Acts it was made from. Each character's owner, whose agreement with
  * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's, its first row is there, it has at most one open stay, and pound_stays_open (0555_pound_reads.sql) holds exactly the open ones. Any failure rolls all of it back.
  */
 import fs from 'node:fs';
@@ -187,16 +187,35 @@ async function load(db, dir, manifest) {
     )
     select count(*), string_agg(act::text, '; ') into n, named from differs;
     if n > 0 then raise exception 'post_quotes differs from what these posts quote: %: the export was edited after it was made, or the source never listed them (there, run write_post_quotes on each and export again)', named; end if;
+    -- persona_tags (0800) lists what was written from 48 hours before it arrived, so no Act is held to be in it; each row is held to what write_persona_tags would write of its Act, with the Act's thread and time.
+    with listed as (select distinct act from public.persona_tags), said as (
+      select a.id as act, t.tagged, a.thread, a.created_at as at
+      from listed l join public.acts a on a.id = l.act cross join lateral public.persona_tags_of(case when jsonb_typeof(a.payload -> 'body') = 'string' then a.payload ->> 'body' end) t
+        join public.characters c on c.id = t.tagged and c.staff_kind = 'persona'
+      where a.kind in ('post', 'spin')
+    ), differs as (
+      select coalesce(s.act, k.act) as act from said s full join public.persona_tags k on k.act = s.act and k.tagged = s.tagged and k.thread = s.thread and k.at = s.at
+      where s.act is null or k.act is null group by 1 order by 1 limit 5
+    )
+    select count(*), string_agg(act::text, '; ') into n, named from differs;
+    if n > 0 then raise exception 'persona_tags differs from what these posts tag: %: the export was edited after it was made', named; end if;
     -- Nor does a replica's write fire the triggers that set post_quotes.at and pool_answered.staff (0694), so each is held to what it is set from.
     select count(*), string_agg(act::text, '; ') into n, named from (select distinct k.act from public.post_quotes k join public.acts a on a.id = k.act where k.at is distinct from a.created_at order by 1 limit 5) d;
     if n > 0 then raise exception 'post_quotes.at is not the time of its Act: %: the export was edited after it was made', named; end if;
     select count(*), string_agg(reply::text, '; ') into n, named from (select p.reply from public.pool_answered p join public.pool_turns t on t.id = p.turn where p.staff is distinct from t.staff order by 1 limit 5) d;
     if n > 0 then raise exception 'pool_answered.staff is not its turn''s: %: the export was edited after it was made', named; end if;
+    -- summons_settled (0830) is written by the turn and the pass: each row is held to its Act's author, and to the answering post or the seen Act (its time, its persona, its kind, and for a pass the post it is on).
+    select count(*), string_agg(act::text, '; ') into n, named from (
+      select s.act from public.summons_settled s join public.acts a on a.id = s.act join public.acts b on b.id = s.by_act join public.characters c on c.id = b."character"
+      where s.author is distinct from a."character" or s.at is distinct from b.created_at or s.staff is distinct from c.staff or s.passed is distinct from (b.kind = 'seen') or (b.kind = 'seen' and b.target_act_id is distinct from s.act)
+      order by 1 limit 5) d;
+    if n > 0 then raise exception 'summons_settled differs from its Acts: %: the export was edited after it was made', named; end if;
   end $$;
   select schedule_settlement() where exists (select 1 from settings where key = 'settlementCron');
   select schedule_view_counts() where exists (select 1 from settings where key = 'viewCountCron');
   select schedule_meeting() where exists (select 1 from settings where key = 'meetingCron');
   select schedule_chatter() where exists (select 1 from settings where key = 'pool');
+  select schedule_summons() where exists (select 1 from settings where key = 'pool');
   select schedule_staff() where exists (select 1 from settings where key = 'modBots');
   select schedule_system_tick() where exists (select 1 from settings where key = 'systemEnabled');
   select schedule_card_writes();

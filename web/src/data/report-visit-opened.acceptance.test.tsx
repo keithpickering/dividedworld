@@ -1,6 +1,6 @@
 /**
- * Acceptance tests for docs/plans/2026-12-21-backfire-no-visit-plan.md, Task 3: the web client reads `visit_opened` onto the log's reports, from `log_page`'s sources and from the view
- * `my_reports`, which its select names.
+ * Acceptance tests for docs/plans/2026-12-21-backfire-no-visit-plan.md, Task 3: the web client reads `visit_opened` onto the log's reports from `log_page`'s
+ * sources.
  */
 import { describe, expect, it } from 'vitest';
 import type { ScreenSettings } from '../../../engine/ui/data/api.ts';
@@ -27,7 +27,7 @@ function harness(router: (url: URL) => unknown) {
   return { api, seen };
 }
 
-/** A row of `my_reports`, or of `log_page`'s `reports` source, with whatever `over` adds; the report's id orders the rows. */
+/** A row of `log_page`'s `reports` source, with whatever `over` adds; the report's id orders the rows. */
 const row = (n: number, over: Record<string, unknown>) => ({
   report: `r${n}`, character: '22222222-2222-4222-8222-222222222222', at: `2026-10-29T17:00:0${9 - n}+00:00`, post: '11111111-1111-4111-8111-111111111111', post_seq: 41,
   thread: '44444444-4444-4444-8444-444444444444', verdict: 'backfire', verdict_at: '2026-10-29T17:00:10+00:00', mod_name: 'The Clerk', refund: null, verdict_act: `v${n}`, ...over,
@@ -43,18 +43,5 @@ describe('whether a report\'s verdict opened a visit, in the web client', () => 
     const h = harness((url) => (url.pathname === `${REST}/rpc/log_page` ? { sources, shares: [], acts: [], states: [], people: [], threads: [], boards: [], standings: [], turns: [], season: null } : undefined));
     const page = await h.api.logPage(null);
     expect(opened(page.log.reports)).toStrictEqual(WANT);
-  });
-
-  it('reads it from the view my_reports', async () => {
-    const h = harness((url) => (url.pathname === `${REST}/my_reports` ? ROWS : url.pathname.startsWith(`${REST}/my_`) ? [] : undefined));
-    const log = await h.api.log();
-    expect(opened(log.reports)).toStrictEqual(WANT);
-  });
-
-  it('names visit_opened in its select of my_reports', async () => {
-    const h = harness((url) => (url.pathname.startsWith(`${REST}/my_`) ? [] : undefined));
-    await h.api.log();
-    const select = h.seen.find((u) => u.pathname === `${REST}/my_reports`)?.searchParams.get('select');
-    expect(select?.split(',')).toContain('visit_opened');
   });
 });

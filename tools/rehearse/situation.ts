@@ -41,7 +41,7 @@ export interface HeldMeeting {
   readonly payload: Readonly<Record<string, any>> | null;
   /** Why the meeting is not `ok`; null where it is. */
   readonly error: string | null;
-  /** The record the row closed with where apply_meeting was never called (fail_meeting's): a failed meeting's talk and trims. */
+  /** The record the row closed with where apply_meeting was never called (fail_meeting's): a failed meeting's parts and trims. */
   readonly closed?: Readonly<Record<string, any>>;
   /** Set where `runMeeting` threw: a fault of the run, not something the model's answers did. */
   readonly threw?: true;
@@ -191,8 +191,8 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
 
 const noFeed = (async () => new Response('', { status: 200 })) as unknown as typeof fetch;
 
-/** `talk` holds the staff talk before the Boss decides, as the trial does; the game's own meeting has none. No deadline is set here: `handler.ts` sets one on the models it builds, so a held meeting has only what its models have. */
-export async function playMeeting(o: { situation: Situation; facts: BoardFacts; instance: Instance; models: Models; boss?: string; talk?: { readonly rng: () => number } }): Promise<HeldMeeting> {
+/** No deadline is set here: `handler.ts` sets one on the models it builds, so a held meeting has only what its models have. */
+export async function playMeeting(o: { situation: Situation; facts: BoardFacts; instance: Instance; models: Models; boss?: string }): Promise<HeldMeeting> {
   const stand = standIn(o);
   const held = (status: string, error: string | null): HeldMeeting => {
     const closed = stand.closed();
@@ -200,7 +200,7 @@ export async function playMeeting(o: { situation: Situation; facts: BoardFacts; 
   };
   try {
     const at = Date.parse(o.situation.slot);
-    const outcome = await runMeeting(stand.db, o.models, o.instance, o.situation.slot, () => at, noFeed, {}, o.models, o.talk ? { talk: o.talk } : {});
+    const outcome = await runMeeting(stand.db, o.models, o.instance, o.situation.slot, () => at, noFeed, {}, o.models);
     return held(outcome.status, outcome.status === 'ok' ? null : 'error' in outcome ? outcome.error : `the meeting closed ${outcome.status}`);
   } catch (e) {
     return { ...held('failed', e instanceof Error ? e.message : String(e)), threw: true };

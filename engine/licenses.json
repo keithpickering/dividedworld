@@ -29,6 +29,23 @@
   },
   {
     "files": [
+      "ui/postbit/art/warn-gel-empty.svg",
+      "ui/postbit/art/warn-gel-full.svg",
+      "ui/postbit/art/warn-gel-burst.svg",
+      "ui/postbit/art/warn-flat-empty.svg",
+      "ui/postbit/art/warn-flat-full.svg",
+      "ui/postbit/art/warn-flat-burst.svg",
+      "ui/postbit/art/warn-pixel-empty.svg",
+      "ui/postbit/art/warn-pixel-full.svg",
+      "ui/postbit/art/warn-pixel-burst.svg"
+    ],
+    "maker": "KayfaBB",
+    "terms": "layer",
+    "work": "Warn thermometer",
+    "note": "The warn meter's pictures in the three bar styles, written by docs/research/2026-12-29-warn-thermometer/draw.mjs, the pixel ones from the owner's own sprites (docs/plans/2026-12-29-warn-thermometer-design.md)."
+  },
+  {
+    "files": [
       "ui/postbit/test-cup.png"
     ],
     "maker": "KayfaBB",

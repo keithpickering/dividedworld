@@ -209,7 +209,7 @@ export async function lookAs(deck, example) {
     await waitFor(deck, tick, 'window.__deckLooking.done || window.__deckLooking.error', `the look ${look} asked for`, 8);
     const error = await deck.cam.evaluate('window.__deckLooking.error');
     if (error) throw new Error(error);
-    /* The page marks the theme as it swaps the one link's href: the sheet is in when the link's own is the one asked for. */
+    /* The page marks the theme once its sheet is in, or at once for a page's first theme: the sheet is in when the link's own is the one asked for. */
     await waitFor(deck, tick, `((l) => document.documentElement.getAttribute('data-kb-theme') === ${say(look)}${mode ? ` && document.documentElement.getAttribute('data-kb-mode') === ${say(mode)}` : ''} && l !== null && l.sheet !== null && l.sheet.href === l.href)(document.querySelector('link#kb-theme'))`, `the sheet of the look ${look} on the page`, 8);
     for (let i = 0; i < 0.5 * FPS; i++) await tick();
   });

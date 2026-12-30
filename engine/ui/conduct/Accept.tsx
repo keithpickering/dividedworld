@@ -6,11 +6,13 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
-import { LOST_ANSWER } from '../data/api.ts';
+import { LOST_ANSWER, SIGN_OUT_FAILED } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import '../account/account.css';
 import './conduct.css';
+import { usePlayerIfAny } from '../player.tsx';
+import { useLanding } from '../account/landing.ts';
 import { ConductSections } from './Conduct.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
@@ -19,17 +21,22 @@ export function Accept() {
   const { api, ui } = useKayfa();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  /* Agreeing keeps the code on the screen until the board is ready; Sign out stays usable. */
+  const landing = useLanding();
+  const player = usePlayerIfAny();
   const page = useRef<HTMLDivElement>(null);
   /* The page's heading takes the focus on arrival: it is the lockup's own h1, so it is found in the page and made focusable here. */
   useEffect(() => { const heading = page.current?.querySelector<HTMLElement>('h1'); heading?.setAttribute('tabindex', '-1'); heading?.focus(); }, []);
 
   const agree = async () => {
-    if (busy) return;
+    if (busy || landing.busy) return;
     setBusy(true);
     setRefusal(null);
+    const landed = landing.press();
     try {
       const r = await api.acceptConduct(ui.conduct.version);
       if (!r.ok) setRefusal(r.error);
+      else landed();
       /* Accepted: the session is read again and the gate moves on; there is nothing more to do here. */
     } catch {
       setRefusal(LOST_ANSWER);
@@ -40,7 +47,8 @@ export function Accept() {
   const leave = async () => {
     if (busy) return;
     setBusy(true);
-    try { await api.signOut(); } finally { setBusy(false); }
+    setRefusal(null);
+    try { await api.signOut(); player?.dropArrival(); } catch { setRefusal(SIGN_OUT_FAILED); } finally { setBusy(false); }
   };
 
   return (
@@ -52,7 +60,7 @@ export function Accept() {
           <ConductSections />
           {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
           <ButtonRow>
-            <GlassButton type="button" kind="primary" busy={busy} onClick={() => void agree()}>I agree</GlassButton>
+            <GlassButton type="button" kind="primary" busy={busy || landing.busy} onClick={() => void agree()}>I agree</GlassButton>
             <GlassButton busy={busy} onClick={() => void leave()}>Sign out</GlassButton>
           </ButtonRow>
         </section>

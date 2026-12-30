@@ -16,7 +16,8 @@ const keyOf = (s: any) => (s.look === 'house' ? `house-${s.mode}` : s.look);
 
 describe('the run sheet', () => {
   test('the roster: the segments\' cards are every drawsEffect card of the instance plus glitter-bomb and feelin-glam, each once', () => {
-    const expected = [...new Set([...instance.cards.filter((c) => (c as any).drawsEffect).map((c) => c.key), 'glitter-bomb', 'feelin-glam'])];
+    /* Cut to Pieces is left out by name: the deck's film was planned before it. */
+    const expected = [...new Set([...instance.cards.filter((c) => (c as any).drawsEffect && c.key !== 'cut-to-pieces').map((c) => c.key), 'glitter-bomb', 'feelin-glam'])];
     const got = segments.map((s) => s.card as string);
     expect(segments.length, 'the sheet has segments').toBeGreaterThan(0);
     for (const card of expected) expect(got.includes(card), `the card ${card} has no segment`).toBe(true);

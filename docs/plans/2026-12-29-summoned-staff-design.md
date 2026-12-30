@@ -98,8 +98,9 @@ ONTOPIC 5.0"**. Everyone sees it.
 - It shows only where a persona passed, never where it answered, so it always means a snub. One eye names every persona that passed.
 - It stays if the persona answers the character later: the persona did see it, and did make them ask twice.
 - The summoner's log carries the same fact in plain words: "ONTOPIC 5.0 read your post and didn't answer."
-- It is the board's own small icon, not a card's tile, and is drawn in the board's gray. It is a button named by its words, with
-  the usual focus and target size, and its tip is the glass's tooltip. A post under a veil that hides its author shows none.
+- It is the board's own small icon, not a card's tile, and is drawn in the board's gray: a smooth outline with a solid round
+  pupil (the owner's choice on 2026-12-30, over a pixel drawing with a square one). It is a button named by its words, with the
+  usual focus and target size, and its tip is the glass's tooltip. A post under a veil that hides its author shows none.
 
 **A pass is an Act** (`seen`) by the persona on the post, with no place in the thread, as a visit is. So it is public, exported
 and never edited.

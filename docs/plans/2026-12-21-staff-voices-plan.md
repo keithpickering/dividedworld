@@ -99,7 +99,7 @@ PR: 2
 `repairChatter` call gives `wordsMost: persona.length?.most` where the persona has one; the pitch call is an opening
 post and keeps `repairPitch`'s bound), `supabase/functions/chatter/core.test.ts` (the builder's tests).
 
-Boundary: supabase/functions/chatter/core.ts, engine/system/chatter.ts, instances/divided-world/index.ts, supabase/functions/_shared/rpc.ts
+Boundary: supabase/functions/chatter/core.ts, supabase/functions/summons/core.ts, engine/system/chatter.ts, instances/divided-world/index.ts, supabase/functions/_shared/rpc.ts
 
 Spec: a round run through `runChatter` with a fake database and fake models, as
 `supabase/functions/chatter/pool-pitch.acceptance.test.ts` runs one, on a copy of Divided World's instance whose

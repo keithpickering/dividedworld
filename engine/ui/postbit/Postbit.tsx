@@ -1,6 +1,6 @@
 /**
  * What a post shows about the character who wrote it: its avatar, name, title, a 2003 member rank
- * with a row of pips, its group's bar under the name (a staff character's with its office title beside it), its posts, the month it joined, and the class its player made public, if any.
+ * with a row of pips, its group's bar under the name (a BANNED bar in its place while a ban holds, with a second bar under it: a staff character's office title, or the class its player made public), its posts, and the month it joined.
  *
  * Everything here is public. The rank comes from the season standing (the exact number is on the
  * profile) and the instance's ranks; the pips from the character's pip style. "Joined" is the month
@@ -23,7 +23,7 @@ import { monthYear, shortDate } from './dates.ts';
 import { Link } from '../router.tsx';
 import type { Statement } from './reveals.ts';
 import { Outfit, slotShape } from '../gear/Outfit.tsx';
-import { GroupBar } from './GroupBar.tsx';
+import { BannedBar, ClassBar, GroupBar } from './GroupBar.tsx';
 import { StaffBadge, showsStaffBadge } from './StaffBadge.tsx';
 import { WarnMeter } from './WarnMeter.tsx';
 import { TrophyBadge, heldBelts, postbitTrophies } from './Trophy.tsx';
@@ -113,7 +113,7 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
   /** The character's own marks (its live plays beyond a post), drawn under its name: the thread hands them in. */
   readonly marks?: ReactNode;
 }) {
-  const { api, instance, ui, settings } = useKayfa();
+  const { instance, ui, settings } = useKayfa();
   const { character: c } = person;
   /* The look of the group it is in; a key the settings do not list (an answer older than groups) draws no bar rather than a wrong one. */
   const group = settings.groups.find((g) => g.key === c.group);
@@ -126,10 +126,14 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
   const counts = layout === 'side' && !narrow;
   const index = rankIndex(instance.ranks, person.standing);
   const rank = instance.ranks[index]?.name ?? '';
-  const className = (key: string | undefined) => (key === undefined ? undefined : instance.classes.find((k) => k.key === key)?.name ?? key);
+  /* The class its player made public. Only a scored character has one, and only a staff character has an office's bar, so a postbit holds two bars at most. */
+  const shown = scored ? person.revealed?.class : undefined;
   const joined = monthYear(c.joined);
-  /* A ban holds while its time is in the future (characters_public.banned_until): the page read it, and the title line says so for as long as the page is open. */
-  const banned = c.bannedUntil !== undefined && Date.parse(c.bannedUntil) > api.now();
+  /* A ban holds while its time is in the future (characters_public.banned_until), and goes by itself at its time. */
+  const banned = useAhead(c.bannedUntil);
+  /* A full bar's ban empties the bar as it lands, so the burst stands for it while it runs. Points gathered since are the truth about the new bar, and are drawn instead. */
+  const barFull = useAhead(c.barFullUntil);
+  const points = c.warnPoints ?? 0;
   /* A lockout from this thread holds while its time is in the future (`thread_page`'s locked_until), and goes by itself at its time. */
   const locked = useAhead(c.lockedUntil);
   /* The side layout shows the chosen trophies and any belt under the rank; the stacked band and a phone show a held belt only, beside the name. */
@@ -143,14 +147,13 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
       <Avatar character={c} layout={shape} />
       <div className="kb-postbit-text">
         <span className="kb-postbit-name">{link ? <Link to={`/c/${encodeURIComponent(c.id)}`}>{c.name}</Link> : c.name}{belts.length > 0 && <span className="kb-postbit-belts">{belts.map((t) => <TrophyBadge key={t.award} trophy={t} />)}</span>}</span>
-        {/* The group's bar under the name; a staff character's has its office bar under it. */}
-        {!standIn && (group || showsStaffBadge(c)) && <span className="kb-postbit-group">{group && <GroupBar look={group} art={ui.bars?.art?.[group.key]} smooth={ui.bars?.smooth?.[group.key]} />}<StaffBadge character={c} /></span>}
+        {/* The group's bar under the name, or the BANNED bar in its place while a ban holds; under it a staff character's office bar or the class its player made public. */}
+        {!standIn && (banned || group || showsStaffBadge(c) || shown !== undefined) && <span className="kb-postbit-group">{banned ? <BannedBar until={shortDate(c.bannedUntil!)} /> : group && <GroupBar look={group} art={ui.bars?.art?.[group.key]} smooth={ui.bars?.smooth?.[group.key]} />}<StaffBadge character={c} />{shown !== undefined && <ClassBar cls={shown} name={instance.classes.find((k) => k.key === shown)?.name ?? shown} color={ui.glass.classes[shown]?.fill} />}</span>}
         {marks && <span className="kb-postbit-marks">{marks}</span>}
-        {(c.title || banned || locked) && (
+        {(c.title || locked) && (
           <span className="kb-postbit-title kb-small kb-muted">
             {c.title}
-            {banned && <>{c.title && ' '}<strong className="kb-postbit-banned">BANNED<span className="kb-visually-hidden"> until {shortDate(c.bannedUntil!)}</span></strong></>}
-            {locked && <>{(c.title || banned) && ' '}<strong className="kb-postbit-locked">LOCKED OUT <span>until {shortDate(c.lockedUntil!)}</span></strong></>}
+            {locked && <>{c.title && ' '}<strong className="kb-postbit-locked">LOCKED OUT <span>until {shortDate(c.lockedUntil!)}</span></strong></>}
           </span>
         )}
         {/* A staff character, and the stand-in, are not scored: no rank, no pips, and no class to reveal. */}
@@ -161,16 +164,11 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
           </span>
         )}
         {shelf.length > 0 && <span className="kb-postbit-trophies">{shelf.map((t) => <TrophyBadge key={t.award} trophy={t} />)}</span>}
-        {c.warnPoints !== undefined && c.warnPoints > 0 && scored && <WarnMeter points={c.warnPoints} size={instance.settings.warnBar.size} />}
+        {scored && (points > 0 || barFull) && <WarnMeter points={points} size={instance.settings.warnBar.size} full={points <= 0} />}
         {counts && (
           <span className="kb-postbit-counts kb-small kb-muted">
             <span>Posts: {person.posts}</span>
             {joined && <span>Joined {joined}</span>}
-          </span>
-        )}
-        {scored && person.revealed && (
-          <span className="kb-postbit-class kb-small">
-            <span>Revealed: {className(person.revealed.class)} ({shortDate(person.revealed.at)})</span>
           </span>
         )}
       </div>

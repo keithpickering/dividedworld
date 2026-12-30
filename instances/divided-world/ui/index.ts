@@ -353,7 +353,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   glass,
   cards: cardsUi,
   /* The row's layers, outermost first (the fold is outside all of them): each task that adds a card that covers or fills the row adds its key here. */
-  rowOrder: Object.freeze(['tune-it-out', 'its-curtains', 'hot-box', 'adflock']),
+  rowOrder: Object.freeze(['tune-it-out', 'its-curtains', 'cut-to-pieces', 'hot-box', 'adflock']),
   packs: packsUi,
   /* The secret emoji pool's pictures (ui/secret-emoji/); empty until the owner adds one with `npm run secret-emoji`. */
   secretEmoji: secretEmojiUi,

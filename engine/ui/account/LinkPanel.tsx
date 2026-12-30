@@ -1,19 +1,30 @@
 /**
- * The emailed link's panel, where Sign in and Register hold the form while a link is in hand. Opening a page never spends the
- * link (a mail scanner opens links, too): only the press does. Each state is one sentence in a status region that takes focus when
- * it stands, so a screen reader hears what changed; the way out of each is a button on the panel (the design, section 3).
+ * The emailed link's panel, where Sign in and Register hold the form while a link is in hand. Opening a page never spends the link for a
+ * mail scanner, which is not the browser that asked for the code: there, and anywhere else with no note (asked.ts), only a press does.
+ * In the browser that asked, signed out, the panel uses the link by itself, once, when the page is on show, and goes on where the address
+ * it signed in is the note's (docs/plans/2026-12-29-one-move-in-design.md, section 4). Each state is one sentence in a status region that
+ * takes focus when it stands, so a screen reader hears what changed; the way out of each is a button on the panel, which a sign-in the
+ * panel made itself gains after LOAD_LIMIT_MS with no answer.
  *
  * The panel does not leave the screen: it asks the screen to set the link aside (`onAside`, which shows the form, or lets the
  * screen's own move on to `next` run) or to show the form with the server's refusal (`onRefused`).
+ *
+ * The press holds the arrival (player.tsx, holdArrival), so the page stays signed out around the "You are signed in as …" notice while
+ * the board is read behind it; Continue releases it, and stays busy on the notice until the board is shown.
  */
 import { useEffect, useRef, useState } from 'react';
+import { LOAD_LIMIT_MS } from '../ahead.ts';
 import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { usePlayerIfAny } from '../player.tsx';
 import { useLocation } from '../router.tsx';
+import { askedFor, deviceStorage, forgetAsked, sameAddress } from './asked.ts';
+import { addressSignedIn } from './WhoseSignIn.tsx';
+import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
-import { setWhy, useSession } from './session.ts';
+import { answeredLate, clearUnchecked, setUnchecked, setWhy, useSession } from './session.ts';
 
 type Props = {
   readonly tokenHash: string;
@@ -25,16 +36,26 @@ type Props = {
   /** Auth refused the link because the login is barred: the screen shows the bar, plainly, as it does after a code. */
   readonly onBarred: (bar: { readonly until: string | null | undefined }) => void;
 };
-type Phase = 'ready' | 'done';
+/** `auto`: the panel presses for itself, in the browser that asked for the code. */
+type Phase = 'auto' | 'ready' | 'done';
 
 export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, onRefused, onBarred }: Props) {
   const { api } = useKayfa();
   const session = useSession();
   const hand = useLinkHand();
   const markPressed = (pressed: boolean) => hand?.setPressed(pressed);
-  /* Whether a session was here before the press: it says who the link would sign out. Read once, as the panel stands. */
-  const [wasSignedIn] = useState(() => session?.signedIn === true);
-  const [phase, setPhase] = useState<Phase>(signedIn ? 'done' : 'ready');
+  /* Whether a session was here before the press: it says who the link would sign out. Read as the panel stands, and again as it would press for itself. */
+  const [wasSignedIn, setWasSignedIn] = useState(() => session?.signedIn === true);
+  const [phase, setPhase] = useState<Phase>(() => (signedIn ? 'done' : session?.signedIn !== true && askedFor(deviceStorage(), api.now()) !== null ? 'auto' : 'ready'));
+  /* The address this browser asked for, read again as the panel presses for itself; none where the player presses. */
+  const asked = useRef<string | null>(null);
+  /* The panel's own press has had no answer for LOAD_LIMIT_MS. */
+  const [slow, setSlow] = useState(false);
+  /* The session as it is now: a press made by the panel goes on after its awaits. */
+  const latest = useRef(session);
+  latest.current = session;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [address, setAddress] = useState<string | null>(null);
   /* The address could not be read: the states then say their sentence without it. */
   const [unread, setUnread] = useState(false);
@@ -43,6 +64,28 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   /* A sign-out that did not work: said in the alert, with the address the browser is still signed in as. */
   const [stillIn, setStillIn] = useState(false);
   const { path } = useLocation();
+  const player = usePlayerIfAny();
+  const playerNow = useRef(player);
+  playerNow.current = player;
+  const landing = useLanding();
+  const landed = useRef<() => void>(() => {});
+  const release = useRef<(() => void) | null>(null);
+  const free = () => { release.current?.(); release.current = null; };
+  /* Leaving the panel lets the arrival go on. */
+  useEffect(() => free, []); // eslint-disable-line react-hooks/exhaustive-deps -- once: `free` reads a ref
+  /* Continue was pressed with the page still signed out: the notice stands until the board is shown, or the arrival is dropped. */
+  const [continuing, setContinuing] = useState(false);
+  useEffect(() => { if (continuing && !landing.busy) onAside(); }, [continuing, landing.busy]); // eslint-disable-line react-hooks/exhaustive-deps -- only the end of the wait sets the link aside
+  const proceed = () => {
+    if (continuing) return;
+    /* Read before the release: a session taken already (a switch from a signed-in account) moves on as it always did. */
+    const taken = latest.current !== null && latest.current.account !== null;
+    clearUnchecked();
+    free();
+    if (taken) { onAside(); return; }
+    landed.current();
+    setContinuing(true);
+  };
   const lead = useRef<HTMLParagraphElement>(null);
 
   /* The address a session is signed in as is read from the backend, for the one who holds it. */
@@ -54,30 +97,84 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
 
   /* Focus follows each state: the first sentence, once there are words in it. */
   const waiting = address === null && !unread;
-  const stateKey = phase === 'done' ? (waiting ? 'pending' : 'done') : wasSignedIn ? (waiting ? 'pending' : 'already') : 'ready';
+  const stateKey = phase === 'auto' ? 'auto' : phase === 'done' ? (waiting ? 'pending' : 'done') : wasSignedIn ? (waiting ? 'pending' : 'already') : 'ready';
   useEffect(() => { if (stateKey !== 'pending') lead.current?.focus(); }, [stateKey]);
 
   const press = async () => {
-    if (busy) return;
+    if (busy || continuing) return;
     setBusy(true);
     setLost(false);
+    /* The gate compares the address where the session takes this panel away first (WhoseSignIn.tsx). */
+    if (asked.current !== null) setUnchecked(asked.current);
     /* Marked before the answer: it changes the session, and the screen may start afresh before this function resumes. */
     markPressed(true);
+    free();
+    release.current = player?.holdArrival() ?? null;
+    landed.current = landing.press();
+    const limit = phase === 'auto' ? setTimeout(() => setSlow(true), LOAD_LIMIT_MS) : undefined;
     try {
       const r = await api.verifyLink(tokenHash);
-      if (!r.ok) { markPressed(false); onRefused(r.error); return; }
-      if (r.value.barred) { markPressed(false); onBarred(r.value.barred); return; }
-      if (!r.value.account) { markPressed(false); setWhy(r.value.why ?? null); onAside(); return; }
-      setAddress(null);
-      setUnread(false);
+      clearTimeout(limit);
+      if (r.ok && !r.value.barred) forgetAsked(deviceStorage());
+      if (!r.ok || r.value.barred) clearUnchecked();
+      else if (!r.value.account) setWhy(r.value.why ?? null);
+      /* The player took the way out, or the screen started afresh: what is here now is not this press's to change. */
+      if (!mounted.current) {
+        if (r.ok && !r.value.barred && asked.current !== null) answeredLate(asked.current, await addressSignedIn(api));
+        return;
+      }
+      if (!r.ok) { free(); markPressed(false); onRefused(r.error); return; }
+      if (r.value.barred) { free(); markPressed(false); onBarred(r.value.barred); return; }
+      if (!r.value.account) { free(); markPressed(false); onAside(); return; }
+      let read: string | null = null;
+      if (asked.current !== null) {
+        read = await addressSignedIn(api);
+        if (!mounted.current) return;
+        if (read !== null && sameAddress(read, asked.current)) { proceed(); return; }
+      }
+      setAddress(read);
+      setUnread(asked.current !== null && read === null);
       setPhase('done');
     } catch {
+      clearTimeout(limit);
+      if (!mounted.current) return;
+      free();
       markPressed(false);
       setLost(true);
+      setPhase('ready');
     } finally {
       setBusy(false);
     }
   };
+
+  /*
+   * The panel's own press: once for its life, on a page on show (one a browser opens ahead of time is not). It is made a tick after the
+   * effect, so StrictMode's first run, cleaned up at once, neither spends the link nor has the hold its press takes let go.
+   */
+  const pressNow = useRef(press);
+  pressNow.current = press;
+  const began = useRef(false);
+  useEffect(() => {
+    if (phase !== 'auto' || began.current) return;
+    let tick: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      if (document.visibilityState !== 'visible') return;
+      clearTimeout(tick);
+      tick = setTimeout(() => {
+        began.current = true;
+        document.removeEventListener('visibilitychange', start);
+        /* Another tab may have signed in while this one was not looked at (taken already, or still arriving): the link would sign that account out, so it asks as it does in any signed-in browser. */
+        if (latest.current?.signedIn || playerNow.current?.heard?.signedIn) { setWasSignedIn(true); setPhase('ready'); return; }
+        /* Read again: another tab may have asked for another address. */
+        asked.current = askedFor(deviceStorage(), api.now());
+        if (asked.current === null) setPhase('ready');
+        else void pressNow.current();
+      }, 0);
+    };
+    document.addEventListener('visibilitychange', start);
+    start();
+    return () => { clearTimeout(tick); document.removeEventListener('visibilitychange', start); };
+  }, [api, phase]);
   const signOut = async () => {
     /* The hand is cleared first: signing out changes the account, the screen may start afresh before this call answers, and it must not start in the signed-in phase of a link whose session is gone. The screen's own link is set aside after, so its move on to `next` does not run while the account is still there. */
     hand?.hold(null, '');
@@ -91,34 +188,39 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       setStillIn(true);
       return;
     }
+    player?.dropArrival();
+    clearUnchecked();
+    free();
     onAside();
   };
 
-  const names = phase === 'done'
+  const names = phase === 'auto' ? 'Signing you in…' : phase === 'done'
     ? (address !== null ? `You are signed in as ${address}.` : unread ? 'You are signed in.' : '')
     : wasSignedIn
       ? (address !== null ? `This browser is signed in as ${address}. Using the link signs that account out.` : unread ? 'This browser is already signed in. Using the link signs that account out.' : '')
       : registering ? 'This link signs you in, and finishes signing you up if you are new. It works once.' : 'This link signs you in. It works once.';
 
   return (
-    <div aria-busy={busy}>
+    <div aria-busy={phase !== 'auto' && busy}>
       <p role="status" ref={lead} tabIndex={-1} className="kb-acct-lead">{names}</p>
       {lost && <RefusalLine className="kb-acct-refusal">{LOST_ANSWER}</RefusalLine>}
       {/* refusal-line: the screen's own sentence, never server text */}
       {stillIn && <p role="alert" className="kb-acct-refusal">{address !== null ? `Signing out did not work. You are still signed in as ${address}.` : 'Signing out did not work. You are still signed in.'}</p>}
-      {phase === 'done' ? (
+      {phase === 'auto' ? (
+        slow && !continuing && <ButtonRow><GlassButton onClick={onAside}>Use a code instead</GlassButton></ButtonRow>
+      ) : phase === 'done' ? (
         <ButtonRow>
-          <GlassButton kind="primary" onClick={onAside}>Continue</GlassButton>
+          <GlassButton kind="primary" busy={continuing} onClick={proceed}>Continue</GlassButton>
           <GlassButton onClick={() => void signOut()}>Not you? Sign out</GlassButton>
         </ButtonRow>
       ) : wasSignedIn ? (
         <ButtonRow>
-          <GlassButton kind="primary" busy={busy} onClick={() => void press()}>{lost ? 'Try again' : 'Sign in with the link'}</GlassButton>
+          <GlassButton kind="primary" busy={busy || continuing} onClick={() => void press()}>{lost ? 'Try again' : 'Sign in with the link'}</GlassButton>
           <GlassButton onClick={onAside}>Stay signed in</GlassButton>
         </ButtonRow>
       ) : (
         <ButtonRow>
-          <GlassButton kind="primary" busy={busy} onClick={() => void press()}>{lost ? 'Try again' : 'Sign in'}</GlassButton>
+          <GlassButton kind="primary" busy={busy || continuing} onClick={() => void press()}>{lost ? 'Try again' : 'Sign in'}</GlassButton>
           <GlassButton onClick={onAside}>Use a code instead</GlassButton>
         </ButtonRow>
       )}

@@ -3,3 +3,6 @@
 [data-dw-still] *, [data-dw-still] *:not([data-dw-still-before])::before, [data-dw-still] *:not([data-dw-still-after])::after { animation: none !important; }
 [data-dw-still] [data-dw-still-before]::before { animation-play-state: paused !important; animation-delay: var(--dw-still-before) !important; }
 [data-dw-still] [data-dw-still-after]::after { animation-play-state: paused !important; animation-delay: var(--dw-still-after) !important; }
+
+/* A thread's row is a grid whose cells stand on a ground of their own. Any other, an ORIGIN box's, stands on its frame's, which is outside the row, so its copy is given it: a piece would be clear. */
+[data-dw-still] > * > * > [data-kb-post-row]:not(.kb-act-grid) { background: var(--kb-post-bg); }

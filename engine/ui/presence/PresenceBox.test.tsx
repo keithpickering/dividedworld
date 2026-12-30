@@ -250,6 +250,38 @@ describe('the presence box', () => {
       expect(names).not.toContain('Boris');
     });
 
+    /** Mabel in session, never having posted in the thread; a player's post an hour old (or `ago`) whose words are written from her id. `listed` answers who the thread's box names. */
+    async function tagged(body: (mabel: string) => string, ago = 3_600_000) {
+      const w = inSession();
+      const { fake, seeded } = w;
+      const player = fake.seed.character(fake.seed.account('tagger'), 'Tagger', 'face');
+      fake.seed.post(seeded.thread, player, body(`@[Mabel](${w.mabel})`), { at: fake.clock.now() - ago });
+      const listed = async () => (await fake.presenceBox({ kind: 'thread', thread: seeded.thread })).names.map((n) => n.name);
+      return { ...w, player, listed };
+    }
+
+    test('a thread and its board list her where a player\'s tag waits, though she has never posted there', async () => {
+      const { listed, fake, seeded } = await tagged((m) => `[url=https://example.com]Ask ${m}[/url]`);
+      expect(await listed()).toContain('Mabel');
+      const board = (await fake.thread(seeded.thread))!.board;
+      expect((await fake.presenceBox({ kind: 'board', board })).names.map((n) => n.name)).toContain('Mabel');
+    });
+
+    test('a tag inside a quote, code or noparse lists nobody, nor does one older than the wait', async () => {
+      for (const body of [(m: string) => `[quote]${m}[/quote] no`, (m: string) => `[code]${m}[/code]`, (m: string) => `[noparse]${m}[/noparse]`]) {
+        expect(await (await tagged(body)).listed()).not.toContain('Mabel');
+        cleanup();
+      }
+      expect(await (await tagged((m) => m, 49 * 3_600_000)).listed()).not.toContain('Mabel');
+    });
+
+    test('a thread does not list her once a later turn of hers answered the tag', async () => {
+      const { listed, fake, seeded, mabel } = await tagged((m) => m, 2 * 3_600_000);
+      fake.seed.staffPost(mabel, seeded.thread, 'Yes?', { at: fake.clock.now() - 90 * 60_000 });
+      /* Her post is older than the window and than the session, so only a waiting tag could list her. */
+      expect(await listed()).not.toContain('Mabel');
+    });
+
     test('a Boss and a Mod in session are listed on the index too', async () => {
       const { fake, show } = inSession();
       fake.seed.staff('boss-a', 'Chief', 'boss');

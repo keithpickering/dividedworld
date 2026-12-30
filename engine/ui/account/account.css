@@ -11,6 +11,26 @@
  */
 /* world: glass */
 
+/* The question a sign-out asks (sign-out.tsx), opened from Settings and from the HUD. */
+.kb-sign-out {
+  width: min(100%, 560px);
+}
+
+.kb-sign-out-body,
+.kb-sign-out-said {
+  display: grid;
+  gap: var(--kb-glass-space-m);
+}
+
+.kb-sign-out-body {
+  margin-top: var(--kb-glass-space-m);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-sign-out-body p {
+  margin: 0;
+}
+
 .kb-acct {
   min-width: 0;
   padding-top: var(--kb-glass-space-l);

@@ -391,11 +391,23 @@ export function localKindsOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
 /** A live play of a `veil: 'totals'` card on a post: who cast it, and when its totals show again. */
 export interface BlindPlay { readonly play: Id; readonly caster: Id | null; readonly ends: string }
 
+/** Whether a play is a veil of this kind in force on its post now: standing, ended by nothing, its end still ahead. */
+const veilsNow = (p: CardPlay, kind: 'author' | 'totals', cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): boolean =>
+  standing(p) && !p.reversed && !p.opened && !p.cut && !p.gone && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === kind);
+
 /** The plays on a post that hide its reaction totals now: a `totals` veil, in force, whose end is still ahead. */
 export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): readonly BlindPlay[] {
   return plays
-    .filter((p) => standing(p) && !p.reversed && !p.opened && !p.cut && !p.gone && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'totals'))
+    .filter((p) => veilsNow(p, 'totals', cards, now))
     .map((p) => ({ play: p.id, caster: p.caster, ends: p.ends! }));
+}
+
+/**
+ * Whether a play that hides a post's author (`veil: 'author'`) is in force on it now: what `blindPlaysOf` asks of a totals veil. What may not be said of a post while its author is hidden, such as
+ * who passed over it (thread/seen.tsx), is not drawn while this holds; a play still landing counts from the moment it is heard.
+ */
+export function authorVeiled(plays: readonly CardPlay[], cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): boolean {
+  return plays.some((p) => veilsNow(p, 'author', cards, now));
 }
 
 /**
@@ -1167,5 +1179,5 @@ export async function readAbove(api: KayfaApi, plays: Plays, characters: readonl
  * default case draws the words in `PostEffects`) and the ORIGIN box both ask `holdsEffects`, so the kinds that wear an
  * effect, and so carry marks, are one list.
  */
-const WITHOUT_EFFECTS: ReadonlySet<ActKind> = new Set<ActKind>(['card', 'unmask', 'announce', 'tally', 'reveal', 'move', 'move_end', 'move_keep', 'set', 'take_back', 'spring', 'update', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift', 'give_up', 'reclaim', 'placement']);
+const WITHOUT_EFFECTS: ReadonlySet<ActKind> = new Set<ActKind>(['card', 'unmask', 'announce', 'tally', 'reveal', 'move', 'move_end', 'move_keep', 'set', 'take_back', 'spring', 'update', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift', 'give_up', 'reclaim', 'placement', 'seen']);
 export const holdsEffects = (kind: ActKind): boolean => !WITHOUT_EFFECTS.has(kind);

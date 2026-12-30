@@ -170,6 +170,8 @@ export const fangame: Persona = {
   strictness: { visitHours: { least: 2, most: 12 }, bands: ['minor'] },
   // The habits plan (docs/plans/2026-11-22-divided-world-habits-plan.md): a nervous hobbyist who peeks in at lunch and vanishes into late-night Game Maker sessions; hours are UTC (17 is lunch Eastern, 0 to 4 is 7pm to midnight).
   habits: { perDay: 4, minutes: { least: 15, most: 40 }, hours: [17, 0, 1, 2, 3, 4] },
+  // How soon it answers a summons while online, in minutes (the summoned staff design, section 2).
+  pace: { least: 0, most: 1 },
   weakness: {
     kind: 'quiz',
     // DRAFT for the owner: the question the Mod asks of a post when it writes this visit's quiz question.

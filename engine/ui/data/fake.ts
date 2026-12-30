@@ -51,13 +51,13 @@ import { JOBS, type JobRow } from '../../rules/jobs.ts';
 import { TIP_KEYS, TOUR_KEYS } from '../tips/keys.ts';
 import { outerQuotes, quotedActs, visibleText } from '../../bbcode/visible.ts';
 import { forgedList, forgedSet, holds, quoteHeld, quoteSource } from '../../bbcode/quoted.ts';
-import { mentionIds, parse } from '../../bbcode/parse.ts';
+import { mentionIds, parse, type BbNode } from '../../bbcode/parse.ts';
 import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
 import { concealQuotes } from '../../bbcode/conceal.ts';
 import { pageOf } from '../thread/pages.ts';
 import { PROFILE_ROWS, RECORD_PAGE, type RecordKind } from '../profile/record.ts';
 import { actsFollowed, actsNamed } from '../log/lines.ts';
-import { micros, newestLines, readLogPageNow, type LedgerRow, type LogRange, type LogRead, type ShareRow } from './log-page.ts';
+import { micros, newestLines, type LedgerRow, type LogRead, type ShareRow } from './log-page.ts';
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
@@ -65,7 +65,7 @@ import type {
   Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, RewindMoment, PageOrigin,
   BarState, LetterRow, Placement, PoundCursor, PoundPage, PoundRow, Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
-  Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
+  Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage, Seen,
   SurfaceActs, SurfaceNow, SurfaceThen, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, TrophySprite, WardrobeItem,
   KindCount, KindPage, PostPlaysRead, PostHit, ThreadHit, SearchCursor, SearchPage, SearchQuery, SearchSort, Suggestions,
@@ -363,6 +363,8 @@ export interface Seed {
    * with `charges` (default one minor breach of Rule 2) and a `challenge`. A quiz's `answer` is the fake's alone, never carried to a reader.
    */
   visit(mod: Id, post: Id, options?: { at?: number; endsInMs?: number; line?: string; charges?: readonly SeedCharge[]; challenge?: SeedChallenge }): Id;
+  /** A staff persona passes over a player's post or a spin's opening Act, as `pass_summons` writes it (0830): a `seen` Act, which takes no number in the thread. */
+  seen(persona: Id, post: Id, options?: { at?: number; live?: boolean }): Id;
   /**
    * A request a staff member ruled on (`staff_requests`, 0424), as its moderation log lists it: the request post, the first ruling (`fulfill`, `reject` or `confer`), the office that ruled, and for a confer how it ended
    * (`ruled` by a meeting, or `lapsed`; neither is still waiting). Only the log reads it here: the fake has no meeting to rule it.
@@ -630,10 +632,10 @@ type StoredResultRow = Omit<SeasonResultRow, 'face'>;
 const refuse = (error: string, field?: string): Refusal => (field === undefined ? { ok: false, error } : { ok: false, error, field });
 const ok = <T,>(value: T): Answer<T> => ({ ok: true, value });
 const iso = (ms: number) => new Date(ms).toISOString();
-/** A `my_cosmetic_log` row with nothing said: each kind fills what it uses. */
+/** A `cosmetic_log_rows` row with nothing said: each kind fills what it uses. */
 const NO_COSMETIC = { act: null, character: null, outcome: null, item: null, text: null, copies: null, trophy: null, name: null, by: null, byName: null, season: null, place: null, line: null, toName: null } as const;
 /** The kinds of Act that take no place in a thread (`acts_take_seq`, supabase/migrations/0109): an edit, a card's marks and the Mod Bots' meta acts. */
-const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 'take_back', 'spring', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift']);
+const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 'take_back', 'spring', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift', 'seen']);
 
 /**
  * The api's writes: the one split `failNextRead` and `offline` share. Every method that answers an `Answer` is one, and `markRead` (a
@@ -707,7 +709,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const characters = new Map<Id, CharRec>();
   /** trophy_awards and trophy_reversals (0206): an award stands until `reversed`. */
   const awards: { id: Id; trophy: string; character: Id; at: number; by: 'season' | 'boss' | 'demand' | 'admin'; line: string | null; season: number | null; move: Id | null; reversed: boolean; reversedAt?: number }[] = [];
-  /** What `my_cosmetic_log` reads beside the awards: the finds of Random Events and the gear an admin gave, each of one account, newest last. */
+  /** What `cosmetic_log_rows` reads beside the awards: the finds of Random Events and the gear an admin gave, each of one account, newest last. */
   const cosmeticEvents: { account: Id; ms: number; row: LogCosmetic }[] = [];
   /** The kinds an admin made (`make_trophy`), beside the instance's own. */
   const madeKinds: { key: string; name: string; line: string | null; belt: boolean; art: string | null; size: { width: number; height: number } | null }[] = [];
@@ -1154,6 +1156,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }];
     });
   }
+  /** The personas that passed over these posts, oldest first, as thread_page lists them (0840): a post under a live author veil has none, for every reader alike. */
+  const seenOn = (posts: readonly Id[]): Seen[] => [...acts.values()]
+    .filter((a) => a.kind === 'seen' && posts.includes(a.target!) && liveVeils(a.target!, 'author').length === 0)
+    .sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1))
+    .map((a) => ({ act: a.id, post: a.target!, by: a.character!, at: iso(a.at) }));
   /** my_veiled_posts (0357): the caller's own live author veils among these posts, by post, for the player of the post's own character alone. */
   const myVeiled = (posts: readonly Id[]) => [...veils].filter(([play, v]) => v.veil === 'author' && v.author !== null && posts.includes(v.post) && veilLive(play, v) && heldThen(me()?.id, v.author, acts.get(v.post)!))
     .sort(([, x], [, y]) => (x.post < y.post ? -1 : x.post > y.post ? 1 : 0)).map(([play, v]) => ({ post: v.post, character: v.author!, play, endsAt: iso(v.endsAt) }));
@@ -1414,16 +1421,20 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const lifted = banLifts.filter((l) => l.ban === a.id && !over(l.play)).map((l) => acts.get(l.play)!.at);
     return Math.min(banEndWithoutLift(a), ...lifted);
   };
-  /** When a character's latest running ban ends, or null (banned_until, 0109): a ban's end, an appeal's ruling on it read in its place, a heart's lift read in place of both. */
-  const bannedUntilOf = (id: Id): number | null => {
+  /** The latest end of a character's running bans that `counts` takes, or null: a ban's end, an appeal's ruling on it read in its place, a heart's lift read in place of both. */
+  const latestBanEnd = (id: Id, counts: (ban: ActRec) => boolean): number | null => {
     let latest: number | null = null;
     for (const a of acts.values()) {
-      if (a.kind !== 'ban' || a.payload.character !== id) continue;
+      if (a.kind !== 'ban' || a.payload.character !== id || !counts(a)) continue;
       const until = banEnd(a);
       if (until > now() && (latest === null || until > latest)) latest = until;
     }
     return latest;
   };
+  /** When a character's latest running ban ends, or null (banned_until, 0109). */
+  const bannedUntilOf = (id: Id): number | null => latestBanEnd(id, () => true);
+  /** When a character's running ban from a full warn bar ends, or null (bar_full_until, 0850). */
+  const barFullUntilOf = (id: Id): number | null => latestBanEnd(id, banFromBar);
   /** `not_banned` (0104): the refusal a banned character meets, whichever kind of ban it is, in the SQL's words, the time rounded up to the minute. */
   const notBanned = (who: Id): Refusal | null => {
     const until = bannedUntilOf(who);
@@ -1455,6 +1466,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       joined: `${iso(c.debutedAt!).slice(0, 7)}-01`,
       ...(warnOf(c.id) > 0 ? { warnPoints: warnOf(c.id) } : {}),
       ...(bannedUntilOf(c.id) !== null ? { bannedUntil: iso(bannedUntilOf(c.id)!) } : {}),
+      ...(barFullUntilOf(c.id) !== null ? { barFullUntil: iso(barFullUntilOf(c.id)!) } : {}),
       ...(c.staff ? { staff: c.staff.key, office: c.staff.office } : {}),
       group: groupOf(c),
     });
@@ -1732,7 +1744,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const FAILED_PAGE = 200;
   /** `job_status`'s rows and pg_cron's last run of each, which a story or test sets (`Seed.job`, `Seed.jobRun`). */
   const jobDefaults: Readonly<Record<string, string>> = {
-    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-requests': '37 4 * * *', 'kayfabb-log-check': '13 9 * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *', 'kayfabb-warm-reads': '* * * * *',
+    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-requests': '37 4 * * *', 'kayfabb-log-check': '13 9 * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-summons': '* * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *', 'kayfabb-warm-reads': '* * * * *',
   };
   const jobOverrides = new Map<string, Partial<JobRow>>();
   const jobGone = new Set<string>();
@@ -5004,26 +5016,43 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const open = staffSessions.filter((x) => x.staff === c.staff!.key && x.startsAt <= at && at < x.endsAt);
     return open.length === 0 ? null : Math.min(...open.map((x) => x.startsAt));
   };
+  /** The ids a body tags, as persona_tags_of reads them (0800): the mentions outside any quote, `[code]` and `[noparse]`, a link's words included, the first five distinct in order of first appearance. */
+  const tagsOf = (body: string): Id[] => {
+    const found = new Set<Id>();
+    const walk = (nodes: readonly BbNode[]): void => {
+      for (const n of nodes) {
+        if (n.type === 'mention') found.add(n.id.toLowerCase());
+        else if (n.type === 'text') for (const id of mentionIds(n.text)) found.add(id);
+        else if (n.type === 'list') n.items.forEach(walk);
+        else if (n.type !== 'quote' && n.type !== 'counterfeit' && 'children' in n) walk(n.children);
+      }
+    };
+    walk(parse(body));
+    return [...found].slice(0, 5);
+  };
   /**
-   * Whether a player's reply to a persona waits in a thread or a board (pool_waiting_in_thread, pool_waiting_in_board, 0694): a public post by a non-staff character that quotes (post_quotes_of) a public post of the
-   * persona's (one of the last `priorityDays`, 28) in the same thread, younger than `pool.turns.waitHours` (48, the SQL's default: the fake holds no pool setting), in a thread the persona is not locked out of, and
-   * not answered by it. The fake keeps no `pool_answered` rows, so a persona's turn is its own later post in the thread: it answers every reply that came before it, for that persona alone, as the server's (reply,
+   * Whether a player's reply to a persona, or tag of it, waits in a thread or a board (pool_waiting_in_thread, pool_waiting_in_board, 0694 and 0800). A reply is a public post by a non-staff character that quotes
+   * (post_quotes_of) a public post of the persona's (one of the last `priorityDays`, 28) in the same thread; a tag is a public post or spin of one whose words tag the persona (`tagsOf`), wherever it is. Either is younger than `pool.turns.waitHours` (48, the SQL's default: the fake holds no pool setting), in a thread the persona is not locked out of, and
+   * not answered by it, on a board that is not the staff's own (the fake moves a closed board's threads away, so none is left on it). The fake keeps no `pool_answered` rows, so a persona's turn is its own later post in the thread: it answers every reply that came before it, for that persona alone, as the server's (reply,
    * staff) rows do.
    */
   const replyWaiting = (c: CharRec, where: { thread: Id } | { board: Id }): boolean => {
     const at = now();
     const wait = 48 * 3_600_000;
     const inPlace = (a: ActRec) => ('thread' in where ? a.thread === where.thread : threads.get(a.thread)?.board === where.board);
+    const takes = (thread: Id) => !boards.find((b) => b.id === threads.get(thread)!.board)!.isSystem;
     const posted = [...acts.values()].filter((a) => a.kind === 'post' && a.character === c.id && inPlace(a));
     const mine = new Map(posted.filter((p) => p.at >= at - wait - 28 * 86_400_000 && !liveVeils(p.id, 'author').length).map((p) => [p.id, p.thread]));
     const threadsOfMine = new Set(mine.values());
     return [...acts.values()].some((r) => {
-      /* The cheap conditions first: only a reply that passes them has its words parsed. */
-      if (r.kind !== 'post' || r.at < at - wait || r.character === null || !threadsOfMine.has(r.thread)) return false;
+      /* The cheap conditions first: only a post that passes them has its words parsed. */
+      const opening = r.kind === 'spin' && r.seq === 1;
+      if ((r.kind !== 'post' && !opening) || r.at < at - wait || r.character === null || !inPlace(r)) return false;
       const who = characters.get(r.character);
-      if (who === undefined || who.staff || liveVeils(r.id, 'author').length > 0 || lockedOutUntil(c.id, r.thread) !== null) return false;
+      if (who === undefined || who.staff || !takes(r.thread) || liveVeils(r.id, 'author').length > 0 || lockedOutUntil(c.id, r.thread) !== null) return false;
       if (posted.some((t) => t.thread === r.thread && t.at >= r.at && t.id !== r.id)) return false;
-      return quotedAndAnswered(r).quoted.some((id) => mine.get(id) === r.thread);
+      if (r.kind === 'post' && threadsOfMine.has(r.thread) && quotedAndAnswered(r).quoted.some((id) => mine.get(id) === r.thread)) return true;
+      return typeof r.payload.body === 'string' && r.payload.body.includes('@[') && tagsOf(r.payload.body).includes(c.id.toLowerCase());
     });
   };
   /** A place's presence box (presence_box, 0093): the characters present within the window, longest there first. It marks no one present. */
@@ -5096,10 +5125,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return found ?? (typeof inf.payload.rule_number === 'number' ? `Rule ${inf.payload.rule_number}` : 'the board\'s premise');
   }
   /**
-   * `my_cosmetic_log` (0213): the finds and gear grants of the account, and the awards, takings back and passed belts of its own characters, newest first. A belt passes from
+   * `cosmetic_log_rows` (0213): the finds and gear grants of the account, and the awards, takings back and passed belts of its own characters, newest first. A belt passes from
    * the holder to the next award of its kind to another character, a line that stays when that award is taken back, and a belt taken back from the taker is a `beltBack` line for the holder before.
    */
-  function cosmeticLogOf(account: Id | undefined, fits: (ms: number) => boolean, cap: <T>(rows: T[]) => T[]): LogCosmetic[] {
+  function cosmeticLogOf(account: Id | undefined, fits: (ms: number) => boolean): LogCosmetic[] {
     if (account === undefined) return [];
     const bossName = () => [...characters.values()].find((c) => c.staff?.office === 'boss' && c.debutedAt !== null && c.retiredAt === null)?.name ?? null;
     const place = (trophy: string): number | null => { const i = instance.trophies.seasonPlaces.indexOf(trophy); return i < 0 ? null : i + 1; };
@@ -5124,7 +5153,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }
     }
     /* An award's line is the player's who held the character at its moment. */
-    return cap(rows.filter((r, i) => i < own || heldThen(account, r.row.character, { at: r.ms })).sort((x, y) => y.ms - x.ms).map((r) => r.row));
+    return rows.filter((r, i) => i < own || heldThen(account, r.row.character, { at: r.ms })).sort((x, y) => y.ms - x.ms).map((r) => r.row);
   }
   /**
    * The log's Mod Bots sources as the views read them (my_infractions, my_bans, my_reports, my_appeals, 0111): the rows of the account's own characters, each as the view says
@@ -5385,16 +5414,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return ok({ account: false, why: `${opened.why}; ${opened.way}` });
   }
 
-  /** The log's rows as a backend reads them, for the caller: each source newest first at or before the cursor, at most `limit` rows, or all at one instant. */
-  function logRead(range: LogRange): LogRead {
+  /** Every row of the caller's log at or before the cursor, each source newest first. */
+  function logRead(before: string | null): LogRead {
     const account = me()?.id;
-    const until = 'at' in range || range.before === null ? Infinity : micros(range.before);
-    const at = 'at' in range ? micros(range.at) : null;
-    const fits = (ms: number) => account !== undefined && (at === null ? ms * 1000 <= until : ms * 1000 === at);
-    const cap = <T,>(rows: T[]) => ('at' in range ? rows : rows.slice(0, range.limit));
-    const newest = <T extends { readonly ms: number; readonly order: number }>(rows: T[]) => cap(rows.sort((a, b) => b.ms - a.ms || b.order - a.order));
-    const ledger: LedgerRow[] = cap([...settlements].sort((a, b) => b.endsAt - a.endsAt).filter((x) => fits(x.endsAt))
-      .flatMap((x) => x.lines.filter((l) => l.account === account).map((l) => ({ settlement: x.id, startsAt: iso(x.startsAt), endsAt: iso(x.endsAt), sharesKept: x.sharesKept, ...(x.multiplier === undefined ? {} : { multiplier: x.multiplier }), character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}) }))));
+    const until = before === null ? Infinity : micros(before);
+    const fits = (ms: number) => account !== undefined && ms * 1000 <= until;
+    const newest = <T extends { readonly ms: number; readonly order: number }>(rows: T[]) => rows.sort((a, b) => b.ms - a.ms || b.order - a.order);
+    const ledger: LedgerRow[] = [...settlements].sort((a, b) => b.endsAt - a.endsAt).filter((x) => fits(x.endsAt))
+      .flatMap((x) => x.lines.filter((l) => l.account === account).map((l) => ({ settlement: x.id, startsAt: iso(x.startsAt), endsAt: iso(x.endsAt), sharesKept: x.sharesKept, ...(x.multiplier === undefined ? {} : { multiplier: x.multiplier }), character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}) })));
     const read = new Set(ledger.map((l) => l.settlement));
     const shares: ShareRow[] = settlements.filter((x) => read.has(x.id))
       .flatMap((x) => x.lines.filter((l) => l.account === account).flatMap((l) => l.shares.map((sh) => ({ settlement: x.id, character: l.character, reason: l.reason, card: typeof l.params?.card === 'string' ? l.params.card : null, ...sh }))));
@@ -5418,7 +5445,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const onMine = [...acts.values()].filter((a) => a.kind === 'card' && a.target !== null && a.character !== null
       && targetOwner(a) === account && !heldThen(account, a.character, a));
     return {
-      cosmetics: cosmeticLogOf(account, fits, cap),
+      cosmetics: cosmeticLogOf(account, fits),
       ...((rows) => (rows.length === 0 ? {} : { letters: rows }))(newest(letterRows(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
       ...((rows) => (rows.length === 0 ? {} : { pound: rows }))(newest(poundRows(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
       ...((rows) => (rows.length === 0 ? {} : { trades: rows }))(newest(tradeLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
@@ -5438,6 +5465,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         ballots: newest(rows.ballots.filter((x) => fits(x.ms))).map(({ r }) => r),
         pollCloses: newest(rows.closes.filter((x) => fits(x.ms))).map(({ r }) => r),
       }))(account === undefined ? { ballots: [], closes: [] } : pollLog(account)),
+      /* my_seen (0840), log_page's `seen`: by who held the post's mask when the persona passed, a veiled post's author too. */
+      seen: [...acts.values()].flatMap((a) => {
+        const post = a.kind === 'seen' ? acts.get(a.target!) : undefined;
+        return post !== undefined && heldThen(account, post.character, a) && fits(a.at) ? [{ a, post }] : [];
+      }).sort((x, y) => y.a.at - x.a.at || (x.a.id < y.a.id ? -1 : 1)).map(({ a, post }) => ({
+        act: a.id, post: post.id, character: post.character!, by: a.character!, byName: characters.get(a.character!)!.name, at: iso(a.at),
+        place: { thread: post.thread, title: threads.get(post.thread)!.title, seq: post.seq! },
+      })),
       /* my_posts_written_on (0149): each text or failure of a card that writes on a post one of the player's characters wrote, whoever played it. */
       writes: newest(texts.flatMap((t) => {
         const play = acts.get(t.play);
@@ -5499,7 +5534,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         } }];
       })).map(({ e }) => e),
       ...modLogOf(account, newest, fits),
-      ...((rows) => (rows.length === 0 ? {} : { duels: rows }))(cap(duelLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
+      ...((rows) => (rows.length === 0 ? {} : { duels: rows }))(duelLog(account).filter((x) => fits(x.ms)).map(({ row }) => row)),
     };
   }
 
@@ -6175,14 +6210,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }
       return out;
     },
-    log(before) {
-      sweepOffers();
-      const account = me()?.id;
-      const page = readLogPageNow(logRead, before ?? null);
-      /* my_gives, as the adapter reads it for the page's boxes: the caller's own boxes among the page's card rows, and no one else's. */
-      const gives = page.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act) ?? endedGifts.get(c.act); return g !== undefined && g.account === account ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i);
-      return gives.length === 0 ? page : { ...page, gives };
-    },
+    log: (before) => core.logPage(before ?? null).log,
     playMoment,
     rewindView: (id: Id) => rewindView(id),
     rewindPoints,
@@ -6588,11 +6616,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const pressed = play !== null && play.on?.kind === 'character' && play.at !== null;
         const moment = play === null || (play.on?.kind !== 'post' && play.on?.kind !== 'character') ? null : pressed ? core.spinMoment(summary.firstAct) : core.playMoment(id);
         const spot = play === null ? null : play.at ?? (play.on?.kind === 'post' ? play.on : play[PLAY_FROM]);
-        const named = [act?.character ?? null, ...shown.map((a) => a.character), ...(act !== null && (act.kind === 'card' || act.kind === 'set' || act.kind === 'spring') && act.payload.reach === 'character' ? [String(act.payload.character)] : [])];
+        const passed = act !== null && isPost(act.kind) ? seenOn([id]) : [];
+        const named = [...passed.map((s) => s.by), act?.character ?? null, ...shown.map((a) => a.character), ...(act !== null && (act.kind === 'card' || act.kind === 'set' || act.kind === 'spring') && act.payload.reach === 'character' ? [String(act.payload.character)] : [])];
         return {
           act, plays: read.plays, counts: read.counts, moment,
           at: spot === null ? null : { thread: spot.thread, seq: spot.seq }, cast: core.characters([...new Set(named.filter((c): c is Id => c !== null))].sort()),
-          polls: [], voters: [], votersMore: [], myBallots: [],
+          polls: [], voters: [], votersMore: [], myBallots: [], seen: passed,
         };
       })();
       /* A spun poll or ballot: the box draws the poll its post has, with the voters it lists (their faces join the origin's cast). */
@@ -6611,8 +6640,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       /* The moves the page's Acts are, and the ones its ends and keeps point at (movesNowOf drops what repeats). */
       const moveIds = shownActs.flatMap((a) => (a.kind === 'move' ? [a.id] : (a.kind === 'move_end' || a.kind === 'move_keep') && a.targetActId !== null ? [a.targetActId] : []));
       const visits = visitsOn(shownActs.filter((a) => a.kind === 'post' || a.kind === 'spin').concat(under.map((u) => u.act)).map((a) => a.id));
-      /* A visit's Mod is named on the page (`who` in thread_page, 0108), though it has no post there. */
-      const who = [...new Set([...shownActs, ...under.map((u) => u.act), ...played, ...boardCards].flatMap((a) => (a.character === null ? [] : [a.character])).concat(visits.map((v) => v.mod)))].sort();
+      const passed = seenOn(posts.map((a) => a.id));
+      /* A visit's Mod is named on the page (`who` in thread_page, 0108), though it has no post there, and so is a persona that passed over a post (0840). */
+      const who = [...new Set([...shownActs, ...under.map((u) => u.act), ...played, ...boardCards].flatMap((a) => (a.character === null ? [] : [a.character])).concat(visits.map((v) => v.mod), passed.map((s) => s.by)))].sort();
       const [chars, stats, standings, reveals, turns] = [core.characters(who), core.characterStats(who), core.standingAmounts(who), core.classReveals(who), core.turnsAnnounced(who)];
       const entered = new Map(entrancesOf(who).map((e) => [e.character, e]));
       return {
@@ -6626,7 +6656,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         moves: movesNowOf(moveIds),
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),
         states: core.effectStates(wanted), releases: core.myReleases(wanted), spent: plays.filter((a) => spentPlays().has(a.id)).map((a) => a.id),
-        visits,
+        visits, seen: passed,
         tallies: core.tallies(ids), mine: core.myReactions(ids), spun: core.spunFromMany([...ids, ...pagePolls.polls.map((x) => x.act.id)], SPUN_FROM_MAX), reading: core.reading([thread]),
         board: core.board(summary.board), following: core.following(thread), presence: presenceAt({ kind: 'thread', thread }), unread: core.alertsUnread(), origin: originPoll, rewinds: rewindsOf([...posts.map((a) => a.id), ...(originPoll?.act && isPost(originPoll.act.kind) ? [originPoll.act.id] : [])]),
         polls: pagePolls.polls, voters: pagePolls.voters, votersMore: pagePolls.votersMore, voterCast: core.characters(pagePolls.cast), myBallots: pagePolls.myBallots,
@@ -6885,7 +6915,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     logPage(before): LogPage {
       sweepOffers();
       /* Every row at or before the cursor, cut by the server's page rule (`log_page`, 0690). */
-      const log = newestLines(logRead({ before, limit: Infinity }));
+      const log = newestLines(logRead(before));
       const account = me()?.id;
       /* The newest settlement that holds a ledger line or crowd pay of the caller's, and the latest of its end and their wallet rows for it: a page read from there holds both. */
       const paid = new Set(walletEvents.flatMap((e) => (e.account === account && e.event.kind === 'crowd' ? [e.event.settlement] : [])));
@@ -8075,6 +8105,16 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }).id;
       if (ch.kind === 'quiz' && !('pending' in ch)) visitQuizzes.set(id, { question: ch.question, choices: ch.choices, answer: ch.answer });
       return id;
+    },
+    seen(persona, post, o) {
+      const who = characters.get(persona)?.staff;
+      if (!who || who.office === 'developer' || who.office === 'anonymous' || who.office === 'agency') throw new Error('a seen mark is a persona\'s Act');
+      if (who.office === 'benched' || who.office === 'waiting') throw new Error(`a ${who.office} persona writes nothing`);
+      const p = acts.get(post);
+      if (!p || !(p.kind === 'post' || (p.kind === 'spin' && p.seq === 1)) || characters.get(p.character!)?.staff) throw new Error('a seen mark is on a player\'s post, in its thread');
+      const written = write({ character: persona, kind: 'seen', thread: p.thread, target: post, at: o?.at, payload: {} });
+      if (o?.live) sendAct(written);
+      return written.id;
     },
     staffRequest(staff, post, o) {
       const who = [...characters.values()].find((c) => c.staff?.key === staff);

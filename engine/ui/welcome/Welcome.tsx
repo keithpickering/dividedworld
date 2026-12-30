@@ -22,6 +22,7 @@ import { EffectsRow, MotionRow, SoundRow, TextSizeRow } from '../account/appeara
 import { ThemeRow } from '../account/ThemePicker.tsx';
 import { usePreferenceSaves } from '../account/preferences.ts';
 import { useBoot } from '../boot.tsx';
+import { WELCOME_PATH } from '../data/arrive.ts';
 import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
@@ -37,7 +38,7 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { PageTitle } from '../title.ts';
 
-export const WELCOME_PATH = '/welcome';
+export { WELCOME_PATH };
 
 /** What happens next, in the glass's own words: out of character, plain and true of the game as it stands. */
 const NEXT: readonly { readonly title: string; readonly line: string }[] = [

@@ -1,17 +1,17 @@
 /**
- * End to end: reads see the board (docs/plans/2026-11-25-reads-see-the-board-plan.md, Task 6), across the `chatter` Edge Function's own core (supabase/functions/chatter/core.ts), `pool_read`
+ * End to end: reads see the board (docs/plans/2026-11-25-reads-see-the-board-plan.md, Task 6), across the `summons` Edge Function's own core (supabase/functions/summons/core.ts), `pool_read`
  * (supabase/migrations/0426_reads_see_the_board.sql), the reader (engine/system/read.ts, extras.ts) and the prompt, against the real migrations on the scratch database, with the real model adapters over a fake `fetch`.
  *
  * The scene, with invented words: Spritey starts a thread with a post that carries a poll; Bystander splats that post with Whoops! (a card Act through the act function); Ann spins the post into a thread of
- * her own with an EMPTY opener; QC-1000 posts in the spun thread (the game's own staff move), and Spritey replies to it. A round runs with QC-1000 in session. The prompt the fake model received holds the
+ * her own with an EMPTY opener; QC-1000 posts in the spun thread (the game's own staff move), and Spritey replies to it. A summons run is made with QC-1000 in session. The prompt the fake model received holds the
  * spun thread's origin line, the origin post (`[origin, post #1 in "..."]`) with its words, its poll (question, options, counts) and the splat line the Whoops! card's own `seen` writes, and then the
- * empty opener. Stepped over as in 0034: the pool's picks, the staff's session and the persona's office. Reads only the scratch database tools/test-sql.mjs made; run by tools/test-sql.mjs.
+ * empty opener. Stepped over as in 0034: the persona's pace, the staff's session and the persona's office. Reads only the scratch database tools/test-sql.mjs made; run by tools/test-sql.mjs.
  * Like 0034 it commits what it sets, under keys of its own.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { psqlDb, sql, scratchSeed } from './psql-db.ts';
-import { runChatter } from '../../functions/chatter/core.ts';
+import { psqlDb, sql, scratchSeed, atOnce } from './psql-db.ts';
+import { runSummons } from '../../functions/summons/core.ts';
 import { handleAction } from '../../functions/act/core.ts';
 import { instance } from '../../functions/_shared/instance.ts';
 import { models } from '../../functions/_shared/models/index.ts';
@@ -28,11 +28,9 @@ test('a persona in session reads a spun thread\'s origin line, the origin post w
   const db = psqlDb();
   await db.rpc('seed_instance', { payload: scratchSeed(instance) });
   sql(`update settings set value = 'true' where key = 'systemEnabled'`);
-  sql(`update settings set value = value || '{"weekly": 1, "threadsWeekly": 0}'::jsonb where key = 'pool'`);
   sql(`update characters set debuted_at = coalesce(debuted_at, now() - interval '30 days') where staff = '${QC.key}'`);
   if (sql(`select office from staff_office_now where staff = '${QC.key}'`) !== 'mod') sql(`insert into staff_offices (staff, office, cause) values ('${QC.key}', 'mod', 'seed')`);
-  // A slot of its own, two minutes after 0034's: a round's claim is by slot and holds for ten minutes, so the same slot would be refused as busy.
-  const today = sql(`select ((now() + interval '7 minutes') at time zone 'UTC')::date::text`);
+  const today = sql(`select ((now() + interval '2 minutes') at time zone 'UTC')::date::text`);
   sql(`select write_sessions('${today}'::date, '[{"staff": "${QC.key}", "start": 0, "end": 1440}]')`);
 
   const tag = Date.now().toString(36);
@@ -65,7 +63,6 @@ test('a persona in session reads a spun thread\'s origin line, the origin post w
   assert.equal(sql(`select payload ->> 'body' from acts where id = '${opener}'`), '', 'the opener is empty');
   const review = JSON.parse(sql(`select write_staff_act('${QC.key}', 'post', '${thread}', '${opener}', '${JSON.stringify({ body: 'Noted: the endings are the whole hack.' })}')`)).id as string;
   sql(`insert into acts (character, kind, thread, target_act_id, payload, created_at) values ('${spritey.character}', 'post', '${thread}', '${review}', '${JSON.stringify({ body: ASK })}', now() + interval '1 minute')`);
-  sql(`insert into pool_spends (day, staff, trigger, post_act) values ('${today}'::date - 1, '${QC.key}', 'named', '${review}') on conflict do nothing`);
 
   const asked: { system: string; message: string }[] = [];
   const fake = (async (url: string, init?: RequestInit) => {
@@ -78,8 +75,8 @@ test('a persona in session reads a spun thread\'s origin line, the origin post w
   const env = (name: string) => ({ ANTHROPIC_API_KEY: 'test-key', SYSTEM_COMPLETIONS_URL: 'https://completions.test' } as Record<string, string>)[name];
   const real = models(env, ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch: fake });
 
-  const slot = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 7 * 60_000).toISOString();
-  const out = await runChatter(db, real, instance, slot);
+  const slot = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 2 * 60_000).toISOString();
+  const out = await runSummons(db, real, atOnce(instance), slot);
   assert.equal(out.status, 'ok', JSON.stringify(out));
   const mine = out.turns.find((t) => t.thread === thread);
   assert.ok(mine && mine.status === 'taken', `QC-1000 took a turn in the spun thread: ${JSON.stringify(out.turns)}`);

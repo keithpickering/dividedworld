@@ -1,14 +1,15 @@
 /**
  * A tree under an `AnimatePresence` that may be leaving (docs/plans/2026-11-04-glass-polish-design.md, section 9, "What motion may
  * never do"). From the render that starts its exit the tree is `inert` and `aria-hidden` (so neither a keyboard, a reader nor a test finds
- * two of anything), still draws the page it was (the router is held, so a screen that is leaving does not redraw as the page that
- * replaced it), and, when it `pin`s, is lifted out of the layout where it stood (position and scroll kept) so the tree arriving takes the
+ * two of anything), still draws the page it was (the router and, where an account is arriving, the player are held, so a screen that is
+ * leaving does not redraw as the page that replaced it), and, when it `pin`s, is lifted out of the layout where it stood (position and scroll kept) so the tree arriving takes the
  * layout. A tree that returns before its exit ends is present again at once: the same element, re-targeted, never remounted.
  *
  * It must be the direct child of the `AnimatePresence` (or sit under it with nothing between), since presence is read from context.
  */
 import { motion, usePresence, type HTMLMotionProps } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { PlayerHold } from '../player.tsx';
 import { RouterHold } from '../router.tsx';
 import { holdCutOff } from './cutoff.ts';
 
@@ -70,6 +71,10 @@ export function useRest(at: string): { readonly exitRested: boolean; readonly on
   return { exitRested: now.exitRested, onRest };
 }
 
+const LeavingContext = createContext(false);
+/** Whether any `Leaving` this is drawn in is on its way out. `useIsPresent` answers for the nearest presence alone, and the glass's screen is still present in a glass that is leaving. */
+export const useLeaving = (): boolean => useContext(LeavingContext);
+
 export function Leaving({ pin = false, holdUntil, tag, children, onAnimationStart, onAnimationComplete, ...props }: Omit<HTMLMotionProps<'div'>, 'children'> & {
   readonly pin?: boolean;
   /** The motion element to draw instead of a `div` (`motion.create(Part)`, made once outside the render), for a tree whose root is a part of its own (the roster's panel is a calm region). It is given the ref, the marks and the motion props. */
@@ -80,6 +85,7 @@ export function Leaving({ pin = false, holdUntil, tag, children, onAnimationStar
   readonly children: ReactNode;
 }) {
   const [present, safeToRemove] = usePresence(holdUntil !== undefined);
+  const outer = useLeaving();
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (present || !holdUntil) return;
@@ -112,7 +118,7 @@ export function Leaving({ pin = false, holdUntil, tag, children, onAnimationStar
       {...(moves || onAnimationStart || onAnimationComplete ? cut : {})}
       {...marks}
     >
-      <RouterHold held={!present}>{children}</RouterHold>
+      <LeavingContext.Provider value={outer || !present}><RouterHold held={!present}><PlayerHold held={!present}>{children}</PlayerHold></RouterHold></LeavingContext.Provider>
     </Tag>
   );
 }

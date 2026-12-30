@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 
 test.use({ reducedMotion: 'reduce', bypassCSP: true });
 
-/** The bar's focusable controls: the avatar's link, the mask picker, the bell's link, Menu and Hand. */
+/** The bar's focusable controls: the avatar's button, the mask picker, the bell's link, Menu and Hand. */
 const CONTROLS = ['kb-hud-alerts', 'kb-hud-avatar', 'kb-hud-hand', 'kb-hud-menu', 'kb-hud-swap'] as const;
 /** One layout unit: Chrome snaps layout boxes to 1/64 px, so two edges that meet exactly can read up to that far apart. */
 const LAYOUT_UNIT = 1 / 64;

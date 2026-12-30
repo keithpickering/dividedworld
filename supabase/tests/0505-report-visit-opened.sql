@@ -83,7 +83,7 @@ begin
   select jsonb_build_array(relowner::regrole, reloptions, relacl::text) into mine from pg_class where oid = 'public.my_reports'::regclass;
   select jsonb_build_array(relowner::regrole, reloptions, relacl::text) into sibling from pg_class where oid = 'public.my_appeals'::regclass;
   if mine is distinct from sibling then raise exception 'my_reports: % and my_appeals: %', mine, sibling; end if;
-  select prosecdef, provolatile, proconfig into fn from pg_proc where oid = 'public.log_page(timestamptz)'::regprocedure;
+  select prosecdef, provolatile, proconfig into fn from pg_proc where oid = 'public.log_page(timestamptz, integer)'::regprocedure;
   if fn.prosecdef or fn.provolatile is distinct from 's' or fn.proconfig is distinct from array['search_path=public, pg_temp', 'plan_cache_mode=force_generic_plan', 'jit=off'] then raise exception 'log_page''s settings: %', fn; end if;
-  if not has_function_privilege('authenticated', 'public.log_page(timestamptz)', 'execute') or has_function_privilege('anon', 'public.log_page(timestamptz)', 'execute') then raise exception 'log_page''s grants'; end if;
+  if not has_function_privilege('authenticated', 'public.log_page(timestamptz, integer)', 'execute') or has_function_privilege('anon', 'public.log_page(timestamptz, integer)', 'execute') then raise exception 'log_page''s grants'; end if;
 end $$;

@@ -21,6 +21,7 @@ import { ui as cardCollectorUi } from './cards/card-collector/ui.ts';
 import { ui as cheapShotUi } from './cards/cheap-shot/ui.ts';
 import { ui as classClownUi } from './cards/class-clown/ui.ts';
 import { ui as consoleSlogUi } from './cards/console-slog/ui.ts';
+import { ui as cutToPiecesUi } from './cards/cut-to-pieces/ui.ts';
 import { ui as feelinFabUi } from './cards/feelin-fab/ui.ts';
 import { ui as feelinGlamUi } from './cards/feelin-glam/ui.ts';
 import { ui as forceFieldUi } from './cards/force-field/ui.ts';
@@ -83,6 +84,7 @@ export const cardsUi: readonly CardUi[] = Object.freeze([
   cheapShotUi,
   classClownUi,
   consoleSlogUi,
+  cutToPiecesUi,
   feelinFabUi,
   feelinGlamUi,
   forceFieldUi,

@@ -155,7 +155,8 @@ export const defaults: Settings = deepFreeze<Settings>({
    * The staff roster's posting pool (the staff roster design, sections 4 to 6). Starting points: twenty posts a week, a fifth of a day's held
    * back for personas with little history, one new thread a week, common cards only, a priority that reads the last four weeks of a
    * persona's posts, a Boss that reads its twelve newest notes at a meeting, a pool persona that reads the eight newest posts of the thread it writes in, the engine's strengths (the first five triggers outrank the
-   * last three), and a round every fifteen minutes (the chattier staff design; the daily pick and its posts came at 17:37 UTC before it).
+   * last three), and a round every fifteen minutes (the chattier staff design; the daily pick and its posts came at 17:37 UTC before it). Replies are not the round's: the summons run
+   * answers them by the minute (the summoned staff design).
    */
   pool: {
     weekly: 20,
@@ -169,11 +170,12 @@ export const defaults: Settings = deepFreeze<Settings>({
     chatterThreadPosts: 8,
     strengths: { ...DEFAULT_STRENGTHS },
     // The chattier staff design: a persona visits three times a day for twenty to sixty minutes, awake from 13:00 to 05:00 UTC; a reply waits
-    // two days for a turn; a persona takes two turns in a thread and four in a visit, and the pool spends characters, not turns (below); a round runs every fifteen minutes.
+    // two days for a turn; a persona takes six turns in a thread and ten in a visit, and replies spend characters, not turns (below); a round (picks, pitches, visits) runs every fifteen minutes.
     sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } },
-    turns: { waitHours: 48, perThread: 2, perSession: 4 },
-    // Whole posts design, section 5. DRAFTS for the owner to tune: the characters the pool may spend a day, and the most a persona reads of a thread.
-    charsPerDay: 800_000,
+    turns: { waitHours: 48, perThread: 6, perSession: 10 },
+    // The summoned staff design, section 6: the characters the replies may spend in any 24 hours, about 300 replies. With four personas the turn limits above come first.
+    // Whole posts design, section 5, a DRAFT for the owner to tune: the most a persona reads of a thread.
+    charsPerDay: 4_000_000,
     readMost: 40_000,
     // A database whose `pool` row an admin has tuned keeps its own cron: the release's seed fills only missing keys
     // (`seed_setting`, 0355), so the fifteen-minute rounds reach a tuned instance only when an admin sets this there.
@@ -291,6 +293,7 @@ export const defaults: Settings = deepFreeze<Settings>({
     'kayfabb-search-rebuild': 10,
     'kayfabb-settle': 30,
     'kayfabb-staff': 15,
+    'kayfabb-summons': 10,
     'kayfabb-system-tick': 10,
     'kayfabb-trade-expiry': 15,
     'kayfabb-view-counts': 30,
@@ -380,6 +383,9 @@ export const defaults: Settings = deepFreeze<Settings>({
     /** It's Curtains: the second curtain on a post costs 1.00 on top of its price at the machine, the third 2.00. */
     'itsCurtains.secondAdd': 100,
     'itsCurtains.thirdAdd': 200,
+    /** Cut to Pieces: 24 pieces cost 2.00 on top of its price at the machine, 48 pieces 6.00, and 12 nothing more. */
+    'cutToPieces.add24': 200,
+    'cutToPieces.add48': 600,
     /** Jimmy Wails's drive: the four amounts a gift may be, in hundredths (0.10, 0.25, 0.50 and 1.00). */
     'jimmyWails.gift1': 10,
     'jimmyWails.gift2': 25,

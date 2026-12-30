@@ -268,7 +268,7 @@ Acceptance: `supabase/tests/0695-log-page-newest-granted.acceptance.sql`, `engin
 Model: sonnet
 PR: 4
 
-**Files:** `supabase/migrations/0700_log_page_one.sql`; `web/src/data/supabase.ts` (`log`, `readLogViews`, `readGives`, `readBacks`' callers); `engine/ui/data/log-page.ts` (`cutLog`, `readLogPage`, `readLogPageNow`, `justBefore` where unused) and its tests;
+**Files:** `supabase/migrations/0805_log_page_one.sql`; `web/src/data/supabase.ts` (`log`, `readLogViews`, `readGives`, `readBacks`' callers); `engine/ui/data/log-page.ts` (`cutLog`, `readLogPage`, `readLogPageNow`, `justBefore` where unused) and its tests;
 `tools/check-web-reads.mjs`, `tools/check-owner-reads.mjs`, `supabase/tests/0005-default-deny.sql`, `supabase/tests/e2e/0028-cold-read-budget.ts` (the old cases go); the SQL tests that read today's `log_page` by a key that changed (the people's faces, the older Turns).
 
 - `log_page(timestamptz)` is dropped, and `log_page(timestamptz, integer)` made again with `in_most` 200 by default. The 50 or so SQL tests that call `log_page(null)` then test the new read.
@@ -277,7 +277,7 @@ PR: 4
 - **The amendment.** `web/src/data/report-visit-opened.acceptance.test.tsx` (`docs/plans/2026-12-21-backfire-no-visit-plan.md`, Task 3) holds that the web reads `visit_opened` from the view `my_reports`, in two cases. The web reads no view for the log after this. The build
   amends that file without those two cases, keeps the case that reads it from `log_page`, and lists it in the PR, which waits on the owner.
 
-Boundary: supabase/migrations/0685_landed.sql, supabase/migrations/0690_log_page_newest.sql, supabase/migrations/0700_log_page_one.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0685_landed.sql, supabase/migrations/0690_log_page_newest.sql, supabase/migrations/0805_log_page_one.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -285,7 +285,7 @@ Spec:
 - For a player with lines, `log_page(null)`, `log_page(null, 200)` and `log_page(in_before => null)` answer the same document, with `before` and `newestSettlement` in it.
 - `authenticated` can call it and `anon` is refused (42501).
 
-Acceptance: `supabase/tests/0700-log-page-one.acceptance.sql`
+Acceptance: `supabase/tests/0805-log-page-one.acceptance.sql`
 
 ## Review focus
 

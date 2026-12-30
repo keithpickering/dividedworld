@@ -1,6 +1,6 @@
 /**
  * What a Mod's call reads of its standing and of the groups it may confer: `mod_standing`'s answer (`Standing`) and `mod_group_context` (`readModGroups`). Shared by the Mods' filings, reports, patrols and appeals
- * (supabase/functions/staff) and by the chatter's turns, which offer a Mod's ruling the same catalog, so the chatter does not import the staff module to read it.
+ * (supabase/functions/staff) and by the summons run's turns, which offer a Mod's ruling the same catalog, so that run does not import the staff module to read it.
  */
 import type { ConferredGroup } from '../../../engine/system/meeting.ts';
 import type { ModMoveContext } from '../../../engine/system/judgment.ts';

@@ -23,7 +23,7 @@ const { MIGRATION_DATA, NOT_CARRIED } = (await import(files)) as { MIGRATION_DAT
 const root = path.resolve(import.meta.dirname, '../../..');
 
 /** The tables that hold a row in the fixture, before the round trip and again after the import (an empty table would round-trip as well, and prove nothing). */
-const HELD = ['wallet_events', 'card_ledger', 'gear_ledger', 'conduct_decisions', 'landed_check', 'edit_states', 'rewind_pictures', 'rewind_layers', 'staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'staff_pitches', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'duel_sides', 'duel_results', 'play_post', 'post_kinds', 'landed', 'post_quotes', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days', 'trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open', 'character_owners', 'pound_stays', 'pound_leaves', 'pound_stays_open', 'adoption_files', 'adoption_files_open', 'adoption_letters', 'adoption_rulings', 'letter_refunds', 'pound_reclaims', 'pound_reclaim_ends', 'known_links', 'link_flags', 'link_flag_closes', 'sign_in_networks', 'register_attempts', 'address_allowances', 'address_allowance_uses'];
+const HELD = ['wallet_events', 'card_ledger', 'gear_ledger', 'conduct_decisions', 'landed_check', 'edit_states', 'rewind_pictures', 'rewind_layers', 'staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'staff_overtime', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'staff_pitches', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'summons_settled', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'duel_sides', 'duel_results', 'play_post', 'post_kinds', 'landed', 'post_quotes', 'persona_tags', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days', 'trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open', 'character_owners', 'pound_stays', 'pound_leaves', 'pound_stays_open', 'adoption_files', 'adoption_files_open', 'adoption_letters', 'adoption_rulings', 'letter_refunds', 'pound_reclaims', 'pound_reclaim_ends', 'known_links', 'link_flags', 'link_flag_closes', 'sign_in_networks', 'register_attempts', 'address_allowances', 'address_allowance_uses'];
 
 /** The polls the fixture wrote, as poll_counts reads them ("question:counts:voters:closed"), and the ballots each player reads in my_ballots ("question:character:picks", oldest first). */
 const POLL_COUNTS = 'Exported closed poll?:{0,1,1}:1:true,Exported replaced poll?:{0,0}:0:false,Exported secret poll?:{1,1}:2:false';
@@ -514,10 +514,17 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into pool_round_days (day) values ('2030-01-07');
       insert into pool_kept_picks (day, staff, pick) values ('2030-01-07', 'exp-boss', '{"trigger": "named"}');
       insert into staff_sessions (day, staff, starts_at, ends_at) values ('2030-01-07', 'exp-boss', '2030-01-07T10:00:00Z', '2030-01-07T11:00:00Z');
+      -- The visit ran ten minutes over (0820), insert-only and no client's.
+      insert into staff_overtime (session, until) select max(id), '2030-01-07T11:10:00Z' from staff_sessions;
       insert into pool_turns (day, staff, session, thread, post_act, quoting) select '2030-01-07', 'exp-boss', (select max(id) from staff_sessions), t, id, p from acts where character = (select id from characters where staff = 'exp-boss') and kind = 'post' order by created_at desc limit 1;
       insert into pool_answered (reply, turn) select p, max(id) from pool_turns;
+      -- A player's tag of a persona (0800), listed by the trigger: the row is carried, since a replica's write fires no trigger.
+      insert into acts (character, kind, thread, payload) select (select id from characters where owner is not null order by created_at, id limit 1), 'post', t, jsonb_build_object('body', format('@[Exported Boss](%s) carried across.', id)) from characters where staff = 'exp-boss';
       insert into pool_attempts (day, staff, session, thread, outcome, paid) values ('2030-01-07', 'exp-boss', (select max(id) from staff_sessions), t, 'rejected', true);
       insert into pool_attempt_replies (attempt, reply) select (select max(id) from pool_attempts), quoting from pool_turns limit 1;
+      -- The Boss passes over that tag (0830), in a visit open now: the seen Act, its attempt and its settled row round-trip.
+      insert into staff_sessions (day, staff, starts_at, ends_at) values ((now() at time zone 'utc')::date, 'exp-boss', now() - interval '1 hour', now() + interval '1 hour');
+      perform pass_summons('exp-boss', (select max(id) from staff_sessions), t, array[(select act from persona_tags where thread = t order by at desc, act desc limit 1)], 3);
       insert into staff_points (meeting, staff, line) select max(id), 'exp-boss', 'Needle the Mod, defend the pie.' from meetings;
       -- A staff request (0424), insert-only and no client's: the Boss conferred on the reply its turn answered, and the request lapsed.
       insert into staff_requests (request_act, thread, asker, staff, turn_act, ruling, office) select quoting, thread, (select character from acts where id = quoting), 'exp-boss', post_act, 'confer', 'boss' from pool_turns limit 1;
@@ -1097,6 +1104,36 @@ test('an instance exported and imported into a fresh database is the same instan
       assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.post_quotes'), '0', 'a drifting import left rows behind');
       fs.rmSync(unlisted, { recursive: true, force: true });
     }
+    // persona_tags (0800) holds the last posts alone, so it is not held to every post; each row it carries is held to what its Act's words tag, its thread and its time.
+    const tagLines = fs.readFileSync(path.join(dir, 'public.persona_tags.jsonl'), 'utf8').split('\n').filter(Boolean);
+    assert.ok(tagLines.length > 0, 'the fixture holds a persona_tags row');
+    const tagRow = JSON.parse(tagLines[0]!) as { act: string; tagged: string; thread: string; at: string };
+    for (const [what, wrong] of [['names another character', { tagged: tagRow.act }], ['names another thread', { thread: tagRow.act }], ['holds another time', { at: '2001-01-01T00:00:00+00:00' }]] as const) {
+      const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'kayfabb-tags-'));
+      fs.cpSync(dir, bad, { recursive: true });
+      fs.writeFileSync(path.join(bad, 'public.persona_tags.jsonl'), [JSON.stringify({ ...tagRow, ...wrong }), ...tagLines.slice(1)].map((l) => `${l}\n`).join(''));
+      const refused = await run('import-instance.mjs', ['--from', bad, '--to', fresh.toString(), '--storage', newStore.url]);
+      assert.notEqual(refused.status, 0, `an export whose persona_tags ${what} is refused`);
+      assert.match(refused.stderr, /persona_tags differs from what these posts tag/, what);
+      assert.ok(refused.stderr.includes(tagRow.act), `the refusal names the post ${tagRow.act}: ${refused.stderr}`);
+      assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.persona_tags'), '0', 'a drifting import left rows behind');
+      fs.rmSync(bad, { recursive: true, force: true });
+    }
+    // summons_settled (0830) is written by the turn and the pass, which a replica runs neither of: each row is held to the Acts it was made from.
+    const settledLines = fs.readFileSync(path.join(dir, 'public.summons_settled.jsonl'), 'utf8').split('\n').filter(Boolean);
+    assert.ok(settledLines.length > 0, 'the fixture holds a summons_settled row');
+    const settledRow = JSON.parse(settledLines[0]!) as { act: string; staff: string; author: string; by_act: string; passed: boolean; at: string };
+    for (const [what, wrong] of [['names another author', { author: (JSON.parse(tagLines[0]!) as { tagged: string }).tagged }], ['holds another time', { at: '2001-01-01T00:00:00+00:00' }], ['says it was answered', { passed: false }], ['names another persona', { staff: 'exp-bot' }]] as const) {
+      const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'kayfabb-settled-'));
+      fs.cpSync(dir, bad, { recursive: true });
+      fs.writeFileSync(path.join(bad, 'public.summons_settled.jsonl'), [JSON.stringify({ ...settledRow, ...wrong }), ...settledLines.slice(1)].map((l) => `${l}\n`).join(''));
+      const refused = await run('import-instance.mjs', ['--from', bad, '--to', fresh.toString(), '--storage', newStore.url]);
+      assert.notEqual(refused.status, 0, `an export whose summons_settled ${what} is refused`);
+      assert.match(refused.stderr, /summons_settled differs from its Acts/, what);
+      assert.ok(refused.stderr.includes(settledRow.act), `the refusal names the post ${settledRow.act}: ${refused.stderr}`);
+      assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.summons_settled'), '0', 'a drifting import left rows behind');
+      fs.rmSync(bad, { recursive: true, force: true });
+    }
     // The columns 0694 added are set by triggers a replica's write skips: each is held to what it is set from, and an export without one is refused by the table and column.
     for (const [table, column, wrong, refusal] of [['public.post_quotes', 'at', '2001-01-01T00:00:00+00:00', /post_quotes\.at is not the time of its Act/], ['public.pool_answered', 'staff', 'exp-nobody', /pool_answered\.staff is not its turn's/]] as const) {
       const lines = fs.readFileSync(path.join(dir, `${table}.jsonl`), 'utf8').split('\n').filter(Boolean);
@@ -1425,7 +1462,7 @@ test('an instance exported and imported into a fresh database is the same instan
 
     // The jobs that run the instance are there, each scheduled from the imported settings: the
     // settlement's, the view count's, the Boss's meeting and the pool's chatter.
-    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-log-check,kayfabb-mail,kayfabb-meet,kayfabb-outbox,kayfabb-requests,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-warm-reads,kayfabb-write');
+    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-log-check,kayfabb-mail,kayfabb-meet,kayfabb-outbox,kayfabb-requests,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-summons,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-warm-reads,kayfabb-write');
 
     // And a second import onto what is no longer a fresh instance is refused, naming why.
     const twice = await run('import-instance.mjs', ['--from', dir, '--to', fresh.toString(), '--storage', newStore.url]);

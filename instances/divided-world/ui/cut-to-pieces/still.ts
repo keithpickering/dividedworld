@@ -261,6 +261,15 @@ function stillIt(moving: Moving, copies: Map<Element, HTMLElement>): void {
 
 /* Canvases, pictures and videos. */
 
+/** Whether anything is painted on a canvas, or null where it cannot be read (a picture from elsewhere taints it). */
+function shows(g: CanvasRenderingContext2D, { w, h }: { w: number; h: number }): boolean | null {
+  try {
+    const { data } = g.getImageData(0, 0, w, h);
+    for (let i = 3; i < data.length; i += 4) if (data[i]) return true;
+    return false;
+  } catch { return null; }
+}
+
 interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 const meet = (a: Box, b: Box): Box | null => {
   const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
@@ -314,6 +323,8 @@ interface Picture {
   readonly drawn: Box;
   readonly fit: Box;
   readonly turned: boolean;
+  /** It is a canvas in the row: an effect's drawing and nothing else, where a post's picture may have a ground or a border of its own. */
+  readonly bare: boolean;
   readonly bent: boolean;
   readonly radius: string;
   readonly padding: { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
@@ -342,7 +353,7 @@ function pictureOf(el: Element, row: Element, origin: DOMRect): Picture {
   const clip = read('clip-path');
   return {
     source, content, drawn: { x: rect.left - origin.left, y: rect.top - origin.top, w: rect.width, h: rect.height },
-    fit: source ? placed(el, source, content.w, content.h) : content, turned, bent,
+    fit: source ? placed(el, source, content.w, content.h) : content, turned, bent, bare: el instanceof HTMLCanvasElement,
     radius: /[1-9]/.test(radius) && (clip === '' || clip === 'none') ? radius : '', padding, outer,
   };
 }
@@ -391,7 +402,7 @@ function canvasesFor(pictures: readonly Picture[], how: How): (piece: Element, n
   }
   const drawInto = (canvas: HTMLCanvasElement, draw: (g: CanvasRenderingContext2D) => void): boolean => {
     try {
-      const g = canvas.getContext('2d');
+      const g = canvas.getContext('2d', { willReadFrequently: true });
       if (!g) return false;
       draw(g);
       return true;
@@ -409,7 +420,7 @@ function canvasesFor(pictures: readonly Picture[], how: How): (piece: Element, n
   return (piece, n) => {
     for (const canvas of piece.querySelectorAll<HTMLCanvasElement>('canvas[data-dw-still-px]')) {
       const i = Number(canvas.getAttribute('data-dw-still-px'));
-      const { picture: { content, padding, outer, radius }, above, density, parts } = kept[i]!;
+      const { picture: { content, padding, outer, radius, bare }, above, density, parts } = kept[i]!;
       const part = parts[n]!;
       const size = sized(part, density, k);
       canvas.width = size.w;
@@ -424,9 +435,16 @@ function canvasesFor(pictures: readonly Picture[], how: How): (piece: Element, n
       }, 'important');
       if (radius) canvas.style.setProperty('clip-path', `inset(0 round ${radius})`);
       const snapshot = snapshots[i];
-      if (!snapshot || !part) continue;
-      const sx = snapshot.width / above!.w, sy = snapshot.height / above!.h;
-      drawInto(canvas, (g) => g.drawImage(snapshot, (part.x - above!.x) * sx, (part.y - above!.y) * sy, part.w * sx, part.h * sy, 0, 0, size.w, size.h));
+      let clear = !part;
+      if (snapshot && part) {
+        const sx = snapshot.width / above!.w, sy = snapshot.height / above!.h;
+        drawInto(canvas, (g) => {
+          g.drawImage(snapshot, (part.x - above!.x) * sx, (part.y - above!.y) * sy, part.w * sx, part.h * sy, 0, 0, size.w, size.h);
+          clear = shows(g, size) === false;
+        });
+      }
+      /* A canvas with nothing to show is not painted, though it keeps its box: a row under ink or glitter has several, each the row's size, and 48 pieces of them more than halved a drag's frame rate. */
+      if (clear && bare) canvas.style.setProperty('visibility', 'hidden', 'important');
     }
   };
 }

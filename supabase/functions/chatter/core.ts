@@ -8,34 +8,24 @@
  *   2. The week's spend (`pool_week`), the season and offices (`pool_context`), the last day's signals (`pool_signals`) and each persona's
  *      memory: the pick's inputs.
  *   3. `candidates`, then `backOff` over their quoted posts' chains (`pool_chains`; the staff loop's design) and `joiners` from the same chains, then `pick`, seeded from the day.
- *   4. For each pick: its career, memory, notes and thread; then one model call, duty `chatter` (a turn's is duty `conversation`), with `staff` set, so the call is a ledger row
+ *   4. For each pick: its career, memory, notes and thread; then one model call, duty `chatter`, with `staff` set, so the call is a ledger row
  *      (models(), "Cost is a column"). A chat persona is asked in structure; a persona on the old voice writes its words in raw completion.
  *   5. The answer is repaired (repairChatter): every bound trimmed and named, and only what cannot be repaired without inventing content is rejected.
  *   6. The post (`write_staff_act`, `write_staff_thread` or `write_staff_spin`), then the card if one was asked for and a slot is left, then the note, then the spend.
  *
+ * What the round shares with the summons run (a turn's reads, repairs and writes of quotes) is exported from here and imported, never copied.
+ *
  * **A reply's quotes** (the staff quotes design). A chat voice may quote the posts it was shown; where it did, they are read once more after the call, so a post changed meanwhile is not quoted (`repairQuoting`). A reply
  * that sprang a card goes out live, its post and then each spring, as a player's does (#2759); one that sprang nothing is seen at the next read, as every staff post is.
  *
- * **Rounds (the chattier staff design; its plan, Task 7).** The schedule fires a round every `cronMinutes` (the step of the cron's minute field, else 15), and a round does, in this order:
+ * **Rounds (the chattier staff design; its plan, Task 7).** The schedule fires a round on `pool.chatterCron`, and a round does, in this order:
  *   1. The System-enabled check, then `claim_pool_round(slot)`: a round that loses the claim returns `busy` having written nothing.
  *   2. The day's first round (the day not marked started, `pool_day_started`): the day's claim, the adoption of orphans, the week, then the daily path above with `keep_pick` where it wrote a post,
  *      and last the sessions each posting persona keeps that day (`drawSessions`, seeded from the day and the persona, `write_sessions`). That call is last on purpose: it also marks the day
  *      started (even with no session), so a round that dies earlier leaves the day unmarked and the next is a first round again, which keeps and draws the same (a second keep, a second
  *      write of the same rows, is a no-op in the database) and loses no pick.
  *   3. Each kept pick whose persona has a session open now, or none left in the day, is written by `onePick`, unchanged, and spent in `pool_spends` as ever. Every round adopts the day's orphans first.
- *   4. Turns: the replies waiting on the personas in session (`pool_waiting`), `roundShare` (the characters the day has earned so far by time, less the characters charged: `pool_chars_today`), `planTurns`, and `pacer`: a turn starts while anything of the share is left, is charged
- *      the size of the prompt it sent (a chat call's system and message, an old voice's frame; each ask a scrub repeats counts again), and may overdraw, after which the round starts no more. Each planned turn reads its thread whole
- *      through `pool_read` and the reader (`readThread`, under `pool.readMost`; it answers the waiting replies the reader took, newest first, and the rest stay waiting), its record, talking points, memory and notes, makes one light-tier call under
- *      the duty `conversation` (a chat call, or a raw completion for the old voice), repairs it as a pick's is (no card, no title), writes it whole with `write_staff_turn` and leaves its note. A refusal of `write_staff_turn` skips the turn;
- *      a failed or rejected call whose answer was not paid for spends nothing and its replies wait.
- *   5. The outcome lists the picks written, the turns taken, skipped and failed, and the personas whose picks were kept.
- * **A staff turn's ruling (the staff requests design, Task 4).** A chat-voice Boss's or Mod's turn is offered a `request` block (`readRuling`: office, allowance and beat or bank, the thread's board, the group catalog) and repaired with the turn's other bounds.
- *   The repaired ruling travels to the database inside `write_staff_turn` (`in_ruling`), which writes it in the post's own transaction with `rule_request`: there is no moment where the post stands and the ruling is lost, and a turn retried, replayed
- *   or rolled back writes the post and the ruling once or not at all. A ruling the database refuses as bad input is returned beside the post (`refused`), never takes the post back, and is on the turn's `staff_call_records` row (duty `ruling`).
- *   That record is written after the turn: if it is lost, the ruling still stands in `staff_requests` and only the record of what the model said is missing. A request the turn did not rule on waits for a later turn or lapses by the tick. A member's turn is offered none.
- *   A ruling that cannot be offered (a season that is not a number, a read the database cannot answer) costs the turn its ruling only, and `rulingUnoffered` says why.
- * **A crash between a turn's call and `write_staff_turn` spends nothing and loses nothing** (the call is a ledger row; the replies are still waiting); **an answer from `write_staff_turn` lost on
- * the way back** is a transport error, which stops the round, and the next round finds the replies answered (`pool_answered`) and writes no second turn: the write is never repeated on a guess (handler.ts).
+ *   4. The outcome lists the picks written, the pitches and the personas whose picks were kept. Turns are not the round's: the summons function answers the waiting replies by the minute (supabase/functions/summons/core.ts).
  *
  * **A rerun the same day posts nothing twice.** The pick is seeded from the day and the allowance is computed from the week before today, so a
  * rerun picks the same personas. A persona with a spend row today is skipped (`already`), and the run stops at the day's allowance, counting
@@ -60,8 +50,8 @@
  * returned result (and in the function's console.warn, index.ts), which is all there is of them. A ledger row that could not be written stops
  * the run: an unrecorded call is not trusted.
  *
- * **Time.** Every call has ended by `POOL_DEADLINE_MS`, and no pick, pitch or turn begins without room for one (#2610). One left that way, or whose call there was
- * no time to send, writes nothing and counts no attempt: the pick stays kept, the pitch open and the replies waiting, and the next round takes them.
+ * **Time.** Every call has ended by `POOL_DEADLINE_MS`, and no pick or pitch begins without room for one (#2610). One left that way, or whose call there was
+ * no time to send, writes nothing: the pick stays kept and the pitch open, and the next round takes them.
  *
  * **Cost does not grow with the instance.** One light-tier call per pick, at most the day's allowance (a week's pool over its days), and
  * reads bounded by the roster, the signals' own caps and `pool_read`'s constants (and the reader's `readMost`). Nothing here reads a row per player, character or Act.
@@ -80,8 +70,6 @@ import type { Instance, Persona } from '../../../engine/rules/types.ts';
 import type { Career } from '../../../engine/system/career.ts';
 import {
   POOL_PREMISE,
-  STAFF_TURN_PREMISE,
-  TURN_PREMISE,
   CHATTER_RULE,
   CHATTER_TOKENS,
   chatterCompletion,
@@ -94,18 +82,13 @@ import {
   withSourceLine,
   CHATTER_WORDS_MOST,
   repairChatter,
-  rulingWords,
   type ChatterAnswer,
-  type ChatterRequest,
   type RulingFacts,
   type OfferedCard,
   type PitchFacts,
   type PublicRecord,
 } from '../../../engine/system/chatter.ts';
 import { leadInMoods, type PlotRead } from '../../../engine/system/beats.ts';
-import { phaseAt } from '../../../engine/system/phases.ts';
-import { sendableMove } from '../../../engine/system/judgment.ts';
-import type { ConferredGroup } from '../../../engine/system/meeting.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
 import type { Models } from '../../../engine/system/model.ts';
@@ -113,7 +96,6 @@ import { scrubbedComplete } from '../../../engine/system/scrub.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { drawSessions } from '../../../engine/system/sessions.ts';
 import { READ_WINDOW, type ReadPost } from '../../../engine/system/read.ts';
-import { pacer, planTurns, roundShare, type AwakeSession, type OpenThread, type PlannedTurn } from '../../../engine/system/turns.ts';
 import {
   allowance,
   backOff,
@@ -140,20 +122,19 @@ import type { Broadcast } from '../_shared/broadcast.ts';
 import { sprungLive } from '../_shared/live.ts';
 import type { QuotablePost } from '../../../engine/system/quotes.ts';
 import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
-import { readModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, requestRefused, roomForACallIn, SchemaRefused } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, roomForACallIn } from '../_shared/models/index.ts';
 
 const DAY = 86_400_000;
 
 /** The broadcaster's `send`, as the run is handed it. */
-type Send = (messages: readonly Broadcast[]) => Promise<unknown>;
+export type Send = (messages: readonly Broadcast[]) => Promise<unknown>;
 /** Sends without waiting. */
-type Publish = (messages: readonly Broadcast[]) => void;
+export type Publish = (messages: readonly Broadcast[]) => void;
 
 /** The most tokens an old voice's pool post may take, before the window's own bound (`writeTokensMost`). */
-const OLD_VOICE_POST_TOKENS = 400;
+export const OLD_VOICE_POST_TOKENS = 400;
 
 /**
  * How long a run's claim on its day holds. It is longer than the run can last: the schedule gives the function 150 seconds
@@ -212,41 +193,6 @@ export interface PickRecord {
   readonly day?: string;
 }
 
-/** What a turn came to. `taken` wrote a post; every other status wrote nothing and its replies wait (`skipped`: the database refused it or it could not be set up). */
-export type TurnStatus = 'taken' | 'skipped' | 'rejected' | 'failed';
-
-export interface TurnRecord {
-  readonly staff: string;
-  readonly thread: string;
-  readonly session: number;
-  readonly status: TurnStatus;
-  /** Why a turn that wrote nothing did not: the predicate that rejected the answer, the database's refusal, the error, or the reason it was skipped. */
-  readonly why?: string;
-  readonly post?: string;
-  /** The replies the turn answered. */
-  readonly answers: readonly string[];
-  readonly trims: readonly Trim[];
-  readonly noteWritten?: boolean;
-  /** The characters the turn was charged: the size of the prompt it sent (0 for a turn that sent none, or whose call was not paid). */
-  readonly chars?: number;
-  /** A staff turn's ruling on a request, as the database wrote it, or why it did not (the post stands either way). */
-  readonly ruling?: RulingRecord;
-  /** Why a Boss's or Mod's turn was offered no ruling, when it could have been (a season that is not a number, a read the database could not answer); the post is written all the same. */
-  readonly rulingUnoffered?: string;
-}
-
-/** What became of a ruling: the reply and the ruling the repair settled on, what `rule_request` answered (the move it queued, or why a fulfill became a confer), or the refusal that wrote nothing. */
-export interface RulingRecord {
-  readonly reply: string;
-  readonly ruling: ChatterRequest['ruling'];
-  /** `rule_request`'s answer, as `write_staff_turn` returned it: set when the database took the ruling. */
-  readonly written?: { readonly ruling: string; readonly move: unknown; readonly existing: boolean; readonly asked?: string; readonly reason?: string };
-  /** The database's reason (its code and words) for taking no ruling; the post stands. */
-  readonly refused?: string;
-  /** Whether the turn's call record was kept (it is only lost to a database error; a transport failure stops the run). */
-  readonly recorded: boolean;
-}
-
 export interface PitchRecord {
   readonly pitch: number;
   readonly staff: string;
@@ -274,13 +220,11 @@ export type ChatterOutcome =
     readonly kept: readonly string[];
     /** The personas and threads the day's first round backed off (`backOff`); empty when it backed off none, and on every later round. */
     readonly backedOff: readonly BackedOff[];
-    /** The round's turns, taken, skipped, rejected and failed. */
-    readonly turns: readonly TurnRecord[];
     /** What each open pitch came to this round. */
     readonly pitches?: readonly PitchRecord[];
   };
 
-interface Context {
+export interface Context {
   readonly season: { readonly startsAt: number; readonly endsAt: number } | null;
   readonly boss: string | null;
   readonly predecessor: string | null;
@@ -304,27 +248,19 @@ interface WallsRead {
 /** The most walls a persona is offered to draw on, for each surface card. */
 const WALLS_OFFERED = 3;
 
-const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
-const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
+export const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
+export const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
 
 /** Errors that are facts about the ledger or the transport to the database, not about one pick: thrown, stopping the run. */
-const stopsTheRun = (e: unknown): boolean => e instanceof LedgerWriteFailed || e instanceof TransportError;
+export const stopsTheRun = (e: unknown): boolean => e instanceof LedgerWriteFailed || e instanceof TransportError;
 
 /** A refusal a SQL function raised on purpose (a 4xx with its own words), as opposed to a database that is down. */
-const isRefusal = (e: unknown): e is DatabaseError => e instanceof DatabaseError && e.status >= 400 && e.status < 500;
+export const isRefusal = (e: unknown): e is DatabaseError => e instanceof DatabaseError && e.status >= 400 && e.status < 500;
 
 /** A persona's visit on the day, as `sessions_day` reports it. */
 interface DaySession { readonly staff: string; readonly session: number; readonly startsAt: string; readonly endsAt: string }
 
-// The minutes between rounds: N where the cron's minute field is a step of every N minutes (star, slash, N), else 15, the design's round.
-export function cronMinutes(cron: string): number {
-  const field = cron.trim().split(/\s+/)[0] ?? '';
-  const step = /^\*\/(\d+)$/.exec(field);
-  const n = step ? Number(step[1]) : 0;
-  return Number.isSafeInteger(n) && n >= 1 ? n : 15;
-}
-
-const isPosting = (office: string | undefined): boolean => office !== undefined && (POSTING_OFFICES as readonly string[]).includes(office);
+export const isPosting = (office: string | undefined): boolean => office !== undefined && (POSTING_OFFICES as readonly string[]).includes(office);
 
 /**
  * When the round's calls must have ended, counted from its start (handler.ts sets it on the models). The function has 150 seconds; the 30 after this are for what follows a call: its ledger row, then the post, its
@@ -332,21 +268,28 @@ const isPosting = (office: string | undefined): boolean => office !== undefined 
  */
 export const POOL_DEADLINE_MS = 120_000;
 
-export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock(), send: Send = async () => {}): Promise<ChatterOutcome> {
-  // What a write sprang goes out live once it has committed (#2759). A send is begun at once and waited for only as the run ends, so a slow or dead Realtime holds up no write and takes no call's time; each is bounded by the broadcaster's own timeouts.
+/**
+ * Runs `run` with a publisher for what its writes sprang (#2759): a send is begun at once, once the write has committed, and waited for only as the run ends, so a slow or dead Realtime holds up no write and
+ * takes no call's time; each is bounded by the broadcaster's own timeouts.
+ */
+export async function publishing<T>(send: Send, name: string, run: (publish: Publish) => Promise<T>): Promise<T> {
   const sending: Promise<unknown>[] = [];
   const publish: Publish = (messages) => {
-    if (messages.length) sending.push(Promise.resolve().then(() => send(messages)).catch((e: unknown) => console.warn('chatter broadcast threw', said(e))));
+    if (messages.length) sending.push(Promise.resolve().then(() => send(messages)).catch((e: unknown) => console.warn(`${name} broadcast threw`, said(e))));
   };
   try {
-    return await runRound(db, models, instance, slot, clock, begun, publish);
+    return await run(publish);
   } finally {
     await Promise.all(sending);
   }
 }
 
+export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock(), send: Send = async () => {}): Promise<ChatterOutcome> {
+  return publishing(send, 'chatter', (publish) => runRound(db, models, instance, slot, clock, begun, publish));
+}
+
 async function runRound(db: Db, models: Models, instance: Instance, slot: string, clock: () => number, begun: number, publish: Publish): Promise<ChatterOutcome> {
-  /** Whether the round has room to begin another item that asks a model (#2610). With none, a pick stays kept, a pitch open and a reply waiting, all due again at the next round. */
+  /** Whether the round has room to begin another item that asks a model (#2610). With none, a pick stays kept and a pitch open, both due again at the next round. */
   const room = () => roomForACallIn(POOL_DEADLINE_MS, clock, begun);
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`chatter: slot is not a time: ${JSON.stringify(slot)}`);
@@ -452,10 +395,9 @@ async function runRound(db: Db, models: Models, instance: Instance, slot: string
     }
   }
 
-  // The staff meeting's pitches come after the picks and before the turns: a pitch is a persona's choice in its own session, and takes nothing from the week, the day or the characters.
+  // The staff meeting's pitches come after the picks: a pitch is a persona's choice in its own session, and takes nothing from the week, the day or the characters.
   const pitches = await writePitches({ db, models, tuned, context, sessions, slotAt, day, clock, room });
-  const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock, room, publish });
-  return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, backedOff, turns, pitches };
+  return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, backedOff, pitches };
 }
 
 interface Keeping {
@@ -562,7 +504,7 @@ export function limitsOf(settings: Instance['settings']) {
  * Counts the prompts a call sends, as the provider receives them: a chat call is its system and its messages, a raw completion its prompt (a scrub's second ask sends it again, and counts again).
  * This is the call's size, in characters, which is what the day is charged ("Cost is a column": the ledger holds the money, this holds the pace).
  */
-function counted(models: Models): { readonly models: Models; sent(): number; answered(): number } {
+export function counted(models: Models): { readonly models: Models; sent(): number; answered(): number } {
   let n = 0;
   let got = 0;
   // `got` is the size of the asks that came back: a call that was never answered spends nothing, so a transport failure after a paid ask charges that ask alone.
@@ -578,12 +520,12 @@ function counted(models: Models): { readonly models: Models; sent(): number; ans
 }
 
 /** A character's name by id for the memory's opinions, with its pronouns beside it; a character the read did not return is "a character". */
-function namesOf(faces: Record<string, { name: string; pronouns: PronounSet | null }>, instanceSet: PronounSet): (id: string) => string {
+export function namesOf(faces: Record<string, { name: string; pronouns: PronounSet | null }>, instanceSet: PronounSet): (id: string) => string {
   return (id) => { const f = faces[id]; return f ? taggedName(clip(f.name, 60), pronounsOr(f.pronouns, instanceSet)) : 'a character'; };
 }
 
 /** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. `wordsMost` is the persona's own most characters of a reply (`Persona.length.most`), where it has one; `quotable` the posts a reply may quote. */
-function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts, wordsMost?: number, quotable?: readonly QuotablePost[]):
+export function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts, wordsMost?: number, quotable?: readonly QuotablePost[]):
   { ok: true; answer: ChatterAnswer; said: string; quoted: readonly string[]; trims: Trim[] } | { ok: false; why: string; trims: readonly Trim[] } {
   const repaired = repairChatter(raw, { postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength, askedTitle, offered, ...(ruling ? { ruling } : {}), ...(wordsMost !== undefined ? { wordsMost } : {}), ...(quotable ? { quotable } : {}) });
   if (!repaired.ok) return { ok: false, why: `the answer failed ${repaired.predicate} at ${repaired.path || 'the top'}`, trims: repaired.trims };
@@ -607,7 +549,7 @@ interface Quoting {
  * covered by a card since is not found, so its quote goes and the words stay. Each keeps the number the persona was shown. A paid answer is never lost to this: where the second read fails for any reason (a transport
  * failure too, which anywhere else stops the run: if the database is really gone the write that follows stops it) the post is written with no quote, as it is where the second repair would lose words of the persona's.
  */
-async function repairQuoting(q: Quoting): Promise<ReturnType<typeof repairAnswer>> {
+export async function repairQuoting(q: Quoting): Promise<ReturnType<typeof repairAnswer>> {
   const quotableOf = (p: ReadPost): QuotablePost => ({ act: p.act, seq: p.seq, own: p.own, body: p.body });
   const first = q.repair(q.shown.map(quotableOf));
   if (!first.ok) return first;
@@ -620,7 +562,7 @@ async function repairQuoting(q: Quoting): Promise<ReturnType<typeof repairAnswer
     // Read under no ceiling, so that no post is left out for its size: this read is never sent to a model.
     now = readOf(pooled, q.instanceSet, [], Number.MAX_SAFE_INTEGER, readContext(q.tuned, q.clock())).posts;
   } catch (e) {
-    console.warn(`chatter: the quoted posts of ${q.thread} could not be read again: ${said(e)}`);
+    console.warn(`the quoted posts of ${q.thread} could not be read again: ${said(e)}`);
     return unquoted('quoteRead');
   }
   const current = quoted.flatMap((p) => { const c = now.find((x) => x.act === p.act); return c ? [{ ...quotableOf(c), seq: p.seq }] : []; });
@@ -636,7 +578,7 @@ async function repairQuoting(q: Quoting): Promise<ReturnType<typeof repairAnswer
  * A reply's write. A post's quotes lock the backs set on the posts they quote, and the tick can hold those in another order (#2759): where the database ends such a deadlock by refusing this write, the reply is written once
  * more without its quotes, which takes none of those locks, so a paid answer is not lost to them. Any other error is thrown, and so is one after a try whose answer was lost, which may have been written.
  */
-async function writeQuoting<T>({ answer, said, quoted, trims }: { readonly answer: ChatterAnswer; readonly said: string; readonly quoted: readonly string[]; readonly trims: Trim[] }, write: (body: string) => Promise<T>): Promise<T> {
+export async function writeQuoting<T>({ answer, said, quoted, trims }: { readonly answer: ChatterAnswer; readonly said: string; readonly quoted: readonly string[]; readonly trims: Trim[] }, write: (body: string) => Promise<T>): Promise<T> {
   try {
     return await write(answer.words);
   } catch (e) {
@@ -664,104 +606,6 @@ export async function personaReads(db: Db, settings: Instance['settings'], staff
   return { career, memory, notes, faces, diary: reads.diary, looseEnds: reads.looseEnds };
 }
 
-/** What a staff turn is offered to rule on: the repair's facts, the words the prompt carries, the schema's option, and (the Boss's) the phase's numbers `rule_request` needs for its bank. */
-interface RulingRead {
-  readonly facts: RulingFacts;
-  readonly words: string;
-  readonly schema: { readonly office: 'boss' | 'mod'; readonly conferred?: readonly ConferredGroup[] };
-  readonly numbers?: { readonly weeklyMoves: number; readonly bankCap: number };
-}
-
-/**
- * What a staff persona's turn needs to rule: its office (the round's `pool_context`), and for a Mod its standing (`mod_standing`: allowance and beat) and group catalog (`readModGroups`, as a judgment reads
- * it), for the Boss its bank now (`bank_now` over the phase's numbers); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
- * nothing. A read the database cannot answer, or a season that is not a number, costs the turn its ruling only (the post stands, and the answer says why); a transport failure stops the run as everywhere.
- */
-async function readRuling(r: TurnRun, answering: readonly string[]): Promise<RulingRead | { readonly unoffered: string } | null> {
-  const { db, tuned, persona, planned } = r;
-  const settings = tuned.settings;
-  if (r.office !== 'boss' && r.office !== 'mod') return null;
-  // The persona-level reads are kept for the run; only the thread's board and the replies answered vary per turn. A turn that queues a move drops them (`oneTurn`): the allowance and the bank are spent, so the next turn reads them again.
-  const kept = r.readings.get(planned.staff) ?? {};
-  r.readings.set(planned.staff, kept);
-  try {
-    const place = await db.rpc<string | null>('thread_place', { in_thread: planned.thread });
-    const threadBoards = new Map<string, string>(place ? [[planned.thread.toLowerCase(), place.toLowerCase()]] : []);
-    const daysMost = settings.staffRequests.daysMost;
-    if (r.office === 'mod') {
-      const standing = kept.standing ?? await db.rpc<Standing>('mod_standing', { staff: planned.staff });
-      if (standing.office !== 'mod') return { unoffered: 'the persona holds no Mod office now' };
-      kept.standing = standing;
-      if (kept.groups === undefined) kept.groups = await readModGroups(db, standing);
-      const groups = kept.groups;
-      const mod = { allowance: standing.allowance, beat: standing.beat.map((b) => b.id.toLowerCase()), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, threadBoards, ...(groups ? { groups: groups.facts } : {}) };
-      return {
-        facts: { answering, office: 'mod', thread: planned.thread, mod },
-        words: rulingWords({ office: 'mod', daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: standing.allowance, beat: standing.beat, ...(groups ? { conferred: groups.conferred } : {}), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
-        schema: { office: 'mod', ...(groups ? { conferred: groups.conferred } : {}) },
-      };
-    }
-    if (!r.context.season) return { unoffered: 'the round has no season' };
-    // A season that is not a number (phaseAt throws a plain Error for it) is a fact about this ruling and not about the run.
-    let phase: ReturnType<typeof phaseAt>;
-    try { phase = phaseAt(r.context.season, r.slotAt, settings, persona); } catch (e) { return { unoffered: said(e) }; }
-    const { weeklyMoves, bankCap } = phase.numbers;
-    const bank = kept.bank ?? Math.floor(Number(await db.rpc<number>('bank_now', { staff: planned.staff, weekly_moves: weeklyMoves, bank_cap: bankCap })));
-    kept.bank = bank;
-    const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
-    return {
-      facts: { answering, office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
-      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
-      schema: { office: 'boss' },
-      numbers: { weeklyMoves, bankCap },
-    };
-  } catch (e) {
-    if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
-    return { unoffered: said(e) };
-  }
-}
-
-/** What `write_staff_turn` answered of the ruling it was handed: `rule_request`'s answer, or the refusal (code and words) that left the post alone. */
-interface RulingResult {
-  readonly ruling?: { readonly ruling: string; readonly move: unknown; readonly existing: boolean; readonly asked?: string; readonly reason?: string };
-  readonly refused?: { readonly code: string; readonly message: string };
-}
-
-/** The ruling `write_staff_turn` is handed (`in_ruling`): the repaired request block and, for the Boss, the phase's numbers `rule_request` needs for its bank. Null for a turn that rules on nothing. */
-function rulingToWrite(answer: ChatterAnswer, read: RulingRead | null): Record<string, unknown> | null {
-  const request = answer.request;
-  if (!request || !read) return null;
-  return { reply: request.reply, ruling: request.ruling, move: request.move ? sendableMove(request.move) : null, ...(read.numbers ? { weekly_moves: read.numbers.weeklyMoves, bank_cap: read.numbers.bankCap } : {}) };
-}
-
-/**
- * After the turn: what the database did with the ruling (written in the post's transaction, see `rulingToWrite`), and the turn's call record (duty `ruling`, keyed by the post) naming the ruling, the move queued or why a fulfill
- * became a confer, a refusal of the ruling, and the request's trims and drops. The record is written after the turn and may be lost to a database error without taking the ruling back. A transport failure or an unwritten ledger stops the run.
- */
-async function recordTheRuling(r: TurnRun, post: string, quoting: string, raw: unknown, answer: ChatterAnswer, trims: readonly Trim[], result: RulingResult): Promise<RulingRecord | undefined> {
-  const { db, planned } = r;
-  const given = typeof raw === 'object' && raw !== null && (raw as Record<string, unknown>)['request'] != null;
-  const own = trims.filter((t) => t.path === 'request' || t.path.startsWith('request.'));
-  const request = answer.request;
-  if (!request && !given && own.length === 0) return undefined;
-  const out = result.ruling;
-  const written: RulingRecord['written'] = out ? { ruling: out.ruling, move: out.move ?? null, existing: out.existing === true, ...(out.asked ? { asked: out.asked } : {}), ...(out.reason ? { reason: out.reason } : {}) } : undefined;
-  const refused = result.refused ? clip(`${result.refused.code}: ${result.refused.message}`, 500) : undefined;
-  const dropped = request ? undefined : given ? 'the ruling could not be repaired' : undefined;
-  const record = { quoting, ...(request ? { reply: request.reply, ruling: request.ruling } : {}), ...(written ? { written } : {}), ...(refused ? { refused } : {}), ...(dropped ? { dropped } : {}), trims: own };
-  let recorded = false;
-  let lost = '';
-  try {
-    await db.rpc('record_staff_call', { cause_act: post, duty: 'ruling', staff: planned.staff, record });
-    recorded = true;
-  } catch (e) {
-    if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
-    lost = said(e);
-  }
-  if (!recorded) console.warn(`chatter: the ruling's call record for ${planned.staff} on post ${post} was not written${lost ? `: ${lost}` : ''}`);
-  return request ? { reply: request.reply, ruling: request.ruling, ...(written ? { written } : {}), ...(refused ? { refused } : {}), recorded } : undefined;
-}
-
 /** A persona's talking point as the database answers it: the line and the slot of the meeting that wrote it; null when none, or when it has lapsed. */
 interface StaffPoint { readonly line: string; readonly slot: string }
 
@@ -771,7 +615,7 @@ export function bossName(tuned: Instance, boss: string | null): string | undefin
 }
 
 /** What a call reads of a thread beside the posts: the public record and the persona's talking point. A spin start reads the same of the origin's thread. */
-async function recordReads(db: Db, persona: Persona, roster: readonly Persona[], thread: string, at: string, boss?: string) {
+export async function recordReads(db: Db, persona: Persona, roster: readonly Persona[], thread: string, at: string, boss?: string) {
   const [record, got] = await Promise.all([
     db.rpc<PublicRecord>('pool_record', { in_thread: thread, staff_key: persona.key }),
     db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: persona.key, at }),
@@ -792,194 +636,6 @@ export function withMoods(record: PublicRecord, persona: Persona, roster: readon
 /** An old voice's read of the record is the plot so far and nothing else (its frame carries one line of it); the whole record is still one read. */
 async function plotRead(db: Db, staff: string, thread: string): Promise<PlotRead | undefined> {
   return (await db.rpc<PublicRecord>('pool_record', { in_thread: thread, staff_key: staff })).plot;
-}
-
-interface TurnsRun {
-  /** The run's own clock (`runChatter`'s): the time a talking point's age is counted to. */
-  readonly clock: () => number;
-  /** Whether the round has room for another call. */
-  readonly room: () => boolean;
-  readonly db: Db;
-  readonly models: Models;
-  readonly tuned: Instance;
-  readonly context: Context;
-  readonly slotAt: number;
-  readonly day: string;
-  readonly publish: Publish;
-}
-
-/**
- * The round's turns: the personas in session now, the replies waiting on them since the wait began, the day's share of the characters, and `planTurns`.
- * One after another, as the picks are. Nothing is read unless a persona is in session and the day has characters left. A turn's size is learned only when its prompt is built, so the round
- * starts a turn while anything of its share is left (`pacer`) and charges each turn its prompt's size: a turn may overdraw, and no turn starts after that.
- */
-async function takeTurns(r: TurnsRun): Promise<TurnRecord[]> {
-  const { db, tuned, context, slotAt, day } = r;
-  const rules = tuned.settings.pool.turns;
-  const awake = await db.rpc<AwakeSession[]>('sessions_awake', { at: new Date(slotAt).toISOString() });
-  if (awake.length === 0) return [];
-  const spentToday = Number(await db.rpc<number>('pool_chars_today', { on_day: day }));
-  const share = roundShare(spentToday, tuned.settings.pool.charsPerDay, slotAt, cronMinutes(tuned.settings.pool.chatterCron));
-  if (share === 0) return [];
-  const pace = pacer(share);
-  const keys = [...new Set(awake.map((a) => a.staff))].sort();
-  const open = await db.rpc<OpenThread[]>('pool_waiting', { staff_keys: keys, since: new Date(slotAt - rules.waitHours * 3_600_000).toISOString() });
-  const records: TurnRecord[] = [];
-  const readings = new Map<string, PersonaReading>();
-  for (const planned of planTurns(open, awake, rules, slotAt)) {
-    if (!pace.mayStart()) break;
-    const persona = tuned.system.roster.find((p) => p.key === planned.staff);
-    const office = context.offices[planned.staff];
-    const base = { staff: planned.staff, thread: planned.thread, session: planned.session, answers: planned.answers, trims: [] as Trim[] };
-    if (!persona) { records.push({ ...base, status: 'skipped', why: 'the persona is not in the roster' }); continue; }
-    if (!isPosting(office)) { records.push({ ...base, status: 'skipped', why: 'the persona holds no posting office' }); continue; }
-    if (!r.room()) { records.push({ ...base, status: 'skipped', why: OUT_OF_TIME }); continue; }
-    const turn = await oneTurn({ ...r, persona, office: office as PostingOffice, planned, readings });
-    records.push(turn);
-    pace.charge(turn.chars ?? 0);
-  }
-  return records;
-}
-
-interface TurnRun extends TurnsRun {
-  readonly persona: Persona;
-  readonly office: PostingOffice;
-  readonly planned: PlannedTurn;
-  /** What a persona's ruling reads of itself, kept for the round (see `readRuling`). */
-  readonly readings: Map<string, PersonaReading>;
-}
-
-/** The persona-level reads of a ruling (standing and groups for a Mod, the bank for the Boss), read once per persona per run and dropped after a turn that queued a move (which spends the allowance or the bank). */
-interface PersonaReading {
-  standing?: Standing;
-  groups?: Awaited<ReturnType<typeof readModGroups>>;
-  bank?: number;
-}
-
-/** One turn, from its reads to its note. Never throws except for a run-stopping error. A write that was refused spends nothing and its replies wait; a call that failed, was rejected or was refused writes an attempt (below), which decides whether its replies wait. */
-async function oneTurn(r: TurnRun): Promise<TurnRecord> {
-  const { db, tuned, persona, planned } = r;
-  const now = r.clock();
-  const settings = tuned.settings;
-  const base = { staff: planned.staff, thread: planned.thread, session: planned.session };
-  const skip = (why: string, answers: readonly string[] = planned.answers): TurnRecord => ({ ...base, status: 'skipped', why, answers, trims: [] });
-  const sender = counted(r.models);
-  // A turn that wrote nothing and was not skipped writes its attempt (record_turn_attempt, 0419), so the next round knows why: a refused reply stops waiting at once, a rejected one after two, a failed one keeps waiting,
-  // and a paid call is spent against the day's characters: the size of the prompt it sent. A call that was not paid sent nothing the provider answered, and spends nothing.
-  // If the attempt itself cannot be written the record still returns, and says so; only a run-stopping error is thrown.
-  const fail = async (outcome: 'refused' | 'rejected' | 'failed', paid: boolean, why: string, answers: readonly string[], trims: readonly Trim[], charged?: number): Promise<TurnRecord> => {
-    const status = outcome === 'failed' ? 'failed' : 'rejected';
-    // An unpaid failure still charges the asks that were answered before it (a scrub's first ask, then a transport failure on its second); a prompt never sent or never answered charges nothing.
-    const chars = charged ?? (paid ? sender.sent() : sender.answered());
-    try {
-      await db.rpc('record_turn_attempt', { staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, answers, outcome, paid, in_chars: chars });
-      return { ...base, status, why, answers, trims, chars };
-    } catch (e) {
-      if (stopsTheRun(e)) throw e;
-      if (e instanceof DatabaseError) return { ...base, status, why: `${why} (attempt not recorded: ${said(e)})`, answers, trims, chars };
-      throw e;
-    }
-  };
-  try {
-    const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
-    // One read of the thread for the persona: the opener, the newest window, the replies it answers (`named`), its own posts and what replies to them, whole (pool_read). The reader chooses from it.
-    const [pooled, extra, reads] = await Promise.all([
-      db.rpc<PoolRead>('pool_read', { in_thread: planned.thread, staff_key: planned.staff, named: planned.answers, window: READ_WINDOW }),
-      recordReads(db, persona, tuned.system.roster, planned.thread, new Date(now).toISOString(), bossName(tuned, r.context.boss)),
-      personaReads(db, settings, planned.staff, now),
-    ]);
-    // A turn answers the replies the reader took, newest first while they fit `readMost` (the newest is always taken); a reply it did not take is not named, and stays waiting. A reply that cannot be read is not answered either
-    // (the database would find it no longer waiting).
-    const read = readOf(pooled, instanceSet, planned.answers, settings.pool.readMost, readContext(tuned, now));
-    const answers = read.answered;
-    if (answers.length === 0) return skip('none of the waiting replies can be read');
-    const quoting = answers.at(-1)!;
-    const limits = limitsOf(settings);
-    const { career, memory, notes, faces, diary, looseEnds } = reads;
-    // A staff persona's turn may rule on a request among the replies it answers (a chat voice: the old voice writes words only); a member's, and a pick's, never.
-    const offered = persona.voice === 'oldVoice' ? null : await readRuling(r, answers);
-    const ruling = offered && !('unoffered' in offered) ? offered : null;
-
-    let raw: unknown;
-    try {
-      if (persona.voice === 'oldVoice') {
-        const maxTokens = Math.min(OLD_VOICE_POST_TOKENS, writeTokensMost(settings));
-        const frame = chatterCompletion({ name: persona.name, key: persona.key, boss: r.office === 'boss', ...(extra.record.plot ? { plot: extra.record.plot } : {}), title: pooled.title, read, limits, fit: { budget: settings.oldVoiceWindow - maxTokens, count: tokenCounter(settings.oldVoiceTokenizer) } });
-        const out = await scrubbedComplete(sender.models, {
-          duty: 'conversation', staff: planned.staff, prompt: frame.prompt, temperature: 0.9, topP: 0.95, stop: frame.stop, maxTokens, maxChars: settings.postMaxLength,
-        }, tuned.system.scrubWords);
-        raw = { words: out.value };
-      } else {
-        const frame = chatterPrompt({
-          premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
-          trigger: 'answered', record: extra.record, points: extra.points, now,
-          // A turn offers no card: the ceiling counts characters and nothing else.
-          offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}), ...(ruling ? { ruling: ruling.words } : {}),
-        });
-        const out = await sender.models.chat({
-          duty: 'conversation', tier: DUTY_SPECS.conversation.tier, staff: planned.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-          schema: chatterSchema({ askedTitle: false, offered: [], ...(ruling ? { ruling: ruling.schema } : {}) }), rules: CHATTER_RULE, maxTokens: CHATTER_TOKENS,
-        });
-        raw = out.value;
-      }
-    } catch (e) {
-      if (stopsTheRun(e)) throw e;
-      // Nothing was asked: no attempt to count. (A scrub's second ask not sent follows a paid first, which the failure below charges.)
-      if (e instanceof NotSent && sender.answered() === 0) return skip(OUT_OF_TIME);
-      // A refusal is the provider's answer and is paid; a schema it would refuse or a prompt too long was never sent, and a request the provider turned away (`refused:<status>`) was never answered; any
-      // other AnswerRejected (not JSON, cut off) got an answer and is paid; a transport failure that outlived its retries got none. There is no fallback to the old voice for a refusal.
-      if (e instanceof AnswerRejected) {
-        const unanswered = e instanceof SchemaRefused || e instanceof PromptTooLong || requestRefused(e);
-        return fail(e.predicate === 'refusal' ? 'refused' : 'rejected', !unanswered || sender.answered() > 0, said(e), answers, [], unanswered ? sender.answered() : undefined);
-      }
-      // A transport failure sent an ask nobody answered: the attempt is paid if an earlier ask was, and charged only those.
-      return fail('failed', sender.answered() > 0, said(e), answers, [], sender.answered());
-    }
-
-    const repair = (quotable?: readonly QuotablePost[]) => repairAnswer(raw, settings, false, [], ruling?.facts, persona.length?.most, quotable);
-    // The old voice is shown no number to quote by.
-    const repaired = persona.voice === 'oldVoice' ? repair() : await repairQuoting({ db, tuned, thread: planned.thread, staff: planned.staff, instanceSet, shown: read.posts, clock: r.clock, repair });
-    if (!repaired.ok) return fail('rejected', true, repaired.why, answers, repaired.trims);
-    const { answer, trims } = repaired;
-
-    // The turn, whole: the post, the turn's row and each reply's answered row, in one transaction. A refusal writes nothing; the replies wait.
-    let post: string;
-    let result: RulingResult = {};
-    try {
-      const inRuling = rulingToWrite(answer, ruling);
-      const written = await writeQuoting(repaired, (body) => db.rpc<{ turn: number; post: { id: string } & Record<string, unknown> } & RulingResult>('write_staff_turn', {
-        staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, quoting, answers, body, in_chars: sender.sent(), ...(inRuling ? { in_ruling: inRuling } : {}),
-      }));
-      post = written.post.id;
-      r.publish(sprungLive(written.post));
-      result = { ...(written.ruling ? { ruling: written.ruling } : {}), ...(written.refused ? { refused: written.refused } : {}) };
-    } catch (e) {
-      if (stopsTheRun(e)) throw e;
-      // The call was paid though nothing was written, and the database takes no row for a refusal (record_turn_attempt would change whether the replies wait), so the pacer is charged in memory only.
-      if (isRefusal(e) && e.hint === 'kayfabb.refusal') return { ...base, status: 'skipped', why: e.reason, answers, trims, chars: sender.sent() };
-      return fail('failed', true, said(e), answers, trims);
-    }
-
-    // From here the turn is written: a failed note loses nothing and writes nothing twice.
-    let noteWritten = false;
-    if (answer.note) {
-      try {
-        await db.rpc('write_staff_note', { staff_key: planned.staff, post, body: answer.note });
-        noteWritten = true;
-      } catch (e) {
-        if (stopsTheRun(e)) throw e;
-      }
-    }
-    // The ruling was written with the post; what remains is its call record, and the post stands whatever becomes of that.
-    // A ruling that queued a move spent the allowance or the bank: what was kept of them is read again by the next turn.
-    if ((result.ruling?.move as { queued?: boolean } | null | undefined)?.queued) r.readings.delete(planned.staff);
-    const ruled = ruling ? await recordTheRuling(r, post, quoting, raw, answer, trims, result) : undefined;
-    return { ...base, status: 'taken', post, answers, trims, noteWritten, chars: sender.sent(), ...(ruled ? { ruling: ruled } : {}), ...(offered && 'unoffered' in offered ? { rulingUnoffered: offered.unoffered } : {}) };
-  } catch (e) {
-    if (stopsTheRun(e)) throw e;
-    if (e instanceof DatabaseError) return fail('failed', sender.answered() > 0, said(e), planned.answers, []);
-    throw e;
-  }
 }
 
 interface PickRun {

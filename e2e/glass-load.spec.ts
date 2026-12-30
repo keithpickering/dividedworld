@@ -23,6 +23,12 @@ async function openRoster(page: Page, query = LATENCY) {
   await expect(roster(page).first()).toBeVisible();
 }
 
+/** The avatar is a menu button: My characters is its first item. */
+async function toMyCharacters(page: Page) {
+  await page.locator('.kb-hud-avatar').click();
+  await page.getByRole('menuitem', { name: 'My characters' }).click();
+}
+
 test('from a board, the HUD avatar spins and the board stays until My characters lands, over a complete roster', async ({ page }) => {
   await page.goto(`/b/general?${LATENCY}`);
   const avatar = page.locator('.kb-hud-avatar');
@@ -38,7 +44,7 @@ test('from a board, the HUD avatar spins and the board stays until My characters
       }
     }).observe(document.body, { childList: true, subtree: true });
   });
-  await avatar.click();
+  await toMyCharacters(page);
   await expect(avatar.locator('.kb-spinner')).toBeVisible();
   await expect(page.locator('.kb-thread-list')).toBeVisible();
   await expect(page.locator('.kb-glass-page')).toHaveCount(0);
@@ -92,7 +98,7 @@ test('a hover on the Log tab and then a press shows no spinner: the load was rea
 test('Escape during a load leaves the old screen', async ({ page }) => {
   await page.goto(`/b/general?${LATENCY}`);
   await expect(page.locator('.kb-thread-list')).toBeVisible();
-  await page.locator('.kb-hud-avatar').click();
+  await toMyCharacters(page);
   await expect(page.locator('.kb-hud-avatar .kb-spinner')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(900);

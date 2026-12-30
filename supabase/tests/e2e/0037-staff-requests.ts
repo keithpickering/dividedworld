@@ -1,11 +1,11 @@
 /**
- * End to end: staff requests (docs/plans/2026-11-24-staff-requests-plan.md, Task 8), across the `chatter` Edge Function's own core (supabase/functions/chatter/core.ts: a Mod's turn rules on a request),
+ * End to end: staff requests (docs/plans/2026-11-24-staff-requests-plan.md, Task 8), across the `summons` Edge Function's own core (supabase/functions/summons/core.ts: a Mod's turn rules on a request),
  * the meeting's core (supabase/functions/meet/core.ts: the Boss rules on the requests passed to it), the tick (system_tick: a move lands, a request lapses) and the moderation log (moves_log), against the real migrations
  * on the scratch database (supabase/migrations/0424_staff_requests.sql), with the real model adapters over a fake `fetch`. What is asserted is what a player or a caller sees: the turn's answer, the thread's board,
  * the posts in the thread and the log's rows.
  *
  * The scene (invented words): the quality-control persona is a Mod whose order holds two boards (A and B) and an allowance of 3, and has a session all day. Three players each reply to one of its posts with a request:
- *   a. Ann asks for her thread on A to go to B: both boards are its beat, so its turn grants it (fulfill) and, once the tick lands the move, the thread is on B.
+ *   a. Ann asks for her thread on A to go to B: both boards are its beat, so its turn grants it (fulfill), naming the board alone, and, once the tick lands the move, the thread is on B.
  *   b. Bo asks for his thread on C (off its beat) to go to A: the fake model says fulfill, the engine's repair cannot hold it to the beat, so the turn confers; the request waits and the meeting is shown it. The Boss
  *      (the instance's first) grants it in its meeting; its reply is in the thread beneath the request, and once the tick lands the move, the thread is on A. The Boss's bank is debited once.
  *   c. Cy asks for his thread on C to go to B and its turn confers outright; the meeting leaves it out. Its age is stepped over to the days staffRequests.daysMost allows, the tick lapses it, and the stock
@@ -13,16 +13,15 @@
  *   d. moves_log shows each, in facts: the Mod's grant, the Mod's two confers, how each confer ended (fulfill, none while waiting before the meeting, lapsed), and the moves that landed. Nothing the persona
  *      or the Boss wrote is in a row, and no asker.
  *
- * Stepped over, as 0017 and 0034 step over theirs: the Mod's order (a finished meeting row and a staff_orders row, written by the superuser) and office, the day's session (written for the whole day), the pool's picks
- * (weekly 1 and threadsWeekly 0 leave no allowance for one, so the round makes only the session's turns), the open season's Boss (the instance's first, with a bank) and the age of the waiting request
+ * Stepped over, as 0017 and 0034 step over theirs: the Mod's order (a finished meeting row and a staff_orders row, written by the superuser) and office, the day's session (written for the whole day), the Mod's pace (`atOnce`, psql-db.ts), the open season's Boss (the instance's first, with a bank) and the age of the waiting request
  * c (the queue's row is back-dated; an Act is never edited, and the queue is a state row). Reads only the scratch database tools/test-sql.mjs made; run by tools/test-sql.mjs. It commits what it sets and leaves it,
  * as the files before it do, under keys and boards of its own.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isRecap, partOf, partAnswer } from './meeting-fake.ts';
-import { psqlDb, sql, scratchSeed, openSeasonAhead } from './psql-db.ts';
-import { runChatter } from '../../functions/chatter/core.ts';
+import { psqlDb, sql, scratchSeed, openSeasonAhead, atOnce } from './psql-db.ts';
+import { runSummons } from '../../functions/summons/core.ts';
 import { runMeeting } from '../../functions/meet/core.ts';
 import { instance } from '../../functions/_shared/instance.ts';
 import { stockLinesOf } from '../../../engine/system/stock.ts';
@@ -43,9 +42,6 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   const db = psqlDb();
   await db.rpc('seed_instance', { payload: scratchSeed(instance) });
   sql(`update settings set value = 'true' where key = 'systemEnabled'`);
-  // charsPerDay is earned evenly by the clock (roundShare), so just after UTC midnight a round has earned about 8,300 of 800,000 characters and one 8,400-character turn spends it, leaving b and c without a turn.
-  // The round makes three turns at any hour of the day, so the day's budget is raised until its first slice covers them.
-  sql(`update settings set value = value || '{"weekly": 1, "threadsWeekly": 0, "charsPerDay": 20000000}'::jsonb where key = 'pool'`);
   const daysMost = Number(sql(`select value ->> 'daysMost' from settings where key = 'staffRequests'`));
   assert.ok(daysMost >= 1, `the setting is seeded: ${daysMost}`);
 
@@ -57,16 +53,10 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   sql(`update characters set debuted_at = coalesce(debuted_at, now() - interval '30 days') where staff in ('${BOSS}', '${MOD.key}', '${OTHER_MOD}')`);
   for (const mod of [MOD.key, OTHER_MOD]) if (sql(`select office from staff_office_now where staff = '${mod}'`) !== 'mod') sql(`insert into staff_offices (staff, office, cause) values ('${mod}', 'mod', 'seed')`);
   sql(`insert into move_bank (staff, balance, as_of) values ('${BOSS}', 5, now()) on conflict (staff) do update set balance = 5, as_of = now()`);
-  // The round's slot: five minutes ahead, on the first minute from there that no earlier file's round has claimed. 0034 takes the same five-minutes-ahead minute, and a round's claim holds its slot
-  // for ten minutes (claim_pool_round), so a file run in the same minute as 0034, as the suite does, would be told `busy`. The day of the session is the slot's.
-  const slot = sql(`select to_char(s at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from generate_series(date_trunc('minute', now()) + interval '5 minutes', date_trunc('minute', now()) + interval '65 minutes', interval '1 minute') s
-    where not exists (select 1 from pool_round_claims c where c.slot = s) order by s limit 1`);
-  assert.ok(slot, 'a minute in the next hour is unclaimed');
+  // The run's slot is the second whole minute from now, after the requests (dated a minute ahead); the day of the session is the slot's.
+  const slot = sql(`select to_char(date_trunc('minute', now() at time zone 'UTC') + interval '2 minutes', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`);
   const today = slot.slice(0, 10);
-  // The session is this file's own: it starts a minute in, so it is a row of its own beside the all-day sessions (start 0) that 0033, 0034 and 0035 wrote for this persona on the same UTC day (write_sessions
-  // keeps a row per day, persona and start), and its turns are counted from none. A session holds `perSession` turns (4) for the whole day, spent by every round that used it, and this round makes three.
-  // Sharing the earlier files' session left it 4 - 1 (0034) - 1 (0035) = 2 turns, and the round's third request got no turn.
-  sql(`select write_sessions('${today}'::date, '[{"staff": "${MOD.key}", "start": 1, "end": 1440}]')`);
+  sql(`select write_sessions('${today}'::date, '[{"staff": "${MOD.key}", "start": 0, "end": 1440}]')`);
 
   // ---- Three boards of this file's own (A and B the Mod's beat, C not) and a thread each for the three requests. ----
   const tag = Date.now().toString(36);
@@ -98,7 +88,8 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
 
   // ---- The fake model: a Mod's chat turn answers by the marker of the request it is shown; the meeting's staff part rules on the one the scenario sets. ----
   const turnAnswer: Record<string, unknown> = {
-    'MARK-ANN': { words: 'Moving it.', request: { reply: a.request, ruling: 'fulfill', move: { kind: 'moveThread', params: { thread: a.thread, board: boardB }, expires_in_hours: 0, why: 'It belongs on B.' } } },
+    // The turn is asked for no thread, so the model names none: the one it answers in is what moves (#2902).
+    'MARK-ANN': { words: 'Moving it.', request: { reply: a.request, ruling: 'fulfill', move: { kind: 'moveThread', params: { board: boardB }, expires_in_hours: 0, why: 'It belongs on B.' } } },
     // The model says fulfill; the thread is off the Mod's beat, so the engine's repair turns it into a confer.
     'MARK-BO': { words: 'Not my beat, so I will pass it on.', request: { reply: b.request, ruling: 'fulfill', move: { kind: 'moveThread', params: { thread: b.thread, board: boardA }, expires_in_hours: 0, why: 'It belongs on A.' } } },
     'MARK-CY': { words: 'This is above me.', request: { reply: c.request, ruling: 'confer' } },
@@ -121,7 +112,7 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
       assert.ok(scripted.meeting, 'the meeting is asked only when the scenario set its answer');
       return new Response(JSON.stringify({ model: tiers.strong, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(partAnswer(scripted.meeting, part)) }], usage: { input_tokens: 4000, output_tokens: 300, service_tier: 'standard' } }), { status: 200 });
     }
-    calls.push({ duty: 'chatter' });
+    calls.push({ duty: 'turn' });
     const shown = (body.messages ?? []).map((m: { content: unknown }) => String(m.content)).join('');
     const mark = Object.keys(turnAnswer).find((k) => shown.includes(k));
     assert.ok(mark, `a Mod's turn was shown one of the requests: ${shown.slice(0, 300)}`);
@@ -130,8 +121,8 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   const env = (name: string) => ({ ANTHROPIC_API_KEY: 'test-key', SYSTEM_COMPLETIONS_URL: 'https://completions.test' } as Record<string, string>)[name];
   const real = models(env, ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (x: string) => x.length }, fetch: fake });
 
-  // ---- The round: the Mod's turns. ----
-  const out = await runChatter(db, real, instance, slot);
+  // ---- A summons run: the Mod's turns. ----
+  const out = await runSummons(db, real, atOnce(instance), slot);
   assert.equal(out.status, 'ok', JSON.stringify(out));
   const turn = (s: { thread: string }) => out.turns.find((x) => x.thread === s.thread)!;
   for (const s of [a, b, c]) assert.ok(turn(s) && turn(s).status === 'taken', `the Mod took a turn in ${s.thread}: ${JSON.stringify(out.turns)}`);
@@ -227,5 +218,5 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   for (const secret of ['Moving it', 'Not my beat', 'This is above me', BOSS_LINE, 'MARK-']) assert.ok(!serialized.includes(secret), `the log carries none of the persona's or the Boss's words: ${secret}`);
   for (const s of [a, b, c]) assert.ok(!serialized.includes(s.asker) && !serialized.includes(nameOf(s.asker)), 'and no asker');
   const count = (duty: string) => calls.filter((x) => x.duty === duty).length;
-  assert.deepEqual([count('chatter'), count('recap'), count('meeting') > 0], [3, 1, true], `three turns, the Mod's recap and a meeting made the model calls: ${JSON.stringify(calls)}`);
+  assert.deepEqual([count('turn'), count('recap'), count('meeting') > 0], [3, 1, true], `three turns, the Mod's recap and a meeting made the model calls: ${JSON.stringify(calls)}`);
 });

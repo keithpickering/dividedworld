@@ -116,6 +116,14 @@ function writeAll(key: string, all: readonly LeftForm[]): boolean {
   return (draft === undefined ? writeAt(key, null) : writeLeft(key, draft)) && waits;
 }
 
+/** Whether any card's form of the account keeps words, as a draft or waiting under one: what a sign-out would delete. */
+export function hasLeft(account: Id): boolean {
+  const prefix = draftKey(account, 'play:');
+  try {
+    return Object.keys(globalThis.localStorage ?? {}).some((k) => k.startsWith(prefix) && readAll(k.replace(/:under$/u, '')).length > 0);
+  } catch { return false; }
+}
+
 /** Whether words that say `says` are kept under `key`, as the draft or under it. */
 export const isKept = (key: string, says: string): boolean => readAll(key).some((f) => saysOf(f) === says);
 /** Whether what is stored at `at` (null: anything) may be what is kept under `key`. */

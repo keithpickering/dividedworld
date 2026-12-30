@@ -1,6 +1,6 @@
 /**
  * What a character's postbit says of its class: the latest statement its player made public
- * (`class_reveals`), "Revealed: Heel (Oct 3)", while that statement is current. An announced Turn
+ * (`class_reveals`), a bar reading "Heel", while that statement is current; the profile adds its date. An announced Turn
  * made after the reveal clears it, so the character has no entry until it reveals again; a Turn
  * from before the reveal, or at its exact moment (a Turn announced with its new class writes both
  * rows at one instant), changes nothing, and a Turn with no reveal says nothing about a class. A

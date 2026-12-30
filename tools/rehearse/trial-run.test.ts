@@ -13,9 +13,9 @@ import { AnswerLost, AnswerRejected, models as realModels } from '../../supabase
 import { ProviderRefusal, TransportFailure } from '../../supabase/functions/_shared/models/transport.ts';
 import { main, parseArgs } from './meetings.ts';
 import { rehearsalModels } from './models.ts';
-import { agreedOf, ANSWER_TOKENS, CALL_HOLD_MICRODOLLARS, CALL_TIMEOUT_MS, droppedIn, runTrial, UNPRICED_MOST, writtenIn, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
+import { ANSWER_TOKENS, CALL_HOLD_MICRODOLLARS, CALL_TIMEOUT_MS, droppedIn, runTrial, UNPRICED_MOST, writtenIn, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
 import { stubModels } from './trial-stub.ts';
-import { SETUPS, writePicks, type Pick } from './trial.ts';
+import { SETUPS, TRIAL_CAP_DOLLARS, writePicks, type Pick } from './trial.ts';
 
 globalThis.fetch = (async () => { throw new Error('no test reaches the network'); }) as typeof fetch;
 
@@ -49,26 +49,30 @@ const input = (d: ReturnType<typeof dirs>, over: Partial<TrialInput> = {}): Tria
   return { mode: 'record', capDollars: 40, dir: d.dir, out: d.out, pretend: true, live: stubModels, situations: two, about, repeats: 1, log: (l) => lines.push(l), now: () => clock++, sleep: async () => {}, lines, ...over };
 };
 const results = (r: TrialReport) => JSON.parse(readFileSync(join(r.dir, 'results.json'), 'utf8'));
-const isTalk = (r: Asked): boolean => 'body' in (r.schema['properties'] as object);
-const isSettled = (r: Asked): boolean => 'agreed' in (r.schema['properties'] as object);
-const paid = (dir: string): number => readFileSync(join(dir, 'spend.jsonl'), 'utf8').split('\n').filter(Boolean).reduce((n, l) => n + JSON.parse(l).microdollars, 0);
+const has = (r: Asked, field: string): boolean => field in (r.schema['properties'] as object);
+const ledger = (dir: string): { microdollars: number; estimated?: boolean }[] => readFileSync(join(dir, 'spend.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const paid = (dir: string): number => ledger(dir).reduce((n, l) => n + l.microdollars, 0);
+/** Every call costs as much as is held back for it, so a cap that let one too many start would be passed. */
+const dear = ((env, record, options) => {
+  const inner = stubModels(env, record, options);
+  return { ...inner, chat: async (r: ChatRequest) => {
+    await new Promise((done) => setImmediate(done));
+    return stubModels(env, (row) => record({ ...row, costMicrodollars: CALL_HOLD_MICRODOLLARS }), options).chat(r);
+  } } as Models;
+}) as typeof stubModels;
 
-test('each setup decides on its own tier, the talk stays light, and the adapter is given long enough for a long answer', async () => {
+test('each setup decides on its own tier, nothing is asked on another, and the adapter is given long enough for a long answer', async () => {
   const d = dirs();
   let timeout: number | undefined;
   const f = fake({ options: (o) => { timeout = o.timeoutMs; } });
   const report = await runTrial(input(d, { live: f.live }));
-  assert.deepEqual([report.code, report.held, report.lost, report.planned], [0, 16, 0, 16]);
+  assert.deepEqual([report.code, report.held, report.lost, report.planned], [0, 6, 0, 6]);
   assert.equal(timeout, CALL_TIMEOUT_MS);
   assert.ok(CALL_TIMEOUT_MS >= 5 * 60_000);
   for (const setup of SETUPS) {
     const mine = f.asked.filter((r) => r.trial.setup === setup.key);
-    const talk = mine.filter(isTalk);
-    assert.equal(talk.length > 0, setup.talk, setup.key);
-    assert.ok([...talk, ...mine.filter(isSettled)].every((r) => r.tier === 'light'), setup.key);
-    assert.deepEqual([...new Set(mine.filter((r) => !isTalk(r) && !isSettled(r)).map((r) => r.tier))], [setup.decides as Tier], setup.key);
-    const meetings = new Set(mine.map((r) => `${r.trial.situation} ${r.trial.repeat}`)).size;
-    assert.equal(mine.filter(isSettled).length, setup.talk ? meetings : 0, setup.key);
+    assert.deepEqual([...new Set(mine.map((r) => r.tier))], [setup.decides as Tier], setup.key);
+    assert.equal(mine.filter((r) => has(r, 'moves')).length, 2, setup.key);
   }
   d.end();
 });
@@ -91,33 +95,15 @@ test('the run\'s identity changes a call\'s key and never reaches the provider',
   d.end();
 });
 
-test('a meeting far slower than the game\'s deadline keeps its talk, its decision and its closing post, and its time is counted', async () => {
+test('a meeting far slower than the game\'s deadline keeps its decision and its closing post, and its time is counted', async () => {
   const d = dirs();
   const f = fake({ before: () => { clock += 100_000; } });
   const report = await runTrial(input(d, { live: f.live }));
-  const run = results(report).runs.find((r: { setup: string }) => r.setup === 'haiku-talk');
-  assert.ok(run.talk.turns.length >= 2);
+  const run = results(report).runs.find((r: { setup: string }) => r.setup === 'sonnet');
   assert.ok(run.shown.closing);
   assert.equal(run.status, 'ok');
-  assert.ok(run.talkMs > 130_000 && run.restMs > 130_000, `${run.talkMs} ${run.restMs}`);
+  assert.ok(run.ms > 130_000, String(run.ms));
   d.end();
-});
-
-test('the talk\'s time and the rest\'s are kept apart: slowing one run\'s talk adds to its talk time alone, and slowing the rest to the rest alone', async () => {
-  // One run's calls never overlap one another, so only what is slowed here can reach the sum it is counted in.
-  const slow = 1_000_000;
-  for (const talkIsSlow of [true, false]) {
-    const d = dirs();
-    let slowed = 0;
-    const f = fake({ before: (r) => {
-      if (r.trial.setup === 'haiku-talk' && r.trial.situation === two[0]!.key && r.trial.repeat === 0 && !isSettled(r) && isTalk(r) === talkIsSlow) { slowed++; clock += slow; }
-    } });
-    const run = results(await runTrial(input(d, { live: f.live }))).runs.find((r: any) => r.setup === 'haiku-talk' && r.situation === two[0]!.key && r.repeat === 0);
-    const [long, short] = talkIsSlow ? [run.talkMs, run.restMs] : [run.restMs, run.talkMs];
-    assert.ok(slowed >= 2 && long >= slowed * slow, `${long} for ${slowed} slow calls`);
-    assert.ok(short < slow, `${short} for calls that were not slowed`);
-    d.end();
-  }
 });
 
 const target = (r: Asked): boolean => r.trial.setup === 'sonnet' && r.trial.situation === two[0]!.key && r.trial.repeat === 0;
@@ -127,7 +113,7 @@ test('a call lost to transport holds the run again, and after three tries the ru
   let fails = 2;
   const once = fake({ before: (r) => { if (target(r) && fails-- > 0) throw new TransportFailure('fetch failed'); } });
   const first = await runTrial(input(d, { live: once.live }));
-  assert.deepEqual([first.code, first.held, first.lost], [0, 16, 0]);
+  assert.deepEqual([first.code, first.held, first.lost], [0, 6, 0]);
   d.end();
 
   const e = dirs();
@@ -135,16 +121,16 @@ test('a call lost to transport holds the run again, and after three tries the ru
   const waits: number[] = [];
   const i = input(e, { live: down.live, sleep: async (ms) => { waits.push(ms); } });
   const report = await runTrial(i);
-  assert.deepEqual([report.code, report.held, report.lost], [1, 15, 1]);
+  assert.deepEqual([report.code, report.held, report.lost], [1, 5, 1]);
   assert.equal(down.asked.filter(target).length, 3, 'three tries, one call each: the rest of a lost run is refused at once');
   assert.equal(waits.length, 2, 'a wait between tries, and none after the last');
   assert.ok(waits[0]! + waits[1]! >= 60_000, 'longer than a rate limit by the minute');
   assert.ok(!existsSync(join(report.dir, 'judge.html')));
-  assert.equal(results(report).runs.length, 15);
+  assert.equal(results(report).runs.length, 5);
   assert.ok(i.lines.some((l) => /again/.test(l)), i.lines.join('\n'));
   const again = fake();
   const resumed = await runTrial(input(e, { live: again.live }));
-  assert.deepEqual([resumed.code, resumed.held], [0, 16]);
+  assert.deepEqual([resumed.code, resumed.held], [0, 6]);
   assert.ok(again.asked.every(target), 'only the lost run is paid for');
   assert.ok(existsSync(join(resumed.dir, 'judge.html')) && existsSync(join(resumed.dir, 'key.json')));
   e.end();
@@ -152,47 +138,39 @@ test('a call lost to transport holds the run again, and after three tries the ru
 
 test('an answer the repair refused is the model\'s own: the run is held, not tried again, and a replay gives the same refusal', async () => {
   const d = dirs();
-  const moves = (r: Asked): boolean => target(r) && 'moves' in (r.schema['properties'] as object);
+  const moves = (r: Asked): boolean => target(r) && has(r, 'moves');
   const f = fake({ before: async (r, record) => {
     if (!moves(r)) return;
     await record({ duty: r.duty, staff: null, provider: 'stub', model: 'm', serviceTier: null, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWrite5mTokens: null, cacheWrite1hTokens: null, gpuSeconds: null, costMicrodollars: 5, outcome: 'rejected', predicate: 'isList', trims: [], retries: 0, meeting: null, play: null });
     throw new AnswerRejected('not a list', 'isList');
   } });
   const report = await runTrial(input(d, { live: f.live }));
-  assert.equal(report.held, 16);
+  assert.equal(report.held, 6);
   assert.equal(f.asked.filter(moves).length, 1);
   const none = fake();
   const replay = await runTrial(input(d, { live: none.live }));
   assert.equal(none.asked.length, 0, 'all replayed');
   assert.deepEqual(results(replay).runs, results(report).runs, 'the same words, cost and time');
-  assert.equal(results(replay).seed, results(report).seed);
+  assert.equal(readFileSync(join(replay.dir, 'key.json'), 'utf8'), readFileSync(join(report.dir, 'key.json'), 'utf8'));
   assert.equal(readFileSync(join(replay.dir, 'judge.html'), 'utf8'), readFileSync(join(report.dir, 'judge.html'), 'utf8'));
   d.end();
 });
 
 test('the cap is never passed by calls in flight, stops the trial, holds across resumes and counts a paid answer that was lost', async () => {
   const d = dirs();
-  // Every call costs as much as is held back for it, so a cap that let one too many start would be passed.
-  const dear = ((env, record, options) => {
-    const inner = stubModels(env, record, options);
-    return { ...inner, chat: async (r: ChatRequest) => {
-      await new Promise((done) => setImmediate(done));
-      return stubModels(env, (row) => record({ ...row, costMicrodollars: 500_000 }), options).chat(r);
-    } } as Models;
-  }) as typeof stubModels;
   const i = input(d, { live: dear, capDollars: 3 });
   const report = await runTrial(i);
   assert.equal(report.code, 1);
   assert.equal(report.stopped, true);
   assert.ok(paid(d.dir) <= 3_000_000, String(paid(d.dir)));
   assert.ok(paid(d.dir) >= 2_000_000, String(paid(d.dir)));
-  assert.ok(report.held < 16);
+  assert.ok(report.held < 6);
   assert.ok(i.lines.some((l) => /Stopped at the cap/.test(l)) && i.lines.some((l) => /pretend/.test(l)));
   const none = fake();
   await runTrial(input(d, { live: none.live, capDollars: 3 }));
   assert.equal(none.asked.length, 0, 'the same cap asks nothing more');
   const resumed = await runTrial(input(d));
-  assert.deepEqual([resumed.code, resumed.held], [0, 16]);
+  assert.deepEqual([resumed.code, resumed.held], [0, 6]);
   d.end();
 
   const e = dirs();
@@ -220,12 +198,6 @@ test('a line cut short in the spend ledger is passed over, and the next line doe
   const lines = readFileSync(join(d.dir, 'spend.jsonl'), 'utf8').split('\n').filter(Boolean);
   assert.equal(lines.filter((l) => { try { JSON.parse(l); return false; } catch { return true; } }).length, 1, 'only the cut line');
   d.end();
-});
-
-test('a talk\'s list is cut to its bounds, and an entry that says nothing is left out', () => {
-  assert.deepEqual(agreedOf({ agreed: [{ what: ' a ', done: true }, { what: '', done: false }, { what: 'b' }, ...Array(30).fill({ what: 'x'.repeat(300), done: false })] }).map((a) => a.what.length).slice(0, 2), [1, 200]);
-  assert.equal(agreedOf({ agreed: Array(30).fill({ what: 'x', done: true }) }).length, 20);
-  assert.deepEqual(agreedOf({ agreed: 'no' }), []);
 });
 
 test('a ruling on a player\'s request is shown under its thread\'s title, with what the Boss said', async () => {
@@ -263,7 +235,7 @@ test('scoring reads the picks against the key, writes the reading page and refus
   assert.ok(lines.some((l) => /1 of \d+ pairs have no pick/.test(l)));
   assert.ok(lines.some((l) => /rule chooses|stays/.test(l)));
   const page = readFileSync(join(report.dir, 'reading.html'), 'utf8');
-  assert.ok(page.includes('pretend') && page.includes('haiku-talk-sonnet'));
+  assert.ok(page.includes('pretend') && page.includes('sonnet'));
   for (const model of Object.values(TIERS)) assert.ok(!page.includes(model));
   d.end();
 });
@@ -272,7 +244,7 @@ test('the command takes trial with a mode and a lower cap, and score with a dire
   assert.deepEqual(parseArgs(['trial']), { ok: true, command: 'trial', mode: 'record', cap: 40 });
   assert.deepEqual(parseArgs(['trial', '--stub', '--cap', '5']), { ok: true, command: 'trial', mode: 'stub', cap: 5 });
   assert.deepEqual(parseArgs(['score', 'dir', 'a=left b=tie']), { ok: true, command: 'score', dir: 'dir', picks: 'a=left b=tie' });
-  for (const [argv, says] of [[['trial', '--fresh'], /pay twice for what the cassette holds\.\n/], [['trial', '--cap', '41'], /only lower/], [['trial', '--cap'], /only lower/], [['trial', '--stub', '--offline'], /not several/], [['score', 'dir'], /line of picks/], [['check', '--cap', '1'], /Unknown flag --cap/]] as const) {
+  for (const [argv, says] of [[['trial', '--fresh'], /pay twice for what the cassette holds\.\n/], [['trial', '--cap', '41'], /only lower/], [['trial', '--cap'], /only lower/], [['trial', '--stub', '--offline'], /not several/], [['score', 'dir'], /line of picks/], [['check', '--cap', '1'], /Unknown flag --cap/], [['trial', '--second'], /Unknown flag --second/]] as const) {
     const parsed = parseArgs(argv);
     assert.match(parsed.ok ? '' : parsed.error, says, argv.join(' '));
   }
@@ -301,7 +273,7 @@ test('offline writes the pages again from what was paid for, asks nothing, and s
   const report = await runTrial(input(d));
   const silent = fake();
   const again = await runTrial(input(d, { mode: 'offline', live: silent.live }));
-  assert.deepEqual([again.code, again.held, silent.asked.length], [0, 16, 0]);
+  assert.deepEqual([again.code, again.held, silent.asked.length], [0, 6, 0]);
   assert.equal(readFileSync(join(again.dir, 'judge.html'), 'utf8'), readFileSync(join(report.dir, 'judge.html'), 'utf8'));
   const gone = readdirSync(d.dir).find((f) => /^[0-9a-f]{64}\.json$/.test(f))!;
   rmSync(join(d.dir, gone));
@@ -324,7 +296,6 @@ test('the words looked through for leaks are all the meeting wrote: a board it n
   assert.deepEqual(writtenIn({}), []);
 });
 
-const isClosing = (r: Asked): boolean => 'post' in (r.schema['properties'] as object);
 const refused = async (r: Asked, record: Parameters<typeof stubModels>[1], cost = 5): Promise<never> => {
   await record({ duty: r.duty, staff: null, provider: 'stub', model: 'm', serviceTier: null, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWrite5mTokens: null, cacheWrite1hTokens: null, gpuSeconds: null, costMicrodollars: cost, outcome: 'rejected', predicate: 'validJson', trims: [], retries: 0, meeting: null, play: null });
   throw new AnswerRejected('the answer was cut off by its token cap', 'validJson');
@@ -338,14 +309,14 @@ test('a second trial on the same cassette is refused while the first is running,
   const report = await runTrial(input(d, { live: f.live }));
   await assert.rejects(second!, /already running/);
   assert.equal(other.asked.length, 0);
-  assert.equal(report.held, 16);
+  assert.equal(report.held, 6);
   assert.ok(!existsSync(join(d.dir, 'lock')), 'let go at the end');
   d.end();
 
   const e = dirs();
   mkdirSync(e.dir, { recursive: true });
   writeFileSync(join(e.dir, 'lock'), '2147483646');
-  assert.equal((await runTrial(input(e))).held, 16);
+  assert.equal((await runTrial(input(e))).held, 6);
   e.end();
 });
 
@@ -460,7 +431,7 @@ test('a provider that is overloaded, or a connection refused at once, costs noth
     const d = dirs();
     const p = provider(make);
     const report = await runTrial(input(d, { ...p.over }));
-    assert.deepEqual([report.halted, report.lost, report.spentMicrodollars], [false, 16, 0]);
+    assert.deepEqual([report.halted, report.lost, report.spentMicrodollars], [false, 6, 0]);
     d.end();
   }
 });
@@ -468,9 +439,9 @@ test('a provider that is overloaded, or a connection refused at once, costs noth
 test('once the trial has stopped, a run waiting to be held again asks nothing', async () => {
   const d = dirs();
   let stop = false;
-  const after: string[] = [];
+  const after: Asked[] = [];
   const f = fake({ before: (r) => {
-    if (stop) after.push(r.trial.setup);
+    if (stop) after.push(r);
     if (target(r)) throw new TransportFailure('fetch failed');
   } });
   const halts = ((env, record, options) => {
@@ -485,19 +456,10 @@ test('once the trial has stopped, a run waiting to be held again asks nothing', 
   const sleep = async (): Promise<void> => { waiting = true; while (!stop) await new Promise((done) => setImmediate(done)); await new Promise((done) => setImmediate(done)); };
   const report = await runTrial(input(d, { live: halts, sleep }));
   assert.equal(report.halted, true);
-  assert.equal(after.length, 0, after.join(' '));
+  assert.equal(after.filter(target).length, 0, 'the waiting run');
+  // Neither the waiting worker nor the refused one: the other two may each have a call on its way.
+  assert.ok(after.length <= 2, `${after.length} calls after the stop`);
   assert.ok(!existsSync(join(report.dir, 'judge.html')));
-  d.end();
-});
-
-test('a talk\'s list that cannot be priced stops the whole trial too', async () => {
-  const d = dirs();
-  let bad = 0;
-  const f = fake({ before: (r) => { if (isSettled(r)) { bad++; throw new Error('the price table has no such model'); } } });
-  const report = await runTrial(input(d, { live: f.live }));
-  assert.deepEqual([report.code, report.halted], [1, true]);
-  assert.ok(bad >= 1 && bad <= 4);
-  assert.ok(report.held < 16);
   d.end();
 });
 
@@ -505,93 +467,25 @@ test('a setup of the old prompts is asked the old words, and each of the others 
   const d = dirs();
   const f = fake();
   await runTrial(input(d, { live: f.live }));
-  const first = (setup: string): string => f.asked.find((r) => r.trial.setup === setup && r.trial.situation === two[0]!.key && 'moves' in (r.schema['properties'] as object))!.system;
+  const first = (setup: string): string => f.asked.find((r) => r.trial.setup === setup && r.trial.situation === two[0]!.key && has(r, 'moves'))!.system;
   assert.notEqual(first('opus'), first('opus-old'));
   assert.equal(first('opus'), first('sonnet'));
-  const talked = (setup: string): string => f.asked.find((r) => r.trial.setup === setup && r.trial.situation === two[0]!.key && isTalk(r))!.system;
-  assert.notEqual(talked('haiku-talk'), talked('haiku-talk-old'));
   d.end();
-});
-
-test('a talk post or a closing post the model could not give is counted among the parts that failed', async () => {
-  const d = dirs();
-  const mine = (r: Asked): boolean => r.trial.setup === 'haiku-talk' && r.trial.situation === two[0]!.key && r.trial.repeat === 0;
-  let once = true;
-  const f = fake({ before: async (r, record) => {
-    if (!mine(r)) return;
-    if (isClosing(r) || (isTalk(r) && once)) { if (isTalk(r)) once = false; await refused(r, record); }
-  } });
-  const report = await runTrial(input(d, { live: f.live }));
-  const { runs } = results(report);
-  const run = runs.find((r: any) => r.setup === 'haiku-talk' && r.situation === two[0]!.key && r.repeat === 0);
-  assert.deepEqual(run.failedParts, ['talk post: the answer was cut off by its token cap', 'closing post: not written']);
-  const others = runs.filter((r: any) => r !== run);
-  assert.deepEqual(others.flatMap((r: any) => r.failedParts), [], 'a part that was skipped or went well is no failure');
-  d.end();
-});
-
-test('a list of what a talk settled on that was lost holds the pages back and says why, one the model spoiled does not, and a cap met there stops the trial', async () => {
-  const mine = (r: Asked): boolean => isSettled(r) && r.trial.setup === 'haiku-talk' && r.trial.situation === two[0]!.key && r.trial.repeat === 0;
-  const d = dirs();
-  const f = fake({ before: (r) => { if (mine(r)) throw new TransportFailure('fetch failed'); } });
-  const i = input(d, { live: f.live });
-  const report = await runTrial(i);
-  assert.deepEqual([report.code, report.held], [1, 16]);
-  assert.ok(!existsSync(join(report.dir, 'judge.html')));
-  assert.ok(i.lines.some((l) => /talk settled on/.test(l) && /fetch failed/.test(l)), i.lines.join('\n'));
-  assert.equal((await runTrial(input(d))).code, 0, 'had the second time');
-  d.end();
-
-  const e = dirs();
-  const own = fake({ before: async (r, record) => { if (mine(r)) await refused(r, record); } });
-  const kept = await runTrial(input(e, { live: own.live }));
-  assert.equal(kept.code, 0);
-  assert.equal(results(kept).runs.find((r: any) => r.setup === 'haiku-talk' && r.situation === two[0]!.key && r.repeat === 0).settled, null);
-  e.end();
-
-  // Everything is held but one talk's list, and the cap has no room for it: that is a stop at the cap, not a line that dropped.
-  const c = dirs();
-  await runTrial(input(c));
-  const list = readdirSync(c.dir).filter((n) => /^[0-9a-f]{64}\.json$/.test(n)).find((n) => 'agreed' in (JSON.parse(readFileSync(join(c.dir, n), 'utf8')).result?.value ?? {}))!;
-  rmSync(join(c.dir, list));
-  const full = input(c, { capDollars: 0.1 });
-  const capped = await runTrial(full);
-  assert.deepEqual([capped.code, capped.stopped], [1, true]);
-  assert.ok(full.lines.some((l) => /Stopped at the cap/.test(l)));
-  c.end();
 });
 
 test('a meeting that threw for a reason of its own is lost, never shown as one that decided nothing', async () => {
   const d = dirs();
   const broken = { ...two[0]!, digest: null } as unknown as (typeof two)[number];
   const report = await runTrial(input(d, { situations: [broken, two[1]!] }));
-  assert.deepEqual([report.code, report.held, report.lost], [1, 8, 8]);
+  assert.deepEqual([report.code, report.held, report.lost], [1, 3, 3]);
   d.end();
-});
-
-test('a talk\'s dice are its run\'s own, so a trial held again from nothing holds the same talks', async () => {
-  // Everybody always wants more, so every talk ends on a roll.
-  const eager = ((env, record, options) => {
-    const inner = stubModels(env, record, options);
-    return { ...inner, chat: async (r: ChatRequest) => { const a = await inner.chat(r); return isTalk(r as Asked) ? { ...a, value: { ...(a.value as object), floor: 'more', with: '' } } : a; } } as Models;
-  }) as typeof stubModels;
-  const lengths = async (): Promise<number[]> => {
-    const d = dirs();
-    const report = await runTrial(input(d, { live: eager }));
-    const out = results(report).runs.flatMap((r: any) => (r.talk ? [r.talk.turns.length] : []));
-    d.end();
-    return out;
-  };
-  const once = await lengths();
-  assert.ok(new Set(once).size > 1, 'the dice were rolled');
-  assert.deepEqual(await lengths(), once);
 });
 
 test('an answer missing from the cassette offline is not waited for', async () => {
   const d = dirs();
   const waits: number[] = [];
   const report = await runTrial(input(d, { mode: 'offline', sleep: async (ms) => { waits.push(ms); } }));
-  assert.deepEqual([report.held, report.lost, waits.length], [0, 16, 0]);
+  assert.deepEqual([report.held, report.lost, waits.length], [0, 6, 0]);
   d.end();
 });
 
@@ -630,34 +524,122 @@ test('what is dropped leaves out a setting taken off a move that stands and a nu
   assert.deepEqual(droppedIn(lost), lost.map((t) => t.predicate));
 });
 
-test('every call of every setup, the talk\'s, the parts\', the closing post\'s and the list\'s, has the same room to think before it answers', async () => {
+test('every call of every setup has the same room to think before it answers', async () => {
   const d = dirs();
   const f = fake();
   await runTrial(input(d, { live: f.live }));
-  assert.ok(f.asked.some(isTalk) && f.asked.some(isClosing) && f.asked.some(isSettled) && f.asked.some((r) => 'moves' in (r.schema['properties'] as object)));
+  assert.ok(f.asked.some((r) => has(r, 'moves')) && f.asked.some((r) => has(r, 'minutes')));
   assert.deepEqual([...new Set(f.asked.map((r) => r.maxTokens))], [ANSWER_TOKENS]);
   assert.ok(ANSWER_TOKENS >= 12_000);
   d.end();
 });
 
-test('a part of the meeting the model spoiled is counted by its name, a text only trimmed is not counted as dropped, and no closing post is missed where nobody talked', async () => {
+test('a part of the meeting the model spoiled is counted by its name, and a text only trimmed is not counted as dropped', async () => {
   const d = dirs();
-  const at = (setup: string) => (r: Asked): boolean => r.trial.setup === setup && r.trial.situation === two[0]!.key && r.trial.repeat === 0;
-  const long = fake({ before: async (r, record) => {
-    if (at('opus')(r) && 'patrols' in (r.schema['properties'] as object)) await refused(r, record);
-    if (at('haiku-talk')(r) && (isTalk(r) || 'minutes' in (r.schema['properties'] as object))) await refused(r, record);
-  } });
-  // One closing post runs past its most, so its trim is on the record.
+  const mine = (r: { setup: string; situation: string; repeat: number }): boolean => r.setup === 'opus' && r.situation === two[0]!.key && r.repeat === 0;
+  const long = fake({ before: async (r, record) => { if (mine(r.trial) && has(r, 'patrols')) await refused(r, record); } });
+  // Every closing post runs past its most, so its trim is on the record.
   const live = ((env, record, options) => {
     const inner = long.live(env, record, options);
-    return { ...inner, chat: async (r: ChatRequest) => { const a = await inner.chat(r); return isClosing(r as Asked) ? { ...a, value: { post: 'A sentence. '.repeat(200) } } : a; } } as Models;
+    return { ...inner, chat: async (r: ChatRequest) => { const a = await inner.chat(r); return has(r as Asked, 'minutes') ? { ...a, value: { ...(a.value as object), minutes: 'A sentence. '.repeat(200) } } : a; } } as Models;
   }) as typeof stubModels;
   const { runs } = results(await runTrial(input(d, { live })));
-  const run = (setup: string) => runs.find((r: any) => r.setup === setup && r.situation === two[0]!.key && r.repeat === 0);
-  assert.deepEqual(run('opus').failedParts, ['staff: rejected']);
-  assert.equal(run('haiku-talk').talk.turns.length, 0);
-  assert.equal(run('haiku-talk').shown.closing, null);
-  assert.ok(run('haiku-talk').failedParts.some((p: string) => p.startsWith('talk post: ')) && !run('haiku-talk').failedParts.some((p: string) => p.startsWith('closing post')));
+  assert.deepEqual(runs.find(mine).failedParts, ['staff: rejected']);
+  assert.deepEqual(runs.filter((r: any) => !mine(r)).flatMap((r: any) => r.failedParts), [], 'a part that was skipped or went well is no failure');
+  assert.ok(runs.every((r: any) => r.shown.closing.length > 100 && r.shown.closing.length <= 600), 'cut to its most');
   assert.ok(runs.every((r: any) => r.dropped.every((p: string) => !p.startsWith('maxLength'))));
+  d.end();
+});
+
+test('calls a killed trial left in flight are counted once, and a garbled count is the most there can be', async () => {
+  for (const [left, calls] of [['3', 3], ['', 4], ['three', 4], ['-1', 4]] as const) {
+    const d = dirs();
+    mkdirSync(d.dir, { recursive: true });
+    writeFileSync(join(d.dir, 'in-flight'), left);
+    const report = await runTrial(input(d));
+    assert.deepEqual(ledger(d.dir).filter((l) => l.estimated).map((l) => l.microdollars), [calls * CALL_HOLD_MICRODOLLARS], left);
+    assert.equal(report.spentMicrodollars, paid(d.dir), 'counted in what was spent before');
+    assert.equal(readFileSync(join(d.dir, 'in-flight'), 'utf8'), '0');
+    await runTrial(input(d));
+    assert.equal(ledger(d.dir).filter((l) => l.estimated).length, 1, left);
+    d.end();
+  }
+});
+
+test('the calls in flight are written down before each is let go', async () => {
+  const d = dirs();
+  const seen: number[] = [];
+  await runTrial(input(d, { live: fake({ before: () => { seen.push(Number(readFileSync(join(d.dir, 'in-flight'), 'utf8'))); } }).live }));
+  assert.ok(seen.length > 0 && seen.every((n) => n >= 1 && n <= 4), String(seen.slice(0, 8)));
+  d.end();
+});
+
+test('where the count of calls in flight cannot be written, the trial stops with nothing sent', async () => {
+  const d = dirs();
+  mkdirSync(join(d.dir, 'in-flight'), { recursive: true });
+  const f = fake();
+  const report = await runTrial(input(d, { live: f.live }));
+  assert.deepEqual([report.code, report.halted, f.asked.length], [1, true, 0]);
+  d.end();
+});
+
+test('a charge whose spend line could not be written stays among the calls in flight, so the next run counts it', async () => {
+  const d = dirs();
+  const file = join(d.dir, 'spend.jsonl');
+  let first = true;
+  const f = fake({ before: () => { if (first) { first = false; mkdirSync(file); } } });
+  const report = await runTrial(input(d, { live: f.live }));
+  assert.equal(report.halted, true);
+  rmSync(file, { recursive: true });
+  const kept = readdirSync(d.dir).filter((n) => /^[0-9a-f]{64}\.json$/.test(n)).reduce((n, name) => n + JSON.parse(readFileSync(join(d.dir, name), 'utf8')).row.costMicrodollars, 0);
+  const asked = f.asked.length;
+  assert.ok(asked >= 1 && asked <= 4 && kept === 0, `${asked} asked, ${kept} kept`);
+  assert.equal(readFileSync(join(d.dir, 'in-flight'), 'utf8'), String(asked));
+  await runTrial(input(d));
+  assert.equal(ledger(d.dir)[0]!.microdollars, asked * CALL_HOLD_MICRODOLLARS);
+  d.end();
+});
+
+test('the whole trial holds 72 meetings, never passes its cap when it is given more, and again when resumed', async () => {
+  const d = dirs();
+  const whole = { live: dear, capDollars: 100, situations, repeats: undefined };
+  const i = input(d, whole);
+  const report = await runTrial(i);
+  assert.deepEqual([report.planned, report.code, report.stopped], [72, 1, true]);
+  const most = TRIAL_CAP_DOLLARS * 1e6;
+  assert.ok(paid(d.dir) <= most && paid(d.dir) >= most - 4 * CALL_HOLD_MICRODOLLARS, String(paid(d.dir)));
+  assert.ok(i.lines.includes('Stopped at the cap. $40 is the trial\'s cap in all.'), i.lines.at(-2));
+  await runTrial(input(d, whole));
+  assert.ok(paid(d.dir) <= most, String(paid(d.dir)));
+  d.end();
+});
+
+test('the command records nothing without a key, and the stand-in holds the whole trial under a directory of its own', async () => {
+  const d = dirs();
+  const lines: string[] = [];
+  const log = (l: string) => lines.push(l);
+  assert.equal(await main(['trial'], { env: {}, out: d.root, log }), 2);
+  assert.deepEqual(readdirSync(d.root), []);
+  assert.equal(await main(['trial', '--stub'], { env: {}, out: d.root, log }), 0);
+  assert.ok(lines.some((l) => /^held 72 of 72, 0 lost/.test(l)), lines.at(-2));
+  assert.deepEqual(readdirSync(d.root), ['trial']);
+  assert.ok(existsSync(join(d.root, 'trial', 'stub', 'spend.jsonl')) && !existsSync(join(d.root, 'trial', 'cassette')));
+  d.end();
+});
+
+test('an earlier trial\'s directory, whose setups had a talk, is refused in a line that names them, and no page is written', async () => {
+  const d = dirs();
+  const report = await runTrial(input(d));
+  const results = readFileSync(join(report.dir, 'results.json'), 'utf8');
+  const key = readFileSync(join(report.dir, 'key.json'), 'utf8');
+  const picks = writePicks({ [Object.keys(JSON.parse(key).key)[0]!]: 'tie' });
+  for (const [inResults, inKey] of [[results.replaceAll('"sonnet"', '"haiku-talk"'), key], [results, key.replaceAll('"sonnet"', '"haiku-talk"')]] as const) {
+    writeFileSync(join(report.dir, 'results.json'), inResults);
+    writeFileSync(join(report.dir, 'key.json'), inKey);
+    const lines: string[] = [];
+    assert.equal(scoreTrial(report.dir, picks, { log: (l) => lines.push(l) }), 2);
+    assert.deepEqual(lines, ['This trial held setups this tool no longer has, so it cannot be scored: haiku-talk']);
+  }
+  assert.ok(!existsSync(join(report.dir, 'reading.html')));
   d.end();
 });

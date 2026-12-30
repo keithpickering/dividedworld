@@ -28,7 +28,7 @@ declare
                            'my_characters', 'my_wallet', 'my_ledger', 'my_ledger_shares', 'my_crowd_paid', 'my_scored_as', 'my_wallet_events', 'my_card_ledger', 'my_posts_played_on', 'my_effects_saved', 'my_posts_written_on', 'my_draws', 'my_walls_drawn_on', 'screen_settings', 'thread_list',
                            -- A board's threads with their newest Act's place (0770): the columns of thread_list that boot and index_page read, with its stand-in and its threads left out.
                            'thread_last', 'character_post_counts', 'season_size', 'board_counts', 'current_standings', 'current_season',
-                           'staff_now', 'staff_office_now', 'staff_profile_now', 'boards_now', 'moves_log', 'bars_now', 'face_down', 'gift_box', 'my_face_down', 'my_caught', 'my_cards_ended', 'my_gives', 'my_veiled_posts', 'play_reach', 'play_moments', 'play_moment_layers', 'spin_moments', 'spin_moment_layers',
+                           'staff_now', 'staff_office_now', 'staff_profile_now', 'boards_now', 'moves_log', 'bars_now', 'face_down', 'gift_box', 'my_face_down', 'my_caught', 'my_cards_ended', 'my_veiled_posts', 'play_reach', 'play_moments', 'play_moment_layers', 'spin_moments', 'spin_moment_layers',
                            -- A rewind's picture and the states copied at edits (0510): ids, saved states and times a signed-in player already reads, written by triggers alone.
                            'edit_states', 'rewind_pictures', 'rewind_layers',
                            -- The replies a play in force draws under their parents (0348): every column is a public fact of public Acts, written by play_card alone.
@@ -36,8 +36,6 @@ declare
                            'alerts', 'thread_follows', 'my_followed_threads', 'thread_open',
                            -- The log's lines for the Mod Bots (0111): each the caller's own characters' rows.
                            'my_infractions', 'my_bans', 'my_duels', 'my_falls_taken', 'my_reports', 'my_appeals', 'my_reports_left', 'my_group_moves',
-                           -- The log of the cosmetics (0213): the caller's own characters' rows, drawn by a function no API role may call.
-                           'my_cosmetic_log',
                            -- The search index (0117): one row per post or spin, readable as the Acts are; the table is no client's to write.
                            'post_search',
                            -- The admins' re-review list (0340): the versions brought back by an author's edit, read by admins alone (the view is empty for anyone else).
@@ -49,7 +47,9 @@ declare
                            -- My log's moved threads (0423): the moves of threads the caller's own characters started, read by the log alone.
                            'my_threads_moved',
                            -- The Pound (0575): the adoptions, a character and a time, both public on the Act; and the caller's own letters and give-ups (auth.uid()).
-                           'placements_public', 'my_letters', 'my_pound'];
+                           'placements_public', 'my_letters', 'my_pound',
+                           -- A persona's `seen` on a post of the caller's own characters (0840), read by the log alone.
+                           'my_seen'];
   callable text[] := array['react(uuid,uuid,text)', 'start_thread(text,uuid,text,text,uuid[],jsonb)', 'post(uuid,uuid,text,uuid,uuid[],jsonb)',
                            -- A press run once (0570): run as the player, run_call reaches only what the caller may call already; the answers are the caller's own account's; request_keep_mine writes nothing outside act_once.
                            'act_once(uuid,text,text,jsonb)', 'run_call(text,jsonb)', 'request_answer(uuid,text)', 'settle_request(uuid)', 'request_keep_mine(uuid,text,jsonb)',
@@ -103,9 +103,7 @@ declare
                            'alerts_page(timestampwithtimezone)',
                            -- The Updates screen and the admin queue (0121).
                            'updates_page(uuid,timestampwithtimezone,integer)', 'queue_page()',
-                           -- The player's own log (0123): a page of each of its sources and what the lines name.
-                           'log_page(timestampwithtimezone)',
-                           -- The same log by pages (0690, granted 0695), the names of its lines (a definer for auth.uid() alone) and the walk of the pointers its lines follow.
+                           -- The player's own log by pages (0690, granted 0695; the one log_page since 0805), the names of its lines (a definer for auth.uid() alone) and the walk of the pointers its lines follow.
                            'log_page(timestampwithtimezone,integer)', 'log_keys(timestampwithtimezone,integer)', 'log_reached(uuid[])',
                            -- The refusal a SQL-standard screen function raises through (0094).
                            'screen_refusal(text)',
@@ -141,6 +139,8 @@ declare
                            'admin_contact()', 'set_admin_contact(jsonb)',
                            -- The bar and the ban (0104): columns of characters_public, whose reader executes the functions that compute them; public facts, the same for any id. The lockout (0402) is the same: thread_page and my_characters read lockout_ends and locked_out_until as their readers.
                            'warn_points(uuid)', 'banned_until(uuid)', 'lockout_ends(uuid)', 'locked_out_until(uuid,uuid)',
+                           -- The bar's own ban (0850): thread_page asks it as its reader; which kind a ban is is public in its payload, the same for any id.
+                           'bar_full_until(uuid)',
                            -- The group (0128): a column of characters_public and my_characters, whose reader executes the function; public facts, the same for any id.
                            'group_now(uuid)', 'move_expires_at(uuid)',
                            -- A request's days to wait (0461): moves_log's lapses_at, whose reader executes the function; one setting, the same for every caller.
@@ -178,7 +178,7 @@ declare
                            'bbcode_plain_trim(text)', 'bbcode_plain_quote_head(text)', 'bbcode_plain_pct(text)', 'bbcode_plain_query_v(text)', 'bbcode_plain_ipv4_number(text)', 'bbcode_plain_punycode_ok(text)', 'bbcode_plain_host_ok(text)', 'bbcode_plain_video_ok(text)',
                            -- 0142: the phrase matcher a face-down Move's spring asks of a post's plain words, and the case fold it reads them through; each reads nothing but its arguments.
                            'phrase_in(text,text)', 'phrase_fold(text)', 'phrase_norm(text)', 'bbcode_walk(text,uuid,uuid[],boolean,boolean)', 'quote_norm(text)', 'quote_run_cap(text)', 'bbcode_plain_quote_act(text)', 'phrase_word_class()',
-                           -- The cosmetics log's rows (0213): my_cosmetic_log runs it as the caller, and it reads only the caller's own characters' rows by auth.uid().
+                           -- The cosmetics log's rows (0213): log_page runs it as the caller, and it reads only the caller's own characters' rows by auth.uid().
                            'cosmetic_log_rows(timestampwithtimezone,integer)',
                            'search_lang()', 'search_words(text,text)', 'search_words(text,text,regconfig,uuid[])',
                            -- The search reads (0117): three screens' reads, security invoker and stable, and the functions they call. The two definers say only a public fact of their arguments: the Updates thread's id,
@@ -414,6 +414,47 @@ begin
   if has_function_privilege('anon', 'bbcode_walk(text,uuid,uuid[],boolean,boolean)', 'execute') or not has_function_privilege('authenticated', 'bbcode_walk(text,uuid,uuid[],boolean,boolean)', 'execute') or not has_function_privilege('service_role', 'bbcode_walk(text,uuid,uuid[],boolean,boolean)', 'execute') then
     raise exception 'bbcode_walk''s grants changed';
   end if;
+end $$;
+
+-- What a post tags (0800) is no API role's to read or write, and nor is any function of it.
+do $$
+declare who text; f text;
+begin
+  if not exists (select 1 from pg_class c where c.relname = 'persona_tags' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'persona_tags has no row-level security'; end if;
+  foreach who in array array['anon', 'authenticated', 'service_role'] loop
+    if has_table_privilege(who, 'persona_tags', 'select,insert,update,delete,truncate') then raise exception '% can reach persona_tags', who; end if;
+    if has_table_privilege(who, 'boards_shut_to_staff', 'select,insert,update,delete') then raise exception '% can reach boards_shut_to_staff', who; end if;
+    foreach f in array array['persona_tags_of(text)', 'write_persona_tags(acts)', 'acts_persona_tags()', 'persona_tags_append_only()'] loop
+      if has_function_privilege(who, f, 'execute') then raise exception '% can execute %', who, f; end if;
+    end loop;
+  end loop;
+end $$;
+
+-- What is settled (0830) is no API role's to read or write; a pass and the bound's read are the service's alone.
+do $$
+declare who text; f text;
+begin
+  if not exists (select 1 from pg_class c where c.relname = 'summons_settled' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'summons_settled has no row-level security'; end if;
+  foreach who in array array['anon', 'authenticated', 'service_role'] loop
+    if has_table_privilege(who, 'summons_settled', 'select,insert,update,delete,truncate') then raise exception '% can reach summons_settled', who; end if;
+  end loop;
+  foreach f in array array['pass_summons(text,bigint,uuid,uuid[],integer)', 'owed_answer(text,uuid[])', 'open_request(uuid[])'] loop
+    if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 'an API role can execute %', f; end if;
+    if not has_function_privilege('service_role', f, 'execute') then raise exception 'service_role cannot execute %', f; end if;
+  end loop;
+end $$;
+
+-- A visit's overtime (0820) is no API role's to read or write, and nor are the functions that read and write it.
+do $$
+declare who text; f text;
+begin
+  if not exists (select 1 from pg_class c where c.relname = 'staff_overtime' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'staff_overtime has no row-level security'; end if;
+  foreach who in array array['anon', 'authenticated', 'service_role'] loop
+    if has_table_privilege(who, 'staff_overtime', 'select,insert,update,delete,truncate') then raise exception '% can reach staff_overtime', who; end if;
+    foreach f in array array['overtime_most()', 'session_ends_at(bigint)', 'sessions_open(timestamptz)', 'run_overtime()'] loop
+      if has_function_privilege(who, f, 'execute') then raise exception '% can execute %', who, f; end if;
+    end loop;
+  end loop;
 end $$;
 
 -- The log's read by pages and its two helpers (0690, granted 0695) are a signed-in player's alone.

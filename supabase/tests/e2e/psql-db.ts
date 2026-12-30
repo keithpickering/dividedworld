@@ -57,15 +57,22 @@ function cloneOfSnapshot(key: string, suffix: string): { url: string; drop: () =
 /**
  * A database as the migrations before `migration` (its number, as `0082`) left it: the shim and every migration up to it, no fixtures. It is a clone
  * of the snapshot the runner made at that point of its replay; the point is the file's own name (`NNNN-<name>-across-0082.ts`). `remaining` is the SQL
- * of each migration from `migration` on, in order, for the file to apply once it has written what the old schema wrote; `crossing` is the file name of the
+ * of each migration from `migration` on, in order, for the file to apply once it has written what the old schema wrote; `until` is the same up to a later migration and
+ * without it, for a file whose subject that one drops; `crossing` is the file name of the
  * migration it crosses and `before` the names of those the snapshot holds, so a file can say which migration it is about. This is the one place that reads
  * the migrations directory: a file replays nothing of its own (the runner refuses one that does).
  */
-export function databaseBefore(migration: string, suffix = `before${++made}`): { url: string; drop: () => void; remaining: string[]; crossing: string; before: string[] } {
+export function databaseBefore(migration: string, suffix = `before${++made}`): { url: string; drop: () => void; remaining: string[]; until: (later: string) => string[]; crossing: string; before: string[] } {
   const names = migrationFiles().slice(1);
   const at = names.findIndex((f) => path.basename(f).startsWith(`${migration}_`));
   if (at < 0) throw new Error(`no migration begins ${migration}_`);
-  return { ...cloneOfSnapshot(migration, suffix), remaining: names.slice(at).map((f) => fs.readFileSync(f, 'utf8')), crossing: path.basename(names[at]!), before: names.slice(0, at).map((f) => path.basename(f)) };
+  const texts = (to?: number) => names.slice(at, to).map((f) => fs.readFileSync(f, 'utf8'));
+  const until = (later: string) => {
+    const to = names.findIndex((f) => path.basename(f).startsWith(`${later}_`));
+    if (to <= at) throw new Error(`no migration after ${migration} begins ${later}_`);
+    return texts(to);
+  };
+  return { ...cloneOfSnapshot(migration, suffix), remaining: texts(), until, crossing: path.basename(names[at]!), before: names.slice(0, at).map((f) => path.basename(f)) };
 }
 
 /** `databaseBefore`'s `remaining`, to be applied inside a transaction of the file's own: a migration's own `begin;` and `commit;` lines are left out, so that its commit does not end the file's, and its `concurrently` too (plainIndexes). */
@@ -196,4 +203,12 @@ export function session() {
     get err() { return err; },
     close() { child.stdin.end(); child.kill(); },
   };
+}
+
+/**
+ * The instance with every persona answering at once (a pace of 0 to 0 minutes), for a file about what a turn writes: a summons run at a slot just after the reply finds it due, so the run stays inside the
+ * session open on the real clock, which `write_staff_turn` checks. When a persona's own pace comes due is engine/system/summons.test.ts's.
+ */
+export function atOnce<T extends { readonly system: { readonly roster: readonly object[] } }>(instance: T): T {
+  return { ...instance, system: { ...instance.system, roster: instance.system.roster.map((p) => ({ ...p, pace: { least: 0, most: 0 } })) } };
 }

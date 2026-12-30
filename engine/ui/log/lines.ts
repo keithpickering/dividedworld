@@ -65,6 +65,8 @@ export type LineKind = 'estimate' | 'settlement' | 'turn' | 'rank' | 'bought' | 
   | 'drew' | 'washed'
   /* The polls plan, Task 8: the player's own ballot (cast, changed or withdrawn) and an admin's close of their poll. */
   | 'ballot' | 'pollClose' | 'threadMoved'
+  /* The summoned staff plan, Task 6: a persona read the player's post and didn't answer it. */
+  | 'seen'
   /* The Trading Post design, section 8: the player's own trade events, each a line of the trades source. */
   | 'trade'
   /* The Pound's plan, Task 13: what became of a character given up, and the player's own letters. */
@@ -454,10 +456,11 @@ export function logRows(data: LogData, words: Words, cap: number, tab: Id | null
   rows.push(...conductRows(data).filter((r) => inTab(r.characters)));
   rows.push(...surfaceRows(data, words).filter((r) => inTab(r.characters)));
   rows.push(...pollRows(data, words).filter((r) => inTab(r.characters)));
+  rows.push(...seenRows(data, words).filter((r) => inTab(r.characters)));
   rows.push(...tradeRows(data, words));
   rows.push(...[...poundRows(data, words), ...letterRows(data, words, cap)].filter((r) => inTab(r.characters)));
 
-  const ORDER: Record<LineKind, number> = { estimate: 0, settlement: 1, turn: 2, rank: 3, bought: 4, pack: 4, played: 4, returned: 4, retired: 4, onMine: 4, saved: 4, written: 4, set: 4, sprung: 4, payout: 4, setEnded: 4, caught: 4, struck: 4, gimmickEnded: 4, ended: 4, infraction: 4, ban: 4, duel: 4, fallTaken: 4, report: 4, appeal: 4, bribe: 4, grouped: 4, grant: 4, crowd: 4, found: 4, gearGranted: 4, trophy: 4, beltLost: 4, beltBack: 4, gift: 4, drew: 4, washed: 4, conduct: 4, ballot: 4, pollClose: 4, threadMoved: 4, trade: 4, pound: 4, letter: 4 };
+  const ORDER: Record<LineKind, number> = { estimate: 0, settlement: 1, turn: 2, rank: 3, bought: 4, pack: 4, played: 4, returned: 4, retired: 4, onMine: 4, saved: 4, written: 4, set: 4, sprung: 4, payout: 4, setEnded: 4, caught: 4, struck: 4, gimmickEnded: 4, ended: 4, infraction: 4, ban: 4, duel: 4, fallTaken: 4, report: 4, appeal: 4, bribe: 4, grouped: 4, grant: 4, crowd: 4, found: 4, gearGranted: 4, trophy: 4, beltLost: 4, beltBack: 4, gift: 4, drew: 4, washed: 4, conduct: 4, ballot: 4, pollClose: 4, threadMoved: 4, seen: 4, trade: 4, pound: 4, letter: 4 };
   rows.sort((a, b) => micros(b.at) - micros(a.at) || ORDER[a.kind] - ORDER[b.kind]);
   return [...estimateRows(data, words, tab), ...rows];
 }
@@ -572,7 +575,7 @@ export const endingSentence = (name: string) => (/[.!?]$/u.test(name) ? name : `
 const PLACES = ['first', 'second', 'third'];
 
 /**
- * The cosmetics lines (the cosmetics plan, Task 12): the rows of `my_cosmetic_log`, which are the caller's own and name no other account. A Random Event's find says what the character found and
+ * The cosmetics lines (the cosmetics plan, Task 12): the rows of `cosmetic_log_rows`, which are the caller's own and name no other account. A Random Event's find says what the character found and
  * its rarity in words; an admin's gear says how many copies and the mask it went through; a trophy says who gave it, and why where the season or a met demand did; a belt lost names the character that
  * took it (public) and whose move it was; a taken-back award says an admin did. Each is true and plain: none says who reacted or any class, and none moves Aura.
  */
@@ -1859,6 +1862,19 @@ function letterRows(data: LogData, words: Words, cap: number): LogRow[] {
     const held = heldBack(refund, cap);
     const price = l.refunded ? ` Your letter's price came back.${held ? ` ${held}` : ''}` : ` You paid ${plain(l.price)} Aura.`;
     return [wrote, { ...shared, key: `letterRuled:${l.letter}`, at: l.ruledAt, what: what!, details: [`${said}${price}`], aura: l.refunded ? l.price : 0, wallet: refund?.balanceAfter ?? null }];
+  });
+}
+
+/** A persona passed over a post of one of the player's characters (`my_seen`): who, which post and no more. It moves no Aura, and a row for a character that is not the player's is none. */
+function seenRows(data: LogData, words: Words): LogRow[] {
+  return (data.log.seen ?? []).flatMap((s): LogRow[] => {
+    const name = data.mine.find((c) => c.id === s.character)?.name;
+    if (name === undefined) return [];
+    const what = `${s.byName} read ${name}'s post and didn't answer`;
+    return [{
+      key: `seen:${s.act}`, kind: 'seen', at: s.at, what, aura: 0, wallet: null, characters: [s.character],
+      details: [`${s.byName} read ${name}'s post, `, { text: `#${s.place.seq} in ${s.place.title}`, href: threadHref(s.place.thread, pageOf(s.place.seq, words.postsPerPage), s.place.seq) }, ', and didn\'t answer.'],
+    }];
   });
 }
 

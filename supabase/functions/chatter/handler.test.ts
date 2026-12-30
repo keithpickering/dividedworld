@@ -18,9 +18,9 @@ test('chatter: a good request runs the pool on deps.db with the WRITES set, and 
   assert.equal(d.dbs.length, 2, "the run's client, then the heartbeat's");
   assert.equal(d.dbs[0]!.env.secret, KEY);
   const safe = d.dbs[0]!.safeToRepeat!;
-  for (const w of ['write_staff_act', 'write_staff_thread', 'staff_play_card', 'staff_set_card', 'write_staff_note', 'record_pool_spend', 'claim_pool_run', 'claim_pool_round', 'write_staff_turn', 'write_sessions', 'keep_pick', 'record_model_call']) assert.equal(safe(w), false, w);
+  for (const w of ['write_staff_act', 'write_staff_thread', 'staff_play_card', 'staff_set_card', 'write_staff_note', 'record_pool_spend', 'claim_pool_run', 'claim_pool_round', 'write_sessions', 'keep_pick', 'record_model_call']) assert.equal(safe(w), false, w);
   assert.equal(safe('pool_context'), true);
-  for (const r of ['sessions_day', 'sessions_awake', 'kept_picks', 'pool_waiting', 'pool_turns_today', 'pool_conversation', 'pool_record', 'staff_points_latest']) assert.equal(safe(r), true, r);
+  for (const r of ['sessions_day', 'kept_picks', 'pool_record', 'staff_points_latest']) assert.equal(safe(r), true, r);
   assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS]);
   assert.equal(d.built[0]!.options.deadline, Date.parse(SLOT) - 3_000 + POOL_DEADLINE_MS, 'counted from the worker\'s start');
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch);
@@ -35,7 +35,7 @@ test('chatter: a throw is a 500 naming the slot and nothing else', async () => {
   assert.deepEqual(await res.json(), { error: 'the chatter failed', slot: SLOT });
 });
 
-test('chatter: a run that finds another has the job reads nothing and is no heartbeat, so no pick or reply is worked twice (#2682)', async (t) => {
+test('chatter: a run that finds another has the job reads nothing and is no heartbeat, so no pick is worked twice (#2682)', async (t) => {
   t.mock.method(console, 'warn', () => {});
   const d = fakeDeps(() => { throw new Error('nothing is read'); });
   assert.equal((await handle(post({ slot: SLOT }), heldByAnother(d.deps))).status, 409);

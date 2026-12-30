@@ -91,6 +91,8 @@ export const BROKE = 'something went wrong. Try again';
 
 /** The words of a lost answer; the adapter and the in-memory backend both say them. */
 export const LOST_ANSWER = 'no answer came back, so this may have gone through: look before you try again';
+/** What a screen says when `signOut` rejects: the player is still signed in, and the button is there to press again. */
+export const SIGN_OUT_FAILED = 'Signing out could not be done right now; try again.';
 
 /** The most threads `spunFrom` reads for one Act when no smaller limit is asked. */
 export const SPUN_FROM_MAX = 200;
@@ -400,6 +402,8 @@ export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | '
   | 'give_up' | 'reclaim'
   /* The adoption agency's ruling on a mask's file (0545): a place in the season's Pound thread, on the give-up it rules on, its payload a verdict and a line. */
   | 'placement'
+  /* A persona passing over a summons (0830): an Act of the post's thread on the post, no place in the thread (`seq` null) and no words; its payload is empty. */
+  | 'seen'
   /* A gift to a drive (0153): an Act of the drive's thread on its opening play, no place in the thread (`seq` null). */
   | 'donation'
   /* A surface's layer (0317): a draw adds strokes to a play, a wash by the post's character takes ink off. Acts of the play's thread on the play, no place in the thread (`seq` null), and no post to draw. */
@@ -851,10 +855,12 @@ export interface Character {
   readonly office?: Office;
   /** The key of the group it is in now (characters_public's `group`, 0128): the look is in `ScreenSettings.groups`. */
   readonly group: string;
-  /** The points on its warn bar now (characters_public, carried by a thread's page); absent when it has none. */
+  /** The points on its warn bar now (characters_public, carried by a thread's page and by `characters`); absent when it has none. */
   readonly warnPoints?: number;
-  /** When its ban ends (characters_public, carried by a thread's page); absent when it is not banned. A ban holds only this character, and ends by itself at that time. */
+  /** When its ban ends (characters_public, carried by a thread's page and by `characters`); absent when it is not banned. A ban holds only this character, and ends by itself at that time. */
   readonly bannedUntil?: string;
+  /** When the ban from its full warn bar ends (`bar_full_until`, carried by a thread's page and by `characters`); absent while no such ban runs (a ban a card laid leaves it absent), and when `characters` could not read it. */
+  readonly barFullUntil?: string;
   /** When a lockout from the thread the page is for ends (`thread_page`'s `locked_until`, a public fact about the character there); absent when it is not locked out. A lockout holds only this character, in that thread, and ends by itself or by an admin. */
   readonly lockedUntil?: string;
 }
@@ -2220,6 +2226,21 @@ export interface LogBallot {
   readonly place: LogPlace;
 }
 
+/** A staff persona's mark that it read a player's post and will not answer it (a `seen` Act, `thread_page`'s `seen`, 0840): the Act, the post, the persona's character and when. A post under a live veil that hides its author has none. */
+export interface Seen {
+  readonly act: Id;
+  readonly post: Id;
+  readonly by: Id;
+  readonly at: string;
+}
+
+/** A persona passed over a post of the player's own, as the log reads it (`log_page`'s `seen`, 0840): the character that wrote the post, the persona's character and name, and where the post is. */
+export interface LogSeen extends Seen {
+  readonly character: Id;
+  readonly byName: string;
+  readonly place: LogPlace;
+}
+
 /** A landed `moveThread` of a thread one of the caller's characters started (`my_threads_moved`): the board it left and the board it went to, and the names they and the thread have now. */
 export interface LogThreadMoved {
   readonly move: Id;
@@ -2530,7 +2551,7 @@ export interface Log {
   /** The player's own letters to the Pound, and what happened to characters they gave up. */
   readonly letters?: readonly LetterRow[];
   readonly pound?: readonly PoundRow[];
-  /** What the caller's own boxes among this page's card rows hold (`my_gives`), for a page read by `log(before)`; the first page's are `LogPage.gives`. Absent: none is known. */
+  /** What the caller's own boxes among this page's card rows hold in the pages read after the first, which `useLog` joins from each page's `LogPage.gives`. Absent: none is known. */
   readonly gives?: readonly LogGive[];
   /** The warn points the player's characters were given, by when each landed (`my_infractions`). */
   readonly infractions: readonly LogInfraction[];
@@ -2566,6 +2587,8 @@ export interface Log {
   readonly pollCloses?: readonly LogPollClose[];
   /** The moves of threads the player's characters started, by when each landed (`my_threads_moved`). Absent from a payload older than the move line; read it as none. */
   readonly moved?: readonly LogThreadMoved[];
+  /** The personas that passed over posts the player's characters wrote, newest first. Absent from a payload older than the mark; read it as none. */
+  readonly seen?: readonly LogSeen[];
   readonly saves: readonly EffectSaved[];
   /** The player's cards set face down that sprang or ended, by when. */
   readonly setEnds: readonly FaceDownEnd[];
@@ -2575,16 +2598,16 @@ export interface Log {
   readonly scoredAs?: readonly ScoredAs[];
   /** The card plays an admin ended that the player cast or that landed on theirs, by when each was ended. */
   readonly ended: readonly CardEnded[];
-  /** What happened to the player's characters beside the game's Aura: a Random Event's find, an admin's gear, a trophy given or taken back and a belt lost, by when each happened (`my_cosmetic_log`). */
+  /** What happened to the player's characters beside the game's Aura: a Random Event's find, an admin's gear, a trophy given or taken back and a belt lost, by when each happened (`cosmetic_log_rows`). */
   readonly cosmetics: readonly LogCosmetic[];
-  /** The player's own trades, by when each happened (`my_trade_log_rows`, `log_page`'s `trades`). Absent from a payload older than the Trading Post, and from the older pages `log(before)` reads; read it as none. */
+  /** The player's own trades, by when each happened (`my_trade_log_rows`, `log_page`'s `trades`). Absent from a payload older than the Trading Post; read it as none. */
   readonly trades?: readonly TradeLogRow[];
   /** The next page's cursor: pass it to `log` for what is older. Null when nothing older is left. */
   readonly before: string | null;
 }
 
 /**
- * One line of the cosmetics log (`my_cosmetic_log`, 0213), the caller's own and never another account's. A `found` row is a Random Event of the character (`outcome`: the line it said, a piece of gear or a card, `item` the gear's or card's key,
+ * One line of the cosmetics log (`cosmetic_log_rows`, 0213), the caller's own and never another account's. A `found` row is a Random Event of the character (`outcome`: the line it said, a piece of gear or a card, `item` the gear's or card's key,
  * `text` the line the Event was rolled with); a `granted` row is gear an admin gave (`item`, `copies`, `character` the mask it was given through, or null where the grant did not name one); an `awarded` row is a trophy given
  * (`by`, and the Boss's name in `byName`; a season's `season` and `place`; the award's own `line` where an admin wrote one); a `reversed` row is an award an admin took back; a `lost` row is a belt that passed from the character to
  * `toName`, a character's name, which is public (`by`, `byName` as an award's); a `given` row is a gear a present gave the caller (`item`, `act` the open), an `unwrapped` row a gear an admin's end of the caller's own present gave back (`item`, `act` the end). A field a kind does not use is null.
@@ -2995,6 +3018,8 @@ export interface PageOrigin {
   readonly voters: readonly PollVoter[];
   readonly votersMore: readonly Id[];
   readonly myBallots: readonly Ballot[];
+  /** Who passed over the origin's post, oldest first; `cast` holds each of them. Absent from a payload older than the mark; read it as none. */
+  readonly seen?: readonly Seen[];
 }
 
 /** A thread's page (thread_page, 0094): the page a page number or a seq lands on, with everything it draws. */
@@ -3038,6 +3063,8 @@ export interface ThreadPage {
   readonly spun: Awaited<ReturnType<KayfaApi['spunFromMany']>>;
   /** Each page post's latest visit, if it has one. */
   readonly visits: readonly Visit[];
+  /** Who passed over the page's posts and the replies nested under their plays, oldest first; `people` holds each of them. Absent from a payload older than the mark; read it as none. */
+  readonly seen?: readonly Seen[];
   /** `reading([thread])` */
   readonly reading: Awaited<ReturnType<KayfaApi['reading']>>;
   /** `board(thread.board)`; null where it cannot be read. */
@@ -3273,7 +3300,7 @@ export interface QueuePage {
   readonly contact: Awaited<ReturnType<KayfaApi['adminContact']>>;
 }
 
-/** The player's log page (log_page, 0123): the page `log(before)` answers, and what its lines name. */
+/** The player's log page (`log_page`): the lines `log(before)` answers, and what they name. */
 export interface LogPage {
   readonly log: Awaited<ReturnType<KayfaApi['log']>>;
   /** The Acts the lines name and the ones those lead to, two rounds (`actsById`). */
@@ -3323,6 +3350,7 @@ export interface KayfaApi {
   /** The link in the same email as the code: `tokenHash` is the `token_hash` the link carries, and a good one signs in exactly as the code does (the same `account`, the same `why`, the same `barred`); a link that does not work is refused with field `link`. */
   verifyLink(tokenHash: string): Promise<Answer<SignedIn>>;
   openAccount(invite: string | null): Promise<Answer<{ readonly opened: boolean }>>;
+  /** Ends this device's session alone; the player's other devices stay signed in. Rejects when this device still holds the session, so the screen says so (`SIGN_OUT_FAILED`) and stays; a server error that left nothing on the device resolves. */
   signOut(): Promise<void>;
   /** The signed-in account accepts the code of conduct at this version (accept_conduct). */
   acceptConduct(version: number): Promise<Answer<Record<string, never>>>;
@@ -3757,7 +3785,7 @@ export interface KayfaApi {
    */
   resultPlace(season: number, character: Id): Promise<number | null>;
   estimate(): Promise<Estimate>;
-  /** A page of the player's own log (`Log`): the newest with no cursor, then each older page from the last one's `before`. */
+  /** The lines of a page of the player's own log (`logPage`'s `log`): the newest with no cursor, then each older page from the last one's `before`. */
   log(before?: string | null): Promise<Log>;
   invites(): Promise<readonly MyInvite[]>;
   createInvite(): Promise<Answer<{ readonly invite: number; readonly code: string }>>;

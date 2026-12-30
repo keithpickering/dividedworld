@@ -19,7 +19,7 @@ const play = (n: number, drawn = PLATES[n % PLATES.length]!.key): CardPlay => ({
 const gift = (n: number, amount: number) => ({ id: `g${n}`, character: 'c1', name: null, amount, at: `2026-11-0${n}T10:00:00.000Z` });
 const drive = (over: Partial<Drive> = {}): Drive => ({ id: 'd1', plays: [play(1), play(2), play(3)], closes: '2026-11-20T10:00:00.000Z', open: true, total: 420, count: 11, gifts: [gift(3, 25)], more: false, ...over });
 
-interface Options { readonly drives?: Drive[]; readonly place?: 'thread' | 'origin'; readonly wallet?: EffectProps['wallet']; readonly author?: boolean; readonly still?: boolean; readonly moment?: { readonly at: number }; readonly give?: EffectProps['give']; readonly economy?: Record<string, number> }
+interface Options { readonly drives?: Drive[]; readonly place?: 'thread' | 'origin'; readonly wallet?: EffectProps['wallet']; readonly author?: boolean; readonly still?: boolean; readonly covered?: boolean; readonly moment?: { readonly at: number }; readonly give?: EffectProps['give']; readonly economy?: Record<string, number> }
 
 function mount(o: Options = {}) {
   const give = vi.fn(o.give ?? (async () => ({ ok: true as const, value: { act: {} as never, balance: 475 } })));
@@ -32,7 +32,7 @@ function mount(o: Options = {}) {
     };
     return (
       <JimmyWailsEffect
-        covered={false} settling={() => {}}
+        covered={o.covered ?? false} settling={() => {}}
         post={post} plays={drives.flatMap((d) => d.plays)} states={{}} released={new Set()} written={new Map()} tally={null} reader={{ author: o.author ?? false, caster: false }} place={o.place ?? 'thread'}
         reach="post" still={o.still ?? false} moment={o.moment ?? null} save={async () => ({ ok: false, error: 'no' })} release={async () => ({ ok: false, error: 'no' })} show={() => {}} obscure={() => {}} followed={() => {}} ink={NO_INK} holdScreen={() => {}} holdLandings={() => {}} marks={null}
         nameOf={(id) => (id === null ? 'Somebody' : names[id] ?? id)} drives={drives} give={gives} moreGifts={async () => {}} wallet={'wallet' in o ? o.wallet! : { balance: 500, cap: 1000 }}
@@ -84,6 +84,13 @@ describe('the effect', () => {
 });
 
 describe('the carousel', () => {
+  test('rests under a cover, where nobody sees it turn and a picture made of the post would be made again at every turn', async () => {
+    mount({ covered: true });
+    const first = active();
+    await pass(ADVANCE_MS * 2);
+    expect(active()).toBe(first);
+  });
+
   test('shows "1 of 3" and advances every 8 seconds, then comes round', async () => {
     mount();
     expect(active()).toBe('1 of 3');

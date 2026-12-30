@@ -1,6 +1,9 @@
 /**
  * The icon of an alert's kind, in the kind's ink (set by the caller's `color`): the shapes Alerts' rows and the toasts both draw. Followed threads,
  * quotes and mentions in the neon, cards, traps and rulings in the salty, settlements, gifts, trades and hints in the ready, news and the code of conduct in the pale (alerts.css, toasts.css).
+ *
+ * And the icon of what became of the player's own press, for the page's notices (Toasts.tsx): a check in the neon where it worked, a cross in the salty
+ * where it did not, and a question mark in the ready where no answer came back, each in a ring no alert has, so the shape tells them apart without the ink.
  */
 import type { ReactNode } from 'react';
 import type { AlertKind } from '../../rules/alerts.ts';
@@ -37,6 +40,17 @@ export const SHAPES: Readonly<Record<AlertKind, ReactNode>> = {
   seasonNews: <path d="M9 5h14v6a7 7 0 0 1-14 0zM9 8H5a4 4 0 0 0 4 5M23 8h4a4 4 0 0 1-4 5M16 18v4M11 27h10M13 22h6" fill="none" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />,
 };
 
-export function AlertIcon({ kind, className }: { readonly kind: AlertKind; readonly className?: string }) {
-  return <svg className={className} aria-hidden="true" focusable="false" viewBox="0 0 32 32" stroke="currentColor">{SHAPES[kind]}</svg>;
+/** What became of the player's own press. */
+export type NoticeOutcome = 'worked' | 'didNot' | 'unknown';
+
+const RING = <circle cx="16" cy="16" r="12" fill="none" strokeWidth="2.2" />;
+const OUTCOMES: Readonly<Record<NoticeOutcome, ReactNode>> = {
+  worked: <>{RING}<path d="M10 16.5l4.5 4.5 8-9.5" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></>,
+  didNot: <>{RING}<path d="M11.5 11.5l9 9M20.5 11.5l-9 9" fill="none" strokeWidth="2.2" strokeLinecap="round" /></>,
+  unknown: <>{RING}<path d="M12.5 13a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.3-1.7 2.5" fill="none" strokeWidth="2.2" strokeLinecap="round" /><circle cx="16" cy="22.5" r="1.4" fill="currentColor" stroke="none" /></>,
+};
+const DRAWN: Readonly<Record<AlertKind | NoticeOutcome, ReactNode>> = { ...SHAPES, ...OUTCOMES };
+
+export function AlertIcon({ kind, className }: { readonly kind: AlertKind | NoticeOutcome; readonly className?: string }) {
+  return <svg className={className} aria-hidden="true" focusable="false" viewBox="0 0 32 32" stroke="currentColor">{DRAWN[kind]}</svg>;
 }

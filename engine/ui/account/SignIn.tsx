@@ -4,6 +4,8 @@
  * given and opens nothing otherwise, so the two screens differ only in what they ask for (an
  * invite while the instance is invite-only, and the 18+ acknowledgement on registration).
  *
+ * A code asked for leaves a note in this browser (asked.ts), so the email's link needs no press here.
+ *
  * On the glass, in the Settings board's parts (the glass plan, section 8): its heading, its fields and its
  * buttons; signed out the menu bar holds Back to the board alone. The form stands in a 680px column and the
  * other ways in in an aside to its right (the backfill design, section 2; boards 14 and 15): on Sign in "New
@@ -21,13 +23,15 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
 import { addressOf, Link, useLocation, useNavigate } from '../router.tsx';
+import { useLanding } from './landing.ts';
 import { LinkPanel } from './LinkPanel.tsx';
 import { useLinkHand } from './LinkHand.tsx';
+import { deviceStorage, forgetAsked, noteAsked } from './asked.ts';
 import { tokenHashOf } from './link.ts';
 import { safeNext } from './next.ts';
 import { Barred } from './Barred.tsx';
 import { OpenAccount } from './OpenAccount.tsx';
-import { setWhy, useSession } from './session.ts';
+import { clearUnchecked, setWhy, useSession } from './session.ts';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -71,6 +75,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'sending' | 'checking' | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  /* A code that signed in keeps the form as it was until the board is ready. */
+  const landing = useLanding();
   const [sent, setSent] = useState<Sent | null>(null);
   const [asked, setAsked] = useState(0);
   /* Set when Auth refused the sign-in because the login is barred: shown plainly, the bar's own screen, while signed out. */
@@ -111,7 +117,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
 
   const ask = async (e?: FormEvent, again = false) => {
     e?.preventDefault();
-    if (busy) return;
+    if (busy || landing.busy) return;
     if (registering && !ack) { setRefusal({ text: 'Check the box to say you are 18 or older; then ask for a code.', field: 'ack' }); return; }
     if (registering && !agreed) { setRefusal({ text: 'Check the box to agree to the code of conduct; then ask for a code.', field: 'conduct' }); return; }
     setBusy('sending');
@@ -122,6 +128,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
       const door = { shownFor: Math.max(0, Math.floor(Date.now() - shownAt.current!)), website };
       const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version, door) : api.requestCode(email.trim(), who, kept, null, door));
       if (!r.ok) { setRefusal({ text: sentence(r.field, r.error), field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
+      /* The same for every address: it says only what this browser typed. */
+      noteAsked(deviceStorage(), email.trim(), api.now());
       setSent(r.value);
       setCode('');
       if (again) setAsked((n) => n + 1);
@@ -135,9 +143,10 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
 
   const verify = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || landing.busy) return;
     setBusy('checking');
     setRefusal(null);
+    const landed = landing.press();
     try {
       const r = await api.verifyCode(email.trim(), code);
       if (!r.ok) {
@@ -148,8 +157,11 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
         return;
       }
       if (r.value.barred) { setBarred(r.value.barred); return; }
+      forgetAsked(deviceStorage());
+      clearUnchecked();
       /* An open account moves this screen on through the session; one that is not open shows the way on, with its reason. */
       if (!r.value.account) setWhy(r.value.why ?? null);
+      else landed();
       setHeld(false);
     } catch {
       setRefusal({ text: LOST_ANSWER, field: null });
@@ -237,7 +249,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
               <input type="text" name="kb_xq7" tabIndex={-1} autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="true" data-form-type="other" value={website} onChange={(e) => setWebsite(e.target.value)} />
             </div>
             {alert}
-            <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null}>Send a code</GlassButton>{stay}</ButtonRow>
+            <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Send a code</GlassButton>{stay}</ButtonRow>
           </form>
         ) : (
           <form aria-label="Enter the code" aria-busy={busy !== null} onSubmit={(e) => void verify(e)} noValidate>
@@ -249,8 +261,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
             </label>
             {alert}
             <ButtonRow>
-              <GlassButton type="submit" kind="primary" busy={busy !== null}>Sign in</GlassButton>
-              <GlassButton busy={busy !== null} onClick={() => void ask(undefined, true)}>Send a new code</GlassButton>
+              <GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Sign in</GlassButton>
+              <GlassButton busy={busy !== null || landing.busy} onClick={() => void ask(undefined, true)}>Send a new code</GlassButton>
               <GlassButton onClick={() => { setStep('email'); setRefusal(null); }}>Use another address</GlassButton>
               {stay}
             </ButtonRow>

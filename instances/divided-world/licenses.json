@@ -1065,6 +1065,7 @@
       "ui/cards/cheap-shot/scene.py",
       "ui/cards/class-clown/scene.py",
       "ui/cards/console-slog/scene.py",
+      "ui/cards/cut-to-pieces/scene.py",
       "ui/cards/feelin-fab/scene.py",
       "ui/cards/feelin-glam/scene.py",
       "ui/cards/force-field/scene.py",

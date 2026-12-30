@@ -93,6 +93,7 @@ const THEN = {
   my_ballots: 'the ballot\'s created_at',
   my_latest_ballots: 'the ballot\'s created_at',
   my_poll_closes: 'the close\'s created_at',
+  my_seen: 'the seen Act\'s created_at',
   my_veiled_posts: 'the post\'s created_at',
   my_posts_played_on: 'the play\'s created_at',
   my_posts_written_on: 'the written text\'s created_at',

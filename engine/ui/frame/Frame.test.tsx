@@ -370,7 +370,7 @@ describe('a theme\'s banner toy (docs/plans/2026-12-07-fan-site-banner-plan.md, 
       { key: 'play', name: 'Play', href: '/play.css', modes: 'dark', preview: {}, toy },
     ];
     return render(
-      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ now: () => Date.now(), session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
   };
   const banner = () => document.querySelector('.kb-banner')!;
@@ -463,7 +463,7 @@ describe('the footer ends every board page', () => {
     ];
     const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
     const show = () => render(
-      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ now: () => Date.now(), session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
     document.documentElement.setAttribute('data-kb-theme', 'flames');
     try {
@@ -484,7 +484,7 @@ describe('the footer ends every board page', () => {
     cleanup();
     const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
     render(
-      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ now: () => Date.now(), session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
     expect(screen.getByRole('contentinfo')).toHaveTextContent('Powered by KayfaBB');
     expect(document.querySelector('.kb-badges')).toBeNull();
@@ -504,11 +504,11 @@ describe('the HUD: the glass, docked at the bottom', () => {
     expect(within(h).getByText('Heel')).toBeInTheDocument();
     expect(within(h).getByText('Secret')).toBeInTheDocument();
   });
-  test('a character with no avatar shows its letter inside the link named "My characters"', async () => {
+  test('a character with no avatar shows its letter inside the button named "Account menu"', async () => {
     setup(true, [mine('a', 'Pipewrench')], <p>page</p>, 'invite', 240, (id) => ({ ...pub(id, id), avatarSquare: null }));
-    const link = await within(await hud()).findByRole('link', { name: 'My characters' });
-    await waitFor(() => expect(within(link).getByText('P')).toBeInTheDocument());
-    expect(link.querySelector('img')).toBeNull();
+    const button = await within(await hud()).findByRole('button', { name: 'Account menu' });
+    await waitFor(() => expect(within(button).getByText('P')).toBeInTheDocument());
+    expect(button.querySelector('img')).toBeNull();
   });
   test('the swap is "Swap mask" from the width where the Main board\'s layout holds and "Posting as" below it, and it changes the HUD\'s character', async () => {
     /* testGlass's smallest phone size is 16px and its smallest Main board size 20px: 1440 × 16 / 20. */
@@ -642,11 +642,12 @@ describe('the HUD: the glass, docked at the bottom', () => {
     expect(here()).toBe('/characters');
     expect(boardPlace()).toMatchObject({ href: '/b/general?page=2' });
   });
-  test('the avatar opens My characters, and the orbs open My log, each keeping the board\'s place', async () => {
+  test('the avatar\'s menu opens My characters, and the orbs open My log, each keeping the board\'s place', async () => {
     window.history.replaceState(null, '', '/t/abc');
     setup();
     const h = await hud();
-    await userEvent.click(await within(h).findByRole('link', { name: 'My characters' }));
+    await userEvent.click(await within(h).findByRole('button', { name: 'Account menu' }));
+    await userEvent.click(within(h).getByRole('menuitem', { name: 'My characters' }));
     expect(here()).toBe('/characters');
     expect(boardPlace()).toMatchObject({ href: '/t/abc' });
     /* The browser's back out of the glass forgets the place, as every move out does. */
@@ -1073,17 +1074,17 @@ describe('from the Task 1.4 reviews', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(here()).toBe('/characters');
   });
-  test('a modified click on the avatar or the orbs opens as the browser would, and moves nothing here', async () => {
+  test('a modified click on the avatar\'s My characters or the orbs opens as the browser would, and moves nothing here', async () => {
     window.history.replaceState(null, '', '/t/abc');
     setup();
     const h = await hud();
-    const avatar = await within(h).findByRole('link', { name: 'My characters' });
     const orbs = await within(h).findByRole('link', { name: /^My log: / });
-    for (const link of [avatar, orbs]) {
-      for (const mod of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
-        fireEvent.click(link, mod);
-        expect(here()).toBe('/t/abc');
-      }
+    for (const mod of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+      fireEvent.click(orbs, mod);
+      /* The menu is closed by the click on its link, so it is opened again for each. */
+      if (within(h).queryByRole('menu') === null) await userEvent.click(await within(h).findByRole('button', { name: 'Account menu' }));
+      fireEvent.click(within(h).getByRole('menuitem', { name: 'My characters' }), mod);
+      expect(here()).toBe('/t/abc');
     }
   });
   test('every way into the glass keeps the board\'s place: Make a character, and Sign in in the HUD and the banner', async () => {

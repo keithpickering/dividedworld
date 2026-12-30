@@ -2,7 +2,7 @@
  * Cut to Pieces by keys and buttons (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 1): the walk through the heap and over the spots as a state
  * machine, and every sentence it says. Pure: what shows on each piece is handed in.
  */
-import { heapOf, kindOf, placed, sidesOf, solved, type Kept } from './puzzle.ts';
+import { heapOf, kindOf, placed, putAt, sidesOf, solved, type Kept } from './puzzle.ts';
 
 /** What shows on one piece, read off the post (Task 2 fills it). */
 export interface Face { readonly reads: readonly string[]; readonly shows: readonly string[]; readonly covered: boolean; readonly panel: boolean }
@@ -20,6 +20,9 @@ const STEPS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as con
 const TOGETHER = 'The post is back together.';
 
 const list = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+
+/** Said once to a reader who opens the words, or focuses the puzzle, before the pieces lie in their heap. */
+export const WAITING = 'Still being cut up. One moment.';
 
 export function opening(kept: Kept): string {
   const kinds = kept.at.map((_, piece) => kindOf(kept, piece));
@@ -98,7 +101,7 @@ export function press(kept: Kept, walk: Walk, key: Key, faces: readonly Face[]):
   if (key === 'back') return answer('back', { at, spot: null }, `Put back. ${pieceWords(kept, at, faces)}`);
   if (key === 'go') {
     if (spot !== at) return answer('dropped', { at, spot: null }, `It does not fit, and drops back in the heap. ${pieceWords(kept, at, faces)}`);
-    const now: Kept = { ...kept, at: kept.at.map((was, piece) => (piece === at ? null : was)) };
+    const now = putAt(kept, at, null);
     const left = heapOf(now);
     /* The piece after it has taken its number in the heap; past the end, the one before. */
     const next = left[heap.indexOf(at)] ?? left.at(-1);

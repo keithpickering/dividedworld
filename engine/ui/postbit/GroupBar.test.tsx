@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
-import { tokensOf } from '../contrast.ts';
-import { GroupBar, OFFICE_WORDS, OfficeBar } from './GroupBar.tsx';
+import { contrastFailures, tokensOf } from '../contrast.ts';
+import { BannedBar, GroupBar, OFFICE_WORDS, OfficeBar } from './GroupBar.tsx';
 
 const tokensCss = readFileSync(join(process.cwd(), 'engine/ui/tokens.css'), 'utf8');
 /** The stylesheet with its comments gone, so a rule commented out is no rule. */
@@ -90,6 +90,21 @@ describe('outside the pack: the art URL', () => {
   });
 });
 
+describe('the banned bar', () => {
+  test('its color is the engine\'s token, and no inline color stands in a theme\'s way', () => {
+    const el = barOf(render(<BannedBar until="Dec 30" />).container);
+    expect(el.style.getPropertyValue('--kb-group-color')).toBe('');
+    expect(rule('.kb-group-bar[data-kb-banned]')).toMatch(/--kb-group-color:\s*var\(--kb-banned-bar-color\)/u);
+    expect(tokens.light['--kb-banned-bar-color']).toBe('#b3261e');
+  });
+
+  test('a theme that sets a color its word cannot be read on is a contrast failure', () => {
+    expect(contrastFailures(tokensCss).filter((f) => f.includes('--kb-banned-bar-color'))).toEqual([]);
+    const pale = contrastFailures(tokensCss, ':root { --kb-banned-bar-color: #f2b8b5; }');
+    expect(pale.some((f) => f.includes('--kb-banned-bar-color'))).toBe(true);
+  });
+});
+
 describe('the office bar', () => {
   test('says its office in words and takes the instance color where it names one', () => {
     expect(OFFICE_WORDS).toEqual({ boss: 'Administrator', mod: 'Moderator' });
@@ -103,6 +118,7 @@ describe('the office bar', () => {
     const el = barOf(render(<OfficeBar office="boss" />).container);
     expect(el.style.getPropertyValue('--kb-group-color')).toBe('');
     expect(rule('.kb-group-bar[data-kb-office]')).toMatch(/--kb-group-color:\s*var\(--kb-office-bar-color\)/u);
+    expect(rule('.kb-group-bar[data-kb-class]')).toMatch(/--kb-group-color:\s*var\(--kb-office-bar-color\)/u);
   });
 
   test('an inline color wins over the office default: the default is not !important, and the inline one is set', () => {
@@ -228,7 +244,7 @@ describe('outside the pack: the bar is never cut or spread', () => {
   });
 
   test('the two bars sit 2px apart: the bar has no margin inside the group column', () => {
-    expect(rule('.kb-postbit-group .kb-group-bar')).toMatch(/margin:\s*0\b/u);
+    expect(rule(':root .kb-postbit-group .kb-group-bar')).toMatch(/margin:\s*0\b/u);
   });
 
   test('the comment on forced colors and more contrast does not claim the outline stays in forced colors', () => {
