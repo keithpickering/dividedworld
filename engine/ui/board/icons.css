@@ -68,6 +68,8 @@
   .kb-icon .paper,
   .kb-icon .hi { fill: Canvas; }
   .kb-icon .front-new { fill: CanvasText; }
+  .kb-icon .eye,
+  .kb-icon .pupil { fill: CanvasText; }
   .kb-icon .hot { fill: Highlight; }
   .kb-icon .line,
   .kb-icon .shine { stroke: CanvasText; fill: none; }

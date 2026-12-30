@@ -391,10 +391,14 @@ export function localKindsOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
 /** A live play of a `veil: 'totals'` card on a post: who cast it, and when its totals show again. */
 export interface BlindPlay { readonly play: Id; readonly caster: Id | null; readonly ends: string }
 
+/** Whether a play is a veil of this kind in force on its post now: standing, ended by nothing, its end still ahead. */
+const veilsNow = (p: CardPlay, kind: 'author' | 'totals', cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): boolean =>
+  standing(p) && !p.reversed && !p.opened && !p.cut && !p.gone && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === kind);
+
 /** The plays on a post that hide its reaction totals now: a `totals` veil, in force, whose end is still ahead. */
 export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): readonly BlindPlay[] {
   return plays
-    .filter((p) => standing(p) && !p.reversed && !p.opened && !p.cut && !p.gone && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'totals'))
+    .filter((p) => veilsNow(p, 'totals', cards, now))
     .map((p) => ({ play: p.id, caster: p.caster, ends: p.ends! }));
 }
 
@@ -403,7 +407,7 @@ export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
  * who passed over it (thread/seen.tsx), is not drawn while this holds; a play still landing counts from the moment it is heard.
  */
 export function authorVeiled(plays: readonly CardPlay[], cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): boolean {
-  return plays.some((p) => standing(p) && !p.reversed && !p.opened && !p.cut && !p.gone && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'author'));
+  return plays.some((p) => veilsNow(p, 'author', cards, now));
 }
 
 /**

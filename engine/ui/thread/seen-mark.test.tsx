@@ -67,4 +67,27 @@ describe('the seen eye', () => {
     pointer(button, 'out', 'mouse');
     expect(tip()).toBeNull();
   });
+  test('a mouse resting on it holds it open past the 3 seconds; a press then gives it its time once the mouse leaves', () => {
+    const button = draw();
+    pointer(button, 'over', 'mouse');
+    wait(TOOLTIP_MS * 2);
+    expect(tip()).not.toBeNull();
+    fireEvent.click(button);
+    wait(TOOLTIP_MS * 2);
+    expect(tip()).not.toBeNull();
+    pointer(button, 'out', 'mouse');
+    wait(TOOLTIP_MS - 500);
+    expect(tip()).not.toBeNull();
+    wait(1000);
+    expect(tip()).toBeNull();
+  });
+  test('Esc closes it under a resting mouse', () => {
+    const button = draw();
+    pointer(button, 'over', 'mouse');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(tip()).toBeNull();
+    pointer(button, 'out', 'mouse');
+    pointer(button, 'over', 'mouse');
+    expect(tip()).not.toBeNull();
+  });
 });

@@ -39,6 +39,8 @@ export interface TooltipProps {
   readonly onClose: () => void;
   /** Bump it to give an open tooltip a fresh 3 seconds. */
   readonly restart?: number;
+  /** While true its 3 seconds do not run (a mouse is resting on the anchor); they start afresh when it is no longer. Blur and Esc close it still. */
+  readonly held?: boolean;
   readonly children: ReactNode;
 }
 
@@ -88,7 +90,7 @@ function Panel({ anchor, id, children }: { readonly anchor: RefObject<HTMLElemen
   );
 }
 
-export function Tooltip({ anchor, open, onClose, restart, children }: TooltipProps) {
+export function Tooltip({ anchor, open, onClose, restart, held = false, children }: TooltipProps) {
   const id = useId();
   const latest = useRef(onClose);
   latest.current = onClose;
@@ -115,12 +117,12 @@ export function Tooltip({ anchor, open, onClose, restart, children }: TooltipPro
     };
   }, [open, anchor, id]);
 
-  /* It closes by itself; a changed `restart` is a fresh 3 seconds. */
+  /* It closes by itself; a changed `restart`, or a hold let go, is a fresh 3 seconds. */
   useEffect(() => {
-    if (!open) return;
+    if (!open || held) return;
     const t = setTimeout(() => latest.current(), TOOLTIP_MS);
     return () => clearTimeout(t);
-  }, [open, restart]);
+  }, [open, restart, held]);
 
   /* It closes when the anchor loses focus, and on a deliberate Esc that is not a field's. */
   useEffect(() => {

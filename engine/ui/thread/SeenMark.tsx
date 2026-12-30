@@ -21,6 +21,8 @@ export function SeenMark({ names }: { readonly names: readonly string[] }): Reac
   const [restart, setRestart] = useState(0);
   /* The tooltip holds its words in the page while it is mounted, so it is mounted only from its first open: a page of eyes holds no words of theirs. */
   const [mounted, setMounted] = useState(false);
+  /* A mouse is resting on the eye: the tooltip's 3 seconds do not run under it. */
+  const [resting, setResting] = useState(false);
   /* Whether a press opened or held the tooltip that is up: the mouse leaving then does not close it. */
   const pressed = useRef(false);
   if (names.length === 0) return null;
@@ -33,14 +35,22 @@ export function SeenMark({ names }: { readonly names: readonly string[] }): Reac
     else show();
   };
   /* A touch's emulated hover is no mouse resting on it: the tap's own press opens it. */
-  const rest = (e: PointerEvent) => { if (e.pointerType === 'mouse' && !open) { pressed.current = false; show(); } };
-  const leave = (e: PointerEvent) => { if (e.pointerType === 'mouse' && !pressed.current) setOpen(false); };
+  const rest = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    setResting(true);
+    if (!open) { pressed.current = false; show(); }
+  };
+  const leave = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    setResting(false);
+    if (!pressed.current) setOpen(false);
+  };
   return (
     <span className="kb-seen">
       <button ref={button} type="button" className="kb-seen-button" aria-label={words} onClick={press} onPointerEnter={rest} onPointerLeave={leave}>
         <EyeIcon />
       </button>
-      {mounted && <Tooltip anchor={button} open={open} onClose={() => { pressed.current = false; setOpen(false); }} restart={restart}>{words}</Tooltip>}
+      {mounted && <Tooltip anchor={button} open={open} onClose={() => { pressed.current = false; setOpen(false); }} restart={restart} held={resting}>{words}</Tooltip>}
     </span>
   );
 }
