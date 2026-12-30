@@ -1,7 +1,7 @@
 -- The waiting reads on a database that has never been analyzed (supabase/migrations/0860_waiting_reads_by_key.sql; #2882), which is what a large instance is just after an import. One persona has 200,000 summonses
 -- behind it (half answered, half passed over, as the writes leave them), older than any wait; 35 summonses wait (30 tags, half of them in the thread of the whole history, and 5 replies), on a board of 20,000
 -- threads in a forum of 20,000 characters. The planner is left with what it has of a table nobody has analyzed: no statistics, and a size guessed from its pages. Autovacuum cannot change that here: it sees
--- no uncommitted row. Each read is made as the app makes it and held to a block limit; on the reads as they stood each was in the hundreds of thousands of blocks or more.
+-- no uncommitted row. Each read is made as the app makes it and held to a block limit; on the reads as they stood one took about 1.5 million blocks, and the tick 300,000.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
 begin if ok is not true then raise exception '%', what; end if; end $$;
