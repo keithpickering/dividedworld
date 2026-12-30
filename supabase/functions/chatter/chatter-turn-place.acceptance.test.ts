@@ -51,6 +51,7 @@ function fakeDb(staff: string) {
         case 'mod_standing': return { office: 'mod', allowance: 2, order: null, beat: [{ id: GENERAL, name: 'General' }, { id: OTHER, name: 'Other' }] } as T;
         case 'mod_group_context': return { conferred: [], characters: [] } as T;
         case 'bank_now': return 3 as T;
+        case 'meeting_context': return { boss: BOSS, arc: { heldBack: [] } } as T;
         case 'record_turn_attempt': return 1 as T;
         case 'record_staff_call': return { recorded: true } as T;
         case 'write_staff_note': return 1 as T;
