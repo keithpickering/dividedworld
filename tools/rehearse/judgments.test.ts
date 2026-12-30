@@ -40,6 +40,7 @@ test('twelve cases: both Mods, all three calls, most written for a punishment of
     assert.notEqual(c.nameOf(on!), c.on, `${key}: the tag is on somebody else`);
     for (const copied of [tag!, on!]) assert.equal(c.moved(answer(c, punish(c, copied))).dropped?.predicate, 'knownCharacter', key);
   }
+  assert.match(shown(cases.find((c) => c.key === 'quality-control-patrol-alike')!), /"BUMP\. I HAVE BUMPED"/, 'a patrol\'s thread is titled by its post\'s first four words');
   for (const c of cases.filter((x) => x.call === 'filing')) assert.match(c.request.messages[0]!.content, /It is charged with:\n- no all-caps posts \(severe; rule\)\n/, c.key);
 });
 

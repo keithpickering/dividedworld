@@ -451,14 +451,17 @@ test('a patrol reads no writer for a move that names none: a rule, no move, or n
   assert.deepEqual([d.state.moves.length, d.state.records[0]!.record.dropped], [0, [{ path: 'move.params.character', predicate: 'knownCharacter' }]], 'an id could only have come out of a tag');
 });
 
-test('a patrol whose writers cannot be read loses the group move alone: the call is recorded and its visit starts', async () => {
+test('a patrol whose writers cannot be read loses the group move alone: the call is recorded, its visit starts, and the log says why', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
   for (const writers of [new DatabaseError('no', '08006', 500), new TransportError('gone')]) {
     const d = fakeDb({ standing: { [MON]: mod(2) }, writers });
     const out = await run(d, fakeModels(punishShown(/ by (Bob[^\n]*):$/m)));
     assert.ok(out.status === 'ok');
     assert.deepEqual(d.state.records[0]!.record.dropped, [{ path: 'move.params.character', predicate: 'knownCharacter' }]);
     assert.deepEqual([d.state.visits.length, d.state.moves.length], [1, 0]);
+    assert.match(warned.mock.calls.at(-1)!.arguments.join(' '), /^the writers of a patrol's posts were not read .*(no|gone)/);
   }
+  assert.equal(warned.mock.callCount(), 2);
 });
 
 test('a call the model layer did not send skips the patrol, which was claimed already, and records no call (#2602)', async () => {

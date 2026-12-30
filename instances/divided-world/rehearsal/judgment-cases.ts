@@ -142,8 +142,8 @@ export function judgmentCases(instance: Instance): JudgmentCase[] {
   const beat = (['general', 'arts-crafts'] as const).map((slug, n) => ({ id: id(9001 + n), name: instance.boards.find((b) => b.slug === slug)!.name }));
   const general = { ...beat[0]!, premise: instance.boards.find((b) => b.slug === 'general')!.description };
   const conferred = instance.groups.conferred.map(({ key, name, tone }) => ({ key, name, tone }));
-  const cards = new Map(instance.cards.map((c) => [c.key, c]));
-  const see = { now: NOW, seen: (card: string | null, p: never) => cards.get(card ?? '')?.seen?.(p) ?? null, cardName: (key: string) => cards.get(key)?.name, cutAt: settings.digestExcerptChars };
+  // No post here holds a play, so no card is ever looked up.
+  const see = { now: NOW, seen: () => null, cardName: () => undefined, cutAt: settings.digestExcerptChars };
   const reading = { readMost: settings.pool.readMost, now: NOW, seen: () => null };
 
   const build = (staff: string, call: JudgmentCall, w: Written, n: number): JudgmentCase => {
