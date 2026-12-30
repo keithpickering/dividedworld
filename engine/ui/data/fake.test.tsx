@@ -323,8 +323,8 @@ describe('a spin picks its board (0444_spin_board.sql)', () => {
     const said = (await fake.spin(opener, anaFace, 'T', 'b')) as { ok: false; error: string };
     expect(said.error).toBe('Ana Face is barred from posting on General until a time not yet set');
     expect((await fake.spinPlaces(opener, anaFace)).boards[0]).toEqual({ slug: 'general', name: 'General', barred: true, until: null });
-    bar('attic', end - 3_600_000);
     bar('attic', end);
+    bar('attic', end - 3_600_000);
     expect((await fake.spinPlaces(opener, anaFace)).boards[2]).toEqual({ slug: 'attic', name: 'Attic', barred: true, until: new Date(end).toISOString() });
     expect(((await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'attic')) as { error: string }).error).toBe(`Ana Face is barred from posting on Attic until ${new Date(end).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
     bar('side', null);
