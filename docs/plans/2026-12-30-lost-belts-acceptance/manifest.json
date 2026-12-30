@@ -1,0 +1,99 @@
+{
+  "plan": "docs/plans/2026-12-30-lost-belts-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0880_past_reigns.sql",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "web/src/data/supabase.ts"
+    ],
+    "2": [
+      "engine/ui/postbit/dates.ts",
+      "engine/ui/postbit/Trophy.tsx",
+      "engine/ui/profile/TrophyCase.tsx",
+      "engine/ui/wardrobe/Wardrobe.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0880_past_reigns.sql",
+      "target": "supabase/migrations/0880_past_reigns.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/data/api.ts.patch",
+      "target": "engine/ui/data/api.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/data/fake.ts.patch",
+      "target": "engine/ui/data/fake.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/web/src/data/supabase.ts.patch",
+      "target": "web/src/data/supabase.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/supabase/tests/0880-past-reigns.acceptance.sql",
+      "target": "supabase/tests/0880-past-reigns.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0880-past-reigns.holds.acceptance.sql",
+      "target": "supabase/tests/0880-past-reigns.holds.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/past-reigns.acceptance.test.tsx",
+      "target": "engine/ui/data/past-reigns.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/data/past-reigns-read.acceptance.test.tsx",
+      "target": "web/src/data/past-reigns-read.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/postbit/dates.ts.patch",
+      "target": "engine/ui/postbit/dates.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/postbit/day-span.acceptance.test.ts",
+      "target": "engine/ui/postbit/day-span.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/postbit/lost-belt.acceptance.test.tsx",
+      "target": "engine/ui/postbit/lost-belt.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/profile/past-reigns-case.acceptance.test.tsx",
+      "target": "engine/ui/profile/past-reigns-case.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/wardrobe/lost-belt-choices.acceptance.test.tsx",
+      "target": "engine/ui/wardrobe/lost-belt-choices.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    }
+  ]
+}
