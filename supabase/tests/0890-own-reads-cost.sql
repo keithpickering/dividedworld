@@ -1,4 +1,4 @@
--- What a page costs a player does not grow with that player's own history (supabase/migrations/0880_own_reads_apart.sql). The caller's own reads are security barriers, so a page that joined one would read every row the caller
+-- What a page costs a player does not grow with that player's own history (supabase/migrations/0890_own_reads_apart.sql). The caller's own reads are security barriers, so a page that joined one would read every row the caller
 -- has: kind_plays the caller's reactions, thread_page the caller's ballots. Each names its ids instead. log_page asked two of them for the newest row alone, which a barrier view answers by reading them all; it asks the two
 -- tables, under their own policies. Dan has reacted 20,000 times, voted in 20,000 polls elsewhere and been paid at 20,000 settlements; each page holds one post of the kind.
 -- What is counted: the rows of each table read by one call, by scan or fetched through an index, from the transaction's own statistics. (Not an index's entries: one join of the log's walks

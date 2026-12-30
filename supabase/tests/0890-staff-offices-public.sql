@@ -1,4 +1,4 @@
--- A staff persona is on the public list of offices from its debut, and not before (supabase/migrations/0880_own_reads_apart.sql; issue #232, the owner's answer of 2026-11-11). Admins and the functions that seat and hire the
+-- A staff persona is on the public list of offices from its debut, and not before (supabase/migrations/0890_own_reads_apart.sql; issue #232, the owner's answer of 2026-11-11). Admins and the functions that seat and hire the
 -- staff still have it. 0084 and 0403 hold those functions themselves.
 insert into characters (name, staff, staff_kind, debuted_at) values ('So Waits', 'so-waits', 'persona', null), ('So Boss', 'so-boss', 'persona', null), ('So Here', 'so-here', 'persona', now());
 create function pg_temp.listed(as_role text, who uuid default null) returns text language plpgsql as $$

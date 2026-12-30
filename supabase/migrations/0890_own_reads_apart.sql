@@ -6,7 +6,7 @@
 --    index, and those are what log_page, thread_page and the client ask with. Three things do not go down, and read all the caller has: a join, unless the ids are also named by value (kind_plays joined my_reactions, and
 --    thread_page my_latest_ballots); a cast of a whole array (`= any (array(select ...)::uuid[])`, as log_page named its ids, now cast one by one inside the subselect); and `order by ... limit 1` with nothing else to bound it
 --    (log_page's newest settlement, now asked of the tables). The functions that read these views were measured before and after for a player with a long history.
---    A later `create or replace view` must say `with (security_barrier = true)` again, or it drops it: supabase/tests/0880-own-views-barrier.sql holds every my_* view to it.
+--    A later `create or replace view` must say `with (security_barrier = true)` again, or it drops it: supabase/tests/0890-own-views-barrier.sql holds every my_* view to it.
 -- 2. Issue #232, the owner's answer of 2026-11-11: staff_office_now leaves out a waiting persona for `anon` and `authenticated`. Admins read them through boss_roster_names() and admin_queue().
 
 -- ---- 1. The caller's own reads ----
@@ -86,7 +86,7 @@ create or replace view public.my_draws with (security_barrier = true) as
   ) every_row;
 
 -- The three functions those reads are in, copied whole from their latest definitions as pg_get_functiondef gives them, so what each costs follows its page and never the caller's history
--- (supabase/tests/0880-own-reads-cost.sql). `create or replace` keeps their owner and grants. kind_plays asks `= any` in place of `in (select ...)`; thread_page adds it to its two arms over my_latest_ballots; log_page's
+-- (supabase/tests/0890-own-reads-cost.sql). `create or replace` keeps their owner and grants. kind_plays asks `= any` in place of `in (select ...)`; thread_page adds it to its two arms over my_latest_ballots; log_page's
 -- two reads of the newest settlement are from `ledger` and `wallet_events`, and its lists of ids are cast one by one.
 CREATE OR REPLACE FUNCTION public.kind_plays(post uuid, card text, before_at timestamp with time zone, before_id uuid, size integer)
  RETURNS jsonb

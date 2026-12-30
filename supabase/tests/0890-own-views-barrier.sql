@@ -1,4 +1,4 @@
--- A caller's own predicate never runs on another account's row, on any of the caller's own reads (supabase/migrations/0880_own_reads_apart.sql; issue #829).
+-- A caller's own predicate never runs on another account's row, on any of the caller's own reads (supabase/migrations/0890_own_reads_apart.sql; issue #829).
 --
 -- Every `my_*` view a player may read runs as its owner, over every account's rows, and keeps the caller's alone. Without `security_barrier` the planner may run what the caller asks for before that, so a predicate that
 -- errors would error for another account's row. Three parts:
