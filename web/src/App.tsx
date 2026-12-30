@@ -5,7 +5,7 @@
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { failureKind, ReadFailure } from '../../engine/ui/data/api.ts';
-import { destination } from '../../engine/ui/data/arrive.ts';
+import { barHolds, destination } from '../../engine/ui/data/arrive.ts';
 import { safeNext } from '../../engine/ui/account/next.ts';
 import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
@@ -393,13 +393,24 @@ const sessionOnce = (api: KayfaApi, known: Known): Promise<Session> => (known.se
 /**
  * The first page draws once (the forum-load plan, Tasks 12 and 13, and the design, section 3): boot and the estimate start together once
  * the session is known, beside the first route's load (which waits on the same session), the page drawn when boot and the load have landed
- * (in `Gate`), the estimate waited for 600 ms more and then left to land on its own. Signed out, `settings()` alone, as before.
+ * (in `Gate`), the estimate waited for 600 ms more and then left to land on its own. Signed out, `settings()` alone, as before; and for an
+ * account a bar holds, since the server refuses it boot and all it is shown is the gate's locked screen, or Contact. A boot that fails has the
+ * session read once more: a bar the first reading missed (it landed after, or that read failed) is why, and any other failure is boot's own.
  */
 async function firstLoad(api: KayfaApi, known: Known): Promise<FirstLoad> {
   const session = await sessionOnce(api, known);
   if (!session.signedIn) return { session, boot: null, settings: await api.settings(), estimate: null };
+  if (barHolds(session.bar, api.now())) return { session, boot: null, settings: await api.settings(), estimate: null };
   const read = readFor(api, known, session.account);
-  const boot = await read.boot;
+  let boot: Boot;
+  try {
+    boot = await read.boot;
+  } catch (error) {
+    const now = await api.session().catch(() => null);
+    if (!now || !barHolds(now.bar, api.now())) throw error;
+    known.session = Promise.resolve(now);
+    return { session: now, boot: null, settings: await api.settings(), estimate: null };
+  }
   const asked = read.estimate;
   const estimate = await within(asked, ESTIMATE_WAIT_MS);
   return estimate === 'late' ? { session, boot, settings: boot.settings, estimate: null, estimateLater: asked } : { session, boot, settings: boot.settings, estimate };
@@ -546,18 +557,18 @@ function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: 
  * the boot held is dropped, so a sign-in as the same account reads it afresh.
  */
 function Booted({ api, known, boot, setBoot, children }: { readonly api: KayfaApi; readonly known: Known; readonly boot: Boot | null; readonly setBoot: (boot: Boot | null) => void; readonly children: ReactNode }) {
-  const { session } = usePlayer();
+  const { session, barred } = usePlayer();
   /* The loaders ask the session as it is now: set before the router is told of an account that changed, which reads the page again. */
   useLayoutEffect(() => { known.live = session; }, [known, session]);
   /* A session the read failed on is not known to be signed out (a signed-in player reloading offline), so the router is told nothing yet. */
   useRouterAccount(session === known.unread ? undefined : session.account);
   useEffect(() => {
     if (!session.signedIn) { known.boot = null; if (boot !== null) setBoot(null); return; }
-    if (boot !== null && boot.account === session.account) return;
+    if (barred || (boot !== null && boot.account === session.account)) return;
     let live = true;
     void bootFor(api, known, session.account).then((b) => { if (live) setBoot(b); }, () => { /* each piece reads for itself until boot can be read */ });
     return () => { live = false; };
-  }, [api, known, session.signedIn, session.account, boot, setBoot]);
+  }, [api, known, session.signedIn, session.account, barred, boot, setBoot]);
   /* Boot is drawn only for the account it was read for: after a switch it is null until it is read again. */
   const mine = boot !== null && session.signedIn && boot.account === session.account ? boot : null;
   return (

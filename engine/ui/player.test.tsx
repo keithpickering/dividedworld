@@ -357,7 +357,7 @@ describe('from PR #49\'s fifth review: what the provider holds is the account\'s
       'acc-b': { chars: [char('z')], wallet: { balance: 500, cap: 600 } },
     } as const;
     const api = {
-      session: async () => ({ signedIn: true, account }),
+      session: async () => ({ signedIn: true, account, bar: null, conductAccepted: true }),
       now: () => Date.now(),
       onSession: (l: (s: Session) => void) => { listener = l; return () => {}; },
       subscribeAccount: () => () => {},
