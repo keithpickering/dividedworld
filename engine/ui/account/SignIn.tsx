@@ -143,7 +143,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
       const wait = settings.registrationMode === 'open' || who !== null ? DOOR_MS - shownFor : 0;
       if (wait > 0) {
         await new Promise((done) => { setTimeout(done, wait); });
-        if (!here.current) return;
+        /* Left, for another page or for the other of the two this screen draws: that ask is not wanted now. */
+        if (!here.current || mountedAt.current !== location.path) return;
         /* At least what was waited for, whatever the device's clock did meanwhile. */
         shownFor = Math.max(DOOR_MS, openFor());
       }
@@ -244,7 +245,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
             {asksInvite && (
               <label className="kb-acct-row kb-acct-field">
                 <span className="kb-acct-row-label">Invite</span>
-                <input className="kb-acct-input kb-door-invite" name="invite" autoComplete="off" spellCheck={false} value={invite} onChange={(e) => setInvite(e.target.value)} {...tie('invite', 'kb-invite-help')} />
+                <input className="kb-acct-input kb-door-invite" name="invite" autoComplete="off" spellCheck={false} readOnly={busy === 'sending'} value={invite} onChange={(e) => setInvite(e.target.value)} {...tie('invite', 'kb-invite-help')} />
               </label>
             )}
             {asksInvite && (

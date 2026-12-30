@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LOST_ANSWER } from '../data/api.ts';
@@ -997,6 +997,7 @@ describe('the hidden website field and the time on the page', () => {
       for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
       const asked = vi.spyOn(w.fake, 'requestCode');
       await press('new@example.test');
+      expect(screen.getByLabelText('Invite')).toHaveAttribute('readonly');
       expect(asked).not.toHaveBeenCalled();
       await pass(1500);
       expect(asked).toHaveBeenCalledTimes(1);
@@ -1016,6 +1017,49 @@ describe('the hidden website field and the time on the page', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Use another address' }));
       expect(screen.getByLabelText('Email address')).not.toHaveAttribute('readonly');
     });
+  });
+
+  test('going on to Register during a sign-in\'s wait sends nothing, and Register shows its own form', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('open');
+      function Door() {
+        const path = useLocation().path;
+        return <SignInScreen mode={path === '/register' ? 'register' : 'sign-in'} />;
+      }
+      renderIn(w.fake, <Door />, { path: '/sign-in', settings: { registrationMode: 'open' } });
+      await pass(500);
+      const asked = vi.spyOn(w.fake, 'requestCode');
+      await press('known@example.test');
+      fireEvent.click(screen.getByRole('link', { name: 'Register' }));
+      await pass(5000);
+      expect(screen.getByRole('heading', { level: 1, name: 'Register' })).toBeInTheDocument();
+      expect(asked).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Send a code' })).not.toHaveAttribute('aria-busy');
+    });
+  });
+
+  test('where registration is closed, an ask is sent at once', async () => {
+    await stilled(async (press, pass) => {
+      const w = world('closed');
+      open(w, 'sign-in', '/sign-in', 'closed');
+      await pass(500);
+      await press('known@example.test');
+      expect(w.fake.lastDoor!.shownFor).toBe(500);
+    });
+  });
+
+  test('a waited ask is still sent where React runs each effect twice', async () => {
+    configure({ reactStrictMode: true });
+    try {
+      await stilled(async (press, pass) => {
+        const w = world('open');
+        open(w, 'sign-in', '/sign-in', 'open');
+        await pass(500);
+        await press('known@example.test');
+        await pass(1500);
+        expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
+      });
+    } finally { configure({ reactStrictMode: false }); }
   });
 
   test('leaving the page during the wait sends nothing', async () => {
