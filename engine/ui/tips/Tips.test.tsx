@@ -301,6 +301,7 @@ describe('the spotlight', () => {
       const box = await screen.findByRole('dialog');
       const words = box.querySelector<HTMLElement>('.kb-tips-words')!;
       expect(words).toHaveAttribute('tabindex', '0');
+      expect(within(box).getByRole('group', { name: 'Title of grid' }), 'named, so a reader who tabs to it hears what it is').toBe(words);
       expect(within(words).getByRole('heading', { name: 'Title of grid' })).toBeInTheDocument();
       expect(within(words).queryByRole('button')).toBeNull();
       expect(within(box).getByRole('button', { name: 'Got it' })).toHaveFocus();
@@ -311,6 +312,7 @@ describe('the spotlight', () => {
       need = 200;
       act(() => { for (const w of of) w.told(); });
       expect(words).not.toHaveAttribute('tabindex');
+      expect(within(box).queryByRole('group')).toBeNull();
     } finally { more.mockRestore(); room.mockRestore(); vi.unstubAllGlobals(); }
   });
 

@@ -80,6 +80,12 @@
   mask-image: none;
 }
 
+/* High contrast fades no words: a line over the buttons says there is more. */
+:root[data-kb-contrast='high'] .kb-tips-words[tabindex='0'] {
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-text);
+  mask-image: none;
+}
+
 .kb-tips-who {
   display: flex;
   gap: var(--kb-glass-space-m);

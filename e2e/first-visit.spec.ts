@@ -65,6 +65,15 @@ test.describe('a tip\'s panel at large text', () => {
   }
 });
 
+test('under high contrast the words that scroll are never faded: a line over the buttons says there is more', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInUnseasonedOnBoard(page);
+  await page.evaluate(() => { const r = document.documentElement; r.setAttribute('data-kb-text-size', '200'); r.setAttribute('data-kb-contrast', 'high'); });
+  const words = page.locator('.kb-tips-words');
+  await expect(words).toHaveAttribute('tabindex', '0');
+  expect(await words.evaluate((w) => ({ mask: getComputedStyle(w).maskImage, line: getComputedStyle(w).borderBottomStyle }))).toEqual({ mask: 'none', line: 'solid' });
+});
+
 /** A newcomer who has seen the tour but not the React menu's tip, on a thread, with the menu open on a post. */
 async function openFirstMenu(page: Page): Promise<void> {
   await page.goto('/');

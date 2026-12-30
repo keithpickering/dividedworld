@@ -137,14 +137,18 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
   useLayoutEffect(() => {
     const el = words.current;
     if (!el) return;
-    const stop = () => { if (el.scrollHeight > el.clientHeight) el.tabIndex = 0; else el.removeAttribute('tabindex'); };
+    const stop = () => {
+      const scrolls = el.scrollHeight > el.clientHeight;
+      /* A stop needs a name: the tip's title. With nothing to scroll it is no stop and no group. */
+      for (const [name, value] of [['tabindex', '0'], ['role', 'group'], ['aria-labelledby', heading]] as const) { if (scrolls) el.setAttribute(name, value); else el.removeAttribute(name); }
+    };
     stop();
     if (typeof ResizeObserver !== 'function') return;
     const watch = new ResizeObserver(stop);
     watch.observe(el);
     for (const child of el.children) watch.observe(child);
     return () => watch.disconnect();
-  }, [tipKey]);
+  }, [tipKey, heading]);
 
   /* A step swap replaces the words and the buttons (keyed below) so a screen reader reads them afresh; focus goes to the new Got it. */
   useLayoutEffect(() => { gotIt.current?.focus(); }, [tipKey]);
