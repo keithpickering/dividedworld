@@ -36,7 +36,7 @@ summonses gave the same prompt before and after. The new sentence was not tuned.
 
 - **A granted request does not land, and the persona says it did.** In all 12 turns with a request, the persona chose to move the thread and told the player
   that it was moved or granted. The code dropped every one of those rulings, because the persona names the post by its number and the code expects an id it was
-  never shown. This is older than the new sentence and happens with one caller too. It is issue #2910.
+  never shown. The rulings were read from the raw answers, which are not published, so below you see only the words. This is older than the new sentence and happens with one caller too. It is issue #2910.
 - **ONTOPIC 5.0 would not settle PipeDreamer's question about water levels with the old words, and answered it every time with the new.** That is three asks each
   way, so it may be chance.
 - **coolguy2003 once tagged Dry Bonnie as `@[Dry Bonnie](placeholder)`** ("best power-up, final vote", new words, ask 2), which is not a tag the board can read.
