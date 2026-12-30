@@ -430,10 +430,10 @@ describe('the Trading Post key and loader', () => {
   });
 
   test('one load reads the open offers, the player\'s own and the recent trades side by side, whatever the tab', async () => {
-    const tradingPage = vi.fn((tab: string) => Promise.resolve(page(tab === 'mine' ? ['m'] : ['o'], tab === 'mine' ? null : 'n', 2)));
+    const tradingPage = vi.fn((tab: string) => Promise.resolve(page(tab === 'mine' ? ['m'] : ['o'], tab === 'mine' ? 'mn' : 'n', 2)));
     const tradesRecent = vi.fn(() => Promise.resolve({ rows: ['t'], next: 'c' }));
     const env = { api: apiOf({ tradingPage, tradesRecent }), signedIn: signed(true) };
-    const whole = { rows: ['o'], next: 'n', mine: { rows: ['m'], open: 2, openMost: 5 }, traded: ['t'], tradedNext: 'c' };
+    const whole = { rows: ['o'], next: 'n', mine: { rows: ['m'], next: 'mn', open: 2, openMost: 5 }, traded: ['t'], tradedNext: 'c' };
     expect(await loadTrading(env, q(''), chunk)).toEqual({ tab: 'open', ...whole });
     expect(await loadTrading(env, q('tab=mine'), chunk)).toEqual({ tab: 'mine', ...whole });
     expect(await loadTrading(env, q('tab=recent'), chunk)).toEqual({ tab: 'recent', ...whole });
@@ -447,7 +447,7 @@ describe('the Trading Post key and loader', () => {
     const open = vi.fn((tab: string) => (tab === 'mine' ? Promise.resolve(page(['m'], null, 1)) : down()));
     const traded = vi.fn(() => Promise.resolve({ rows: ['t'], next: null }));
     expect(await loadTrading({ api: apiOf({ tradingPage: open, tradesRecent: traded }), signedIn: signed(true) }, q(''), chunk))
-      .toEqual({ tab: 'open', rows: null, next: null, mine: { rows: ['m'], open: 1, openMost: 5 }, traded: ['t'], tradedNext: null });
+      .toEqual({ tab: 'open', rows: null, next: null, mine: { rows: ['m'], next: null, open: 1, openMost: 5 }, traded: ['t'], tradedNext: null });
     const fine = (tab: string) => Promise.resolve(page(tab === 'mine' ? ['m'] : ['o'], null, 1));
     expect(await loadTrading({ api: apiOf({ tradingPage: fine, tradesRecent: down }), signedIn: signed(true) }, q(''), chunk))
       .toMatchObject({ rows: ['o'], mine: { rows: ['m'] }, traded: null, tradedNext: null });

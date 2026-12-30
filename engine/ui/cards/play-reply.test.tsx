@@ -226,6 +226,30 @@ describe('the play form of a card that replies', () => {
     expect(within(form).getByRole('status', { name: 'What came of the play' })).toHaveTextContent('You hold no more of this card, so it cannot be played again.');
   });
 
+  test('a caught cast that spent the last card of its kind says at once both that it was caught and why Play is off', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    w.fake.seed.cards(w.me, { cutter: 1 });
+    caughtOnce(w);
+    const form = await armCutter(user, 2);
+    await user.type(within(form).getByRole('textbox', { name: 'Your reply' }), REPLY);
+    await user.click(play(form));
+    const notice = await within(form).findByRole('status', { name: 'What came of the play' });
+    await waitFor(() => expect(notice).toHaveTextContent(/^Caught by a trap\. It did nothing\. Your reply was not posted\. You hold no more of this card, so it cannot be played again\.$/u));
+    expect(play(form)).toBeDisabled();
+  });
+
+  test('a caught cast with copies left does not say there are none', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    caughtOnce(w);
+    const form = await armCutter(user, 2);
+    await user.type(within(form).getByRole('textbox', { name: 'Your reply' }), REPLY);
+    await user.click(play(form));
+    const notice = await within(form).findByRole('status', { name: 'What came of the play' });
+    await waitFor(() => expect(notice).toHaveTextContent(/^Caught by a trap\. It did nothing\. Your reply was not posted\.$/u));
+  });
+
   test('a refusal says so in plain words and the reply is still in the editor', async () => {
     const user = userEvent.setup();
     const w = await setup();
