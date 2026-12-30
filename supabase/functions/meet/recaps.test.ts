@@ -632,6 +632,11 @@ test('one who only played a card is named as the card\'s own sentence does, and 
   assert.deepEqual(d.calls.filter((c) => c.fn === 'post_plays').map((c) => c.args), [{ posts: [ACT] }]);
   // A play the read no longer gives, or gives nobody for, names nobody.
   for (const plays of [[], [{ id: PLAY, character: null }]]) assert.deepEqual((await recapOf({ records: { [MOD!]: record }, plays }, (p) => ({ changes: { grudges: [{ character: caster(p), note: 'No.' }] } }))).memory?.grudges, []);
+  // Nor does one whose name only reads like a writer's; one with exactly a writer's name is that writer.
+  for (const [writer, kept] of [['dot', []], ['Dot', [DOT]]] as const) {
+    const both = { ...record, threads: inThread({ name: writer, character: DOT }).threads };
+    assert.deepEqual((await recapOf({ records: { [MOD!]: both }, plays: [] }, (p) => ({ changes: { grudges: [{ character: caster(p), note: 'No.' }] } }))).memory?.grudges.map((g) => g.character), kept, writer);
+  }
   const down = fakeModels(() => written());
   await assert.rejects(go(fakeDb({ records: { [MOD!]: record }, failOn: ['post_plays'] }), down, { offices: { [MOD!]: 'mod' } }), DatabaseError);
   assert.equal(down.chats.length, 0, 'a read that fails costs no answer');
