@@ -42,6 +42,7 @@ import { writeTokensMost } from '../../../engine/rules/cards.ts';
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { Career } from '../../../engine/system/career.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import {
   outcomePostMost,
@@ -316,7 +317,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
           used++; calls++;
           const out = await models.chat({
             duty: 'filing', tier: DUTY_SPECS.filing.tier, staff: v.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-            schema: frame.schema, rules: FILING_RULE, maxTokens: 1_000,
+            schema: frame.schema, rules: FILING_RULE, maxTokens: CHATTER_TOKENS,
           });
           const repaired = repairFiling(out.value, moveContext(), settings.postMaxLength);
           line = repaired.line;
@@ -336,7 +337,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
           used++; calls++;
           const out = await models.chat({
             duty: 'filing', tier: DUTY_SPECS.filing.tier, staff: v.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-            schema: frame.schema, rules: MOD_MOVE_RULE, maxTokens: 600,
+            schema: frame.schema, rules: MOD_MOVE_RULE, maxTokens: CHATTER_TOKENS,
           });
           const repaired = repairMoveAnswer(out.value, moveContext());
           move = repaired.move;

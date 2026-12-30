@@ -8,6 +8,7 @@
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr } from '../../../engine/rules/pronouns.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import {
   FILING_RULE, filingPrompt, MOD_MOVE_RULE, PATROL_RULE, patrolPosts, patrolPrompt, repairFiling, repairPatrol, repairReport, REPORT_RULE, reportPrompt,
@@ -174,8 +175,8 @@ export function judgmentCases(instance: Instance): JudgmentCase[] {
     const candidates = posts.map((p, i): ReadCandidate => ({ act: p.act, seq: i + 1, at: AT, author: p.author, name: p.name, pronouns: instanceSet, body: p.body, replyTo: null, quotes: [], poll: null, plays: [], reactions: {}, rewoundTo: null }));
     const read = readThread(candidates, { self: null, must: [posts.at(-1)!.act] }, { ...reading, origin: null });
     const seen = { thread, board: general, title: w.title, read, rules };
-    const asked = (duty: 'filing' | 'reportJudge' | 'patrolJudge', p: { system: string; message: string; schema: Record<string, unknown> }, rule: ChatRequest['rules'], maxTokens: number): ChatRequest => (
-      { duty, tier: DUTY_SPECS[duty].tier, staff, system: p.system, messages: [{ role: 'user', content: p.message }], schema: p.schema, rules: rule, maxTokens });
+    const asked = (duty: 'filing' | 'reportJudge' | 'patrolJudge', p: { system: string; message: string; schema: Record<string, unknown> }, rule: ChatRequest['rules']): ChatRequest => (
+      { duty, tier: DUTY_SPECS[duty].tier, staff, system: p.system, messages: [{ role: 'user', content: p.message }], schema: p.schema, rules: rule, maxTokens: CHATTER_TOKENS });
     const outcome = (r: { move: ModMove | null; dropped: readonly Dropped[]; trims: readonly { path: string; predicate: string }[] }) => ({
       move: r.move, dropped: r.dropped.find((d) => d.path.startsWith('move')) ?? null, trims: r.trims.filter((t) => t.path.startsWith('move')).map((t) => `${t.path} ${t.predicate}`),
     });
@@ -185,20 +186,20 @@ export function judgmentCases(instance: Instance): JudgmentCase[] {
         const input = { ...mod, ...seen, charges: rules.map((r) => ({ rule: predicate(r.predicate)!.plain(r.param), band: r.band, cause: 'rule' })), limits };
         const p = filingPrompt(input);
         const alone = filingPrompt({ ...input, mode: 'move', said: SAID });
-        return { request: asked('filing', p, FILING_RULE, 1_000), moveAlone: asked('filing', alone, MOD_MOVE_RULE, 600), moved: (v) => outcome(repairFiling(v, { ...inThread, posts: read.posts }, settings.postMaxLength)) };
+        return { request: asked('filing', p, FILING_RULE), moveAlone: asked('filing', alone, MOD_MOVE_RULE), moved: (v) => outcome(repairFiling(v, { ...inThread, posts: read.posts }, settings.postMaxLength)) };
       }
       if (call === 'report') {
         const [by, written] = w.report!;
         const reason = tagged(written);
         const reporter = { name: by, pronouns: instanceSet };
         const p = reportPrompt({ ...mod, ...seen, reporter, reason, limits });
-        return { request: asked('reportJudge', p, REPORT_RULE, 1_000), moved: (v) => outcome(repairReport(v, { ...inThread, rules, posts: [...read.posts, { author: idOf(by), ...reporter, body: reason }] })) };
+        return { request: asked('reportJudge', p, REPORT_RULE), moved: (v) => outcome(repairReport(v, { ...inThread, rules, posts: [...read.posts, { author: idOf(by), ...reporter, body: reason }] })) };
       }
       // Newest first, each post in a thread of its own, as patrol_sample answers.
       const sample = [...posts].reverse().map((p, i): PatrolSamplePost => ({ act: p.act, thread: id(9500 + n * 20 + i), title: p.body.split(' ').slice(0, 4).join(' '), board: general.id, name: p.name, pronouns: instanceSet, body: p.body }));
       const p = patrolPrompt({ ...mod, rules: [], boards: [{ ...general, rules }], sample, limits, reading });
       return {
-        request: asked('patrolJudge', p, PATROL_RULE, 1_500),
+        request: asked('patrolJudge', p, PATROL_RULE),
         moved: (v) => {
           const r = repairPatrol(v, { ...held, sample, rulesOf: () => rules, posts: patrolPosts(sample, new Map(posts.map((x) => [x.act, x.author])), reading) });
           return r.move && r.findings.length === 0 ? { ...outcome(r), move: null, dropped: { path: 'move', predicate: 'noVisit' } } : outcome(r);

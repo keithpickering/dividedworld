@@ -110,6 +110,9 @@ export interface RulingFacts {
  * side by side because chatter.test.ts holds their relation: the cap holds the stated words (at two characters a token), the
  * quotes a reply may write beside them (`QUOTES_MOST` of `QUOTE_WORDS_MOST` each, with their markers), the note and the title,
  * with the JSON around them.
+ *
+ * The cap is every structured staff call's on the light tier, not a post's alone. A model's thinking counts against it, and an answer that reaches it is
+ * lost whole, so a call with few words to say needs the room as much (#2917). No length rests on it: each answer's own repair, or its prompt, bounds its words.
  */
 export const CHATTER_WORDS_MOST = 2000;
 export const CHATTER_TOKENS = 2300;
