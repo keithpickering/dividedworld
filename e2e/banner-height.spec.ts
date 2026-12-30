@@ -89,3 +89,36 @@ for (const [name, size] of [['desk', { width: 1440, height: 1000 }], ['phone', {
     expect(drawn.top).toBe('12px');
   });
 }
+
+/**
+ * On a phone the tagline is hidden, so a theme's mark stands beside the name alone, and the two share a middle. The mark is a pseudo
+ * element with no box of its own to read, so its box is worked out from the masthead's: it is the masthead's tallest thing, and fills it.
+ */
+test("phone: the House coin and the name beside it share a middle", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await bannerHeight(page, WITH_SEARCH);
+  const drawn = await page.evaluate(() => {
+    const masthead = document.querySelector('.kb-masthead')!;
+    const box = masthead.getBoundingClientRect();
+    const name = masthead.querySelector('.kb-logo')!.getBoundingClientRect();
+    return { mark: getComputedStyle(masthead, '::before').height, masthead: box.height, off: name.top + name.height / 2 - (box.top + box.height / 2) };
+  });
+  expect(drawn.mark, 'the coin at its phone size').toBe('40px');
+  expect(drawn.masthead, 'the coin is the masthead\'s height').toBeCloseTo(40, 0);
+  expect(Math.abs(drawn.off), 'the name\'s middle from the coin\'s').toBeLessThanOrEqual(0.5);
+});
+
+/** The front door keeps its tagline on a phone, so there the coin stands beside both lines and adds no height of its own between them. */
+test('phone: the front door\'s coin spans the name and the tagline', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await bannerHeight(page, '/?fixture=boards&story=boards-00-front-door--front-door-phone');
+  const drawn = await page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    const [masthead, name, tagline] = [box('.kb-masthead'), box('.kb-logo'), box('.kb-tagline')];
+    return { mark: getComputedStyle(document.querySelector('.kb-masthead')!, '::before').height, masthead: masthead.height, lines: tagline.bottom - name.top };
+  });
+  expect(drawn.mark, 'the coin at its phone size').toBe('40px');
+  expect(drawn.lines, 'the two lines are taller than the coin').toBeGreaterThan(40);
+  expect(drawn.masthead, 'the masthead is the two lines\' height').toBeCloseTo(drawn.lines, 0);
+  expect(drawn.masthead, 'and no taller than the name and the tagline need').toBeLessThan(50);
+});

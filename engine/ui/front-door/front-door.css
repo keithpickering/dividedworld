@@ -53,6 +53,15 @@
     text-align: center;
   }
 
+  /* The door keeps its tagline (below), so a theme's mark stands beside both lines, as at a desk, and not beside the name alone. */
+  .kb-frame:has(.kb-front-door) .kb-masthead {
+    align-items: start;
+  }
+
+  .kb-frame:has(.kb-front-door) .kb-masthead::before {
+    grid-row: 1 / span 2;
+  }
+
   /* The forum's phone banner drops the tagline for room (frame.css); the door's banner has the room, since it draws no Boards and no search, and the
      tagline is half of what makes it read as a board's masthead. It stands centered under the name. */
   .kb-frame:has(.kb-front-door) .kb-tagline {
