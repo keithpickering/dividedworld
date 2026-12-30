@@ -5,7 +5,7 @@
  * the posts in the thread and the log's rows.
  *
  * The scene (invented words): the quality-control persona is a Mod whose order holds two boards (A and B) and an allowance of 3, and has a session all day. Three players each reply to one of its posts with a request:
- *   a. Ann asks for her thread on A to go to B: both boards are its beat, so its turn grants it (fulfill) and, once the tick lands the move, the thread is on B.
+ *   a. Ann asks for her thread on A to go to B: both boards are its beat, so its turn grants it (fulfill), naming the board alone, and, once the tick lands the move, the thread is on B.
  *   b. Bo asks for his thread on C (off its beat) to go to A: the fake model says fulfill, the engine's repair cannot hold it to the beat, so the turn confers; the request waits and the meeting is shown it. The Boss
  *      (the instance's first) grants it in its meeting; its reply is in the thread beneath the request, and once the tick lands the move, the thread is on A. The Boss's bank is debited once.
  *   c. Cy asks for his thread on C to go to B and its turn confers outright; the meeting leaves it out. Its age is stepped over to the days staffRequests.daysMost allows, the tick lapses it, and the stock
@@ -88,7 +88,8 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
 
   // ---- The fake model: a Mod's chat turn answers by the marker of the request it is shown; the meeting's staff part rules on the one the scenario sets. ----
   const turnAnswer: Record<string, unknown> = {
-    'MARK-ANN': { words: 'Moving it.', request: { reply: a.request, ruling: 'fulfill', move: { kind: 'moveThread', params: { thread: a.thread, board: boardB }, expires_in_hours: 0, why: 'It belongs on B.' } } },
+    // The turn is asked for no thread, so the model names none: the one it answers in is what moves (#2902).
+    'MARK-ANN': { words: 'Moving it.', request: { reply: a.request, ruling: 'fulfill', move: { kind: 'moveThread', params: { board: boardB }, expires_in_hours: 0, why: 'It belongs on B.' } } },
     // The model says fulfill; the thread is off the Mod's beat, so the engine's repair turns it into a confer.
     'MARK-BO': { words: 'Not my beat, so I will pass it on.', request: { reply: b.request, ruling: 'fulfill', move: { kind: 'moveThread', params: { thread: b.thread, board: boardA }, expires_in_hours: 0, why: 'It belongs on A.' } } },
     'MARK-CY': { words: 'This is above me.', request: { reply: c.request, ruling: 'confer' } },
