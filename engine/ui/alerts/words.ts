@@ -590,6 +590,8 @@ export function wordsFor(row: Alert, ctx: WordsContext): Said {
       if (own) return { line: [own.line], detail: own.detail === '' ? [] : [own.detail], ways, who: 'Everyone' };
       switch (row.sub) {
         case 'results': return { line: ['The season\'s results are in'], detail: n === null ? [] : [`${n} characters ranked.`], ways, who: 'Everyone' };
+        case 'roster': return { line: ['New Turns are in'], detail: n === null ? [] : [`${n} ${n === 1 ? 'character has' : 'characters have'} Turned.`], ways, who: 'Everyone' };
+        /* An old tally, or an old landing of announcements: it may name debuts, which are no longer announced (0436). */
         case 'tally': return { line: ['New debuts and Turns are in'], detail: n === null ? [] : [`${n} ${n === 1 ? 'character is' : 'characters are'} named.`], ways, who: 'Everyone' };
         case 'bossArrived': return { line: [row.name ? `A new Boss has arrived: ${row.name}` : 'A new Boss has arrived'], detail: [], ways, who: 'Everyone' };
         case 'bossLeft': return { line: [row.name ? `The Boss, ${row.name}, has left` : 'The Boss has left'], detail: [], ways, who: 'Everyone' };

@@ -2425,6 +2425,9 @@ describe('a finished season\'s results and its announcements', () => {
     const items = await fake.seasonNews();
     expect(items.find((n) => n.kind === 'roster')?.turns.map((t) => [t.character, t.face])).toEqual([[anaFace, 'ana.webp'], [boFace, null]]);
     expect(items.filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => [t.character, t.face])).toEqual([[anaHeel, null]]);
+    /* Its alert is a roster row with its count, as my_alerts gives it (supabase/tests/0440-roster.sql, section 8). */
+    fake.signInAs(fake.seed.account('reader'));
+    expect((await fake.alerts()).filter((a) => a.kind === 'seasonNews' && a.act === post).map((a) => [a.sub, a.count])).toEqual([['roster', 2]]);
     /* An avatar given after the news was last read is the face the next read gives. */
     fake.seed.avatar(anaHeel, { square: 'heel.webp' });
     expect((await fake.seasonNews()).filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => t.face)).toEqual(['heel.webp']);
