@@ -489,11 +489,13 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
     row.start(key);
   };
 
-  /* Left and Right along the row's buttons (no wrap), Home and End to the ends; only its own buttons answer, not the picker's, whose events pass through here. */
+  /* Left and Right along the row's buttons (no wrap), Home and End to the ends; only its own buttons answer, not the picker's, whose events pass through here.
+     A native button clicks on every Enter keydown, so a held one would leave a tile's reaction and undo it at each repeat, or open the picker again after the choice that closed it: prevented, the repeat makes no click, and the next Enter after the key is let go does. */
   const move = (e: KeyboardEvent) => {
     const all = [...(rowEl.current?.querySelectorAll<HTMLElement>('[data-kb-stop]') ?? [])];
     const at = all.indexOf(e.target as HTMLElement);
     if (at < 0) return;
+    if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; }
     let to: number;
     if (e.key === 'ArrowRight') to = Math.min(all.length - 1, at + 1);
     else if (e.key === 'ArrowLeft') to = Math.max(0, at - 1);

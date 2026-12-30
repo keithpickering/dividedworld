@@ -8,7 +8,7 @@
  */
 /*
  * The HUD, docked at the foot of the window (engine/ui/frame/Hud.tsx gives its element this class): an
- * anchored overlay stays clear of its top edge, and a sheet stands on it.
+ * anchored overlay stays clear of its top edge, and a sheet stands on it, or over it where the room above it is too short (Overlay.tsx).
  */
 export const HUD_CLASS = 'kb-hud';
 export const HUD_SELECTOR = `.${HUD_CLASS}`;

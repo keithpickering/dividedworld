@@ -2169,6 +2169,42 @@ describe('a held Enter in the picker', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  test('the Enter that chooses a kind, still held, does not open the picker again from React; let go and pressed again, it does', async () => {
+    const { pending } = await row();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{Enter>6/}');
+    expect(pending()).toEqual(['tea', 'tomato']);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'React' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(picker()).toBeInTheDocument();
+  });
+
+  test('with no reactions left, the Enter that opens the picker does not close it while held; let go, one closes it and does not open it again', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => { for (const kind of ['fire', 'tomato', 'zzz']) v.mine.add({ act: w.theirs, kind, character: w.pipe }); });
+    const react = await screen.findByRole('button', { name: 'React' });
+    react.focus();
+    await userEvent.keyboard('{Enter>6/}');
+    expect(within(picker()).getByRole('button', { name: 'Close' })).toHaveFocus();
+    await userEvent.keyboard('{Enter>6/}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(react).toHaveFocus();
+  });
+
+  test('a tile in the row is left once however long Enter is held, and the next Enter undoes it', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => v.tallies.merge(w.theirs, { tomato: 1 }));
+    const pending = () => v.mine.pending(w.theirs).map((x) => x.kind);
+    (await screen.findByRole('button', { name: /^Tomato, 1/u })).focus();
+    await userEvent.keyboard('{Enter>6/}');
+    expect(pending()).toEqual(['tomato']);
+    await userEvent.keyboard('{Enter>6/}');
+    expect(pending()).toEqual([]);
+  });
+
   test('Space and a click with no key are as they were', async () => {
     const { pending } = await row();
     await userEvent.keyboard('{Enter}');

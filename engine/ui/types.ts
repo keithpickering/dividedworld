@@ -247,7 +247,7 @@ export interface AlertCopy {
    */
   readonly hint?: (pattern: string, about: { readonly card: boolean }) => { readonly line: string; readonly detail: string } | undefined;
   /**
-   * A season-news alert's line and detail by its sub (`results`, `tally`, `bossArrived`, `bossLeft`) and the row (the Boss's name, a count of names);
+   * A season-news alert's line and detail by its sub (`results`, `roster`, `tally`, `bossArrived`, `bossLeft`) and the row (the Boss's name, a count of names);
    * undefined for one the instance has no words for, which is then said in the engine's plain words. The link to the Season page is the engine's.
    */
   readonly seasonNews?: (sub: string, row: Alert) => { readonly line: string; readonly detail: string } | undefined;
