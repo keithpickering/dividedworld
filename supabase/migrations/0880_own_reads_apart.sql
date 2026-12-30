@@ -2,11 +2,10 @@
 --
 -- 1. Issue #829. Every `my_*` view a player reads runs as its owner, over every account's rows, and keeps the caller's. Without `security_barrier` the planner is free to run what the caller asks for before that
 --    filter; now the view's own filter always comes first, on all of them, as my_packs has had it since 0377. What a view answers is unchanged: no column, row, grant or owner moves.
---    Cost: a comparison Postgres knows to be safe (=, <, >= and `= any` on ids, times and text) still goes down to the table's index, and those are what log_page, thread_page and the client ask with. A cast of a whole array is
---    not known to be safe (`= any (array(select ...)::uuid[])`), so the ids are cast one by one, inside the subselect. A view that is a
---    barrier is planned on its own rather than merged into the query that reads it, so one joined to another table is read whole for its caller
---    unless the ids are also named by value. Two readers joined one (kind_plays my_reactions, thread_page my_latest_ballots); they name the ids now (below). Nor can the newest row alone
---    be taken from one (order by, limit 1): log_page did, twice, and now asks the tables. Every other reads one alone, by ids or by time; each function was measured before and after for a player with 20,000 rows in every table.
+--    Cost: a view behind a barrier is planned on its own rather than merged into the query that reads it. A comparison Postgres knows to be safe (=, <, >= and `= any` on ids, times and text) still goes down to the table's
+--    index, and those are what log_page, thread_page and the client ask with. Three things do not go down, and read all the caller has: a join, unless the ids are also named by value (kind_plays joined my_reactions, and
+--    thread_page my_latest_ballots); a cast of a whole array (`= any (array(select ...)::uuid[])`, as log_page named its ids, now cast one by one inside the subselect); and `order by ... limit 1` with nothing else to bound it
+--    (log_page's newest settlement, now asked of the tables). The functions that read these views were measured before and after for a player with a long history.
 --    A later `create or replace view` must say `with (security_barrier = true)` again, or it drops it: supabase/tests/0880-own-views-barrier.sql holds every my_* view to it.
 -- 2. Issue #232, the owner's answer of 2026-11-11: staff_office_now leaves out a waiting persona for `anon` and `authenticated`. Admins read them through boss_roster_names() and admin_queue().
 
