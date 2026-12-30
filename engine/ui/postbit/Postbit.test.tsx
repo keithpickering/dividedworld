@@ -339,6 +339,14 @@ describe('the warn meter and BANNED (the Mod Bots design, section 9)', () => {
     expect(document.querySelector('.kb-postbit-title')?.textContent).toBe('Professional Wrench');
   });
 
+  test('a phone draws the BANNED bar in place of the group too', () => {
+    widthOf(390);
+    show(person({}, { bannedUntil: hour }), 'stacked');
+    expect(document.querySelector('.kb-postbit')).toHaveAttribute('data-kb-postbit', 'side');
+    expect(bannedBar()).not.toBeNull();
+    expect(screen.queryByText('Member')).toBeNull();
+  });
+
   test('the bar says when the ban ends, for a screen reader alone', () => {
     show(person({}, { bannedUntil: hour }));
     const until = bannedBar()!.querySelector('.kb-visually-hidden')!;
