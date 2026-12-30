@@ -274,7 +274,8 @@ PR: 7
   - FanGaME and Beef Coach have none.
 - A turn offers the choice where `mayPass` says so. The answer's schema then requires `choice`, `reply` or `pass`, before the words, and `system` holds this section: "You may answer, or pass. To pass is to read it and say nothing, and everyone can see that you did. Most of the time you answer. Whom you pass over: <ignores>".
 - A pass calls `pass_summons` and publishes each `seen` as any Act is, writes no note, and ends the turn. Where the database refuses it, it is handled as a refused turn is.
-- A turn that may rule on an open request offers no pass.
+- A turn that answers a post with an open request on record offers no pass. Any other turn of a Boss's or a Mod's is offered both a ruling and a pass, and told that a request is never passed over; an answer that says `pass` and fills in `request` is a reply.
+  (Corrected 2026-12-30, in PR 7. This line read "A turn that may rule on an open request offers no pass", but every turn of a Boss's or a Mod's is offered a ruling, since only the model can tell that a post asks for something. No persona in office could have passed.)
 
 **The trial, before the PR is ready:** a script in the instance's rehearsal asks each of the three personas, as deployed, about 20 saved or written summonses: some its line covers, some it plainly does not, and some between. It runs on the instance's own key in the environment, with a cap of $1, and never against a deployed board. The record says how often each passed, on what, with
 the posts and the replies. Where a persona passes on fewer than half of what its line covers, or on more than one in ten of what it does not, the builder tunes the section's words and runs it once more, inside the same cap. The PR then waits for the owner to read it.
