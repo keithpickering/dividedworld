@@ -136,13 +136,13 @@ describe('when the suspension ends', () => {
     fake.seed.bar(me, fake.clock.now() + 60_000);
     open(fake);
     await locked();
-    fake.seed.wallet(me, 600);
+    fake.seed.wallet(me, 123);
     fake.clock.advance(60_000);
     await pass(60_000);
     await board();
     expect(screen.queryByRole('heading', { name: 'This account is suspended' })).toBeNull();
     expect(cannotDisplay()).toBeNull();
-    expect(screen.getByRole('region', { name: 'Game HUD' }).textContent).toContain('6.00');
+    expect(screen.getByRole('region', { name: 'Game HUD' }).textContent).toContain('1.23');
   });
 
   test('a page the bar landed on lets the player back in, with rows read afresh', async () => {
@@ -153,11 +153,11 @@ describe('when the suspension ends', () => {
     fake.seed.bar(me, fake.clock.now() + 60_000);
     await act(async () => { await fake.boot().catch(() => {}); });
     await locked();
-    fake.seed.wallet(me, 600);
+    fake.seed.wallet(me, 123);
     fake.clock.advance(60_000);
     await pass(60_000);
     await board();
-    expect(screen.getByRole('region', { name: 'Game HUD' }).textContent).toContain('6.00');
+    expect(screen.getByRole('region', { name: 'Game HUD' }).textContent).toContain('1.23');
   });
 
   test('a load after the end is the board', async () => {
@@ -196,16 +196,17 @@ describe('when the suspension ends', () => {
     clocks();
     const { fake, me } = world();
     fake.seed.bar(me, fake.clock.now() + 60 * DAY);
+    const looked = vi.spyOn(globalThis, 'setTimeout');
     open(fake);
     await locked();
     const asked = vi.spyOn(fake, 'session');
     await pass(10_000);
     expect(asked).not.toHaveBeenCalled();
+    expect(looked.mock.calls.filter(([, ms]) => (ms ?? 0) > 2 ** 31 - 1), 'a wait that long would end at once, and be started again without end').toEqual([]);
   });
 });
 
 describe('over the Supabase adapter', () => {
-  const REST = '/rest/v1';
   const b64 = (o: unknown) => btoa(JSON.stringify(o)).replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_');
   const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u-1', aud: 'authenticated', role: 'authenticated', exp: 4102444800 })}.sig`;
   const user = { id: 'u-1', aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
@@ -216,10 +217,10 @@ describe('over the Supabase adapter', () => {
     const answer = (path: string): Response => {
       if (path === '/functions/v1/account') return json({ session: { access_token: token, refresh_token: 'r', expires_in: 3600, token_type: 'bearer', user }, account: true });
       if (path === '/auth/v1/user') return json(user);
-      if (path === `${REST}/rpc/whoami`) return json('11111111-1111-4111-8111-111111111111');
-      if (path === `${REST}/rpc/my_bar`) return json({ kind: 'suspended', until: '2099-01-02T15:04:00+00:00' });
-      if (path === `${REST}/rpc/conduct_accepted`) return json(true);
-      if (path === `${REST}/screen_settings`) return json([]);
+      if (path.endsWith('/rpc/whoami')) return json('11111111-1111-4111-8111-111111111111');
+      if (path.endsWith('/rpc/my_bar')) return json({ kind: 'suspended', until: '2099-01-02T15:04:00+00:00' });
+      if (path.endsWith('/rpc/conduct_accepted')) return json(true);
+      if (path.endsWith('/screen_settings')) return json([]);
       return json({ code: '28000', message: 'this account is suspended until 2099-01-02', hint: 'kayfabb.barred', details: null }, 403);
     };
     const api = createSupabaseApi({
@@ -234,6 +235,6 @@ describe('over the Supabase adapter', () => {
     const asked = log.length;
     await settle(1_000);
     expect(log.slice(asked)).toEqual([]);
-    expect(log.filter((p) => p === `${REST}/rpc/boot`)).toEqual([]);
+    expect(log.filter((p) => p.endsWith('/rpc/boot'))).toEqual([]);
   });
 });
