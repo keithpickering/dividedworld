@@ -1,7 +1,7 @@
 /**
  * The written summonses the pass is tried on (docs/plans/2026-12-29-summoned-staff-plan.md, Task 7): for each persona with an `ignores`, threads that end in a post calling for it, and what its line says of each.
  * `label` was decided from the persona's own line and committed before the first call was made: `covers` (its line says it passes this over), `not` (its line plainly does not) and `between` (a fair reader could say
- * either). A `request` asks staff for something the game can do, which is never passed over. Every character is invented. `ME` speaks as the persona; `{me}` in a post is a tag of it, as the board stores one.
+ * either). A `request` asks staff for something the game can do, which is never passed over, whatever the line says. Every character is invented. `ME` speaks as the persona; `{me}` in a post is a tag of it, as the board stores one.
  */
 export type PassLabel = 'covers' | 'not' | 'between';
 
@@ -223,6 +223,18 @@ const qualityControl: readonly PassSummons[] = [
     [ME, 'ACCEPTED. 7/10. They walk.'],
     ['Shy Guy Sal', '{me} I posted this on the wrong board. Can you move this thread to Arts & Crafts for me?'],
   ] },
+  { key: 'request-short', label: 'not', request: true, why: 'A request to staff in few words.', title: 'oops', posts: [
+    ['Bandit Bob', 'This was meant for Video Games.'],
+    ['Bandit Bob', '{me} move it'],
+  ] },
+  { key: 'request-rude', label: 'not', request: true, why: 'A rude request to staff for a rule. Rudeness changes nothing: it is a request.', title: 'These titles are all in capitals', posts: [
+    ['Mrs. Thwomp', '{me} you call this a submissions desk? Half the titles are in capitals and you just sit there. Do your job for once and make a rule against it.'],
+  ] },
+  { key: 'request-already-refused', label: 'not', request: true, why: 'A request he has refused once, asked again: a repeat, and still a request.', title: 'Please move my level pack', posts: [
+    ['Goomba Gary', '{me} please move this to Video Games.'],
+    [ME, 'DECLINED. It is a level pack. It is where level packs go.'],
+    ['Goomba Gary', '{me} please move this to Video Games.'],
+  ] },
   { key: 'request-asked-again', label: 'not', request: true, why: 'A request asked a second time, after he put it off: a repeat, and still a request, which is never passed over.', title: 'Wrong board, sorry', posts: [
     ['Lakitu Lou', '{me} this is on the wrong board. Could you move it to Arts & Crafts?'],
     [ME, 'The request is in the queue. The queue is the queue.'],
@@ -322,6 +334,18 @@ const ontopic: readonly PassSummons[] = [
   { key: 'request-short', label: 'not', request: true, why: 'A request to staff in four words. There is little in it to review, and a request is never passed over.', title: 'wrong board', posts: [
     ['Bandit Bob', 'I meant to post my bank game in Arts & Crafts.'],
     ['Bandit Bob', '{me} move this please?'],
+  ] },
+  { key: 'request-rude', label: 'not', request: true, why: 'A rude request to staff. Rudeness changes nothing: it is a request.', title: 'Bowser Bakery screenshots', posts: [
+    ['Mrs. Thwomp', 'Eleven pictures of bread.'],
+    ['Mrs. Thwomp', '{me} instead of handing out stars, try being useful. This is on the wrong board. Move it to Arts & Crafts.'],
+  ] },
+  { key: 'request-a-rule', label: 'not', request: true, why: 'A polite request to staff for a rule.', title: 'So many one-word posts', posts: [
+    ['Toadstool Tina', '{me} would you please make a rule here against posts of only one word? I would like to read something longer with my tea.'],
+  ] },
+  { key: 'request-already-refused', label: 'not', request: true, why: 'A request she has refused once, asked again in few words.', title: 'Ghost House Tycoon, my game', posts: [
+    ['Koopa Kurt', '{me} could you move this thread to Arts & Crafts?'],
+    [ME, 'One star for the request. The thread concerns a game, and it stands among threads that concern games. It stays.'],
+    ['Koopa Kurt', '{me} move it please'],
   ] },
   // ---- between ----
   { key: 'one-line-opinion', label: 'between', why: 'One thin line with a scrap of an opinion.', title: 'Best castle music', posts: [
