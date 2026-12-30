@@ -26,3 +26,10 @@ The owner's words. "Go with all the recommendations. We can skip feature flags f
 when we have real users it could become useful for other reasons." Then: "if the recommendations were made around the
 idea of including flags, then we can go ahead and include them anyway. The case you mention is reason enough to have
 them".
+
+Incident. Extended on 2026-12-30. Asked about the rules for a game with players, the owner wanted flags used for timing
+too. A lifting PR held until the owner's word does that with what is already built, to the nearest release. Lighting a
+flag at a set minute on a running instance is still a design of its own.
+
+The owner's words. "Yes sounds good. Prod nightlies can continue to work, but we may wish to use feature flags more
+strategically in some cases, e.g. dropping a card at a certain time." (the owner, 2026-12-30).

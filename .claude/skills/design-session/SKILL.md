@@ -15,8 +15,9 @@ sessions ahead, and a session that takes up one of those areas starts from them.
 
 ## How it plans
 
-- **The form the change should keep.** The game is pre-alpha with no players, so no deadline, hotfix or count of
-  today's players scopes a design down (CLAUDE.md, "Nobody is waiting on a hotfix"). Nothing is framed as urgent.
+- **The form the change should keep.** No deadline or count of today's players scopes a design down, and the one thing
+  that may go out smaller first is a hotfix for players being harmed now (CLAUDE.md, "A hotfix is for a player being
+  harmed"). Nothing else is framed as urgent.
 - **Socratically.** One question at a time, each with two or three alternatives and a recommendation. The design is
   confirmed with the owner in sections before the plan is written. A mockup where the question is visual. Scope drift
   is named as soon as it appears. "I don't know" is an answer: it is recorded in the design as open, and the session

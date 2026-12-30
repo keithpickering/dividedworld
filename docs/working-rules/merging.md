@@ -56,3 +56,14 @@ a test made weaker, and it still holds for every other amendment.
 
 The owner's words. "Yep, open the PR adding that permission" (the owner, 2026-12-21, asked whether to add a permission to
 merge an amendment that changes only a migration's number and mentions of it).
+
+Incident. Rewritten on 2026-12-30, for the opening of registration. The permission held while no instance had players.
+The release had run every night since it was built, applying whatever migrations had merged, so with players a merge is
+what puts a change in front of them, and the old line that merging changes no deployed database no longer told a
+session enough. The coordinating session proposed to go on merging what passes its checks and reviews, with database
+changes, anything touching sign-in, privacy or bans, and changes to what players earn or pay waiting for the owner's
+yes, and to tell the owner of anything risky before the night's release. The owner agreed, and kept the nightly
+releases.
+
+The owner's words. "Yes sounds good. Prod nightlies can continue to work, but we may wish to use feature flags more
+strategically in some cases, e.g. dropping a card at a certain time." (the owner, 2026-12-30).
