@@ -8,6 +8,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Page } from '../glass/Page.tsx';
 import type { World } from '../story.tsx';
+import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { WelcomeScreen } from './Welcome.tsx';
 
 /** A signed-in player with no character yet. */
@@ -18,6 +19,12 @@ const applied: World = (fake) => {
   const me = fake.seed.account('newcomer');
   fake.seed.character(me, 'Gloomba', 'heel');
   fake.signInAs(me);
+};
+
+/** A player whose applied name was taken: the read is answered outright, since the stories' registration takes an invite and a world is not awaited. */
+const nameTaken: World = (fake, instance) => {
+  newcomer(fake, instance);
+  fake.myApplication = async () => ({ name: 'Gloomba', class: instance.classes[0]!.key, pronouns: PRONOUN_PRESETS.he });
 };
 
 function WelcomeStory() {
@@ -48,3 +55,5 @@ export const WithCharacterPhone: Story = {
   parameters: { world: applied },
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };
+/** A player whose name was taken before they used their code. */
+export const NameTaken: Story = { parameters: { world: nameTaken } };

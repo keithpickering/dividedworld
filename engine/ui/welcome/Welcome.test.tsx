@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
 import { buildWorld, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
 import { Welcome, WelcomeScreen } from './Welcome.tsx';
+import { TEST_CODE } from '../data/fake.ts';
+import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { fakeSound } from '../audio/test-sound.ts';
 import { resetSound } from '../audio/sound.ts';
 import { captions } from '../audio/captions.ts';
@@ -234,6 +236,36 @@ describe('the welcome page', () => {
     expect(await screen.findByRole('link', { name: 'Make your first character' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Go to the board' })).toBeNull();
     expect(screen.queryByText('Made from your application, and ready to post.')).toBeNull();
+  });
+
+  /** Signed in to the account an application opened after its name was taken. */
+  const nameTaken = async () => {
+    const fake = buildWorld({ registrationMode: 'open' }, instance);
+    await fake.requestCode('new@example.test', null, null, 3, undefined, { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
+    fake.seed.character(fake.seed.account('rival'), 'Gloomba', 'face');
+    await fake.verifyCode('new@example.test', TEST_CODE);
+    return fake;
+  };
+
+  test('with a name that was taken, the button and the column\'s first item offer another', async () => {
+    renderIn(await nameTaken(), <WelcomeScreen />, { path: '/welcome' });
+    expect(await screen.findByRole('link', { name: 'Choose another name' })).toHaveAttribute('href', '/characters/new');
+    expect(screen.queryByRole('link', { name: 'Make your first character' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Go to the board' })).toBeNull();
+    const first = within(screen.getByRole('complementary')).getAllByRole('listitem')[0]!;
+    expect(first).toHaveTextContent('Your main characterIts name was taken. Choose another, and it can post.');
+    expect(screen.queryByText('Your first character')).toBeNull();
+  });
+
+  test('an application that cannot be read leaves the page as it is for a player who never applied', async () => {
+    const fake = await nameTaken();
+    const read = vi.spyOn(fake, 'myApplication').mockRejectedValue(new Error('down'));
+    renderIn(fake, <WelcomeScreen />, { path: '/welcome' });
+    expect(await screen.findByRole('link', { name: 'Make your first character' })).toBeInTheDocument();
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole('link', { name: 'Make your first character' })).toBeInTheDocument();
+    expect(screen.getByText('Your first character')).toBeInTheDocument();
   });
 
   test('until the roster is read, neither way on is offered and neither column claim is made; a roster that failed to load claims neither', async () => {
