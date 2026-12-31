@@ -1,6 +1,7 @@
 /** THIS's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { WORDS as THIS_WORDS, type ThisConfig } from '../../../cards/this.ts';
 import { ConfigForm as ThisConfigForm } from '../../this/ConfigForm.tsx';
 import thisCanvas from './art.webp?url';
@@ -13,7 +14,7 @@ import thisArt from './art.json';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const ThisEffect = lazy(() => import('../../this/Effect.tsx').then((m) => ({ default: m.ThisEffect })));
+const ThisEffect = lazy(() => loadTwice(() => import('../../this/Effect.tsx').then((m) => ({ default: m.ThisEffect }))));
 
 /*
  * THIS (docs/plans/2026-11-13-this-design.md): Pepperoni's color. A note under the words the caster points at: THIS, an arrow and the

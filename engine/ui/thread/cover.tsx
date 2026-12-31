@@ -10,6 +10,7 @@ import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
 import { useStanding } from '../cards/standing.ts';
 import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { Loading } from '../cards/Loading.tsx';
+import { LoadGuard, RowUnloaded } from '../cards/unloaded.tsx';
 import { createSettling, LOAD_PREFIX, markAreaIn, useSettle, type Settling } from '../cards/settling.ts';
 import type { CardPlay, CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
 
@@ -166,7 +167,7 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
     if (drawn) for (const el of g.children) if (!el.classList.contains('kb-row-cover') && !(el.classList.contains('kb-row-layer') && el.getAttribute('data-kb-covered') !== 'true') && !el.hasAttribute('inert') && !el.hasAttribute('data-kb-cue-slot')) { el.setAttribute('inert', ''); marked.push(el); }
     return () => { for (const el of marked) el.removeAttribute('inert'); };
   });
-  /* A card's Cover may load the first time a post wears it (`lazy`): until it lands, a plain cover in the row's color hides the row, so neither the post nor its author shows, and nothing else on the page waits for it. */
+  /* A card's Cover may load the first time a post wears it (`lazy`): until it lands, a plain cover in the row's color hides the row, so neither the post nor its author shows, and nothing else on the page waits for it. One that cannot load leaves that cover, saying so (cards/unloaded.tsx). */
   const hostOf = (card: CardUi, C: ComponentType<CoverProps>, its: readonly CardPlay[], state: RowCover, covered: boolean): ReactNode => {
     /* A cover of nothing but the picture's cards stands as in a moment: it releases nothing, and nothing released from the card now is told to it. A card played since keeps the real release. */
     const old = its.every((p) => past.has(p.id));
@@ -174,7 +175,9 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
     return (
     <div key={`${card.key}:${at.left.get(card.key) ?? 0}`} className={covered ? 'kb-row-under' : 'kb-row-cover'} data-kb-row-layer="" data-kb-leaves={card.leavesRow ? '' : undefined} style={{ zIndex: rowZ(order, card.key) }}>
       <CoveredCtx.Provider value={covered}>
-        <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}cover:${card.key}`}><div className="kb-row-cover-wait" /></Loading>}><BoundCover Cover={C} settles={settles} card={card.key} plays={its} cover={state} post={post} released={released} release={old ? pastRelease : covered ? underRelease : release} {...(moment || old ? { moment: true } : {})} /></Suspense>
+        <LoadGuard instead={<RowUnloaded plays={its} cover={state} released={released} />}>
+          <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}cover:${card.key}`}><div className="kb-row-cover-wait" /></Loading>}><BoundCover Cover={C} settles={settles} card={card.key} plays={its} cover={state} post={post} released={released} release={old ? pastRelease : covered ? underRelease : release} {...(moment || old ? { moment: true } : {})} /></Suspense>
+        </LoadGuard>
       </CoveredCtx.Provider>
       {/* What a rewind brought back says so over itself (cards/brought.ts), outside the Suspense so it is there while the Cover loads. The drawn cover is outside the one under it. A moment's own row has no rewind, so none. */}
       {old && <BroughtOver kind="cover" rank={covered ? 1 : 0} />}

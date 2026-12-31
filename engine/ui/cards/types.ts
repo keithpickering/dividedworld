@@ -740,6 +740,12 @@ export interface CardUi {
    */
   readonly beneath?: true;
   /**
+   * The card's `Effect` covers some of the post's words (a splat, a strip of tape) while a play of it is live. Its code is what says where (`EffectProps.obscure`), so the engine reads this only when that code cannot be loaded:
+   * the post then stays covered, with a way to reload, and the words are not shown bare (unloaded.tsx). A card that is a `takeover`, `fillsRow` or `redraws` covers them by that and does not say it again; one that
+   * `coversRow` or `foldsRow` is covered by its `Cover` or the engine's bar. A card whose effect hides no word leaves it out, and is simply not drawn.
+   */
+  readonly coversWords?: true;
+  /**
    * This card redraws the post's words in its own medium (a terminal that types them out): `nestOrder` nests its effect innermost of all, inside even the cards that write, so every other
    * effect on the post is mounted around it whatever the play order, and each of them is given `EffectProps.redrawn` while a play of it is live for the reader. It must have an `Effect`, must
    * not be a `takeover`, `coversRow`, `fillsRow` or `foldsRow`, and its rules must not `writes` (`instanceUiProblems`). Only its plays on the post's own reach count.
