@@ -32,6 +32,7 @@ test('each problem is said in full', () => {
   assert.deepEqual(problems(form([])), ['the placement section "PLACING" has no choice question']);
   assert.deepEqual(problems(form([...sound, choice('q2')])), ['the placement choice "q2" has no options']);
   assert.deepEqual(problems(form([choice('q1', { alpha: 1 }, { beta: 1, omega: 1 })])), ['the question "q1" option 2 weighs the class "omega", which the instance does not have']);
+  assert.deepEqual(problems(form(sound, [EMAIL, NAME, choice('elsewhere', { omega: 1 })])), ['the question "elsewhere" option 1 weighs the class "omega", which the instance does not have'], 'a choice outside the placement section');
   assert.deepEqual(problems(form(sound, [EMAIL, NAME], { splitRoom: { between: ['alpha', 'beta'], goesTo: 'sigma' } })), ['the split room names the class "sigma", which the instance does not have']);
   assert.deepEqual(problems(form(sound), [...CLASSES, 'gamma']), ['no set of answers places the class "gamma"']);
 });
