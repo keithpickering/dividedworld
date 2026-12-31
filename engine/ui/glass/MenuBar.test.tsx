@@ -605,6 +605,16 @@ describe('a load the menu bar waits on, while the flag is dark', () => {
     await waitFor(() => expect(spinners()).toHaveLength(0));
   });
 
+  test('Back is never read ahead: a press on it that is not let go reads nothing, where a tab\'s reads its page', async () => {
+    const reads: string[] = [];
+    const routes: Route[] = ['/', '/season'].map((path) => ({ path, load: () => { reads.push(path); return new Promise<unknown>(() => undefined); }, render: () => <p>arrived</p> }));
+    routes.push({ path: '/alerts', render: () => <p>alerts</p> });
+    renderInWorld(<><MenuBar /><Routes routes={routes} /></>, { path: '/alerts', seed: signedIn });
+    fireEvent.pointerDown(await within(bar()).findByRole('link', { name: 'Back to the board' }), { button: 0 });
+    fireEvent.pointerDown(within(bar()).getByRole('link', { name: 'Season' }), { button: 0 });
+    await waitFor(() => expect(reads).toEqual(['/season']));
+  });
+
   test('an Esc while Back\'s load is out stops it and starts no other: the page stays', async () => {
     const calls: AbortSignal[] = [];
     const routes: Route[] = [
