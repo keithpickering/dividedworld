@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import { settled } from './settled.ts';
 
 for (const [label, viewport, size] of [
-  ['a desktop', { width: 1440, height: 900 }, 100], ['a phone', { width: 390, height: 664 }, 100], ['a short phone', { width: 375, height: 560 }, 100], ['a phone at 200% text', { width: 390, height: 664 }, 200],
+  ['a desktop', { width: 1440, height: 900 }, 100], ['a phone', { width: 390, height: 664 }, 100], ['a short phone', { width: 375, height: 560 }, 100], ['a phone at 200% text', { width: 390, height: 600 }, 200],
 ] as const) {
   test(`the placement's button stays in view on ${label}`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -20,24 +20,34 @@ for (const [label, viewport, size] of [
     await settled(page, { loops: true });
     const keep = dialog.getByRole('button', { name: /^Keep /u });
     await expect(keep).toBeInViewport({ ratio: 1 });
-    await expect(dialog.getByText('Your answers place your main character as')).toBeInViewport({ ratio: 1 });
+    /* In view, and not behind the stuck title row, which a viewport check does not see. */
+    const sentence = dialog.getByText('Your answers place your main character as');
+    await expect(sentence).toBeInViewport({ ratio: 1 });
+    const barFoot = await dialog.locator('.kb-glass-dialog-bar').evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(await sentence.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(barFoot);
+    /* What has focus and is wholly behind the foot or the title row, or null. */
+    const obscured = () => page.evaluate(() => {
+      const f = document.activeElement!;
+      const foot = document.querySelector('.kb-app-dialog > .kb-glass-dialog-foot');
+      const bar = document.querySelector('.kb-app-dialog .kb-glass-dialog-bar')!;
+      if (foot?.contains(f) || bar.contains(f)) return null;
+      const r = f.getBoundingClientRect();
+      return r.top >= (foot?.getBoundingClientRect().top ?? Infinity) || r.bottom <= bar.getBoundingClientRect().bottom ? f.outerHTML.slice(0, 120) : null;
+    });
+    expect(await obscured(), 'the focus it opens with').toBeNull();
     const overlay = page.locator('.kb-glass-overlay', { has: dialog });
     expect(await overlay.evaluate((el) => el.scrollHeight > el.clientHeight), 'the dialog scrolls here').toBe(true);
     for (const share of [0.5, 1]) {
       await overlay.evaluate((el, s) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * s; }, share);
       await expect(keep, `scrolled ${share * 100}%`).toBeInViewport({ ratio: 1 });
     }
-    /* Round the whole dialog and back: what takes focus shows above the foot. */
+    /* From the top, as it opens, round the whole dialog and back: what takes focus shows above the foot. */
+    await overlay.evaluate((el) => { el.scrollTop = 0; });
     const under: string[] = [];
     for (const key of ['Tab', 'Shift+Tab']) {
       for (let i = 0; i < 6; i += 1) {
         await page.keyboard.press(key);
-        const hidden = await page.evaluate(() => {
-          const f = document.activeElement!;
-          const foot = document.querySelector('.kb-app-dialog > .kb-glass-dialog-foot');
-          if (!foot || foot.contains(f)) return null;
-          return f.getBoundingClientRect().top >= foot.getBoundingClientRect().top ? f.outerHTML.slice(0, 120) : null;
-        });
+        const hidden = await obscured();
         if (hidden) under.push(`${key}: ${hidden}`);
       }
     }

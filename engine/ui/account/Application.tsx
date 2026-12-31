@@ -176,13 +176,6 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     return () => window.removeEventListener('popstate', back);
   }, [dialogOpen]);
 
-  /* It opens at its first line: focus goes to the class placed, and the browser scrolls a tall card up past the sentence that says what it is. */
-  const placement = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const scrolls = dialogOpen ? placement.current?.closest('.kb-glass-overlay') : null;
-    if (scrolls) scrolls.scrollTop = 0;
-  }, [dialogOpen]);
-
   useLayoutEffect(() => {
     if (!opening) return;
     review.current?.focus();
@@ -440,9 +433,10 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
       </form>
       {dialogOpen && chosen !== null && placed !== null && (
         <Overlay title="Your placement" surface="turn" className="kb-app-dialog" onClose={closeDialog} returnFocusTo={() => review.current}
+          focusFirst="close" describedBy={`${uid}-placement`}
           foot={<ButtonRow><GlassButton kind="primary" onClick={closeDialog}>{`${chosen === placed ? 'Keep' : 'Choose'} ${nameOf(chosen)}`}</GlassButton></ButtonRow>}>
-          <div ref={placement} className="kb-app-dialog-body">
-            <p className="kb-turn-line">Your answers place your main character as {article(nameOf(placed))} {nameOf(placed)}. Keep this class, or appeal by choosing another.</p>
+          <div className="kb-app-dialog-body">
+            <p id={`${uid}-placement`} className="kb-turn-line">Your answers place your main character as {article(nameOf(placed))} {nameOf(placed)}. Keep this class, or appeal by choosing another.</p>
             <ClassCards legend="Your class" value={chosen} onChange={choose} placed={placed} large />
             <p className="kb-turn-line">No other player can see your class unless you reveal it. Your character can Turn to another class later.</p>
           </div>
