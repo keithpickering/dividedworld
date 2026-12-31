@@ -169,9 +169,10 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
   const { pending } = useNavigation();
   /* A load out when Esc is pressed is the router's to stop (router.tsx); this Esc does not start another. */
   const loadOut = useRef(false);
-  loadOut.current = pending !== null && !pending.silent;
   /* A silent re-read is no move, so it is never drawn. */
-  const waitAtEnd = useUnclaimed(loadOut.current ? pending!.source : undefined);
+  const moving = pending !== null && !pending.silent;
+  loadOut.current = moving;
+  const waitAtEnd = useUnclaimed(moving ? pending.source : undefined);
   const lit = waitsLit();
   /* The tabs and strip links that are waiting on their load, by key: Back, the tabs and a load no control claims share the corner's one spinner. */
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(() => new Set());
@@ -363,7 +364,7 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
       {surface !== undefined && <Smoke surface={surface} loop />}
       <div className="kb-glass-menu-top">
         <div className="kb-glass-menu-row">
-          {lit ? <div className="kb-glass-menu-head">{backLink}<CornerMeter moving={loadOut.current} /></div> : backLink}
+          {lit ? <div className="kb-glass-menu-head">{backLink}<CornerMeter moving={moving} /></div> : backLink}
           {session.signedIn && (
             <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(entries.length)} data-kb-fade={fade}>
               {entries.map((t, i) => (

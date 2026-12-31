@@ -315,6 +315,8 @@
 
 .kb-glass-menu-corner:not([data-kb-old]) {
   --kb-plate-lead: var(--kb-glass-space-m);
+  /* The blue between the glass's two lights. */
+  --kb-plate-blue: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), var(--kb-glass-violet));
   position: absolute;
   top: 0;
   right: 0;
@@ -339,25 +341,27 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-left: calc(var(--kb-plate-lead) / 2);
+  padding-left: var(--kb-plate-lead);
   color: var(--kb-glass-text-hi);
   translate: 100% 0;
   transition: translate 180ms ease-in;
 }
 
-/* The plate's ground, opaque: its left edge leans by the glass's skew, lined in neon; the rest runs off past the corner. */
+/* The plate's ground, opaque: its left edge leans by the glass's skew, lined in neon. It runs on past the box, which clips it. */
 .kb-glass-menu-plate::before {
   content: '';
   position: absolute;
   z-index: -1;
   top: 0;
   bottom: 0;
-  left: calc(var(--kb-plate-lead) / 2);
+  left: 0;
   right: calc(-1 * var(--kb-plate-lead) * 2);
   border-left: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
   background: linear-gradient(to right,
-    color-mix(in srgb, color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), var(--kb-glass-violet)) var(--kb-glass-strength-soft), var(--kb-glass-ground)),
-    color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), var(--kb-glass-ground)));
+    color-mix(in srgb, var(--kb-plate-blue) var(--kb-glass-strength-soft), var(--kb-glass-ground)),
+    color-mix(in srgb, var(--kb-plate-blue) var(--kb-glass-strength-strong), var(--kb-glass-ground)));
+  /* It leans from its foot, so the edge is whole however tall the row is. */
+  transform-origin: bottom left;
   transform: skewX(var(--kb-glass-skew));
 }
 
