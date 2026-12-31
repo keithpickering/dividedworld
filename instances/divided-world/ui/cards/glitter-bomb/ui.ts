@@ -1,6 +1,7 @@
 /** Glitter Bomb's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { glitterBomb } from '../../../cards/glitter-bomb.ts';
 import glitterBombCanvas from './art.webp?url';
 import glitterBombCanvas324 from './art-324.webp?url';
@@ -13,7 +14,7 @@ import { spanWords, spanUnit } from '../words.ts';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const GlitterBombEffect = lazy(() => import('../../glitter-bomb/Effect.tsx').then((m) => ({ default: m.GlitterBombEffect })));
+const GlitterBombEffect = lazy(() => loadTwice(() => import('../../glitter-bomb/Effect.tsx').then((m) => ({ default: m.GlitterBombEffect }))));
 
 /*
  * The first cards beyond a post (docs/plans/2026-11-01-card-mechanic-design.md, section 8). Glitter Bomb is Pepperoni's color; Main Event is Sweet's, as Force Field is.

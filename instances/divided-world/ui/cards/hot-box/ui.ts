@@ -1,6 +1,7 @@
 /** Hot Box's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { HOT_BOX_THINS } from '../../../cards/hot-box.ts';
 import { inkName } from '../../../cards/whoops/names.ts';
 import { rgbOf } from '../../../cards/whoops/splat.ts';
@@ -17,7 +18,7 @@ import type { Settings } from '../../../../../engine/rules/types.ts';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const HotBoxEffect = lazy(() => import('../../hot-box/Effect.tsx').then((m) => ({ default: m.HotBoxEffect })));
+const HotBoxEffect = lazy(() => loadTwice(() => import('../../hot-box/Effect.tsx').then((m) => ({ default: m.HotBoxEffect }))));
 
 /*
  * Hot Box (docs/plans/2026-11-15-wave-1-cards-design.md, section 2.2): Salty's smoke over a post's row (its content area where there is no row), in the caster's color,

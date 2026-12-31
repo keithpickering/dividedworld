@@ -1,6 +1,7 @@
 /** Graffiti's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { createElement, lazy, Suspense } from 'react';
 import type { CardUi, ComposeProps } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { LOG_DRAW as GRAFFITI_LOG_DRAW, LOG_WASH as GRAFFITI_LOG_WASH, describeDraw as describeGraffitiDraw } from '../../../cards/graffiti/words.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import graffitiCanvas from './art.webp?url';
@@ -13,8 +14,8 @@ import graffitiArt from './art.json';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const GraffitiEffect = lazy(() => import('../../../cards/graffiti/Effect.tsx').then((m) => ({ default: m.Effect })));
-const GraffitiComposeLoaded = lazy(() => import('../../../cards/graffiti/Compose.tsx').then((m) => ({ default: m.Compose })));
+const GraffitiEffect = lazy(() => loadTwice(() => import('../../../cards/graffiti/Effect.tsx').then((m) => ({ default: m.Effect }))));
+const GraffitiComposeLoaded = lazy(() => loadTwice(() => import('../../../cards/graffiti/Compose.tsx').then((m) => ({ default: m.Compose }))));
 /* The engine mounts a `Compose` with no Suspense of its own, as it does an effect: until the drawing's code arrives the post's words stand in. */
 const GraffitiCompose = (props: ComposeProps) => createElement(Suspense, { fallback: props.children }, createElement(GraffitiComposeLoaded, props));
 
@@ -27,6 +28,7 @@ const GraffitiCompose = (props: ComposeProps) => createElement(Suspense, { fallb
 export const ui: CardUi = {
   key: 'graffiti',
   Effect: GraffitiEffect,
+  coversWords: true,
   Compose: GraffitiCompose,
   describeDraw: describeGraffitiDraw,
   logDraw: GRAFFITI_LOG_DRAW,

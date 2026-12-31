@@ -1143,3 +1143,18 @@
   font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text);
 }
+
+/*
+ * The gate's screens (OpenAccount.tsx, AccountGate: whose sign-in a link was, the code of conduct, a sign-in with no account yet; the bar stands
+ * on the glass everywhere) can stand in place of a board page. There their words lie on the board's own ground, which a light theme has light, so they take the page's color
+ * and not the glass's, which is for the dark, and a glass button's focus ring, drawn outside the button on that ground, takes the board's. A
+ * refusal's and a notice's mark keep their colors.
+ */
+/* world: board */
+[data-kb-world='board'] .kb-acct :is(a, .kb-acct-lead, .kb-acct-text, .kb-acct-notice, .kb-acct-refusal, .kb-acct-section-title, .kb-acct-row-label, .kb-acct-row-sentence, .kb-acct-ack) {
+  color: inherit;
+}
+
+[data-kb-world='board'] .kb-acct .kb-glass-button:focus-visible {
+  outline-color: var(--kb-focus);
+}
