@@ -392,10 +392,10 @@ test('an instance exported and imported into a fresh database is the same instan
       perform count_thread_views();
       -- Tilt turned on (0093), motion snappy (0112) and a mode chosen beside a theme (0115), so values other than the columns' defaults must survive the round trip.
       insert into account_preferences (account, theme, postbit, motion, smoke, contrast, text_size, tilt, effects, game_sound, interface_volume, mode, cues_closed, cues_followed, alerts_seen_at, settlement_seen, toasts, welcomed_at, tips, tips_seen, captions) values (ann, 'dusk', 'stacked', 'snappy', 'low', 'high', 150, 'on', 'bright', 'on', 35, 'light', '{whoops}', '{stick-around}', now() - interval '1 hour', now() - interval '2 hours', '{quote,hint}', now() - interval '3 hours', 'off', '{tour-plate,grid}', 'all');
-      -- A custom pronoun set (0124), not the column's default, so the round trip has to carry it.
+      -- A custom pronoun set (0124) with another listed after it (0960), not the column's default, so the round trip has to carry both.
       insert into character_profiles (character, title, signature, avatar_square, avatar_portrait, square_frame, portrait_frame, pronouns)
       values (a, 'Exported', '[b]sig[/b]', 'exp-sq.webp', 'exp-pt.webp', '{"x": 0, "y": 0, "w": 1, "h": 0.5}', '{"x": 0, "y": 0, "w": 0.5, "h": 1}',
-        '{"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false}');
+        '{"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false, "also": [{"subject": "they", "object": "them", "determiner": "their", "possessive": "theirs", "reflexive": "themself", "plural": true}]}');
       -- An original 0025 handed to the sweep: a row the export carries, naming a file it does not.
       insert into avatar_orphans (key) values ('exp-src.webp');
       insert into admins (account) values (ann);
@@ -1321,10 +1321,10 @@ test('an instance exported and imported into a fresh database is the same instan
     for (const [t, rows] of before) assert.equal(after.get(t), rows, `${t} differs after the round trip`);
     // The doctored quote's Act still holds its verdict, and its quote_sources rows are the same in the imported instance (Forged quotes, Task 7).
     assert.equal(doctoredRow(fresh.toString()), doctoredRow(from), 'the doctored quote\'s forged list and its quote_sources rows survive the round trip');
-    // A custom pronoun set (0124) is carried as it was chosen, not reset to the column's default.
-    const xe = '{"plural": false, "object": "xem", "subject": "xe", "reflexive": "xemself", "determiner": "xyr", "possessive": "xyrs"}';
+    // A custom pronoun set (0124) and the one listed after it (0960) are carried as they were chosen, not reset to the column's default.
+    const xe = '{"plural": false, "object": "xem", "subject": "xe", "reflexive": "xemself", "determiner": "xyr", "possessive": "xyrs", "also": [{"plural": true, "object": "them", "subject": "they", "reflexive": "themself", "determiner": "their", "possessive": "theirs"}]}';
     const setOf = (url: string) => psqlOn(url, `select p.pronouns::text from character_profiles p join characters c on c.id = p.character where c.name = 'Exported A'`).trim();
-    assert.deepEqual(JSON.parse(setOf(fresh.toString())), JSON.parse(xe), 'a custom pronoun set survives the round trip');
+    assert.deepEqual(JSON.parse(setOf(fresh.toString())), JSON.parse(xe), 'a custom pronoun set and the one after it survive the round trip');
     for (const t of HELD) { const rows = after.get(`public.${t}`); assert.ok(rows !== undefined && rows !== '[]', `${t} is in the imported instance (got ${rows === undefined ? 'no such table' : rows})`); }
     assert.equal(surfaceRows(fresh.toString()), '1|0', 'an imported surface is the row its Acts rebuild');
     assert.equal(narrowRows(fresh.toString()), '2|1|0|0|0|0', 'the imported marks and cuts are the rows the Acts give');

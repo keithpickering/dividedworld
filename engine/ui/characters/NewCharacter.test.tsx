@@ -25,6 +25,9 @@ function world(per = 3) {
 }
 const open = (w: ReturnType<typeof world>) => renderIn(w.fake, <NewCharacter />, { path: '/characters/new', settings: { charactersPerPlayer: w.per } });
 const form = async () => screen.findByRole('form', { name: 'New character' });
+/** Checks one box of the pronoun picker. */
+const check = (f: HTMLElement, name: string) => userEvent.click(within(f).getByRole('checkbox', { name }));
+const boxes = (f: HTMLElement) => within(within(f).getByRole('group', { name: 'Pronouns' })).getAllByRole('checkbox');
 
 describe('New character', () => {
   test('offers the class cards with the instance\'s descriptions', async () => {
@@ -44,7 +47,7 @@ describe('New character', () => {
     for (const name of [/^Drop now/u, /^Debut at the settlement/u, /^Silent/u, /^Announced/u]) expect(within(f).queryByRole('radio', { name })).toBeNull();
     expect(within(f).queryByRole('group', { name: 'What everyone will see' })).toBeNull();
     expect(f).not.toHaveTextContent(/debut|Promo/iu);
-    expect(f.querySelector('.kb-glass-form-foot-line')).toHaveTextContent('Spritey is on the board as soon as you make it. Nobody is told, and its first post is its entrance. Its class stays hidden from every other player.');
+    expect(f.querySelector('.kb-glass-form-foot-line')).toHaveTextContent('Spritey is on the board as soon as you make them. Nobody is told, and their first post is their entrance. Their class stays hidden from every other player.');
   });
 
   test('a character made without touching the timing has debuted and can post at once', async () => {
@@ -53,6 +56,7 @@ describe('New character', () => {
     const f = await form();
     await userEvent.type(within(f).getByLabelText('Name'), 'Spritey');
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
+    await check(f, 'it/its');
     await userEvent.click(within(f).getByRole('button', { name: 'Make the character' }));
     await waitFor(() => expect(window.location.pathname).toBe('/characters'));
     const made = (await w.fake.myCharacters()).find((c) => c.name === 'Spritey')!;
@@ -72,6 +76,7 @@ describe('New character', () => {
     await roster.mock.results[0]!.value;
     await userEvent.type(within(f).getByLabelText('Name'), 'Spritey');
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
+    await check(f, 'it/its');
     await userEvent.click(within(f).getByRole('button', { name: 'Make the character' }));
     await waitFor(() => expect(window.location.pathname).toBe('/characters'));
     expect(await screen.findByRole('tab', { name: /Spritey/u })).toBeInTheDocument();
@@ -87,6 +92,7 @@ describe('New character', () => {
     await userEvent.type(within(f).getByLabelText('Name'), 'Spritey');
     expect(submit).toBeDisabled();
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
+    await check(f, 'it/its');
     await userEvent.click(submit);
     await waitFor(() => expect(create).toHaveBeenCalledWith('Spritey', 'heel', PRONOUN_PRESETS.it));
     expect(create.mock.calls[0]).toHaveLength(3);
@@ -100,37 +106,27 @@ describe('New character', () => {
     expect((window.history.state as { state: unknown }).state).toEqual({ character: mine.find((c) => c.name === 'Spritey')!.id });
   });
 
-  test('starts on the instance\'s pronouns, makes the character with the ones chosen, and a bad custom set disables it', async () => {
+  test('opens with no pronouns checked, and waits for one as it waits for a name and a class', async () => {
     const w = world();
     const create = vi.spyOn(w.fake, 'createCharacter');
-    open(w);
+    renderIn(w.fake, <NewCharacter />, { path: '/characters/new', settings: { charactersPerPlayer: w.per, pronouns: PRONOUN_PRESETS.she } });
     const f = await form();
-    expect(within(f).getByRole('radio', { name: /^it\/its/u })).toBeChecked();
+    for (const el of boxes(f)) expect(el).not.toBeChecked();
     await userEvent.type(within(f).getByLabelText('Name'), 'Gloomba');
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(f).getByRole('radio', { name: /^she\/her/u }));
     const submit = within(f).getByRole('button', { name: 'Make the character' });
+    expect(submit).toBeDisabled();
+    fireEvent.submit(f);
+    await check(f, 'she/her');
     expect(submit).toBeEnabled();
-    await userEvent.click(within(f).getByRole('radio', { name: /^Custom/u }));
-    expect(submit).toBeEnabled();
-    await userEvent.clear(within(f).getByLabelText('Subject'));
+    await check(f, 'Custom…');
     expect(submit).toBeDisabled();
     await userEvent.type(within(f).getByLabelText('Subject'), 'abcdefghijklm');
     expect(within(f).getByText('the subject has 13 characters; at most 12')).toBeInTheDocument();
-    await userEvent.click(within(f).getByRole('radio', { name: /^she\/her/u }));
+    await check(f, 'Custom…');
+    expect(create).not.toHaveBeenCalled();
     await userEvent.click(submit);
     await waitFor(() => expect(create).toHaveBeenCalledWith('Gloomba', 'heel', PRONOUN_PRESETS.she));
-    expect((await w.fake.myCharacters()).find((c) => c.name === 'Gloomba')!.pronouns).toEqual(PRONOUN_PRESETS.she);
-  });
-
-  test('starts on the screen settings\' pronouns when the instance sets them', async () => {
-    const w = world();
-    /* The backend's own screen settings carry it (the fake, as the screen_settings read does), and the screen starts there. */
-    expect((await buildWorld({ pronouns: PRONOUN_PRESETS.she }).settings()).pronouns).toEqual(PRONOUN_PRESETS.she);
-    renderIn(w.fake, <NewCharacter />, { path: '/characters/new', settings: { charactersPerPlayer: w.per, pronouns: PRONOUN_PRESETS.she } });
-    const f = await form();
-    expect(within(f).getByRole('radio', { name: /^she\/her/u })).toBeChecked();
-    expect(within(f).getByRole('radio', { name: /^it\/its/u })).not.toBeChecked();
   });
 
   test('Make the character is a busy button while the create is out: aria-busy, its name kept, and a second press makes one character', async () => {
@@ -142,6 +138,7 @@ describe('New character', () => {
     const f = await form();
     await userEvent.type(within(f).getByLabelText('Name'), 'Spritey');
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
+    await check(f, 'it/its');
     const submit = within(f).getByRole('button', { name: 'Make the character' });
     await userEvent.click(submit);
     expect(submit).toHaveAttribute('aria-busy', 'true');
@@ -157,6 +154,7 @@ describe('New character', () => {
     const f = await form();
     await userEvent.type(within(f).getByLabelText('Name'), 'Pipewrench');
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
+    await check(f, 'it/its');
     await userEvent.click(within(f).getByRole('button', { name: 'Make the character' }));
     expect(await within(f).findByRole('alert')).toHaveTextContent('That name is taken');
     expect(within(f).getByLabelText('Name')).toHaveValue('Pipewrench');
@@ -176,6 +174,7 @@ describe('New character\'s head, name and foot', () => {
     open(world());
     const f = await form();
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
+    await check(f, 'it/its');
     await userEvent.type(within(f).getByLabelText('Name'), 'x'.repeat(41));
     const make = within(f).getByRole('button', { name: 'Make the character' });
     expect(f.querySelector('.kb-glass-field-tally')).toHaveTextContent('41 of 40');
@@ -210,10 +209,11 @@ describe('New character\'s head, name and foot', () => {
     const f = await form();
     const line = () => f.querySelector('.kb-glass-form-foot-line')!;
     await userEvent.type(within(f).getByLabelText('Name'), 'Waiting Wanda');
-    await userEvent.click(within(f).getByRole('radio', { name: /^she\/her/u }));
+    await check(f, 'she/her');
     expect(within(f).getByText('No other player will know her class, unless you choose to reveal it.')).toBeInTheDocument();
     expect(line()).toHaveTextContent('Waiting Wanda is on the board as soon as you make her. Nobody is told, and her first post is her entrance. Her class stays hidden from every other player.');
-    await userEvent.click(within(f).getByRole('radio', { name: /^they\/them/u }));
+    await check(f, 'she/her');
+    await check(f, 'they/them');
     expect(within(f).getByText('No other player will know their class, unless you choose to reveal it.')).toBeInTheDocument();
     expect(line()).toHaveTextContent('Waiting Wanda is on the board as soon as you make them. Nobody is told, and their first post is their entrance. Their class stays hidden from every other player.');
   });
@@ -222,13 +222,14 @@ describe('New character\'s head, name and foot', () => {
     open(world());
     const f = await form();
     const line = () => f.querySelector('.kb-glass-form-foot-line')!;
-    expect(line()).toHaveTextContent('Your character is on the board as soon as you make it. Nobody is told, and its first post is its entrance. Its class stays hidden from every other player.');
+    expect(line()).toHaveTextContent('Your character is on the board as soon as you make them. Nobody is told, and their first post is their entrance. Their class stays hidden from every other player.');
     await userEvent.type(within(f).getByLabelText('Name'), 'Waiting Wanda');
-    expect(line()).toHaveTextContent('Waiting Wanda is on the board as soon as you make it. Nobody is told, and its first post is its entrance. Its class stays hidden from every other player.');
+    expect(line()).toHaveTextContent('Waiting Wanda is on the board as soon as you make them. Nobody is told, and their first post is their entrance. Their class stays hidden from every other player.');
     const foot = f.querySelector('.kb-glass-form-foot') as HTMLElement;
     expect(within(foot).getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/characters');
     expect(within(foot).getByRole('button', { name: 'Make the character' })).toBeDisabled();
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
+    await check(f, 'it/its');
     expect(within(foot).getByRole('button', { name: 'Make the character' })).toBeEnabled();
   });
 });
@@ -255,7 +256,7 @@ describe('New character after the applied name was taken', () => {
     const f = await form();
     expect(await within(f).findByText(TAKEN)).toHaveClass('kb-notice');
     expect(radio(f, /^Heel/u)).toBeChecked();
-    expect(radio(f, /^he\/him/u)).toBeChecked();
+    expect(within(f).getByRole('checkbox', { name: 'he/him' })).toBeChecked();
     const name = within(f).getByLabelText('Name');
     expect(name).toHaveValue('');
     expect(name).toHaveAccessibleDescription(`${TAKEN} Letters, marks, digits and single spaces. Names are unique, look-alikes included. 0 of 40`);
@@ -264,9 +265,10 @@ describe('New character after the applied name was taken', () => {
     await waitFor(() => expect(create).toHaveBeenCalledWith('Gloomier', 'heel', PRONOUN_PRESETS.he));
   });
 
+  const picked = (f: HTMLElement, name: string | RegExp) => within(f).getByRole(typeof name === 'string' ? 'checkbox' : 'radio', { name });
   test.each([
-    ['a class', /^Face/u, /^he\/him/u],
-    ['pronouns', /^she\/her/u, /^Heel/u],
+    ['a class', /^Face/u, 'he/him'],
+    ['pronouns', 'she/her', /^Heel/u],
   ])('%s chosen before the answer lands is kept, and the other is filled', async (_, chosen, filled) => {
     const fake = await taken();
     let land!: (a: MyApplication) => void;
@@ -274,30 +276,41 @@ describe('New character after the applied name was taken', () => {
     draw(fake);
     const f = await form();
     await waitFor(() => expect(read).toHaveBeenCalled());
-    await userEvent.click(radio(f, chosen));
+    await userEvent.click(picked(f, chosen));
     await act(async () => { land(applied()); });
     expect(within(f).getByText(TAKEN)).toBeInTheDocument();
-    expect(radio(f, chosen)).toBeChecked();
-    expect(radio(f, filled)).toBeChecked();
+    expect(picked(f, chosen)).toBeChecked();
+    expect(picked(f, filled)).toBeChecked();
   });
 
-  test('custom pronouns being edited before the answer lands are kept', async () => {
+  test('custom pronouns being typed before the answer lands are kept', async () => {
     const fake = await taken();
     let land!: (a: MyApplication) => void;
     const read = vi.spyOn(fake, 'myApplication').mockImplementation(() => new Promise((r) => { land = r; }));
     draw(fake);
     const f = await form();
     await waitFor(() => expect(read).toHaveBeenCalled());
-    await userEvent.click(radio(f, /^Custom/u));
+    await check(f, 'Custom…');
+    await userEvent.type(within(f).getByLabelText('Subject'), 'ze');
     await act(async () => { land(applied()); });
-    expect(within(f).getByLabelText('Subject')).toHaveValue('it');
+    expect(within(f).getByLabelText('Subject')).toHaveValue('ze');
+    expect(within(f).getByRole('checkbox', { name: 'he/him' })).not.toBeChecked();
+  });
+
+  test('two sets from the application are both checked, the first first', async () => {
+    draw(await taken({ ...PRONOUN_PRESETS.she, also: [PRONOUN_PRESETS.they] }));
+    const f = await form();
+    await within(f).findByText(TAKEN);
+    expect(within(f).getByRole('checkbox', { name: 'she/her' })).toBeChecked();
+    expect(within(f).getByRole('checkbox', { name: 'they/them' })).toBeChecked();
+    expect(within(within(f).getByRole('group', { name: 'Which comes first?' })).getByRole('radio', { name: 'she/her' })).toBeChecked();
   });
 
   test('custom pronouns from the application show in their fields', async () => {
     draw(await taken(XE));
     const f = await form();
     await within(f).findByText(TAKEN);
-    expect(radio(f, /^Custom/u)).toBeChecked();
+    expect(within(f).getByRole('checkbox', { name: 'Custom…' })).toBeChecked();
     expect(within(f).getByLabelText('Subject')).toHaveValue('xe');
     expect(within(f).getByLabelText('Reflexive')).toHaveValue('xemself');
   });
@@ -359,6 +372,6 @@ describe('New character after the applied name was taken', () => {
     await waitFor(() => expect(read).toHaveBeenCalled());
     expect(f).not.toHaveTextContent('was taken');
     expect(radio(f, /^Heel/u)).not.toBeChecked();
-    expect(radio(f, /^it\/its/u)).toBeChecked();
+    for (const el of boxes(f)) expect(el).not.toBeChecked();
   });
 });

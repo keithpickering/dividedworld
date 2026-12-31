@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { systemSettings, testSystem } from '../rules/test-system.ts';
@@ -415,6 +416,36 @@ test('the inheritance section names no pronoun for the Boss before', () => {
 test('the ids the model may use write each character as Name (label)', () => {
   const text = referenceText({ boards: [], threads: [], characters: [{ id: ANN, name: 'Gloomba', pronouns: PRONOUN_PRESETS.she }, { id: BOB, name: 'Zed', pronouns: PRONOUN_PRESETS.they }] });
   assert.ok(text.includes(`- Gloomba (she/her): ${ANN}`) && text.includes(`- Zed (they/them): ${BOB}`), text);
+});
+
+test('a prompt whose characters all have one set is, byte for byte, what it was before a character could have more', () => {
+  const mod = {
+    key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.it, temperament: 'fussy', beats: [], petRules: [],
+    career: { led: [], offices: [] }, day: null, mood: null, memory: null, granted: null, unspent: 0, boards: [], order: null,
+  };
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [{ key: 'mod-x', name: 'Xe', pronouns: PRONOUN_PRESETS.he }], career: { led: [], offices: [] }, characterName: () => 'someone', mods: [mod], posting: [{ key: 'mod-one', name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, office: 'mod', temperament: 'fussy', day: null, mood: null, word: null }] };
+  /* Taken from the prompt before the change. A wording changed on purpose takes a new one; the lines below say what a pronoun change broke. */
+  assert.equal(createHash('sha256').update(meetingSystemPrompt(facts)).digest('hex'), '9349bf8cb415b712d60649e061ebfba77da7fb039864464d6dc1325ba7e26fa0');
+  const lines = meetingSystemPrompt(facts).split('\n').filter((l) => /\b(it\/its|he\/him|she\/her|they\/them)\b/.test(l));
+  assert.deepEqual(lines.map((l) => l.slice(l.indexOf('successor {') === -1 ? 0 : l.indexOf('successor {'))), [
+    'Your pronouns are she/her (she, her, her, hers, herself).',
+    '## Sir Patrols-a-Lot (it/its, key mod-one)',
+    '- mod-one: Sir Patrols-a-Lot (they/them, mod). Temperament: fussy',
+    'successor {boss, why}, where boss is one of these keys and not your own: mod-x (Xe, he/him). An admin can hold or replace it.',
+  ]);
+});
+
+test('a successor, a Mod and a persona that posts with two sets are each written with both in full', () => {
+  const both = { ...PRONOUN_PRESETS.she, also: [PRONOUN_PRESETS.they] };
+  const mod = {
+    key: M1, name: 'Sir Patrols-a-Lot', pronouns: both, temperament: 'fussy', beats: [], petRules: [],
+    career: { led: [], offices: [] }, day: null, mood: null, memory: null, granted: null, unspent: 0, boards: [], order: null,
+  };
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [{ key: 'mod-x', name: 'Xe', pronouns: both }], career: { led: [], offices: [] }, characterName: () => 'someone', mods: [mod], posting: [{ key: 'mod-one', name: 'Sir Patrols-a-Lot', pronouns: both, office: 'mod', temperament: 'fussy', day: null, mood: null, word: null }] };
+  const text = meetingSystemPrompt(facts);
+  assert.ok(text.includes('mod-x (Xe, she/her or they/them)'), 'the successors');
+  assert.ok(text.includes('## Sir Patrols-a-Lot (she/her or they/them, key mod-one)'), 'the Mod\'s heading');
+  assert.ok(text.includes('- mod-one: Sir Patrols-a-Lot (she/her or they/them, mod).'), 'the posting list');
 });
 
 test('the rule\'s schema offers orders and patrols, both optional, and an order asks for no memory', () => {

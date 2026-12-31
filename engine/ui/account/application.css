@@ -199,8 +199,9 @@
   margin: 0.4em 0;
 }
 
-/* The board's radio labels answer a pointer as its links do (the glass's hover check reads every radio label in the glass's page). */
-.kb-app-sheet label:has(> input[type="radio"]:not(:disabled)):hover {
+/* The board's radio labels answer a pointer as its links do (the glass's hover check reads every radio label in the glass's page), and the pronoun picker's boxes with them. */
+.kb-app-sheet label:has(> input[type="radio"]:not(:disabled)):hover,
+.kb-app-sheet .kb-pronoun-opt:hover {
   text-decoration: underline;
 }
 
