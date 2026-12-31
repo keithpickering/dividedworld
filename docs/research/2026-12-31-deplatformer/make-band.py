@@ -32,6 +32,7 @@ def cut(name, midi=None, at=0.0, long=1.0, loop=None, out=0.05, hz=None):
     print(f'{name}: {len(y) / RATE:.2f} s {info}')
     return {'hz': round(f, 3) if f else None, 'loop': [s, e] if loop else None, 'pcm': base64.b64encode((y * 32767).round().astype('<i2').tobytes()).decode()}
 out = {
+    'doo1': cut('doosynth-1', 60, loop=(0.2, 0.12)), 'doo2': cut('doosung-3', 60, loop=(0.2, 0.12)), 'doo3': cut('doosynth-3', 48, loop=(0.25, 0.12)), 'doo4': cut('doosynth-4', 48, loop=(0.25, 0.12)),
     'trumpet': cut('trumpethi-3', 72, loop=(0.4, 0.2)), 'horn': cut('trumpet-3', 60, loop=(0.4, 0.2)), 'trombone': cut('trombone-2', 60, loop=(0.45, 0.2)), 'strings': cut('strings-2', 60, loop=(0.6, 0.6, 0.2)),
     'piano': cut('epiano-2', 60, long=1.4, out=0.5), 'bass': cut('bass-3', 36, long=1.1, out=0.2), 'bell': cut('glock-4', 96, long=1.0, out=0.4), 'timpani': cut('timpani-4', long=1.2, out=0.4, hz=110),
     'kick': cut('kickb-2', at=0.566, long=0.24), 'snare': cut('snareb-3', long=0.3, out=0.1), 'hat': cut('hatb-3', at=0.41, long=0.12), 'ride': cut('ride-3', long=0.8, out=0.4), 'open': cut('open-3', long=0.4, out=0.2),

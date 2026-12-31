@@ -1,7 +1,7 @@
 /*
  * Record, written 2026-12-31. The Deplatformer's music as notes, and nothing else: no audio here. Original tunes, written for this bench.
  * A bar is sixteen steps of swung sixteenths. A line is notes with their lengths in steps ("F5:2"), "-" for a rest and "|" between halves for the eye.
- * The tune's figure is a staircase: it climbs a step each bar, and gets to the top F only at the end of the second verse.
+ * The tune's figure is a staircase: it climbs a step every other bar, and gets to the top F only at the end of the second verse.
  */
 const PC = { C: 0, Db: 1, 'C#': 1, D: 2, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, Ab: 8, 'G#': 8, A: 9, Bb: 10, B: 11 };
 export const midi = (n) => { const m = /^([A-G][b#]?)(\d)$/.exec(n); return PC[m[1]] + 12 * (+m[2] + 1); };
@@ -9,27 +9,29 @@ const KIND = { '': [0, 4, 7], 6: [0, 4, 7, 9], 7: [0, 4, 7, 10], M7: [0, 4, 7, 1
 export const chord = (name) => { const m = /^([A-G][b#]?)(.*)$/.exec(name); return { root: PC[m[1]], tones: KIND[m[2]].map((i) => (PC[m[1]] + i) % 12) }; };
 export const line = (text) => { let at = 0; const out = []; for (const w of text.split(/\s+/)) { if (!w || w === '|') continue; const [n, l] = w.split(':'); if (n !== '-') out.push({ at, long: +l, note: midi(n) }); at += +l; } return { notes: out, steps: at }; };
 
+/* The lead is a short round "doo" in the middle of the keyboard: repeated notes, let go early, with holes left for the brass to answer in. */
 const VERSE = [
-  ['F6', 'C5:2 F5:1 A5:3 G5:2 | F5:1 G5:1 A5:2 C6:4'], ['D7', 'A5:3 F#5:3 D5:2 | -:2 F#5:1 A5:1 C6:2 A5:2'],
-  ['Gm7', 'D5:2 G5:1 Bb5:3 A5:2 | G5:1 A5:1 Bb5:2 D6:4'], ['C7', 'C6:3 Bb5:3 G5:2 | -:2 E5:1 G5:1 Bb5:2 G5:2'],
-  ['F6', 'F5:2 A5:1 C6:3 A5:2 | F5:1 A5:1 C6:2 D6:4'], ['F7 Bb', 'Eb6:3 C6:3 A5:2 | Bb5:2 D6:2 Bb5:2 F5:2'],
+  ['F6', 'C4:1 C4:1 F4:1 A4:2 A4:1 G4:2 | F4:1 G4:1 A4:2 C5:2 -:2'], ['D7', 'A4:1 A4:1 F#4:1 D4:3 -:2 | -:8', '8:1 11:1 12:3'],
+  ['Gm7', 'D4:1 D4:1 G4:1 Bb4:2 Bb4:1 A4:2 | G4:1 A4:1 Bb4:2 D5:2 -:2'], ['C7', 'C5:1 C5:1 Bb4:1 G4:3 -:2 | -:8', '8:1 11:1 12:3'],
+  ['F6', 'F4:1 F4:1 A4:1 C5:2 C5:1 A4:2 | F4:1 A4:1 C5:2 D5:2 -:2'], ['F7 Bb', 'Eb5:1 Eb5:1 C5:1 A4:2 A4:1 C5:2 | Bb4:2 D5:2 Bb4:2 F4:2'],
 ];
 export const SONG = {
   bpm: 104, swing: 0.64,
-  /* Each bar: its chords, then who plays what in it. */
+  /* Each bar: its chords, then who plays what in it. `sting` is where the brass stabs the chord. */
   bars: [
-    ...VERSE.map(([c, lead]) => ({ c, lead, part: 'a' })),
-    { c: 'Bbm6 F', lead: 'G5:2 Bb5:1 Db6:3 Bb5:2 | A5:3 F5:3 C5:2', part: 'a' }, { c: 'Gm7 C7', lead: 'D5:2 F5:1 Bb5:3 A5:2 | G5:4 -:4', bone: '-:8 | C4:1 -:1 D4:1 E4:3 G4:2', part: 'a', fill: 1 },
-    ...VERSE.map(([c, lead]) => ({ c, lead, part: 'b' })),
-    { c: 'Gm7 C7', lead: 'Bb5:2 D6:1 Bb5:3 G5:2 | E5:2 G5:1 C6:3 E6:2', part: 'b' }, { c: 'F6', lead: 'F6:6 -:2 | C6:1 -:1 A5:1 -:1 F5:2 -:2', part: 'b', fill: 2 },
-    { c: 'BbM7', bone: 'D4:3 F4:3 D4:2 | Bb3:2 C4:1 D4:5', part: 'c' }, { c: 'Bo7', bone: 'D4:3 F4:3 D4:2 | Ab4:2 F4:1 D4:5', part: 'c' },
-    { c: 'F6', bone: 'C4:2 F4:1 A4:3 G4:2 | F4:2 G4:1 A4:5', part: 'c' }, { c: 'D7', bone: 'F#4:3 A4:3 F#4:2 | C4:2 D4:1 F#4:5', part: 'c', fill: 1 },
-    { c: 'Gm7', bone: 'G4:2 Bb4:1 A4:3 G4:2 | D4:2 F4:1 G4:5', part: 'c' }, { c: 'C7', bone: 'E4:2 G4:1 Bb4:3 A4:2 | G4:2 E4:1 C4:5', part: 'c' },
-    { c: 'A7 Dm7', bone: 'C#4:3 E4:3 G4:2 | F4:2 A4:1 D5:5', part: 'c' }, { c: 'G7 C7', bone: 'B4:3 A4:3 G4:2 | C5:2 Bb4:2 G4:2 E4:2', part: 'c', fill: 2 },
+    ...VERSE.map(([c, lead, sting]) => ({ c, lead, sting, part: 'a' })),
+    { c: 'Bbm6 F', lead: 'G4:1 G4:1 Bb4:1 Db5:2 Db5:1 Bb4:2 | A4:1 A4:1 F4:1 F4:2 -:1 C4:2', part: 'a' }, { c: 'Gm7 C7', lead: 'D4:1 D4:1 F4:1 Bb4:2 Bb4:1 A4:2 | G4:2 -:6', sting: '11:1 12:1 14:2', part: 'a', fill: 1 },
+    ...VERSE.map(([c, lead, sting], i) => ({ c, lead, sting: sting ?? (i < 5 ? '14:2' : undefined), part: 'b' })),
+    { c: 'Gm7 C7', lead: 'Bb4:1 Bb4:1 D5:1 Bb4:2 Bb4:1 G4:2 | E4:1 E4:1 G4:1 C5:2 C5:1 E5:2', sting: '6:2 14:2', part: 'b' }, { c: 'F6', lead: 'F5:2 -:2 F5:2 -:2 | C5:1 -:1 A4:1 -:1 F4:2 -:2', sting: '0:3 6:1', part: 'b', fill: 2 },
+    /* The brass takes the tune. */
+    { c: 'BbM7', brass: 'D5:3 F5:3 D5:2 | Bb4:2 C5:1 D5:5', part: 'c' }, { c: 'Bo7', brass: 'D5:3 F5:3 D5:2 | Ab5:2 F5:1 D5:5', part: 'c' },
+    { c: 'F6', brass: 'C5:2 F5:1 A5:3 G5:2 | F5:2 G5:1 A5:5', part: 'c' }, { c: 'D7', brass: 'F#5:3 A5:3 F#5:2 | C5:2 D5:1 F#5:5', part: 'c', fill: 1 },
+    { c: 'Gm7', brass: 'G5:2 Bb5:1 A5:3 G5:2 | D5:2 F5:1 G5:5', part: 'c' }, { c: 'C7', brass: 'E5:2 G5:1 Bb5:3 A5:2 | G5:2 E5:1 C5:5', part: 'c' },
+    { c: 'A7 Dm7', brass: 'C#5:3 E5:3 G5:2 | F5:2 E5:1 F5:5', part: 'c' }, { c: 'G7 C7', brass: 'D5:3 F5:3 G5:2 | E5:2 Bb5:2 G5:2 E5:2', part: 'c', fill: 2 },
     { c: 'Dm7', keys: 'A5:1 -:1 F5:1 D5:1 F5:2 A5:2 | C6:3 A5:5', part: 'd' }, { c: 'G7', keys: 'B5:1 -:1 G5:1 D5:1 F5:2 G5:2 | B5:3 G5:5', part: 'd' },
     { c: 'Dm7', keys: 'A5:1 -:1 F5:1 D5:1 F5:2 A5:2 | D6:3 C6:5', part: 'd' }, { c: 'G7', keys: 'B5:2 A5:1 G5:3 F5:2 | D5:4 -:4', part: 'd', fill: 1 },
     { c: 'BbM7', keys: 'D6:2 C6:1 Bb5:3 A5:2 | F5:4 -:4', part: 'd' }, { c: 'Am7', keys: 'C6:2 A5:1 G5:3 E5:2 | C5:4 -:4', part: 'd' },
-    { c: 'Gm7', keys: 'Bb5:2 A5:1 G5:3 F5:2 | D5:2 F5:1 G5:5', part: 'd' }, { c: 'Csus C7', lead: 'C5:1 D5:1 E5:1 F5:1 G5:2 A5:2 | Bb5:2 C6:2 D6:2 E6:2', part: 'd', fill: 2 },
+    { c: 'Gm7', keys: 'Bb5:2 A5:1 G5:3 F5:2 | D5:2 F5:1 G5:5', part: 'd' }, { c: 'Csus C7', lead: 'C4:1 D4:1 E4:1 F4:1 G4:1 G4:1 A4:1 A4:1 | Bb4:1 Bb4:1 C5:1 C5:1 D5:1 D5:1 E5:2', part: 'd', fill: 2 },
   ],
 };
 
@@ -40,24 +42,27 @@ export function arrange(song = SONG) {
   song.bars.forEach((b, i) => {
     const names = b.c.split(' '), cs = names.map(chord), at = (step) => cs[names.length === 1 ? 0 : step < 8 ? 0 : 1], after = chord(song.bars[(i + 1) % song.bars.length].c.split(' ')[0]);
     if (b.lead) for (const n of line(b.lead).notes) {
-      put(i, 'trumpet', n.at, n.long, n.note, n.long === 1 ? 0.85 : 1);
-      /* The second trumpet joins for the second verse and the climb back, on the chord's note at least a third below. */
-      if (b.part !== 'a') { let h = n.note - 3; while (!at(n.at).tones.includes(h % 12)) h--; put(i, 'horn', n.at, n.long, h, 0.7); }
+      put(i, 'doo', n.at, n.long, n.note, n.long === 1 ? 0.9 : 1);
+      /* A second one joins for the second verse, on the chord's note at least a third below. */
+      if (b.part === 'b') { let h = n.note - 3; while (!at(n.at).tones.includes(h % 12)) h--; put(i, 'doo', n.at, n.long, h, 0.5); }
     }
-    if (b.bone) for (const n of line(b.bone).notes) { put(i, 'trombone', n.at, n.long, n.note, b.part === 'a' ? 0.8 : 1); if (b.part === 'c') put(i, 'horn', n.at, n.long, n.note, 0.35); }
+    /* Stings: the chord, close and in the middle, top trumpet to trombone. */
+    if (b.sting) for (const w of b.sting.split(' ')) { const [step, long] = w.split(':').map(Number), c = at(step), up = c.tones.map((pc) => near(pc, 62)).sort((x, y) => y - x), loud = long > 2 ? 0.9 : 0.75; put(i, 'trumpet', step, long, up[0], loud); put(i, 'trumpet', step, long, up[1], loud * 0.75); put(i, 'horn', step, long, up[2], loud * 0.85); put(i, 'trombone', step, long, near(c.root, 48), loud * 0.8); }
+    /* The bridge is the brass's: trumpet on top, the chord under it, and the trombone an octave down. */
+    if (b.brass) for (const n of line(b.brass).notes) { let h = n.note - 3; while (!at(n.at).tones.includes(h % 12)) h--; put(i, 'trumpet', n.at, n.long, n.note, 1); put(i, 'trumpet', n.at, n.long, h, 0.55); put(i, 'trombone', n.at, n.long, n.note - 12, 0.8); }
     if (b.keys) for (const n of line(b.keys).notes) { put(i, 'piano', n.at, n.long + 1, n.note, 1.25); put(i, 'bell', n.at, n.long, n.note + 12, 0.45); }
     /* Electric piano: the chord off the beat, without its root where there are notes to spare. */
     for (const [step, long, loud] of b.part === 'd' ? [[4, 2, 0.6], [12, 2, 0.6]] : [[3, 1, 0.6], [6, 2, 0.85], [11, 1, 0.6], [14, 2, 0.85]]) { const c = at(step), t = c.tones.length > 3 ? c.tones.slice(1) : c.tones; for (const pc of t) put(i, 'piano', step, long, near(pc, 56), loud); }
     /* Bass: root, a push into the fifth, and a half step into the next bar. */
-    cs.forEach((c, k) => { const o = k * 8, r = near(c.root, 31), f = near(c.tones[2], r - 6), full = cs.length === 1; put(i, 'bass', o, 2, r); put(i, 'bass', o + 3, 1, r, 0.75); put(i, 'bass', o + 6, 2, f, 0.9); if (full) { put(i, 'bass', 8, 2, r); put(i, 'bass', 11, 1, f, 0.75); put(i, 'bass', 12, 2, near(c.tones[1], r), 0.85); } });
+    cs.forEach((c, k) => { const o = k * 8, r = near(c.root, 31), f = near(c.tones[2], Math.max(29, r - 6)), full = cs.length === 1; put(i, 'bass', o, 2, r); put(i, 'bass', o + 3, 1, r, 0.75); put(i, 'bass', o + 6, 2, f, 0.9); if (full) { put(i, 'bass', 8, 2, r); put(i, 'bass', 11, 1, f, 0.75); put(i, 'bass', 12, 2, near(c.tones[1], r), 0.85); } });
     { const last = out.findLastIndex((n) => n.who === 'bass' && n.step === i * 16 + 14); if (last >= 0) out.splice(last, 1); const r = near(after.root, 31); put(i, 'bass', 14, 2, r - 1 < 29 ? r + 1 : r - 1, 0.9); }
     /* Strings: a held pair under the second verse and the bridge. */
     if (b.part === 'b' || b.part === 'd') cs.forEach((c, k) => { const o = cs.length === 1 ? 0 : k * 8, l = cs.length === 1 ? 16 : 8; for (const pc of [c.tones[1], c.tones[2]]) put(i, 'strings', o, l, near(pc, 60), b.part === 'd' ? 0.8 : 0.55); });
-    /* The trumpets answer the trombone. */
-    if (b.part === 'c' && b.fill !== 2) for (const [step, long] of [[12, 1], [14, 2]]) { const c = at(step); for (const pc of c.tones.slice(-2)) put(i, 'trumpet', step, long, near(pc, 69), 0.6); }
+    /* The doos keep time under the brass. */
+    if (b.part === 'c' && b.fill !== 2) for (const step of [2, 3, 10, 11]) put(i, 'doo', step, 1, near(at(step).tones[step % 8 === 2 ? 2 : 1], 60), 0.4);
     /* Drums, with the tower's own clock in the bridge. */
     const bridge = b.part === 'd', top = b.part === 'c' ? 'ride' : 'hat';
-    for (const s of [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15]) if (!(bridge && s % 4 === 3) && !(top === 'ride' && [2, 6, 10, 14].includes(s) && false)) put(i, s === 14 && i % 2 ? 'open' : top, s, 1, 0, s % 4 === 0 ? 1 : s % 4 === 2 ? 0.7 : 0.45);
+    for (const s of [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15]) if (!(bridge && s % 4 === 3)) put(i, s === 14 && i % 2 ? 'open' : top, s, 1, 0, s % 4 === 0 ? 1 : s % 4 === 2 ? 0.7 : 0.45);
     for (const s of bridge ? [0, 8] : [0, 3, 8, 11]) put(i, 'kick', s, 1, 0, s % 8 ? 0.7 : 1);
     const cutOff = b.fill === 2 ? 8 : b.fill === 1 ? 12 : 16; for (const [s, l] of [[4, 1], [12, 1], [7, 0.25], [9, 0.22]]) if (s < cutOff && !(bridge && l < 1)) put(i, 'snare', s, 1, 0, l);
     if (bridge) for (const s of [0, 4, 8, 12]) put(i, s % 8 ? 'tock' : 'tick', s, 1, 0, 0.9);
