@@ -1,5 +1,5 @@
 /**
- * Draws the forum intro post's still pictures: the section headings, the dividers, the buttons and the two portraits.
+ * Draws the forum intro post's still pictures: the section headings, the dividers, the buttons, the rating and the two portraits.
  *
  *   node docs/research/2026-12-27-intro-post/draw.mjs [--only <name>[,<name>]]
  *
@@ -51,6 +51,19 @@ body { background: transparent; --cyan: #19e3ff; --pale: #c9f8ff; --violet: #8c2
 .play .back { inset: -5px -10px 5px 10px; background: var(--cyan); }
 .play .front { inset: 0; background: var(--ground); }
 .play svg { position: absolute; left: 52px; top: 27px; height: 54px; fill: #fff; }
+
+/* A games rating's label, as a joke: the layout is the one everybody knows, and the letter, the words and the rater are the post's own. */
+.rating { background: #17131a; color: #fff; font: 800 34px/1 Barlow; text-transform: uppercase; }
+.rating::before { content: ''; position: absolute; inset: 3px; border: 2px solid #fff; }
+.rating > * { position: absolute; }
+.rating .top { top: 8px; font-size: 36px; letter-spacing: -.3px; }
+.rating .low { bottom: 11px; font-size: 21px; letter-spacing: .1px; }
+.rating .left { left: 14px; }
+.rating .right { right: 14px; }
+.rating .lower { text-transform: none; }
+.rating .letter { left: 14px; top: 44px; width: 134px; height: 138px; background: #fff; }
+.rating .letter svg { position: absolute; left: 9px; top: 10px; width: 116px; height: 118px; fill: #17131a; }
+.rating .says { left: 155px; right: 14px; top: 44px; height: 138px; padding: 0 13px; display: flex; align-items: center; background: #fff; color: #17131a; font-size: 29px; line-height: 1.02; text-transform: none; }
 
 /* FanGaME's picture in a frame of its own: courses of brick with a bolt at each corner, drawn here pixel by pixel. It is over the picture, whose corners are under the plates. */
 .frame canvas { position: absolute; z-index: 1; inset: 0; image-rendering: pixelated; }
@@ -107,6 +120,11 @@ const ART = {
     w: 360, h: 412, cls: 'photo',
     html: `<div style="position:absolute;left:24px;top:22px;width:310px"><div class="dw-polaroid"><div class="dw-polaroid-lift"></div><div class="dw-polaroid-paper"><div class="dw-polaroid-face"></div><div class="dw-polaroid-window"><img style="display:block;width:100%;height:100%" src="${data('polaroid/gabe-beach@3x.png', 'image/png')}"></div></div><span class="dw-polaroid-pin"></span></div></div>`,
   },
+  rating: {
+    w: 416, h: 220, cls: 'rating',
+    html: `<b class="top left">Mario</b><b class="top right">18+</b><div class="letter"><svg viewBox="0 0 116 118"><path transform="rotate(-13 58 59)" d="M8 12 H42 L58 62 L74 12 H108 V106 H79 V52 L65 100 H51 L37 52 V106 H8 Z"/></svg></div>
+      <div class="says"><span>would be disappointed if you played this under 18</span></div><b class="low left"><span class="lower">FanGaME</span> content rating</b><b class="low right lower">dw.gripe</b>`,
+  },
   fangame: { w: 320, h: 320, cls: 'frame', html: `<canvas style="width:320px;height:320px"></canvas><img src="${data('avatars/fangame-square.webp', 'image/webp')}">`, draw: DRAW_FRAME },
   /* The video's still: a frame of the teaser the owner chose, with a play button at its middle, where a video has one. */
   video: {
@@ -125,7 +143,7 @@ for (const name of names) {
   const vars = Object.entries(a.vars ?? {}).map(([k, v]) => `${k}:${v}`).join(';');
   await page.setContent(`<style>${CSS}</style><div id="it" class="${a.cls}" style="width:${a.w}px;height:${a.h}px;${vars};--size:${a.size ?? '34px'}">${a.html}</div>`);
   if (a.draw) await page.evaluate(a.draw);
-  await page.evaluate(() => Promise.all([document.fonts.load('34px Anton'), ...[...document.images].map((i) => i.decode())]));
+  await page.evaluate(() => Promise.all([document.fonts.load('34px Anton'), document.fonts.load('800 34px Barlow'), ...[...document.images].map((i) => i.decode())]));
   const big = `${OUT}/${name}@2x.png`, fits = await page.evaluate(() => { const r = document.querySelector('#it').getBoundingClientRect(), w = document.querySelector('.words'); if (!w) return true; const g = document.createRange(); g.selectNodeContents(w); const t = g.getBoundingClientRect(); return t.left >= r.left + 10 && t.right <= r.right - 10; });
   if (!fits) throw new Error(`${name}: its words do not fit it`);
   await page.locator('#it').screenshot({ path: big, omitBackground: true });

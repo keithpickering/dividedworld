@@ -8,7 +8,7 @@ are the owner's, with the changes below proposed to them.
 - `post.bbcode`: the post, ready to paste. It uses `[center]`, `[img]`, `[url]` and `[i]` alone, so any old board reads it.
   The video is the teaser, https://youtu.be/L_Ft7clXlAQ, and the Effects Deck is https://youtu.be/0FWXDekkbKY.
 - `logo.mjs`: films the logo, the Effects Deck's end card with its six themes opening one over another, slowly and in a loop.
-- `draw.mjs`: draws the headings, divider, buttons, portraits and the video's still.
+- `draw.mjs`: draws the headings, divider, buttons, rating, portraits and the video's still.
 - `gifs.mjs`: cuts the GIFs from takes of the site.
 - `preview.mjs`: draws the post as a forum would, light and dark, as one file.
 
@@ -52,6 +52,8 @@ to a character for a while; patrols, changing rules and the warn bar; talking a 
 The rant about Mario fangames that ends the post was GPT-2's own output in the draft. The owner wrote the one that stands
 there now, on 2026-12-31. Each word tips FanGaME into another memory: a keyboard is a phone's 12 keys, "when pressed" is an
 automated queue, and "booth" is Abraham Lincoln's assassination.
+
+The content rating under the buttons is the owner's idea, added on 2026-12-31: a game's rating label whose MATURE is MARIO.
 
 ## What the links need first
 
