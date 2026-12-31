@@ -12,26 +12,30 @@
   padding-bottom: var(--kb-glass-space-l);
 }
 
-.kb-app-fine {
-  padding-top: var(--kb-glass-space-l);
+.kb-app .kb-app-fine .kb-acct-ack {
+  margin-top: 0;
 }
 
 .kb-app .kb-acct-refusal {
   margin-top: var(--kb-glass-space-l);
 }
 
-/* The sheet is set in the glass on its own page: the seam's pale edge and a little glow, and it never grows past the column it stands in. */
+/* The sheet is set in the glass on its own page: the seam's pale edge, and it never grows past the column it stands in. */
 .kb-app-paper {
   box-sizing: border-box;
   max-width: 900px;
   margin-top: var(--kb-glass-space-xl);
-  border: 1px solid var(--kb-glass-pale);
-  box-shadow: 0 0 0 1px var(--kb-glass-neon), 0 0 18px var(--kb-glass-neon);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-pale);
 }
 
 /* The dialog is the Turn's frame at the width of a placement. */
 .kb-app-dialog {
   width: min(100%, 980px);
+}
+
+/* Three wide cards and a peek: their words take fewer lines, so the button under them stands higher. */
+.kb-app-dialog .kb-class-cards {
+  --kb-class-card-width: 246px;
 }
 
 .kb-app-dialog-body {
@@ -72,7 +76,8 @@
 
 .kb-app-logo-sub {
   font: bold var(--kb-size-small) var(--kb-font-mono);
-  color: var(--kb-muted);
+  /* The logo's own color: it stands on the banner, where a theme's muted text is not read. */
+  color: var(--kb-logo-fg);
 }
 
 .kb-app-table {
@@ -108,8 +113,15 @@
 }
 
 .kb-app-options label {
-  display: block;
-  margin: 0.15em 0;
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+  padding: 0.15em 0;
+}
+
+.kb-app-options input {
+  flex: none;
+  margin: 0;
 }
 
 .kb-app-waiver {
@@ -178,6 +190,10 @@
   .kb-app-table :is(tbody, tr, td, th) {
     display: block;
     width: auto;
+  }
+
+  .kb-app-table td.kb-app-q {
+    padding-bottom: 0;
   }
 
   .kb-app-sheet .kb-input {

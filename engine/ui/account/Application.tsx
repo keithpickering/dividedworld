@@ -337,7 +337,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
                   <label key={i}>
                     <input type="radio" name={id} checked={picks[q.key] === i} data-kb-field={i === 0 ? field : undefined}
                       onChange={() => { settle(field); settle('class'); setPicks((p) => ({ ...p, [q.key]: i })); }} />
-                    {' '}{String.fromCharCode(65 + i)}) {o.label}
+                    <span>{String.fromCharCode(65 + i)}) {o.label}</span>
                   </label>
                 ))}
               </div>

@@ -753,6 +753,11 @@
   margin-right: var(--kb-glass-space-l);
 }
 
+/* A tag beside a radio (Placed; Now has none) wraps under the name rather than run into it. */
+label.kb-class-card .kb-class-title:has(> .kb-class-now) {
+  padding-right: var(--kb-glass-space-l);
+}
+
 /* Past 100% text a class's name grows toward the card's radio, top right: it keeps clear of it, and breaks rather than run past the card. */
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-title {
   padding-right: var(--kb-glass-space-l);
