@@ -8,7 +8,8 @@ import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { testGlass } from '../test-world.tsx';
 import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
-import { AlertIcon, SHAPES } from './AlertIcon.tsx';
+import { AlertIcon } from './AlertIcon.tsx';
+import { ALERT_GLYPHS } from './icons.ts';
 import { Toasts, type Notice } from './Toasts.tsx';
 import { TOAST_DEFAULTS, toastsOn } from './toast-kinds.ts';
 import { announceToastChoice } from './toast-choice.ts';
@@ -279,6 +280,18 @@ describe('the column', () => {
     expect(toasts()).toHaveLength(1);
     await act(async () => { b.heard.reach?.onNews?.({ kind: 'seasonNews', sub: 'tally', act: 't1', at: NOW }); });
     expect(toasts()).toHaveLength(1);
+  });
+});
+
+describe('season news', () => {
+  test('new Turns, announced as a tally with no count, toast in the words of their Alerts row (#2973)', async () => {
+    const b = backend();
+    mount(b, { toastDefaults: ['seasonNews'] });
+    await act(async () => { b.heard.reach?.onNews?.({ kind: 'seasonNews', sub: 'tally', act: 't1', at: NOW }); });
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()[0]).toHaveTextContent('New Turns are in');
+    expect(toasts()[0]).not.toHaveTextContent(/debut|Turned/u);
+    expect(within(toasts()[0]!).getByRole('link', { name: 'Read it on the Season page' })).toHaveAttribute('href', '/season?tab=news');
   });
 });
 
@@ -881,9 +894,10 @@ describe('the page\'s own notices', () => {
     await send(b, quote('1'));
     expect(toasts().map((t) => t.getAttribute('data-kb-kind'))).toEqual(['quote', ...outcomes]);
     const icons = toasts().map((t) => t.querySelector('.kb-toast-ico')!);
-    expect(icons.every((i) => i.getAttribute('aria-hidden') === 'true' && i.getAttribute('stroke') === 'currentColor')).toBe(true);
+    expect(icons.every((i) => i.getAttribute('aria-hidden') === 'true' && i.getAttribute('fill') === 'currentColor')).toBe(true);
     const drawn = (of: Element) => of.innerHTML;
-    const alerts = Object.keys(SHAPES).map((kind) => drawn(render(<AlertIcon kind={kind as Alert['kind']} />).container.querySelector('svg')!));
+    const notices = ['check-circle', 'x-circle', 'question'];
+    const alerts = ALERT_GLYPHS.filter((g) => !notices.includes(g)).map((glyph) => drawn(render(<AlertIcon look={{ ink: 'neon', glyph }} />, { wrapper: ({ children }) => <KayfaProvider value={kayfa(b)}>{children}</KayfaProvider> }).container.querySelector('svg')!));
     const own = icons.slice(1).map(drawn);
     expect(alerts).toContain(drawn(icons[0]!));
     expect(own.filter((o) => o === '' || alerts.includes(o))).toEqual([]);

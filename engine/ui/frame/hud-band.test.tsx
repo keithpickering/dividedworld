@@ -22,7 +22,7 @@ const mine = (id: string, name: string): MyCharacter => ({
 function setup() {
   const api = {
     now: () => Date.now(),
-    session: async () => ({ signedIn: true, account: 'acc' }),
+    session: async () => ({ signedIn: true, account: 'acc', bar: null, conductAccepted: true }),
     onSession: () => () => {},
     myCharacters: async () => [mine('a', 'Pipewrench')],
     wallet: async () => ({ balance: 240, cap: 600 }),

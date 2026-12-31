@@ -274,7 +274,8 @@ describe('the News tab', () => {
     show(w.fake);
     await screen.findByRole('heading', { level: 3, name: /results/iu });
     expect(screen.getByText(/The Boss this season is Mister Spreadsheet\./u)).toBeInTheDocument();
-    expect(screen.getByText(/Everything here is public/u)).toBeInTheDocument();
+    /* What the server lands as news and nothing more: a debut and a daily settlement make none (#2962). */
+    expect(screen.getByText(/ Everything here is public: final results, Turns, and the Boss coming and going\.$/u)).toBeInTheDocument();
   });
 
   test('the results show the top three with their standings and what their players made public of their classes, and a link to all', async () => {
@@ -476,7 +477,7 @@ describe('the News tab', () => {
     const me = fake.seed.account('me');
     fake.signInAs(me);
     show(fake as never);
-    expect(await screen.findByText(/Nothing yet\./u)).toBeInTheDocument();
+    expect(await screen.findByText('Nothing yet. A Turn, a new Boss or a season\'s final results put news here.')).toBeInTheDocument();
   });
 
   test('an announcements landing is one item that lists its names, as a tally did', async () => {

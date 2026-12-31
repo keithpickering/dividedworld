@@ -457,12 +457,6 @@
   margin-bottom: 1em;
 }
 
-/* The case's own room above and below, which the admin Trophies page's stylesheet once gave it by sharing the class (the shifts of board 03 were measured with it). The admin page is `kb-trophies-page` now. */
-.kb-trophies {
-  padding-top: 32px;
-  padding-bottom: 40px;
-}
-
 .kb-table.kb-trophies td.kb-trophy-badge {
   /* As wide as the largest badge, a belt's box (two boxes of 16 sprite pixels at the scale), whatever badges the case
      holds: the name column's `width: 100%` takes every free pixel, so a width alone gives this column only its widest
@@ -484,6 +478,12 @@
 
 .kb-trophies .kb-trophy-belt {
   max-width: calc(32px * var(--kb-trophy-scale));
+}
+
+/* A belt's past reign: its picture is faded and gray. Only a picture: a belt with no art is its name in words, which stay at full strength. */
+.kb-trophies tr[data-kb-past] img.kb-trophy {
+  opacity: 0.45;
+  filter: grayscale(1);
 }
 
 .kb-trophy-name {

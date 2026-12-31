@@ -13,7 +13,7 @@ export const onboarding: OnboardingUi = Object.freeze({
   tips: Object.freeze({
     'tour-plate': {
       title: 'This is your mask',
-      line: 'It\'s the character you\'re posting as. The tag beside the name is the class, which no other player can see unless you make it public. Swap masks here, or press the picture to see all of yours.',
+      line: 'It\'s the character you\'re posting as. Its class is a secret no other player can see, unless you make it public. Swap masks here, or open the menu to see all of yours.',
     },
     'tour-orbs': {
       title: 'These are your orbs',
@@ -44,11 +44,13 @@ export const onboarding: OnboardingUi = Object.freeze({
   letter: [
     '## Hi, I\'m Gabe.',
     '',
+    '<!-- kayfabb:aside gabe-beach -->',
+    '',
     'You might know me as the creator of some of your favorite games, such as "Half-Life 1½". But I don\'t do that anymore: now, I live on a boat, and I make forums.',
     '',
     'I\'m so glad you decided to sign up for Divided World. Everyone else here is super lame, but you actually seem really cool.',
     '',
-    'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to make your first character.',
+    'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to post.',
     '',
     'Have fun,\\',
     'Gabe',

@@ -89,7 +89,8 @@ function weekOf(at: number): number {
 
 const WEEK = 7 * 86_400_000;
 
-export function standIn(o: { situation: Situation; facts: BoardFacts; instance: Instance; boss?: string }): StandIn {
+/** `heldBack` is the kinds the Boss's arc holds back, which a saved meeting does not say; left out, none. */
+export function standIn(o: { situation: Situation; facts: BoardFacts; instance: Instance; boss?: string; heldBack?: readonly string[] }): StandIn {
   const { situation: s, facts, instance } = o;
   const boss = o.boss ?? s.boss;
   const { offices, orders } = seated(s, boss);
@@ -112,7 +113,7 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
   const context = () => ({
     season: s.season,
     boss,
-    arc: { beats: [], heldBack: [] },
+    arc: { beats: [], heldBack: o.heldBack ?? [] },
     plot: { last: null, initiatives: [] },
     leadIns: [],
     handoffFacts: null,
@@ -192,7 +193,7 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
 const noFeed = (async () => new Response('', { status: 200 })) as unknown as typeof fetch;
 
 /** No deadline is set here: `handler.ts` sets one on the models it builds, so a held meeting has only what its models have. */
-export async function playMeeting(o: { situation: Situation; facts: BoardFacts; instance: Instance; models: Models; boss?: string }): Promise<HeldMeeting> {
+export async function playMeeting(o: { situation: Situation; facts: BoardFacts; instance: Instance; models: Models; boss?: string; heldBack?: readonly string[] }): Promise<HeldMeeting> {
   const stand = standIn(o);
   const held = (status: string, error: string | null): HeldMeeting => {
     const closed = stand.closed();

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseError, TransportError, UnreadableAnswer, postgrest, sessionRefused } from './rpc.ts';
+import { DatabaseError, TransportError, UnreadableAnswer, postgrest, said, sessionRefused } from './rpc.ts';
 
 type Call = { url: string; init: RequestInit };
 /** A fetch that answers from a script, one answer per call, and records the calls. */
@@ -167,4 +167,27 @@ test('a database error says whether an earlier try of the same call may have run
     const db = postgrest({ url: 'https://p.example', key: 'k', fetch: scripted(new Response('<html>', { status })).fetch, sleep: noWait });
     await assert.rejects(db.rpc('f', {}), { code: '', status, message }, String(status));
   }
+});
+
+test('what a record says of a database error names the function and its reason, and never its details, which can carry a row\'s values', async () => {
+  const SENTINEL = 'SECRET-ROW-VALUE-7731';
+  const thrown = async (body: unknown): Promise<unknown> => {
+    const { fetch } = scripted(json(409, body));
+    try { await postgrest({ url: 'https://p.example', key: 'k', fetch, sleep: noWait }).rpc('write_row', {}); } catch (e) { return e; }
+    throw new Error('the call was not refused');
+  };
+  const e = await thrown({ code: '23505', message: 'duplicate key value violates unique constraint "k"', details: `Key (owner)=(${SENTINEL}) already exists.` });
+  assert.ok((e as Error).message.includes(SENTINEL), 'the error itself carries the details');
+  assert.equal(said(e), 'write_row: duplicate key value violates unique constraint "k"');
+  // A reason that also stands earlier in the message, one the message does not hold, and one that says nothing.
+  assert.equal(said(new DatabaseError(`busy: busy (${SENTINEL})`, '55P03', 500, 'busy')), 'busy');
+  assert.equal(said(new DatabaseError(`f: ${SENTINEL}`, '55P03', 500, 'the row is locked')), 'the row is locked');
+  assert.ok(!said(new DatabaseError(`f:  (${SENTINEL})`, '', 500, '')).includes(SENTINEL));
+});
+
+test('what a record says of any other error is its message, or the thing thrown, at most 500 characters', () => {
+  assert.equal(said(new TransportError('f: no answer after 4 attempt(s)')), 'f: no answer after 4 attempt(s)');
+  assert.equal(said('a string'), 'a string');
+  assert.equal(said(new Error('x'.repeat(600))), 'x'.repeat(500));
+  assert.equal(said(new DatabaseError(`f: ${'y'.repeat(600)}`, '', 500)), `f: ${'y'.repeat(497)}`);
 });

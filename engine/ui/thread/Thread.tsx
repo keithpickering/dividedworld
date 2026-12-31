@@ -78,16 +78,14 @@ import { postLandings } from './post-landing.ts';
 import { useStamp } from './use-stamp.ts';
 import './thread.css';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { askAgain, type Asking, GAP_FILL_MS, GAP_RETRY_MAX_MS } from './ask-again.ts';
 
 /** The casters of the cards in these rewinds' pictures: people the screen must know by name, though no page may hold their play. */
 const picturedBy = (rewinds: readonly Rewind[]): (Id | null)[] => rewinds.flatMap((r) => r.picture?.layers.map((l) => l.act.character) ?? []);
 
 /** How long a reader's position settles before it is sent. */
 export const READ_DEBOUNCE_MS = 400;
-/** How long a live Act waits for the one before it before the gap is read from the server. */
-export const GAP_FILL_MS = 1500;
-/** The longest wait between two tries at reading a gap that will not fill. */
-export const GAP_RETRY_MAX_MS = 30_000;
+export { GAP_FILL_MS, GAP_RETRY_MAX_MS };
 /** The announcer keeps the last few lines; a screen reader hears what is added. */
 const ANNOUNCED = 4;
 
@@ -1038,11 +1036,19 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       from = next;
     }
   };
+  /* The names' reads, until the screen no longer wants them: a join asks again for those left unread, and nothing of one answered. */
+  const namesAsked = useRef(new Set<Asking>());
+  const askNames = useCallback((ask: () => Promise<boolean>, onLeft?: () => void) => {
+    const asking = askAgain(ask, 0, onLeft);
+    namesAsked.current.add(asking);
+    return () => { asking.stop(); namesAsked.current.delete(asking); };
+  }, []);
   const joinedAt = useCallback((which: 'thread' | 'reach') => {
     joined.current[which] = true;
     if (!joined.current.thread || !joined.current.reach || !mounted.current) return;
     joins.current++;
     askCatchUp.current();
+    for (const asking of namesAsked.current) asking.again();
   }, []);
   askCatchUp.current = () => {
     if (!mounted.current) return;
@@ -1284,23 +1290,19 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     }
     dispatch({ type: 'fill', acts });
   }, [P, readPage]);
+  const gapAsked = useRef<Asking | null>(null);
   useEffect(() => {
     if (gapStart === null) { setGapWaited(null); return; }
-    let live = true;
-    let tries = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const attempt = () => {
+    /* One that came back short is asked again; leaving or filling the gap ends it. One the server refuses is left (`askAgain`): the bar still offers the held posts, and pressing it, the next join, or a new post past the gap (below) reads the gap. */
+    const asking = askAgain(() => {
       setGapWaited(gapStart);
-      /* Whether it failed or came back short, ask again later and less often; leaving or filling the gap ends it. */
-      readGap(gapStart).catch(() => { /* asked again below */ }).finally(() => {
-        if (!live) return;
-        tries += 1;
-        timer = setTimeout(attempt, Math.min(GAP_FILL_MS * 2 ** (tries - 1), GAP_RETRY_MAX_MS));
-      });
-    };
-    timer = setTimeout(attempt, GAP_FILL_MS);
-    return () => { live = false; clearTimeout(timer); };
+      return readGap(gapStart).then(() => false);
+    }, GAP_FILL_MS);
+    gapAsked.current = asking;
+    return () => { asking.stop(); gapAsked.current = null; };
   }, [gapStart, readGap]);
+  /* Another post held past a gap that was left asks for it once more (so does one taken out of the held, which costs one paced read). */
+  useEffect(() => { gapAsked.current?.once(); }, [feed.held.size]);
 
   /* ---------------------------------------------------------------- derived things ---- */
   const index = useCallback((id: Id): Located | undefined => {
@@ -1329,30 +1331,27 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   /* What the bands draw from: the moves held, as a map made again when one moves. Made after the first page is absorbed (the reducer's initializer), so the first frame holds the moves it carried. */
   const moves = useMemo<ReadonlyMap<Id, MoveNow>>(() => new Map(movesHeld.current), [moveTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const holdsMoves = moves.size > 0;
-  /* A read that failed is asked again after a pause, until the names are read: a sentence names its boards by them. */
-  const [namesTry, setNamesTry] = useState(0);
+  /* A sentence names its boards by these; left unread (`askAgain`), it says "a board". */
   useEffect(() => {
     if (!holdsMoves) return;
     let live = true;
-    let again: ReturnType<typeof setTimeout> | undefined;
-    void api.boardNames().then((names) => { if (live) setBoardNames(names); }, () => { if (live) again = setTimeout(() => setNamesTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** namesTry, GAP_RETRY_MAX_MS)); /* as a gap's fill backs off */ });
-    return () => { live = false; clearTimeout(again); };
-  }, [api, holdsMoves, namesTry]);
-  /* The debuted staff's names, which a nomination's sentence names its nominee by: read once, when the screen first holds a nomination, and asked again as the boards' names are. */
+    const stop = askNames(() => api.boardNames().then((names) => { if (live) setBoardNames(names); return true; }));
+    return () => { live = false; stop(); };
+  }, [api, holdsMoves, askNames]);
+  /* The debuted staff's names, which a nomination's sentence names its nominee by: read once, when the screen first holds a nomination, and asked again as the boards' names are. Left unread, the sentence names no one (`staffUnread`), and goes on doing so while a join asks again. */
   const holdsNomination = [...moves.values()].some((m) => m.kind === 'nameSuccessor');
   const [staffNames, setStaffNames] = useState<ThreadContext['staffNames']>(undefined);
-  const [staffTry, setStaffTry] = useState(0);
+  const [staffUnread, setStaffUnread] = useState(false);
   useEffect(() => {
     if (!holdsNomination) return;
     let live = true;
-    let again: ReturnType<typeof setTimeout> | undefined;
-    void api.staffNames().then((names) => { if (live) setStaffNames(names); }, () => { if (live) again = setTimeout(() => setStaffTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** staffTry, GAP_RETRY_MAX_MS)); });
-    return () => { live = false; clearTimeout(again); };
-  }, [api, holdsNomination, staffTry]);
+    const stop = askNames(() => api.staffNames().then((names) => { if (live) setStaffNames(names); return true; }), () => setStaffUnread(true));
+    return () => { live = false; stop(); };
+  }, [api, holdsNomination, askNames]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, seen: seenByPost, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, catchUp, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, seenByPost, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, catchUp, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, seen: seenByPost, visits, answered, authorOf, veiled, moves, boardNames, staffNames, staffUnread, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, seenByPost, visits, answered, authorOf, veiled, moves, boardNames, staffNames, staffUnread, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
   /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */

@@ -800,7 +800,7 @@
 :where(:root[data-kb-layout='phone']) :is(.kb-glass-dialog, .kb-glass-dialog-scroll) > .kb-glass-dialog-bar:has(> .kb-glass-dialog-titles) > .kb-glass-dialog-close { grid-column: 2; grid-row: 1 / span 2; z-index: 2; }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-kicker { font-size: var(--kb-glass-type-label-size); letter-spacing: var(--kb-glass-tracking-wide); }
 
-/* An overlay opened by an anchor (Overlay.tsx places it): out of the middle of the window, at the anchor on the Main board's layout, a sheet on the HUD on the Phone board's. */
+/* An overlay opened by an anchor (Overlay.tsx places it): out of the middle of the window, at the anchor where the window has the room, else a sheet on the HUD, or over it where the room above it is too short. */
 .kb-glass-overlay[data-kb-anchored] {
   display: block;
   padding: 0;
@@ -831,6 +831,12 @@
   max-width: calc(100vw - 8px);
   background: none;
   pointer-events: none;
+}
+
+/* A float's sheet starts past a HUD that stands at the side, and ends where a keyboard begins: margins, since Float.tsx writes its edges. */
+:where(:root[data-kb-hud='side'][data-kb-float='sheet']) .kb-float {
+  margin-left: var(--kb-hud-side, 0px);
+  margin-bottom: var(--kb-room-foot, 0px);
 }
 
 /* The float's box is a frame and never scrolls (Frame.tsx): what it holds scrolls inside it (the Lens's body), so the face and edge stand still. */

@@ -1,6 +1,7 @@
 /** Tune It Out's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import tuneItOutCanvas from './art.webp?url';
 import tuneItOutCanvas324 from './art-324.webp?url';
 import tuneItOutCanvas648 from './art-648.webp?url';
@@ -11,8 +12,8 @@ import tuneItOutArt from './art.json';
  * The set and the card's effect load the first time a post wears the card, so the board's first script holds neither; the engine's effect slot draws the effect inside a Suspense
  * whose fallback is the post's words (engine/ui/cards/Effects.tsx), and the cover the engine mounts over a thread's row loads the same way.
  */
-const TuneItOutEffect = lazy(() => import('../../tune-it-out/Effect.tsx').then((m) => ({ default: m.TuneItOutEffect })));
-const TuneItOutCover = lazy(() => import('../../tune-it-out/Cover.tsx').then((m) => ({ default: m.TuneItOutCover })));
+const TuneItOutEffect = lazy(() => loadTwice(() => import('../../tune-it-out/Effect.tsx').then((m) => ({ default: m.TuneItOutEffect }))));
+const TuneItOutCover = lazy(() => loadTwice(() => import('../../tune-it-out/Cover.tsx').then((m) => ({ default: m.TuneItOutCover }))));
 
 /*
  * Tune It Out (docs/plans/2026-11-27-season-two-cards-design.md, section 4): Salty's pink. A post's row is an old TV tuned to static, and each reader turns two dials to find the

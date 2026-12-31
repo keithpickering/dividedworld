@@ -50,3 +50,8 @@
 .kb-conduct-text blockquote p:first-child {
   margin-top: 0;
 }
+
+/* The check ends the page's words, so it holds a step of room over the buttons, as Register's last check does (account.css, .kb-door .kb-button-row). */
+.kb-conduct .kb-acct-ack {
+  margin-bottom: var(--kb-glass-space-l);
+}

@@ -11,7 +11,10 @@
  * has the room its popover needs (`sheetBelow`, its width with the phone's gutters) it stands below
  * the anchor, its left edge at the anchor's, or above it where below would run under the HUD, kept
  * inside the window (place.ts); in a narrower window it is a sheet the width of the window, standing
- * on the HUD's top edge. The room is the popover's own, not the HUD's switch between the boards'
+ * on the HUD's top edge. A window can be wide and short (a phone on its side, a large text size): where the popover
+ * would be cut too short to show one whole row of what it holds (SHORT), it is the sheet there too, and where the room
+ * above the HUD is as short for the sheet, the sheet stands on the window's foot, over the HUD, which is dimmed and inert
+ * under every overlay (#2689). The room is the popover's own, not the HUD's switch between the boards'
  * layouts: the React board draws the popover in a 900px window, below that switch. It is placed as it
  * opens, and again, at most once a frame, when the window resizes, the page under it scrolls, its own
  * content changes size, or it has just changed from popover to sheet or back (what it holds is laid
@@ -33,6 +36,7 @@ import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfa } from '../context.tsx';
 import { useModalLayer } from '../modal.tsx';
+import { GlassWaits } from '../wait.ts';
 import type { GlassSurface } from '../types.ts';
 import { onHudInset } from '../frame/hud-inset.ts';
 import { hudTopOf, placePopover } from './place.ts';
@@ -44,6 +48,7 @@ import { useDialogCues } from './useDialogCues.ts';
 import { useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
+import './wait.css';
 
 export interface OverlayProps {
   readonly title: ReactNode;
@@ -83,7 +88,7 @@ export interface OverlayProps {
   readonly onOver?: ((el: HTMLElement | null) => void) | undefined;
   /** The part of the page the overlay opens by, as a popover; with none it stands in the middle of the window. */
   readonly anchor?: RefObject<HTMLElement | null>;
-  /** With an anchor: the window's width, in px, below which the overlay is a sheet above the HUD rather than a popover. */
+  /** With an anchor: the window's width, in px, below which the overlay is a sheet above the HUD rather than a popover. A window too short for the popover makes it one at any width. */
   readonly sheetBelow?: number;
   /** With an anchor: told where the overlay was placed, each time it is. */
   readonly onPlace?: (place: Placed) => void;
@@ -123,6 +128,31 @@ const MARGIN = 4;
 /** The least a foot leaves to scroll, between the stuck title row and the fade: about a row of the picker's tiles (58px and their gap). */
 const FOOT_ROOM = 64;
 
+/** The least an anchored overlay keeps under its title row: one whole reaction (58px) and the fade at the foot where no hints stand (36px, shell.css's `--kb-dialog-foot`). */
+const SHORT = 94;
+
+/**
+ * Whether `box`, as placed and capped, is cut and leaves less than SHORT under its title row: one that shows all it holds is never short, however little that is. Measured with the foot given way, so hints that come or go never change where the box stands, and
+ * from the title row as it is laid out now, never from `--kb-dialog-bar-stuck`, which is written a moment after a placing and may still tell of the last one.
+ * jsdom lays nothing out, so a title row of no height is never short.
+ */
+function short(box: HTMLElement): boolean {
+  const part = box.querySelector<HTMLElement>(`:scope > .${FRAME_SCROLL}`);
+  const bar = part?.querySelector<HTMLElement>(':scope > .kb-glass-dialog-bar');
+  if (!part || !bar || bar.offsetHeight === 0) return false;
+  box.setAttribute('data-kb-foot', 'yield');
+  const left = part.clientHeight - (parseFloat(getComputedStyle(bar).top) || 0) - bar.offsetHeight;
+  const cut = part.scrollHeight > part.clientHeight;
+  box.removeAttribute('data-kb-foot');
+  return cut && left < SHORT;
+}
+
+/** Stands `box` as a sheet on `foot` (a height in the window), with the window's room above it. */
+function sheetOn(box: HTMLElement, foot: number, viewportHeight: number): void {
+  box.style.bottom = `${Math.max(0, viewportHeight - foot)}px`;
+  box.style.maxHeight = `${Math.max(0, foot - MARGIN)}px`;
+}
+
 /** Takes the foot's room back where `box`, as placed, leaves too little to scroll (the module comment). jsdom lays nothing out, so a box of no height is left alone. */
 function yieldFoot(box: HTMLElement): void {
   const part = box.querySelector<HTMLElement>(`:scope > .${FRAME_SCROLL}`);
@@ -132,18 +162,24 @@ function yieldFoot(box: HTMLElement): void {
   if (part.clientHeight - (parseFloat(s.scrollPaddingTop) || 0) - (parseFloat(s.scrollPaddingBottom) || 0) < FOOT_ROOM) box.setAttribute('data-kb-foot', 'yield');
 }
 
+/** What a placement writes on the box. */
+const PLACED = ['top', 'left', 'bottom', 'maxHeight', 'maxWidth'] as const;
+
 /** Places `box` by `anchor`, as the module comment says, measured from its unplaced state; returns the side it took. */
 function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Placed {
-  for (const k of ['top', 'left', 'bottom', 'maxHeight', 'maxWidth'] as const) box.style[k] = '';
+  for (const k of PLACED) box.style[k] = '';
   box.removeAttribute('data-kb-place');
   box.removeAttribute('data-kb-foot');
   const viewport = { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight };
   const hudTop = hudTopOf(viewport.height);
-  if (viewport.width < sheetBelow) {
-    box.style.bottom = `${Math.max(0, viewport.height - hudTop)}px`;
-    box.style.maxHeight = `${Math.max(0, hudTop - MARGIN)}px`;
+  const sheet = (): Placed => {
+    for (const k of PLACED) box.style[k] = '';
+    box.setAttribute('data-kb-place', 'sheet');
+    sheetOn(box, hudTop, viewport.height);
+    if (short(box)) sheetOn(box, viewport.height, viewport.height);
     return 'sheet';
-  }
+  };
+  if (viewport.width < sheetBelow) return sheet();
   const a = anchor.getBoundingClientRect();
   /* Its size is its layout size, which no transform changes: the entrance (Motion runs it as an animation, which a style set here cannot undo) scales the box's rect for as long as it plays, and a width read from the rect would leave the box that far past the window's edge for good, since nothing places it again when the animation ends. */
   const width = box.offsetWidth;
@@ -156,8 +192,10 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   box.style.top = `${p.top}px`;
   box.style.left = `${p.left + a.left}px`;
   box.style.maxWidth = `${p.maxWidth}px`;
-  if (p.maxHeight !== null) box.style.maxHeight = `${p.maxHeight}px`;
-  return p.side;
+  box.setAttribute('data-kb-place', p.side);
+  if (p.maxHeight === null) return p.side;
+  box.style.maxHeight = `${p.maxHeight}px`;
+  return short(box) ? sheet() : p.side;
 }
 
 export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, foot, aside, closeAt = 'bar', smoke, focusFirst, onBeside, onOver, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
@@ -207,7 +245,6 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
       const part = scroller.current;
       const scrolled = part?.scrollTop ?? 0;
       const at = place(el, target, sheetBelow);
-      el.setAttribute('data-kb-place', at);
       yieldFoot(el);
       if (part) {
         /* What a scrollbar takes of the box's width, which the fade at its foot leaves whole (shell.css). */
@@ -252,6 +289,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
   const lifted = useLayer({ box, kind: 'overlay', anchor, overrides: ui.glass.motion });
 
   return createPortal(
+    <GlassWaits value={true}>
     <motion.div
       ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
@@ -284,7 +322,8 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
         {onOver && <div ref={onOver} className="kb-glass-overlay-over" />}
       </Pane>
       {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
-    </motion.div>,
+    </motion.div>
+    </GlassWaits>,
     document.body,
   );
 }

@@ -6,8 +6,10 @@
  * (not itself live: typing would have a screen reader announce it on every key). A choice (a card, the verb pair) is announced
  * once, by a hidden status line; typing in a field or the name is not. The picker holds nothing but which card is lit; the set is the
  * parent's, and the parent refuses to save while `pronounFieldProblems` finds any.
+ * The board look is for a form drawn as the board's own: a row of plain radios, the board's inputs, and no preview.
  */
 import { useId, useState } from 'react';
+import './pronoun-board.css';
 import { PRONOUN_PRESETS, normalizePronouns, pronounLabel, pronounProblems, presetOf, words, type PronounPreset, type PronounSet } from '../../rules/pronouns.ts';
 
 export interface PronounPickerProps {
@@ -15,6 +17,9 @@ export interface PronounPickerProps {
   readonly name: string;
   readonly value: PronounSet;
   readonly onChange: (set: PronounSet) => void;
+  readonly look?: 'glass' | 'board';
+  /** The id of a form's own label for the group, which then draws no legend: the label would show twice. */
+  readonly labelledBy?: string;
 }
 
 type FormKey = 'subject' | 'object' | 'determiner' | 'possessive' | 'reflexive';
@@ -26,7 +31,7 @@ const FIELDS: readonly { readonly key: FormKey; readonly label: string }[] = [
   { key: 'possessive', label: 'Possessive' },
   { key: 'reflexive', label: 'Reflexive' },
 ];
-const PRESET_ORDER: readonly PronounPreset[] = ['it', 'he', 'she', 'they'];
+const PRESET_ORDER: readonly PronounPreset[] = ['it', 'they', 'she', 'he'];
 
 /** The problems of a set (as it would be stored), by the field each belongs to; a field with none is absent. */
 export function pronounFieldProblems(set: PronounSet): Record<string, string[]> {
@@ -42,9 +47,14 @@ export function pronounFieldProblems(set: PronounSet): Record<string, string[]> 
 /** Whether a set may be saved. */
 export const pronounsHold = (set: PronounSet): boolean => pronounProblems(normalizePronouns(set)).length === 0;
 
-export function PronounPicker({ name, value, onChange }: PronounPickerProps) {
+export function PronounPicker({ name, value, onChange, look = 'glass', labelledBy }: PronounPickerProps) {
+  const board = look === 'board';
   const id = useId();
-  const [custom, setCustom] = useState(() => presetOf(value) === null);
+  /* Null until a card is picked or a custom field edited, so a set that arrives after the first draw still lights its card. */
+  const [chosen, setCustom] = useState<boolean | null>(null);
+  const custom = chosen ?? presetOf(value) === null;
+  /* Any edit pins the fields open: what is typed may pass through a preset. */
+  const edit = (set: PronounSet) => { setCustom(true); onChange(set); };
   const [announced, setAnnounced] = useState('');
   const problems = pronounFieldProblems(value);
   const lit = custom ? 'custom' : presetOf(value);
@@ -66,18 +76,18 @@ export function PronounPicker({ name, value, onChange }: PronounPickerProps) {
   };
 
   const card = (key: string, label: string, onPick: () => void) => (
-    <label key={key} className="kb-choice-option kb-pronoun-card">
+    <label key={key} className={board ? 'kb-pronoun-opt' : 'kb-choice-option kb-pronoun-card'}>
       <input type="radio" name={`${id}-set`} value={key} checked={lit === key} onChange={onPick} />
       <span>{label}</span>
     </label>
   );
 
   return (
-    <div className="kb-pronouns">
-      <fieldset className="kb-choice kb-pronoun-cards">
-        <legend>Pronouns</legend>
+    <div className={board ? 'kb-pronouns kb-pronouns-board' : 'kb-pronouns'}>
+      <fieldset className={board ? 'kb-pronoun-cards' : 'kb-choice kb-pronoun-cards'} aria-labelledby={labelledBy}>
+        {labelledBy === undefined && <legend>Pronouns</legend>}
         {PRESET_ORDER.map((k) => card(k, pronounLabel(PRONOUN_PRESETS[k]), () => { setCustom(false); onChange(PRONOUN_PRESETS[k]); announce(PRONOUN_PRESETS[k], `Pronouns ${pronounLabel(PRONOUN_PRESETS[k])}.`); }))}
-        {card('custom', 'Custom…', () => { setCustom(true); announce(value, 'Custom pronouns.'); })}
+        {card('custom', 'Custom…', () => { edit(value); announce(value, 'Custom pronouns.'); })}
       </fieldset>
       {custom && (
         <div className="kb-pronoun-custom">
@@ -85,36 +95,40 @@ export function PronounPicker({ name, value, onChange }: PronounPickerProps) {
             const mine = problems[f.key] ?? [];
             return (
               <div key={f.key} className="kb-pronoun-field">
-                <label className="kb-glass-field">
+                <label className={board ? 'kb-field' : 'kb-glass-field'}>
                   <span>{f.label}</span>
                   <input
-                    className="kb-glass-input" value={value[f.key]} placeholder={PRONOUN_PRESETS.they[f.key]}
+                    className={board ? 'kb-input' : 'kb-glass-input'} value={value[f.key]} placeholder={PRONOUN_PRESETS.they[f.key]}
                     autoComplete="off" autoCapitalize="none" spellCheck={false}
                     aria-invalid={mine.length > 0 || undefined} aria-describedby={mine.length > 0 ? `${id}-${f.key}-problem` : undefined}
-                    onChange={(e) => onChange({ ...value, [f.key]: e.target.value })}
+                    onChange={(e) => edit({ ...value, [f.key]: e.target.value })}
                   />
                 </label>
                 {mine.length > 0 && <p id={`${id}-${f.key}-problem`} className="kb-pronoun-problem">{mine.join('; ')}</p>}
               </div>
             );
           })}
-          <fieldset className="kb-choice kb-pronoun-verbs">
+          <fieldset className={board ? 'kb-pronoun-verbs' : 'kb-choice kb-pronoun-verbs'}>
             <legend>Verbs</legend>
-            <label className="kb-choice-option">
-              <input type="radio" name={`${id}-verbs`} checked={value.plural} onChange={() => { onChange({ ...value, plural: true }); announce({ ...value, plural: true }, 'Verbs like they are.'); }} />
+            <label className={board ? 'kb-pronoun-opt' : 'kb-choice-option'}>
+              <input type="radio" name={`${id}-verbs`} checked={value.plural} onChange={() => { edit({ ...value, plural: true }); announce({ ...value, plural: true }, 'Verbs like they are.'); }} />
               <span>Verbs like <i>they are</i></span>
             </label>
-            <label className="kb-choice-option">
-              <input type="radio" name={`${id}-verbs`} checked={!value.plural} onChange={() => { onChange({ ...value, plural: false }); announce({ ...value, plural: false }, 'Verbs like it is.'); }} />
+            <label className={board ? 'kb-pronoun-opt' : 'kb-choice-option'}>
+              <input type="radio" name={`${id}-verbs`} checked={!value.plural} onChange={() => { edit({ ...value, plural: false }); announce({ ...value, plural: false }, 'Verbs like it is.'); }} />
               <span>Verbs like <i>it is</i></span>
             </label>
           </fieldset>
         </div>
       )}
-      <p className="kb-pronoun-preview kb-roster-line">
-        {who} posted. {shown.They} {shown.is} a Face. The card is {shown.theirs}; {shown.they} played it on {shown.their} own post {shown.themself}.
-      </p>
-      <p role="status" className="kb-visually-hidden">{announced}</p>
+      {!board && (
+        <>
+          <p className="kb-pronoun-preview kb-roster-line">
+            {who} posted. {shown.They} {shown.is} a Face. The card is {shown.theirs}; {shown.they} played it on {shown.their} own post {shown.themself}.
+          </p>
+          <p role="status" className="kb-visually-hidden">{announced}</p>
+        </>
+      )}
     </div>
   );
 }

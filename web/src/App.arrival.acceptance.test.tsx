@@ -15,6 +15,7 @@ import { seedDemo, type Demo } from './demo.ts';
 
 const DEMO = 'demo-player@example.test';
 const WAIT = { timeout: 3_000 };
+const HE = { subject: 'he', object: 'him', determiner: 'his', possessive: 'his', reflexive: 'himself', plural: false };
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.history.pushState(null, '', '/'); });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -216,7 +217,16 @@ test('9. the session ends while boot is held: back to the sign-in page', async (
 });
 
 test('10. a login with no account is told so while boot is held [holds]', async () => {
-  const { fake } = await signedOut({ ...fallbackSettings, registrationMode: 'closed' });
+  const { fake } = world({ ...fallbackSettings, registrationMode: 'invite' });
+  const made = await fake.createInvite();
+  if (!made.ok) throw new Error(made.error);
+  await fake.signOut();
+  /* Two apply with one invite, and the other opens an account with it first: the login is made, and no account opens. */
+  const apply = (email: string, name: string) => fake.requestCode(email, made.value.code, null, null, undefined, { name, class: 'heel', pronouns: HE });
+  expect((await apply('nobody@example.test', 'Gloomba')).ok).toBe(true);
+  expect((await apply('first@example.test', 'Goombrat')).ok).toBe(true);
+  expect((await fake.verifyCode('first@example.test', TEST_CODE)).ok).toBe(true);
+  await fake.signOut();
   held(fake, 'boot');
   await signIn(fake, 'nobody@example.test');
   expect(await screen.findByText('You are signed in, with no account yet', {}, WAIT)).toBeInTheDocument();
@@ -242,6 +252,7 @@ test('12. agreeing lands in one move', async () => {
   const agreed = vi.spyOn(fake, 'acceptConduct');
   let neither = 0;
   const stop = watch(() => { if (h1('Code of conduct').length === 0 && h1('Index').length === 0) neither += 1; });
+  await userEvent.click(screen.getByRole('checkbox', { name: 'I am 18 or older.' }));
   await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
   await waitFor(() => expect(agreed).toHaveBeenCalled(), WAIT);
   await settle();

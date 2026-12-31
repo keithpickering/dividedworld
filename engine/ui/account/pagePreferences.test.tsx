@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Preferences } from '../data/api.ts';
+import { DEFAULT_PREFERENCES, type Preferences } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
 import { resetTilt, tiltState } from '../shine/tilt.ts';
 import { TipsProvider } from '../tips/Tips.tsx';
@@ -133,5 +133,32 @@ describe('a choice made on one screen is the account\'s for the next', () => {
     expect(text('a-tilt')).toBe('off');
     expect(tiltState()).toBe('off');
     expect(pagePreferences.get('someone-else')).toBeUndefined();
+  });
+});
+
+describe('the holder and what the account has seen', () => {
+  const SEEN = '2026-10-29T12:00:00.000Z';
+
+  test('a welcome once seen stays seen when a read from before it lands after, for that account alone', () => {
+    pagePreferences.set('a', { ...DEFAULT_PREFERENCES, welcomedAt: SEEN });
+    pagePreferences.set('a', { ...DEFAULT_PREFERENCES, theme: 'other' });
+    expect(pagePreferences.get('a')).toEqual({ ...DEFAULT_PREFERENCES, theme: 'other', welcomedAt: SEEN });
+    pagePreferences.set('b', DEFAULT_PREFERENCES);
+    expect(pagePreferences.get('b')?.welcomedAt).toBeNull();
+  });
+
+  test('what the player saw changes that and no choice, and tells the page', () => {
+    pagePreferences.set('a', { ...DEFAULT_PREFERENCES, theme: 'chosen' });
+    const heard: unknown[] = [];
+    const stop = pagePreferences.subscribe((who, p) => { heard.push([who, p.tipsSeen]); });
+    pagePreferences.setTips('a', { welcomedAt: SEEN, tips: 'off', tipsSeen: ['tour-plate'] });
+    stop();
+    expect(pagePreferences.get('a')).toEqual({ ...DEFAULT_PREFERENCES, theme: 'chosen', welcomedAt: SEEN, tips: 'off', tipsSeen: ['tour-plate'] });
+    expect(heard).toEqual([['a', ['tour-plate']]]);
+  });
+
+  test('what was seen by an account the page holds nothing of is not kept', () => {
+    pagePreferences.setTips('a', { welcomedAt: SEEN });
+    expect(pagePreferences.get('a')).toBeUndefined();
   });
 });

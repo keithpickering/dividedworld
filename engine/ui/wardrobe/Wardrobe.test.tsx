@@ -19,11 +19,14 @@ const shop: Instance = {
   ],
 };
 
+/* The shop with a belt among its trophies. */
+const belted: Instance = { ...shop, trophies: { ...shop.trophies, kinds: [...shop.trophies.kinds, { key: 'belt', name: 'Test Belt', belt: true }], boss: ['belt'] } };
+
 interface Seeded { readonly fake: Fake; readonly pipe: string; readonly bones: string }
 
 /** The player, signed in, with two masks (both with a portrait unless asked) and the gear held. */
-function seeded(o: { readonly held?: Record<string, number>; readonly portrait?: boolean } = {}): Seeded {
-  const fake = buildWorld(undefined, shop);
+function seeded(o: { readonly held?: Record<string, number>; readonly portrait?: boolean; readonly instance?: Instance } = {}): Seeded {
+  const fake = buildWorld(undefined, o.instance ?? shop);
   const account = fake.seed.account('ana');
   const pipe = fake.seed.character(account, 'Pipewrench', 'heel');
   const bones = fake.seed.character(account, 'Dr. Bones', 'face');
@@ -37,8 +40,8 @@ function seeded(o: { readonly held?: Record<string, number>; readonly portrait?:
 }
 
 /** The page, then the mask chosen in its select (the roster's order is not the seed's). */
-function open(fake: Fake, mask = 'Pipewrench') {
-  const shown = renderIn(fake, <Wardrobe />, { instance: shop, path: '/wardrobe' });
+function open(fake: Fake, mask = 'Pipewrench', instance = shop) {
+  const shown = renderIn(fake, <Wardrobe />, { instance, path: '/wardrobe' });
   void screen.findByRole('combobox', { name: 'Character' }).then((pick) => {
     const option = [...(pick as HTMLSelectElement).options].find((o) => o.textContent === mask)!;
     fireEvent.change(pick, { target: { value: option.value } });
@@ -466,7 +469,41 @@ describe('the page', () => {
     open(fake);
     const group = await screen.findByRole('group', { name: 'Shown on posts' });
     await waitFor(() => expect(within(group).getAllByRole('checkbox').filter((b) => (b as HTMLInputElement).checked)).toHaveLength(2));
-    expect(screen.getByText('2 of 3 checked. A belt held shows on its own, and is not a choice.')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3 checked. A belt shows on its own while it is held, and is not a choice.')).toBeInTheDocument();
+  });
+
+  test('shown on posts: with only a belt there is no count, no list and no save button, and the words about belts stay', async () => {
+    const { fake, pipe } = seeded({ instance: belted });
+    fake.seed.award(pipe, 'belt', { at: Date.parse('2026-10-01T00:00:00Z') });
+    open(fake, 'Pipewrench', belted);
+    expect(await screen.findByText('Always shown: Test Belt.')).toBeInTheDocument();
+    expect(screen.getByText(/^A belt .*is not a choice\.$/u)).toBeInTheDocument();
+    expect(screen.queryByText(/checked/u)).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Shown on posts' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save shown trophies' })).toBeNull();
+  });
+
+  test('shown on posts: with only a lost belt there is no count, no list, no save button and nothing always shown', async () => {
+    const { fake, pipe } = seeded({ instance: belted });
+    const rival = fake.seed.character(fake.seed.account('bob'), 'Bob', 'face');
+    fake.seed.award(pipe, 'belt', { at: Date.parse('2026-10-01T00:00:00Z') });
+    fake.seed.award(rival, 'belt', { at: Date.parse('2026-10-02T00:00:00Z') });
+    open(fake, 'Pipewrench', belted);
+    expect(await screen.findByText(/A belt .*is not a choice\.$/u)).toHaveTextContent(/^A belt/u);
+    expect(screen.queryByText(/Always shown/u)).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Shown on posts' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save shown trophies' })).toBeNull();
+  });
+
+  test('shown on posts: one trophy beside a belt brings the count, the list and the save button', async () => {
+    const { fake, pipe } = seeded({ instance: belted });
+    fake.seed.award(pipe, 'belt', { at: Date.parse('2026-10-01T00:00:00Z') });
+    fake.seed.award(pipe, 'p1', { at: Date.parse('2026-10-02T00:00:00Z') });
+    open(fake, 'Pipewrench', belted);
+    expect(within(await screen.findByRole('group', { name: 'Shown on posts' })).getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getByText(/^0 of 3 checked\. A belt .*is not a choice\.$/u)).toBeInTheDocument();
+    expect(screen.getByText('Always shown: Test Belt.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save shown trophies' })).toBeInTheDocument();
   });
 
   test('is axe clean with pieces on the stage', async () => {

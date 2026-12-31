@@ -28,7 +28,7 @@
  * A move whose screen's code file a release has taken away (release.ts) loads its address as a whole page. Only a move does: the address a
  * page opens on, a read ahead and a silent re-read never reload it, so a fresh page that fails too shows the error screen and cannot loop.
  */
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { failureKind } from './data/api.ts';
 import { LOAD_LIMIT_MS, readAhead } from './ahead.ts';
 import { draftsOnlyHere } from './composer/draft.ts';
@@ -36,6 +36,7 @@ import { pressesOnlyHere } from './data/unanswered.ts';
 import { asksToLeave, codeFileFailed, openPage, releasedSince, reloadPage } from './release.ts';
 import { clearRecent, safeStorage } from './frame/recent.ts';
 import { SPLASH_BOARD_KEY } from './frame/splash/stored.ts';
+import { GlassWaits, useShown, waitsLit } from './wait.ts';
 
 export interface Location {
   readonly path: string;
@@ -43,6 +44,12 @@ export interface Location {
   readonly hash: string;
   /** Reached by the browser's back or forward, whose own scroll restoration is left to it. */
   readonly popped: boolean;
+  /**
+   * The scroll the router brings back for a Back or Forward: where the entry was left. Absent on every other move, and on a Back to an entry whose
+   * scroll it did not keep (one from before this document, or one let go of). A page that opens at a place of its own (a fragment, a linked row)
+   * leaves the scroll alone while this is set, and the glass page holds it until the page is tall enough (engine/ui/glass/Page.tsx).
+   */
+  readonly restored?: number;
   /**
    * What the navigation carried in history.state: a choice a page should open with that no address may
    * hold (a character of the player's own). It stays in this browser's history; no server log or Referer sees it.
@@ -207,7 +214,7 @@ const unwrap = (raw: unknown): { readonly kb: string | null; readonly state: unk
 };
 const wrap = (entry: string | null, state: unknown): unknown => (entry ? ({ kb: entry, state: state ?? null } satisfies Wrapped) : state ?? null);
 
-const read = (w: Window, popped = false): Location => ({ path: w.location.pathname, query: new URLSearchParams(w.location.search), hash: w.location.hash.replace(/^#/, ''), popped, state: unwrap(w.history.state).state });
+const read = (w: Window, popped = false, restored?: number): Location => ({ path: w.location.pathname, query: new URLSearchParams(w.location.search), hash: w.location.hash.replace(/^#/, ''), popped, ...(restored !== undefined ? { restored } : {}), state: unwrap(w.history.state).state });
 
 /**
  * Told of every move, from the location shown to the one about to be: `from` is null for the
@@ -394,10 +401,10 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   const land = useCallback((req: Request, found: { readonly route: RouteLike; readonly params: Params }, outcome: Outcome & { readonly kind: 'doc' | 'failure' }) => {
     const entry = enter(req);
     leave();
-    const location = read(w, req.popped);
-    const ok = outcome.kind === 'doc';
     /* An older entry that is loaded again still gets the scroll it was left at. */
     const before = req.popped ? cache.current.get(entry)?.scrollY : undefined;
+    const location = read(w, req.popped, before);
+    const ok = outcome.kind === 'doc';
     if (ok) remember(entry, outcome.doc);
     if (before !== undefined) restore.current = before;
     commit({ location, doc: ok ? outcome.doc : undefined, ready: true, failure: ok ? null : outcome.failure, route: found.route, key: ok ? keyOf(found.route, found.params, location.query, location.path) : null }, entry, !req.initial && !req.silent);
@@ -546,8 +553,9 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
       const same = !!found && sh.ready && !sh.failure && sameRoute(sh.route, found.route) && sh.key === key;
       if (!found?.route.load || same) {
         leave();
-        restore.current = kb ? cache.current.get(kb)?.scrollY ?? null : null;
-        commit({ location, doc: same ? sh.doc : undefined, ready: true, failure: null, route: found?.route ?? null, key }, kb);
+        const kept = kb ? cache.current.get(kb)?.scrollY : undefined;
+        restore.current = kept ?? null;
+        commit({ location: read(w, true, kept), doc: same ? sh.doc : undefined, ready: true, failure: null, route: found?.route ?? null, key }, kb);
         report('landed');
         if (refreshing && same) retryRef.current();
         return;
@@ -556,7 +564,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
       if (cached && Date.now() - cached.at < ENTRY_KEPT_MS) {
         leave();
         restore.current = cached.scrollY;
-        commit({ location, doc: cached.doc, ready: true, failure: null, route: found.route, key }, kb);
+        commit({ location: read(w, true, cached.scrollY), doc: cached.doc, ready: true, failure: null, route: found.route, key }, kb);
         report('landed');
         return;
       }
@@ -859,7 +867,46 @@ export function RouterHold({ held, children }: { readonly held: boolean; readonl
   const live = useContext(RouterContext);
   const kept = useRef(live);
   if (!held) kept.current = live;
-  return <RouterContext.Provider value={held ? kept.current : live}>{children}</RouterContext.Provider>;
+  const outer = useContext(HoldContext);
+  const [hold] = useState(() => makeHold(outer));
+  useLayoutEffect(() => { hold.set(held); }, [hold, held]);
+  return (
+    <HoldContext.Provider value={hold}>
+      <RouterContext.Provider value={held ? kept.current : live}>{children}</RouterContext.Provider>
+    </HoldContext.Provider>
+  );
+}
+
+/**
+ * Whether a RouterHold above is holding. The held router still names the load that was out, so a link below it would go on marking a
+ * wait that has landed. A link asks only while it is marked, and by listening: a value in the context would draw every link of a leaving
+ * screen again. It is told apart from GlassWaits, which a held screen's own parts turn on again beneath the hold.
+ */
+interface Hold { readonly held: () => boolean; readonly set: (held: boolean) => void; readonly subscribe: (listener: () => void) => () => void }
+
+function makeHold(outer: Hold | null): Hold {
+  let own = false;
+  const listeners = new Set<() => void>();
+  return {
+    held: () => own || (outer?.held() ?? false),
+    set(held) { own = held; listeners.forEach((l) => l()); },
+    subscribe(listener) {
+      listeners.add(listener);
+      const leaveOuter = outer?.subscribe(listener);
+      return () => { listeners.delete(listener); leaveOuter?.(); };
+    },
+  };
+}
+
+const HoldContext = createContext<Hold | null>(null);
+const noHold = () => () => undefined;
+const notHeld = () => false;
+
+/** Whether a RouterHold above is holding, asked only while `on`; false, and nothing listened to, otherwise. */
+function useHeld(on: boolean): boolean {
+  const hold = useContext(HoldContext);
+  const ask = on && hold !== null;
+  return useSyncExternalStore(ask ? hold.subscribe : noHold, ask ? hold.held : notHeld, notHeld);
 }
 
 function useRouter(): Router {
@@ -881,11 +928,36 @@ export function useArrivalRouter(): Pick<Router, 'prepare' | 'target' | 'landAs'
   return useRouter();
 }
 
-/** A link that moves within the app without a reload; a modified click opens as the browser would. */
-export function Link({ to, replace, state, source, early: readEarly = true, onClick, onPointerEnter, onPointerLeave, onPointerDown, onFocus, onBlur, ...rest }: { readonly to: string; readonly replace?: boolean; readonly state?: unknown; readonly early?: boolean; /** Names this link's load for `usePendingFrom`; the link's own id when none is given. */ readonly source?: string; readonly ref?: Ref<HTMLAnchorElement> } & AnchorHTMLAttributes<HTMLAnchorElement>) {
+/**
+ * A link that moves within the app without a reload; a modified click opens as the browser would.
+ *
+ * Under `GlassWaits` it marks its own wait (docs/plans/2026-12-30-glass-loading-design.md, sections 2.3 and 2.5): while the load
+ * named for it is out it carries `data-kb-pending`, and once that has lasted WAIT_SHOW_MS, `data-kb-waiting` with its form, `text`
+ * where it is laid out inline and `box` otherwise, which also ends in the line a box's wait is drawn on.
+ */
+export function Link({ to, replace, state, source, early: readEarly = true, wait, ref, children, onClick, onPointerEnter, onPointerLeave, onPointerDown, onFocus, onBlur, ...rest }: { readonly to: string; readonly replace?: boolean; readonly state?: unknown; readonly early?: boolean; /** Names this link's load for `usePendingFrom`; the link's own id when none is given. */ readonly source?: string; /** For a link that draws its wait itself: it says `own`, and nothing is added to it. */ readonly wait?: 'own'; readonly ref?: Ref<HTMLAnchorElement> } & AnchorHTMLAttributes<HTMLAnchorElement>) {
   const navigate = useNavigate();
   const prefetch = usePrefetch();
   const ownSource = useId();
+  const waits = useContext(GlassWaits);
+  const { pending } = useRouter().navigation;
+  /* A silent re-read names no source, so it matches no link. */
+  const out = waits && pending !== null && pending.source === (source ?? ownSource) && waitsLit();
+  const marks = !useHeld(out) && out;
+  const shown = useShown(marks);
+  /* The form is read from the element once, as each wait shows: in a layout effect, so nothing is painted between, an older wait's form included. */
+  const element = useRef<HTMLAnchorElement | null>(null);
+  const [form, setForm] = useState<'text' | 'box' | null>(null);
+  useLayoutEffect(() => {
+    if (shown && !wait) setForm(getComputedStyle(element.current!).display === 'inline' ? 'text' : 'box');
+  }, [shown, wait]);
+  /* The caller's ref with this one, the same function from render to render so a caller's is not called again. */
+  const attach = useCallback((node: HTMLAnchorElement | null) => {
+    element.current = node;
+    if (typeof ref === 'function') return ref(node);
+    if (ref) ref.current = node;
+    return undefined;
+  }, [ref]);
   /* The pointer's rest and the keyboard's focus each wait REST_MS, so holding Tab through a list reads nothing. */
   const pointerRest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const focusRest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -930,6 +1002,7 @@ export function Link({ to, replace, state, source, early: readEarly = true, onCl
   };
   return (
     <a
+      ref={attach}
       href={to}
       onClick={click}
       onPointerEnter={(e) => { onPointerEnter?.(e); clearTimeout(pointerRest.current); pointerRest.current = setTimeout(() => early('pointer'), REST_MS); }}
@@ -938,7 +1011,11 @@ export function Link({ to, replace, state, source, early: readEarly = true, onCl
       onFocus={(e) => { onFocus?.(e); clearTimeout(focusRest.current); focusRest.current = setTimeout(() => early('focus'), REST_MS); }}
       onBlur={(e) => { onBlur?.(e); clearTimeout(focusRest.current); leaveRest('focus'); }}
       {...rest}
-    />
+      {...(marks ? { 'data-kb-pending': '', 'data-kb-waiting': shown ? wait ?? form ?? undefined : undefined } : undefined)}
+    >
+      {children}
+      {shown && form === 'box' && <span className="kb-wait-line" aria-hidden="true" />}
+    </a>
   );
 }
 

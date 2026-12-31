@@ -1,0 +1,6 @@
+# Amendments
+
+A test found wrong is an amendment, `amendments/<NN>-<test file's base name>`, with a line here:
+`<NN> <target> (Task <n>): <reason>`.
+
+01 web/src/App.welcome.acceptance.test.tsx (Task 5): the owner's answer on #3013 (2026-12-30) is that the line under "Your main character" is "Ready to post.", since "Made from your application" is false for a player who made the character by hand and came back to the welcome. Case 5 expects the new line; nothing else changes.

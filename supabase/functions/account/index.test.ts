@@ -46,12 +46,12 @@ async function run(body: unknown, otp: () => Response = () => new Response('{}')
 
 test('Auth is asked for a code with the secret key, and checks a code or a link with the publishable one', async () => {
   const [asked, code, link] = [
-    await run({ action: 'requestCode', email: 'a@b.c', shownFor: 60_000 }),
+    await run({ action: 'requestCode', email: 'a@b.c' }, undefined, { answer: { door_check: 'same' } }),
     await run({ action: 'verifyCode', email: 'a@b.c', code: '123456' }),
     await run({ action: 'verifyLink', tokenHash: 'pkce_0123456789abcdef' }),
   ];
   const settings = ['/rest/v1/rpc/instance_settings', 'sb_secret_s', null];
-  assert.deepEqual(asked.calls, [settings, ['/rest/v1/rpc/register_attempt', 'sb_secret_s', null], ['/rest/v1/rpc/invite_open', 'sb_secret_s', null], ['/rest/v1/rpc/door_check', 'sb_secret_s', null], ['/auth/v1/otp', 'sb_secret_s', null]]);
+  assert.deepEqual(asked.calls, [settings, ['/rest/v1/rpc/register_attempt', 'sb_secret_s', null], ['/rest/v1/rpc/door_check', 'sb_secret_s', null], ['/auth/v1/otp', 'sb_secret_s', null]]);
   for (const { calls, status } of [code, link]) {
     assert.equal(status, 200);
     assert.deepEqual(calls, [settings, ['/auth/v1/verify', 'sb_publishable_p', null], ['/rest/v1/rpc/open_account', 'sb_publishable_p', 'Bearer player']]);
@@ -64,12 +64,30 @@ test('a code request is answered in the same words whatever Auth then says to th
   const real = console.error;
   console.error = (...a: unknown[]) => { seen.push(a); };
   try {
-    const sent = await run({ action: 'requestCode', email: 'a@b.c', shownFor: 60_000 });
-    const refused = await run({ action: 'requestCode', email: 'a@b.c', shownFor: 60_000 }, () => new Response('{"error_code":"otp_disabled"}', { status: 422 }));
+    const ask = { action: 'requestCode', email: 'a@b.c' };
+    const sent = await run(ask, undefined, { answer: { door_check: 'same' } });
+    const refused = await run(ask, () => new Response('{"error_code":"otp_disabled"}', { status: 422 }), { answer: { door_check: 'same' } });
     assert.equal(sent.status, 202);
     assert.deepEqual([refused.status, refused.text], [sent.status, sent.text]);
   } finally { console.error = real; }
   assert.deepEqual(seen, [['auth otp refused', 422]]);
+});
+
+test('the answer is the same in every registration mode; the no-account email goes by the mode in force', async () => {
+  const realWarn = console.warn;
+  console.warn = () => {};
+  try {
+    Object.assign(env, { RESEND_API_KEY: 're_test', MAIL_FROM: 'door@p.example' });
+    const answers = new Set<string>();
+    for (const [mode, says] of [['open', false], ['invite', false], ['closed', true]] as const) {
+      const { text, sent } = await run({ action: 'requestCode', email: 'a@b.c' }, undefined, { answer: { instance_settings: { ...rows, registrationMode: mode } } });
+      answers.add(text);
+      const mail = sent.filter((c) => c.host !== 'p.example');
+      assert.equal(mail.length, 1, mode);
+      assert.equal((mail[0]!.body as { text: string }).text.includes('Registration is closed right now'), says, mode);
+    }
+    assert.equal(answers.size, 1);
+  } finally { console.warn = realWarn; delete env.RESEND_API_KEY; delete env.MAIL_FROM; }
 });
 
 test('with the secret key missing, every request fails before anything is sent, whatever its action, and says which key', async () => {

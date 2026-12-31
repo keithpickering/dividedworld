@@ -8,7 +8,7 @@
  */
 /*
  * The HUD, docked at the foot of the window (engine/ui/frame/Hud.tsx gives its element this class): an
- * anchored overlay stays clear of its top edge, and a sheet stands on it.
+ * anchored overlay stays clear of its top edge, and a sheet stands on it, or over it where the room above it is too short (Overlay.tsx).
  */
 export const HUD_CLASS = 'kb-hud';
 export const HUD_SELECTOR = `.${HUD_CLASS}`;
@@ -24,6 +24,8 @@ export interface PlaceInput {
   readonly viewport: { readonly width: number; readonly height: number };
   /** The top of whatever is fixed at the foot of the window (the HUD); the viewport's height when none. */
   readonly hudTop: number;
+  /** Nothing is placed left of this. */
+  readonly minLeft?: number;
   readonly gap?: number;
   readonly margin?: number;
 }
@@ -49,7 +51,7 @@ export function toolbarHeight(): number {
   return h * (Number.isFinite(rootSize) && rootSize > 0 ? rootSize : 16);
 }
 
-export function placePopover({ button, container, size, viewport, hudTop, gap = 4, margin = 4 }: PlaceInput): Placement {
+export function placePopover({ button, container, size, viewport, hudTop, minLeft = 0, gap = 4, margin = 4 }: PlaceInput): Placement {
   const below = hudTop - button.bottom - gap - margin;
   /* The top of the room: the margin below the window's top, and below the browser toolbar where the page has one. */
   const floor = margin + toolbarHeight();
@@ -60,14 +62,21 @@ export function placePopover({ button, container, size, viewport, hudTop, gap = 
   const height = capped ? Math.max(0, room) : size.height;
   /* An anchor scrolled out of the window would take the popover with it: it is held inside, between the window's top and the HUD. */
   const edge = Math.min(Math.max(side === 'below' ? button.bottom + gap : button.top - gap - height, floor), Math.max(floor, hudTop - margin - height));
-  const maxWidth = viewport.width - 2 * margin;
+  const maxWidth = viewport.width - minLeft - 2 * margin;
   const width = Math.min(size.width, maxWidth);
-  const left = Math.min(Math.max(container.left, margin), viewport.width - margin - width);
+  const left = Math.min(Math.max(container.left, minLeft + margin), viewport.width - margin - width);
   return { side, top: edge - container.top, left: left - container.left, maxHeight: capped ? height : null, maxWidth };
 }
 
-/** The HUD's top edge in the window; the window's foot where there is no HUD, or one that is not laid out (hidden, collapsed, detached: no height). */
+/**
+ * The HUD's top edge in the window; the window's foot where there is no HUD, or one that is not laid out (hidden, collapsed, detached: no height).
+ * A rail at the side (side.ts) stands on none of the foot: there it is the window's foot, or the top of a late settlement's note, which does.
+ */
 export function hudTopOf(viewportHeight: number): number {
+  if (document.documentElement.getAttribute('data-kb-hud') === 'side') {
+    const note = document.querySelector(`${HUD_SELECTOR} .kb-hud-late`)?.getBoundingClientRect();
+    return note && note.height > 0 ? Math.min(note.top, viewportHeight) : viewportHeight;
+  }
   const hud = document.querySelector(HUD_SELECTOR)?.getBoundingClientRect();
   return hud && hud.height > 0 ? Math.min(hud.top, viewportHeight) : viewportHeight;
 }

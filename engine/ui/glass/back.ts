@@ -21,12 +21,13 @@
  * was reached by a reload or the browser's back or forward: a glass page opened afresh by its
  * address, in a tab that once kept a place, has not come from that board, so its Back goes to the
  * index rather than to a board from before, and a document opened on a board forgets it. Back
- * forgets the place it used. A stored place that is not a path on this app (another origin, a
- * scheme), whose post is not a post id, or whose thread is not two seqs, is ignored, so a planted
+ * forgets the place it used. A stored place that a browser would not read as a path on this app (sameSitePath, the
+ * rule for a sign-in's `next`), whose post is not a post id, or whose thread is not two seqs, is ignored, so a planted
  * value cannot send Back elsewhere or carry markup into an address.
  */
 import { useCallback } from 'react';
 import { addressOf, useNavigate, type Location } from '../router.tsx';
+import { sameSitePath } from '../../rules/next.ts';
 import { toolbarHeight } from './place.ts';
 
 /** What a thread showed and knew of when the reader left it: the last seq on screen, and the last the thread had heard of. */
@@ -91,10 +92,13 @@ export function threadInView(doc: Document = document): ThreadReturn | null {
   return { shown, known: Math.max(known, shown) };
 }
 
-/** Keeps the board's route (its fragment dropped), the post in view and a thread's seqs, as the glass is entered. */
+/** The rule for a sign-in's `next`, with no limit on its length: this one never leaves the tab. */
+const onThisSite = (href: unknown): string | null => sameSitePath(href, globalThis.location.origin, Infinity);
+
+/** Keeps the board's route (its fragment dropped), the post in view and a thread's seqs, as the glass is entered. An address whose path a link would read as another site keeps the index. */
 export function rememberBoard(href: string, doc: Document = document): void {
-  const route = href.split('#')[0] ?? '';
-  kept = { href: route, post: postInView(doc), scrollY: doc.defaultView?.scrollY ?? 0, thread: threadInView(doc) };
+  const route = onThisSite(href.split('#')[0]);
+  kept = { href: route ?? '/', post: route === null ? null : postInView(doc), scrollY: doc.defaultView?.scrollY ?? 0, thread: threadInView(doc) };
   try { sessionStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* storage refused: the module copy still serves this load */ }
 }
 
@@ -103,12 +107,12 @@ function placeOf(v: unknown): BoardPlace | null {
   if (typeof v !== 'object' || v === null) return null;
   const p = v as Record<string, unknown>;
   const thread = p.thread ?? null;
-  const ok = typeof p.href === 'string' && p.href.startsWith('/') && !p.href.startsWith('//')
-    && (p.post === null || (typeof p.post === 'string' && /^post-\d+$/.test(p.post)))
+  const href = onThisSite(p.href);
+  const ok = (p.post === null || (typeof p.post === 'string' && /^post-\d+$/.test(p.post)))
     && typeof p.scrollY === 'number'
     && (thread === null || isReturn(thread));
-  if (!ok) return null;
-  return { href: p.href as string, post: p.post as string | null, scrollY: p.scrollY as number, thread: isReturn(thread) ? { shown: thread.shown, known: thread.known } : null };
+  if (!ok || href === null) return null;
+  return { href, post: p.post as string | null, scrollY: p.scrollY as number, thread: isReturn(thread) ? { shown: thread.shown, known: thread.known } : null };
 }
 
 /** Whether this document was reached by a reload or the browser's back or forward, not afresh. */
@@ -149,10 +153,10 @@ export function backHref(place: Pick<BoardPlace, 'href' | 'post'> | null): strin
   return place.post ? `${place.href}#${place.post}` : place.href;
 }
 
-/** Frames a page with no posts is given to grow tall enough, and how long it may hold one height. */
-const MOST_FRAMES = 600;
-const SETTLED_FRAMES = 60;
-const INPUTS = ['wheel', 'touchstart', 'keydown'] as const;
+/** How long a page is given to grow tall enough, and how long it may hold one height, in ms. */
+const MOST_MS = 10_000;
+const SETTLED_MS = 1000;
+const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 /** The pages a scroll is being brought back on now, one entry per restore that is out (restoringOn). */
 const restoring: string[] = [];
@@ -163,21 +167,30 @@ export function restoringOn(path: string): boolean {
 }
 
 /**
- * Brings the scroll back to `y` on the page at `path` (the window's own page when none is named), a page with no posts, once the page has
- * drawn. A board route loads its document before the router moves to it, so while the address is still another page's (the glass page
- * Back was pressed on) this scrolls nothing and waits; once the page is there its content may still be drawing, so this tries each frame
- * until the page is tall enough. It stops there; at the reader's first wheel, touch or key, which leaves the scroll theirs (heard from its
- * first frame, since the key that pressed Back, Escape, is still on its way up to the window as this starts); when the route changes away
- * from the page once it was there; on a page that has held one height for a second without reaching `y`, which it leaves at its bottom;
- * and after ten seconds in any case, the wait for the page counted in them. It lives outside any component, since the menu bar that
- * starts it unmounts as Back leaves the glass. It returns a function that calls it off.
+ * Whether the page's height is not its own yet: a part of it is still loading (`aria-busy`), or the glass screen before it is still on its way out and
+ * lends the document its height until it has gone.
+ */
+const unsettled = (doc: Document): boolean => doc.querySelector('main [data-kb-exiting], main[aria-busy="true"], main [aria-busy="true"]') !== null;
+
+/**
+ * Brings the scroll back to `y` on the page at `path` (the window's own page when none is named), once the page has drawn: a board with no
+ * posts that the glass's Back leads to, or a glass page the browser's Back or Forward leads to (Page.tsx). A board route loads its
+ * document before the router moves to it, so while the address is still another page's (the glass page Back was pressed on) this scrolls
+ * nothing and waits; once the page is there its content may still be drawing, so this looks each frame until the page is tall enough and
+ * nothing in it is still loading or leaving. It stops there; at the reader's first wheel, touch, press or key, which leaves the scroll
+ * theirs (heard from its first frame, since the key that pressed Back, Escape, is still on its way up to the window as this starts); when
+ * the route changes away from the page once it was there; on a page that has held one height for a second without reaching `y` and with
+ * nothing in it still loading, which it leaves at its bottom; once the window has moved with no change of height, which is a scroll the
+ * page did not cause; and after ten seconds in any case, the wait for the page counted in them. It lives outside any component, since the
+ * menu bar's Back, which starts it for a board, unmounts as it leaves the glass. It returns a function that calls it off.
  */
 export function restoreScroll(win: Window, y: number, path: string = win.location.pathname): () => void {
   let arrived = win.location.pathname === path;
   let id = 0;
-  let frames = 0;
+  let since = -1;
   let height = -1;
-  let held = 0;
+  let settledAt = 0;
+  let at = 0;
   let out = true;
   let listening = false;
   restoring.push(path);
@@ -186,19 +199,29 @@ export function restoreScroll(win: Window, y: number, path: string = win.locatio
     for (const input of INPUTS) win.removeEventListener(input, stop);
     if (out) { out = false; restoring.splice(restoring.indexOf(path), 1); }
   };
-  const step = () => {
+  const step = (t: number) => {
+    if (since < 0) since = t;
+    const over = t - since >= MOST_MS;
     if (!listening) { listening = true; for (const input of INPUTS) win.addEventListener(input, stop, { passive: true }); }
     if (win.location.pathname !== path) {
-      if (arrived || ++frames >= MOST_FRAMES) { stop(); return; }
+      if (arrived || over) { stop(); return; }
       id = win.requestAnimationFrame(step);
       return;
     }
     arrived = true;
     const now = win.document.documentElement.scrollHeight;
-    win.scrollTo(0, Math.min(y, Math.max(0, now - win.innerHeight)));
-    held = now === height ? held + 1 : 0;
+    const waiting = unsettled(win.document);
+    /*
+     * Only a change of height moves the window under this, and that scrolls again. A move of any other kind is the reader's
+     * (a scrollbar's, or a screen reader's own scroll, may be no input the page hears).
+     */
+    if (now === height && win.scrollY !== at) { stop(); return; }
+    if (now !== height) win.scrollTo(0, y);
+    if (now !== height || waiting) settledAt = t;
     height = now;
-    if (Math.abs(win.scrollY - y) <= 1 || held >= SETTLED_FRAMES || ++frames >= MOST_FRAMES) { stop(); return; }
+    at = win.scrollY;
+    const reached = Math.abs(at - y) <= 1;
+    if ((reached && !waiting) || t - settledAt >= SETTLED_MS || over) { stop(); return; }
     id = win.requestAnimationFrame(step);
   };
   id = win.requestAnimationFrame(step);

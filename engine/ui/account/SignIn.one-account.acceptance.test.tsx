@@ -17,10 +17,10 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 type Door = { readonly shownFor: number; readonly website: string };
 
-function open(mode: 'sign-in' | 'register' = 'sign-in') {
+function open() {
   const fake = buildWorld({ registrationMode: 'invite' });
   fake.seed.account('known', { email: 'known@example.test' });
-  const view = renderIn(fake, <SignInScreen mode={mode} />, { path: mode === 'register' ? '/register' : '/sign-in' });
+  const view = renderIn(fake, <SignInScreen mode="sign-in" />, { path: '/sign-in' });
   return { fake, view };
 }
 /** The hidden field, once the form is on the screen. */
@@ -36,14 +36,10 @@ const send = async (user: ReturnType<typeof userEvent.setup>, address = 'known@e
   await user.type(await screen.findByLabelText('Email address'), address);
   await user.click(screen.getByRole('button', { name: 'Send a code' }));
 };
-const agree = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(await screen.findByRole('checkbox', { name: /18 or older/u }));
-  await user.click(screen.getByRole('checkbox', { name: /agree to the code of conduct/u }));
-};
 
 describe('the hidden field', () => {
-  test.each(['sign-in', 'register'] as const)('%s has one input named kb_xq7, inside an element that is aria-hidden, out of the tab order, with autocomplete off', async (mode) => {
-    const { view } = open(mode);
+  test('sign-in has one input named kb_xq7, inside an element that is aria-hidden, out of the tab order, with autocomplete off', async () => {
+    const { view } = open();
     const field = await hidden(view.container);
     expect(view.container.querySelectorAll('input[name="kb_xq7"]')).toHaveLength(1);
     expect(field.closest('[aria-hidden="true"]')).not.toBeNull();
@@ -107,22 +103,6 @@ describe('asking for a code passes the door', () => {
     expect(fake.lastDoor?.website).toBe('http://spam.example');
   });
 
-  test('Register passes the door too', async () => {
-    const { fake, view } = open('register');
-    const field = await hidden(view.container);
-    fireEvent.change(field, { target: { value: 'x' } });
-    const asked = vi.spyOn(fake, 'requestCode');
-    const user = userEvent.setup();
-    await agree(user);
-    await send(user, 'newcomer@example.test');
-    await screen.findByLabelText('Code from the email');
-    const door = doorOf(asked.mock.calls[0]!);
-    expect(door).toBeDefined();
-    expect(door!.website).toBe('x');
-    expect(Number.isInteger(door!.shownFor) && door!.shownFor >= 0).toBe(true);
-    expect(fake.lastDoor).toEqual(door);
-  });
-
   test('a form open for 5000 ms before it is sent says so: shownFor is at least 5000', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { fake } = open();
@@ -144,6 +124,7 @@ describe('asking for a code passes the door', () => {
     await screen.findByLabelText('Code from the email');
     const sentAtOnce = doorOf(first.mock.calls[0]!)!.shownFor;
     cleanup();
+    localStorage.clear();
     const slow = open();
     await screen.findByLabelText('Email address');
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });

@@ -13,8 +13,8 @@
  */
 import type { Persona, SystemContent } from '../rules/types.ts';
 import { personaPrompt } from './prompt.ts';
-import { CHATTER_TOKENS, cutAtSentence } from './chatter.ts';
-import type { Rule, Trim } from './validate.ts';
+import { CHATTER_TOKENS, sentenceWithin } from './chatter.ts';
+import { capLength, type Rule, type Trim } from './validate.ts';
 
 /**
  * The characters of commentary the prompt asks for: one or two lines. It is asked for, never held to: a model counts characters loosely and overshoots as a matter of course, and the answer
@@ -161,7 +161,7 @@ export function rosterBodies(facts: RosterFacts, copy: RosterCopy, postMaxLength
 export const COMMENTARY_RULE: Rule = { type: 'object', fields: { commentary: { type: 'string' } } };
 
 /**
- * The commentary of a call's answer, trimmed, and whole unless it would not fit the first post: then it is cut at a sentence to `postMaxLength`, the opening line's bound in `rosterBodies`,
+ * The commentary of a call's answer, trimmed, and whole unless it would not fit the first post: then it is cut at a sentence, else at the bound, to `postMaxLength`, the opening line's bound in `rosterBodies`,
  * and the cut recorded. A blank one, or an answer that is no object, is none.
  */
 export function rosterCommentary(answer: unknown, postMaxLength: number): { readonly text: string | null; readonly trims: readonly Trim[] } {
@@ -170,7 +170,7 @@ export function rosterCommentary(answer: unknown, postMaxLength: number): { read
   const trimmed = raw.trim();
   if (trimmed === '') return { text: null, trims: [] };
   if (trimmed.length <= postMaxLength) return { text: trimmed, trims: [] };
-  const cut = cutAtSentence(trimmed, postMaxLength);
+  const cut = sentenceWithin(trimmed, postMaxLength) ?? capLength(trimmed, postMaxLength).trimEnd();
   return { text: cut, trims: [{ path: 'commentary', predicate: `postMaxLength(${postMaxLength})`, before: trimmed.length, after: cut.length }] };
 }
 

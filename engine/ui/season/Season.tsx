@@ -243,10 +243,10 @@ export function News({ items, mine, season, perPage, more, onMore, busy = false,
       <CalmRegion as="p" className="kb-season-lede">
         {season ? `Season ${season.number} began ${dayAndTime(season.startsAt)}.` : ''}
         {boss !== null && ` The Boss this season is ${boss}.`}
-        {' '}Everything here is public: results, debuts, Turns, and the Boss coming and going.
+        {' '}Everything here is public: final results, Turns, and the Boss coming and going.
       </CalmRegion>
       {items.length === 0
-        ? <CalmRegion as="p" className="kb-season-empty">Nothing yet. The first settlement, a debut, a Turn or a new Boss puts the news here, and in everyone&apos;s alerts.</CalmRegion>
+        ? <CalmRegion as="p" className="kb-season-empty">Nothing yet. A Turn, a new Boss or a season&apos;s final results put news here.</CalmRegion>
         : (
           <CalmRegion as="ul" className="kb-season-feed">
             {items.flatMap((item) => {

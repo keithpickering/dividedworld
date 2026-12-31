@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { usePlayer } from '../player.tsx';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
-import { useLocation } from '../router.tsx';
+import { Link, useLocation } from '../router.tsx';
 import { RankingsScreen as RankingsFromDoc } from './Rankings.tsx';
 import { useMemo } from 'react';
 import { useKayfa } from '../context.tsx';
@@ -167,6 +167,13 @@ describe('a finished season', () => {
     expect(await screen.findByRole('link', { name: 'Next page' })).toHaveAttribute('href', '/season?tab=rankings&season=1&page=2');
   });
 
+  test('one that ended with no character says the page is empty, and never that a new character shows there', async () => {
+    const w = finished(0);
+    renderIn(w.fake, <RankingsScreen embedded season={1} />, { path: '/season?tab=rankings&season=1' });
+    expect(await screen.findByText('Nothing on this page.')).toBeInTheDocument();
+    expect(screen.queryByText(/No characters? /u)).toBeNull();
+  });
+
   test('the current season, named or not, is today\'s standings', async () => {
     const w = finished(3);
     renderIn(w.fake, <RankingsScreen embedded season={2} />, { path: '/season?tab=rankings&season=2' });
@@ -226,6 +233,30 @@ describe('a finished season, beyond what the eye sees', () => {
       await waitFor(() => expect(scroll).toHaveBeenCalled());
       expect(scroll).toHaveBeenCalledTimes(1);
       expect(scroll.mock.contexts[0]).toBe(rowOf('Name 060'));
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  test('reached by Back, the highlighted row is not scrolled to: the page is where it was read (#2931)', async () => {
+    const w = finished();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const linked = `/season?tab=rankings&season=1&character=${w.ids[60]}`;
+    function Away() {
+      const { path } = useLocation();
+      return path === '/season' ? <><Link to="/away">away</Link><RankingsScreen embedded season={1} character={w.ids[60]} /></> : <p>gone</p>;
+    }
+    try {
+      renderIn(w.fake, <Away />, { path: linked });
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getByRole('link', { name: 'away' }));
+      await screen.findByText('gone');
+      act(() => window.history.back());
+      await waitFor(() => expect(screen.getByText('(the character you followed)')).toBeInTheDocument());
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(scroll).toHaveBeenCalledTimes(1);
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
@@ -513,7 +544,7 @@ describe('Rankings', () => {
     fake.seed.season({ number: 1 });
     fake.signInAs(fake.seed.account('x'));
     const { unmount } = renderIn(fake, <RankingsScreen />, { path: '/rankings' });
-    expect(await screen.findByText(/No character has debuted yet/u)).toBeInTheDocument();
+    expect(await screen.findByText('No characters yet. A new character shows here as soon as it is made.')).toBeInTheDocument();
     unmount();
     fake.signInAs(null);
     renderIn(fake, <RankingsScreen />, { path: '/rankings' });

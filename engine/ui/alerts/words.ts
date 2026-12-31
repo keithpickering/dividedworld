@@ -429,7 +429,7 @@ function conductWords(row: Alert, ctx: WordsContext, act: Act | undefined): Said
  * Whether a `quote` alert says the writer replied: its `sub` is `reply` (a staff post answered this character and did not quote it), or the post names the post it answers (its target) and its words hold no real quote at
  * all, as a staff reply was written before posts said which. The words are read as written, not as edited since. Where they are withheld (a hidden post's are null) they cannot say, so only a `reply` row stands.
  */
-const plainReply = (row: Alert, act: Act | undefined): boolean =>
+export const plainReply = (row: Alert, act: Act | undefined): boolean =>
   row.kind === 'quote' && (row.sub === 'reply'
     || (act !== undefined && act.targetActId !== null && typeof act.payload.body === 'string' && quotedActs(parse(act.payload.body)).length === 0));
 /** The character that wrote a plain reply (the post's public author, so a veiled one is its stand-in), whose name its alert says: what a reader of the page's names asks for. */
@@ -590,6 +590,8 @@ export function wordsFor(row: Alert, ctx: WordsContext): Said {
       if (own) return { line: [own.line], detail: own.detail === '' ? [] : [own.detail], ways, who: 'Everyone' };
       switch (row.sub) {
         case 'results': return { line: ['The season\'s results are in'], detail: n === null ? [] : [`${n} characters ranked.`], ways, who: 'Everyone' };
+        case 'roster': return { line: ['New Turns are in'], detail: n === null ? [] : [`${n} ${n === 1 ? 'character has' : 'characters have'} Turned.`], ways, who: 'Everyone' };
+        /* An old tally, or an old landing of announcements: it may name debuts, which are no longer announced (0436). */
         case 'tally': return { line: ['New debuts and Turns are in'], detail: n === null ? [] : [`${n} ${n === 1 ? 'character is' : 'characters are'} named.`], ways, who: 'Everyone' };
         case 'bossArrived': return { line: [row.name ? `A new Boss has arrived: ${row.name}` : 'A new Boss has arrived'], detail: [], ways, who: 'Everyone' };
         case 'bossLeft': return { line: [row.name ? `The Boss, ${row.name}, has left` : 'The Boss has left'], detail: [], ways, who: 'Everyone' };

@@ -25,6 +25,10 @@
  * as it was, and then the session, the rows and the estimate are taken in the same block as the arrival's own commit, so they are one
  * commit. Any other session heard meanwhile aborts it. A session that does not get the board is shown its own screen at once.
  *
+ * An account a bar holds reads none of its own rows, which the server refuses. A suspension ends by itself: at its date the session is read
+ * again, and the account arrives as from a sign-in, with everything read afresh. Whether a bar holds is judged once, as the session is taken,
+ * so no redraw after the date shows a page before that arrival.
+ *
  * At a settlement the wallet moves; the wallet last shown on this device (`kb-wallet-seen:<account>`)
  * is where the orbs' cascade runs from.
  */
@@ -37,10 +41,19 @@ import { clearStamps } from './glass/stamp-seen.ts';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
 import { useKayfa } from './context.tsx';
 import { useKeptFaces, type KeptFaces } from './kept-faces.ts';
-import { playsNow } from './data/arrive.ts';
+import { barHolds, playsNow } from './data/arrive.ts';
 
+/** How long after a suspension's date a server that still holds it is asked again (this device's clock may be ahead), and after a read of it that failed. */
+export const BAR_AGAIN_MS = 30_000;
 /** A poke on the player's own channel is read after this long, so a trap's wallet move and its card's ledger row come as one read. */
 const SELF_DEBOUNCE_MS = 300;
+
+/** The longest wait a timer can count; a longer one runs at once. */
+const TIMER_MAX_MS = 2 ** 31 - 1;
+
+/** A session with what it may do, judged on the clock as it was taken. */
+interface Standing { readonly session: Session; readonly plays: boolean; readonly barred: boolean }
+const standingOf = (session: Session, now: number): Standing => ({ session, plays: playsNow(session, now), barred: barHolds(session.bar, now) });
 
 export interface Player extends KeptFaces {
   readonly session: Session;
@@ -94,6 +107,8 @@ export interface Player extends KeptFaces {
   readonly dropArrival: () => void;
   /** Whether the session held gets the board (data/arrive.ts). */
   readonly plays: boolean;
+  /** Whether a bar held the session's account when the session was taken: the gate's locked screen stands until another is. */
+  readonly barred: boolean;
 }
 
 /** What a sign-in's arrival brought (the composition root reads it): boot, the estimate, and the change of page to make with them. */
@@ -174,7 +189,8 @@ function heldFrom(boot: Boot): Held {
 
 export function PlayerProvider({ api, initial, arrive, children }: { readonly api: KayfaApi; readonly initial?: PlayerInitial; readonly arrive?: Arrive; readonly children: ReactNode }) {
   const { chance } = useKayfa();
-  const [session, setSession] = useState<Session>(() => initial?.session ?? SIGNED_OUT);
+  const [standing, setStanding] = useState<Standing>(() => standingOf(initial?.session ?? SIGNED_OUT, api.now()));
+  const { session, plays, barred } = standing;
   const [sessionKnown, setSessionKnown] = useState(() => initial !== undefined);
   /*
    * What the provider holds is kept with the account it was read for, and read in render against
@@ -192,11 +208,13 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
   /* The session heard last, as state, for the screens that wait on one. */
   const [heard, setHeard] = useState<Session | null>(null);
   const [arriving, setArriving] = useState(false);
+  /* The account last signed in on this page, one still arriving included, and not yet forgotten: it stays through a session told with no account, so a sign-out that follows one still finds whose drafts to take. */
+  const last = useRef<Id | null>(initial?.session.account ?? null);
   /* The arrival out, if one is, with the newest session heard for its account. */
   const out = useRef<{ readonly account: Id; session: Session; readonly controller: AbortController } | null>(null);
   /* The session taken, as the listener reads it: it runs outside render. */
-  const taken = useRef(session);
-  taken.current = session;
+  const taken = useRef(standing);
+  taken.current = standing;
   const arriveNow = useRef(arrive);
   arriveNow.current = arrive;
   const holds = useRef<{ count: number; readonly waiting: (() => void)[] }>({ count: 0, waiting: [] });
@@ -260,10 +278,11 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
   const refresh = useCallback(() => readRows(false), [readRows]);
 
   const take = useCallback((s: Session) => {
-    taken.current = s;
-    setSession(s);
+    taken.current = standingOf(s, api.now());
+    if (s.account !== null) last.current = s.account;
+    setStanding(taken.current);
     setSessionKnown(true);
-  }, []);
+  }, [api]);
   const abort = useCallback(() => {
     if (!out.current) return;
     out.current.controller.abort();
@@ -273,7 +292,7 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
   /* The arrival has landed: its commit, the session and its rows, in one synchronous block so they are one commit. */
   const land = useCallback((arrival: Arrival, next: Session) => {
     /* The same account agreeing to the code: its rows are loaded already (perhaps newer than boot) and its estimate is not asked again. */
-    const same = taken.current.account === next.account;
+    const same = taken.current.session.account === next.account && !taken.current.barred;
     arrival.commit();
     take(next);
     setArriving(false);
@@ -299,21 +318,25 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
   const hear = useCallback((s: Session) => {
     setHeard(s);
     /* Signed in with no account for a moment (a token refresh, a whoami that failed) keeps what the device holds. An account still arriving was signed in on this device too. */
-    for (const was of new Set([current.current, out.current?.account ?? null])) {
-      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) forgetOnDevice(was);
+    const was = last.current;
+    if (was !== null && (!s.signedIn || (s.account !== null && s.account !== was))) {
+      last.current = null;
+      forgetOnDevice(was);
     }
     const arriver = arriveNow.current;
     const now = api.now();
     /* A switch from one account to another is taken at once, as ever, even from one that could not play (the design, section 3). */
-    const held = taken.current.account;
-    if (!arriver || (held !== null && held !== s.account) || playsNow(taken.current, now) || !playsNow(s, now)) { abort(); take(s); return; }
+    const held = taken.current.session.account;
+    if (!arriver || (held !== null && held !== s.account) || taken.current.plays || !playsNow(s, now)) { abort(); take(s); return; }
     /* Heard again for the account already on its way: nothing is read twice, and the newer session is the one taken. */
     if (out.current && out.current.account === s.account) { out.current.session = s; return; }
     abort();
     const mine = { account: s.account!, session: s, controller: new AbortController() };
     out.current = mine;
+    last.current = mine.account;
     setArriving(true);
-    void arriver(s, mine.controller.signal, released, held !== null).then((arrival) => {
+    /* What was read before a bar is as old as the bar: an account let back in reads everything, as at a sign-in. */
+    void arriver(s, mine.controller.signal, released, held !== null && !taken.current.barred).then((arrival) => {
       if (mine.controller.signal.aborted) return;
       out.current = null;
       land(arrival, mine.session);
@@ -343,16 +366,39 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
 
   useEffect(() => {
     /* The first load's rows are kept only for the account they were read for: any other state, signed out included, forgets them, so signing in again as the same account reads afresh. */
-    if (adopted.current && adopted.current.account !== account) adopted.current = null;
-    if (!account) return;
+    if (adopted.current && (adopted.current.account !== account || barred)) adopted.current = null;
+    if (!account || barred) return;
     /* The rows the first load brought are the account's already: read again only for another account, or after an action. */
     if (adopted.current?.account === account) return;
     void refresh();
-  }, [account, refresh]);
+  }, [account, barred, refresh]);
+
+  /* A suspension ends by itself: at its date the session is read again, and the player is let in with nothing to press. A ban, and a bar whose end is not known, have no date. */
+  const until = barred ? session.bar?.until ?? null : null;
+  useEffect(() => {
+    if (until === null) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = (ms: number) => { timer = setTimeout(look, Math.min(ms, TIMER_MAX_MS)); };
+    const look = () => {
+      const left = Date.parse(until) - api.now();
+      if (left > 0) { wait(left); return; }
+      void api.session().then(
+        (s) => {
+          if (!live) return;
+          if (s.bar?.until === until) wait(BAR_AGAIN_MS);
+          else hear(s);
+        },
+        () => { if (live) wait(BAR_AGAIN_MS); },
+      );
+    };
+    look();
+    return () => { live = false; clearTimeout(timer); };
+  }, [api, until, hear]);
 
   /* The player's own channel and the settlements: a poke becomes one read, joined with the pokes near it and never run beside another. */
   useEffect(() => {
-    if (!account) return;
+    if (!account || barred) return;
     let live = true;
     let out = false;
     let again = false;
@@ -383,7 +429,7 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
       offAccount();
       offReach();
     };
-  }, [api, account, readRows, chance]);
+  }, [api, account, barred, readRows, chance]);
 
   /*
    * The estimate's asks: one out at a time, none before freshAfter, a held ask answered once at
@@ -428,7 +474,7 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
   const ask = useCallback(() => run(), [run]);
 
   useEffect(() => {
-    if (!account) return;
+    if (!account || barred) return;
     const a = asking.current;
     const first = brought.current;
     if (adopted.current?.account === account && first) {
@@ -447,7 +493,7 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
       a.held = false;
       a.freshAt = 0;
     };
-  }, [account, ask, run]);
+  }, [account, barred, ask, run]);
 
   const buyCard = useCallback(async (slot: Slot): Promise<Answer<Bought>> => {
     const bought = await api.buyCard(slot);
@@ -488,13 +534,11 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
 
   const pending = estimate ? estimate.entries.reduce((s, e) => s + e.amount, 0) + (estimate.crowd?.amount ?? 0) : 0;
 
-  /* Once for each session taken, not on each render. */
-  const plays = useMemo(() => playsNow(session, api.now()), [session, api]);
   const value = useMemo<Player>(() => ({
-    arriving, heard, holdArrival, dropArrival, plays,
+    arriving, heard, holdArrival, dropArrival, plays, barred,
     session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen,
     pending, estimate, cards, reactionLanded: ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded,
-  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded, arriving, heard, holdArrival, dropArrival, plays]);
+  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded, arriving, heard, holdArrival, dropArrival, plays, barred]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }
@@ -502,14 +546,15 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
 /**
  * For a tree that is leaving (an exit animation, beside RouterHold): while `held`, a tree that was signed out, or was this same account
  * before it got the board (agreeing to the code), keeps drawing the player it had, so the arriving account does not redraw it as the page
- * that replaced it. Any other tree reads the live player, so no account's rows are kept past its session.
+ * that replaced it; and so does a board left because a bar landed on its account, so the locked screen is drawn once, on the glass. Any
+ * other tree reads the live player, so no account's rows are kept past its session.
  */
 export function PlayerHold({ held, children }: { readonly held: boolean; readonly children: ReactNode }) {
   const live = useContext(PlayerContext);
   const kept = useRef(live);
   if (!held) kept.current = live;
   const was = kept.current;
-  const keep = held && was !== null && live !== null && (was.session.account === null || (was.session.account === live.session.account && !was.plays));
+  const keep = held && was !== null && live !== null && (was.session.account === null || (was.session.account === live.session.account && (!was.plays || live.barred)));
   return <PlayerContext.Provider value={keep ? was : live}>{children}</PlayerContext.Provider>;
 }
 

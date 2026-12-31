@@ -18,7 +18,7 @@ const parts = { code: '{{ .Token }}', link: '{{ .RedirectTo }}#token_hash={{ .To
 
 const paragraphs = (mail: ReturnType<typeof signIn>) => mail.blocks.flatMap((b) => (b.type === 'paragraph' ? [b.text] : []));
 
-test('13. each email\'s paragraph says the button signs in, or finishes signing up', () => {
+test('13. each email\'s paragraph says the button signs in, or opens the account', () => {
   assert.deepEqual(paragraphs(signIn(theme, parts)), ['Type this code where you asked for it, or use the button to sign in.']);
-  assert.deepEqual(paragraphs(signUp(theme, parts)), ['Type this code where you asked for it, or use the button to finish signing up.']);
+  assert.deepEqual(paragraphs(signUp(theme, parts)), ['Enter this code where you applied, or use the button, to open your account.']);
 });

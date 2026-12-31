@@ -315,14 +315,18 @@ describe('a spin picks its board (0444_spin_board.sql)', () => {
     fake.seed.closeBoard('attic', { fallback: 'general' });
     expect((await fake.spinPlaces(opener, anaFace)).boards.map((b) => b.slug)).toEqual(['general', 'side']);
   });
-  test('two bars on one board, one that ends and one with no end: the refusal and spinPlaces read the latest end, as max(expires_at) does, and null only when every bar is open', async () => {
+  test('two bars on one board, one that ends and one with no end: the refusal and spinPlaces name no end while one of them has none (#1136)', async () => {
     const { fake, anaFace, opener, bar } = pickWorld();
     const end = Math.ceil((Date.now() + 86_400_000) / 60_000) * 60_000;
     bar('general', end);
     bar('general', null);
     const said = (await fake.spin(opener, anaFace, 'T', 'b')) as { ok: false; error: string };
-    expect(said.error).toBe(`Ana Face is barred from posting on General until ${new Date(end).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
-    expect((await fake.spinPlaces(opener, anaFace)).boards[0]).toEqual({ slug: 'general', name: 'General', barred: true, until: new Date(end).toISOString() });
+    expect(said.error).toBe('Ana Face is barred from posting on General until a time not yet set');
+    expect((await fake.spinPlaces(opener, anaFace)).boards[0]).toEqual({ slug: 'general', name: 'General', barred: true, until: null });
+    bar('attic', end);
+    bar('attic', end - 3_600_000);
+    expect((await fake.spinPlaces(opener, anaFace)).boards[2]).toEqual({ slug: 'attic', name: 'Attic', barred: true, until: new Date(end).toISOString() });
+    expect(((await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'attic')) as { error: string }).error).toBe(`Ana Face is barred from posting on Attic until ${new Date(end).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
     bar('side', null);
     expect((await fake.spinPlaces(opener, anaFace)).boards[1]).toEqual({ slug: 'side', name: 'Side', barred: true, until: null });
     expect(((await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'side')) as { error: string }).error).toBe('Ana Face is barred from posting on Side until a time not yet set');
@@ -506,7 +510,7 @@ describe('Turns', () => {
     expect(banned.ok).toBe(false);
     expect(banned.ok === false && banned.error).toMatch(/^this character is banned until \d{4}-\d\d-\d\d \d\d:\d\d UTC; the ban ends by itself then, and it holds only this character, not your other characters$/u);
   });
-  test('an announced Turn is refused a bar in the SQL\'s words: not_barred names the latest end over every bar on the board, and "a time not yet set" only when none has one', async () => {
+  test('an announced Turn is refused a bar in the SQL\'s words: not_barred names the latest end over every bar on the board, and "a time not yet set" while any has none', async () => {
     const { fake, anaFace, thread } = world();
     const name = (await fake.boards()).find((b) => b.slug === 'general')!.name;
     const minute = (t: number) => refusalTime(new Date(Math.ceil(t / MINUTE) * MINUTE).toISOString());
@@ -516,6 +520,8 @@ describe('Turns', () => {
     fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: late });
     fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: soon });
     expect(await fake.turn(anaFace, 'lurker', 'announced', false, true, thread)).toEqual(refused(`Ana Face is barred from posting on ${name} until ${minute(late)}`));
+    fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: null });
+    expect(await fake.turn(anaFace, 'lurker', 'announced', false, true, thread)).toEqual(refused(`Ana Face is barred from posting on ${name} until a time not yet set`));
     const open = world();
     open.fake.seed.staff('mod', 'Mod Bot', 'mod');
     open.fake.seed.groupMove('mod', { character: open.anaFace, group: 'trialMembers', board: 'general', expiresAt: null });
@@ -997,6 +1003,176 @@ describe('reading', () => {
   });
 });
 
+describe('the application', () => {
+  const RECEIVED = 'Your application has been received. A code is on its way to the address you gave. Enter it here to open your account.';
+  const NEW = 'new@example.test';
+  const form = { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he };
+  /** Signed out, over the world's two players. */
+  const out = (overrides: Partial<Settings> = { registrationMode: 'open' }) => {
+    const w = world(overrides);
+    w.fake.signInAs(null);
+    return w;
+  };
+  type Fake = ReturnType<typeof out>['fake'];
+  const apply = (fake: Fake, application = form, invite: string | null = null, email = NEW) => fake.requestCode(email, invite, null, 3, undefined, application);
+  const enter = (fake: Fake, email = NEW) => fake.verifyCode(email, TEST_CODE);
+  const mine = async (fake: Fake) => (await fake.myCharacters()).map((c) => [c.name, c.class]);
+  const invited = async (fake: Fake, ana: string) => {
+    fake.signInAs(ana);
+    const { code } = must(await fake.createInvite());
+    fake.signInAs(null);
+    return code;
+  };
+
+  test('it is taken in the same words for every address, a waiting application\'s name too', async () => {
+    const { fake, ana } = out();
+    const answer = { ok: true, value: { message: RECEIVED } };
+    expect(await apply(fake)).toEqual(answer);
+    expect(await apply(fake, form, null, fake.emailOf(ana))).toEqual(answer);
+    expect(await apply(fake, form, null, 'third@example.test')).toEqual(answer);
+    expect(await apply(fake, form, null, 'not an address')).toEqual(refused('is not an email address', 'email'));
+  });
+  test('closed registration takes none', async () => {
+    const { fake } = out({ registrationMode: 'closed' });
+    expect(await apply(fake)).toEqual(refused('registration is closed, so no applications are taken', 'registration'));
+  });
+  test('invite mode wants an invite that opens', async () => {
+    const { fake } = out({ registrationMode: 'invite' });
+    for (const invite of [null, 'wrong']) expect(await apply(fake, form, invite)).toEqual(refused('that invite opens nothing', 'invite'));
+  });
+  test('a form with two faults is refused on the one the account function meets first', async () => {
+    const { reflexive: _, ...missing } = PRONOUN_PRESETS.he;
+    const pronouns = missing as typeof form.pronouns;
+    for (const mode of ['closed', 'invite'] as const) {
+      const { fake } = out({ registrationMode: mode });
+      expect(await apply(fake, { ...form, name: '', class: 'gamma' }, 'wrong')).toEqual(refused('is empty', 'name'));
+      expect(await apply(fake, { ...form, class: 'gamma', pronouns }, 'wrong')).toEqual(refused('there is no class "gamma"', 'class'));
+      expect(await apply(fake, { ...form, name: 'Ana Face', pronouns }, 'wrong')).toEqual(refused('the pronouns have no reflexive', 'pronouns'));
+      expect(await apply(fake, { ...form, name: 'Ana Face' }, 'wrong')).toEqual(refused('that name is taken', 'name'));
+    }
+  });
+  test('an applicant who never used their code asks at Sign in, and that code opens the account with the character', async () => {
+    const { fake } = out();
+    await apply(fake);
+    expect((await fake.requestCode(NEW, null, null)).ok).toBe(true);
+    expect(await enter(fake)).toEqual({ ok: true, value: { account: true } });
+    expect(await mine(fake)).toEqual([['Gloomba', 'heel']]);
+  });
+  test('what is refused, each on its field, and nothing held', async () => {
+    const { fake } = out();
+    expect(await apply(fake, { ...form, name: '   ' })).toEqual(refused('is empty', 'name'));
+    expect(await apply(fake, { ...form, name: 'n'.repeat(41) })).toEqual(refused('is longer than 40 characters', 'name'));
+    expect(await apply(fake, { ...form, name: 'Gloo  mba' })).toEqual(refused('can hold letters, marks, digits, symbols and single spaces, nothing hidden', 'name'));
+    expect(await apply(fake, { ...form, class: 'gamma' })).toEqual(refused('there is no class "gamma"', 'class'));
+    const { reflexive: _, ...missing } = PRONOUN_PRESETS.he;
+    expect(await apply(fake, { ...form, pronouns: missing as typeof form.pronouns })).toEqual(refused('the pronouns have no reflexive', 'pronouns'));
+    expect(await apply(fake, { ...form, name: ' ana face ' })).toEqual(refused('that name is taken', 'name'));
+    await enter(fake);
+    expect(await mine(fake)).toEqual([]);
+  });
+  test('the sign-in opens the account with the character, its name trimmed, and the listener hears it with the character made', async () => {
+    const { fake } = out();
+    await flush();
+    const heard: Promise<unknown>[] = [];
+    fake.onSession((s) => { if (s.account !== null) heard.push(mine(fake)); });
+    await apply(fake, { ...form, name: '  Gloomba  ' });
+    expect(await enter(fake)).toEqual({ ok: true, value: { account: true } });
+    await flush();
+    expect(await Promise.all(heard)).toEqual([[['Gloomba', 'heel']]]);
+  });
+  test('the latest application for an address wins, and a lapsed one makes nothing', async () => {
+    const { fake } = out();
+    await apply(fake);
+    await apply(fake, { ...form, name: 'Second' });
+    await enter(fake);
+    expect(await mine(fake)).toEqual([['Second', 'heel']]);
+    fake.signInAs(null);
+    await apply(fake, form, null, 'late@example.test');
+    fake.clock.advance(7 * DAY);
+    await enter(fake, 'late@example.test');
+    expect(await mine(fake)).toEqual([]);
+  });
+  test('the application\'s invite opens the account and is spent', async () => {
+    const { fake, ana } = out({ registrationMode: 'invite' });
+    const first = await invited(fake, ana);
+    const second = await invited(fake, ana);
+    await apply(fake, form, first);
+    expect(await enter(fake)).toEqual({ ok: true, value: { account: true } });
+    expect(await mine(fake)).toEqual([['Gloomba', 'heel']]);
+    fake.signInAs(null);
+    /* The first one is spent, the second untouched. */
+    await apply(fake, { ...form, name: 'Spritey' }, second, 'other@example.test');
+    expect(await enter(fake, 'other@example.test')).toEqual({ ok: true, value: { account: true } });
+  });
+  test('where the application\'s invite was spent, a fresh one opens it; where neither does, the row waits', async () => {
+    const { fake, ana } = out({ registrationMode: 'invite' });
+    const spent = await invited(fake, ana);
+    await apply(fake, form, spent);
+    await apply(fake, { ...form, name: 'Spritey' }, spent, 'quick@example.test');
+    await enter(fake, 'quick@example.test');
+    fake.signInAs(null);
+    expect(await enter(fake)).toMatchObject({ ok: true, value: { account: false } });
+    expect(await fake.openAccount('wrong')).toEqual(refused('that invite opens nothing'));
+    const fresh = await invited(fake, ana);
+    await enter(fake);
+    expect(await fake.openAccount(fresh)).toEqual({ ok: true, value: { opened: true } });
+    expect(await mine(fake)).toEqual([['Gloomba', 'heel']]);
+  });
+  test('a name taken before the opening leaves the account with no character, until it makes one', async () => {
+    const { fake, bo } = out();
+    await apply(fake);
+    fake.seed.character(bo, 'Gloomba', 'face');
+    expect(await enter(fake)).toEqual({ ok: true, value: { account: true } });
+    expect(await mine(fake)).toEqual([]);
+    /* A stranger's form leaves the marked row alone, and the character the player makes clears it. */
+    await apply(fake, { ...form, name: 'Stranger' });
+    await enter(fake);
+    expect(await mine(fake)).toEqual([]);
+    expect(await fake.createCharacter('Another', 'face')).toMatchObject({ ok: true });
+  });
+  test('a stranger\'s form for an account that exists makes nothing', async () => {
+    const { fake, ana } = out({ registrationMode: 'open', charactersPerPlayer: 6 });
+    await apply(fake, form, null, fake.emailOf(ana));
+    await enter(fake, fake.emailOf(ana));
+    expect((await mine(fake)).map(([name]) => name)).toEqual(['Ana Face', 'Ana Heel']);
+  });
+  /** An application whose name is taken before its code is used. */
+  const taken = async (fake: Fake, bo: string) => {
+    await apply(fake);
+    fake.seed.character(bo, 'Gloomba', 'face');
+    await enter(fake);
+  };
+  test('a taken name\'s application is read by the account it opened, and no other', async () => {
+    const { fake, ana, bo } = out();
+    await taken(fake, bo);
+    expect(await fake.myApplication()).toEqual(form);
+    fake.signInAs(ana);
+    expect(await fake.myApplication()).toBeNull();
+    fake.signInAs(null);
+    expect(await fake.myApplication()).toBeNull();
+  });
+  test('an application still waiting, or none at all, reads as null', async () => {
+    const { fake, ana } = out();
+    await apply(fake, form, null, fake.emailOf(ana));
+    fake.signInAs(ana);
+    expect(await fake.myApplication()).toBeNull();
+  });
+  test('a taken name\'s application reads as null once it has lapsed', async () => {
+    const { fake, bo } = out();
+    await taken(fake, bo);
+    expect(await fake.myApplication()).toEqual(form);
+    fake.clock.advance(7 * DAY);
+    expect(await fake.myApplication()).toBeNull();
+  });
+  test('a taken name\'s application is over once a character is made', async () => {
+    const { fake, bo } = out();
+    await taken(fake, bo);
+    expect(await fake.myApplication()).toEqual(form);
+    must(await fake.createCharacter('Another', 'face'));
+    expect(await fake.myApplication()).toBeNull();
+  });
+});
+
 describe('the account', () => {
   test('the sign-in address is the signed-in login\'s own, and none signed out', async () => {
     const { fake, ana } = world();
@@ -1004,14 +1180,34 @@ describe('the account', () => {
     fake.signInAs(null);
     expect(await fake.signInAddress()).toBeNull();
   });
-  test('a code request says the same words for an address with an account and one without', async () => {
-    const { fake, ana } = world();
+  test('a request with no application answers the same words for every address, in every mode, with any invite', async () => {
+    const answer = { ok: true, value: { message: 'If this address has an account, a code is on its way. If not, the email says how to apply.' } };
+    for (const registrationMode of ['open', 'invite', 'closed'] as const) {
+      const { fake, ana } = world({ registrationMode });
+      fake.signInAs(null);
+      for (const [address, invite] of [[fake.emailOf(ana), null], ['nobody@example.test', null], ['nobody@example.test', 'wrong']] as const) {
+        expect(await fake.requestCode(address, invite, null)).toEqual(answer);
+      }
+      expect(await fake.requestCode('not an address', null, null)).toEqual(refused('is not an email address', 'email'));
+    }
+  });
+  test('a request with no application makes no login: its code and its link are refused, and nothing is signed in', async () => {
+    for (const registrationMode of ['open', 'invite', 'closed'] as const) {
+      const { fake } = world({ registrationMode });
+      fake.signInAs(null);
+      await fake.requestCode('nobody@example.test', null, null);
+      expect(await fake.verifyCode('nobody@example.test', TEST_CODE)).toEqual(refused('that code does not match, or it has expired: ask for a new one', 'code'));
+      expect(await fake.verifyLink(TEST_LINK)).toEqual(refused('that link does not work, or it has expired: ask for a new code', 'link'));
+      expect(await fake.session()).toMatchObject({ signedIn: false, account: null });
+    }
+  });
+  test('a login made by an application stays when registration changes mode, and after its row lapses', async () => {
+    const { fake } = world({ registrationMode: 'open' });
     fake.signInAs(null);
-    const known = await fake.requestCode(fake.emailOf(ana), null, null);
-    const unknown = await fake.requestCode('nobody@example.test', null, null);
-    expect(known).toEqual(unknown);
-    expect(known).toMatchObject({ ok: true, value: { message: expect.stringContaining('If this address can sign in here') } });
-    expect(await fake.requestCode('not an address', null, null)).toEqual(refused('is not an email address', 'email'));
+    await fake.requestCode('new@example.test', null, null, 3, undefined, { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
+    fake.clock.advance(8 * 86_400_000);
+    expect(await fake.verifyCode('new@example.test', TEST_CODE)).toEqual({ ok: true, value: { account: true } });
+    expect(await fake.myCharacters()).toEqual([]);
   });
   test('the fake keeps the last next a code was asked with, and says the same whatever it was', async () => {
     const { fake, ana } = world();
@@ -1021,14 +1217,6 @@ describe('the account', () => {
     expect(fake.lastNext()).toBe('/board/general?page=2');
     expect(await fake.requestCode('nobody@example.test', null, null)).toEqual(kept);
     expect(fake.lastNext()).toBeNull();
-  });
-  test('an invite that opens nothing is said so for every address alike', async () => {
-    const { fake, ana } = world();
-    fake.signInAs(null);
-    const known = await fake.requestCode(fake.emailOf(ana), 'wrong', null);
-    const unknown = await fake.requestCode('nobody@example.test', 'wrong', null);
-    expect(known).toEqual(unknown);
-    expect(must(known).invite).toBe('that invite opens nothing, so no new login is made with it');
   });
   test('the test code signs in; another does not', async () => {
     const { fake, ana } = world();
@@ -1055,23 +1243,23 @@ describe('the account', () => {
     expect(await fake.verifyLink(TEST_LINK)).toEqual({ ok: true, value: { account: true } });
     expect(await fake.session()).toMatchObject({ signedIn: true, account: ana });
   });
-  test('the test link opens an account from the invite the code was asked with, or signs in with none and says why', async () => {
+  test('the test link opens an account from the application\'s invite; a login with none open signs in and says why', async () => {
     const { fake } = world();
     const { code } = must(await fake.createInvite());
     fake.signInAs(null);
-    await fake.requestCode('new@example.test', code, null);
+    await fake.requestCode('new@example.test', code, null, 3, undefined, { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
     expect(await fake.verifyLink(TEST_LINK)).toEqual({ ok: true, value: { account: true } });
     fake.signInAs(null);
+    fake.seed.login('other@example.test');
     await fake.requestCode('other@example.test', null, null);
     expect(await fake.verifyLink(TEST_LINK)).toEqual({ ok: true, value: { account: false, why: 'that invite opens nothing; open the account with another invite' } });
     expect(await fake.session()).toMatchObject({ signedIn: true, account: null });
   });
-  test('an address with no account and no invite signs in with no account, and says why', async () => {
+  test('a login with no account signs in with none, and says why', async () => {
     const { fake } = world();
     fake.signInAs(null);
-    await fake.requestCode('new@example.test', null, null);
-    const answer = await fake.verifyCode('new@example.test', TEST_CODE);
-    expect(answer).toEqual({ ok: true, value: { account: false, why: 'that invite opens nothing; open the account with another invite' } });
+    fake.seed.login('new@example.test');
+    expect(await fake.verifyCode('new@example.test', TEST_CODE)).toEqual({ ok: true, value: { account: false, why: 'that invite opens nothing; open the account with another invite' } });
     expect(await fake.session()).toEqual({ signedIn: true, account: null, bar: null, conductAccepted: true });
     expect(await fake.myCharacters()).toEqual([]);
   });
@@ -1079,16 +1267,17 @@ describe('the account', () => {
     const { fake } = world();
     const { code } = must(await fake.createInvite());
     fake.signInAs(null);
-    await fake.requestCode('new@example.test', code, null);
-    expect(await fake.verifyCode('new@example.test', TEST_CODE)).toEqual({ ok: true, value: { account: true } });
+    fake.seed.login('new@example.test');
+    await fake.verifyCode('new@example.test', TEST_CODE);
+    expect(await fake.openAccount(code)).toEqual({ ok: true, value: { opened: true } });
     fake.signInAs(null);
-    await fake.requestCode('other@example.test', code, null);
-    expect(await fake.verifyCode('other@example.test', TEST_CODE)).toMatchObject({ ok: true, value: { account: false } });
+    fake.seed.login('other@example.test');
+    await fake.verifyCode('other@example.test', TEST_CODE);
     expect(await fake.openAccount(code)).toEqual(refused('that invite opens nothing'));
   });
   test('closed registration says so', async () => {
     const fake = createFake({ instance, settings: { registrationMode: 'closed' } });
-    expect(must(await fake.requestCode('new@example.test', 'x', null)).invite).toBe('registration is closed, so no new login is made');
+    fake.seed.login('new@example.test');
     expect(await fake.verifyCode('new@example.test', TEST_CODE)).toEqual({
       ok: true, value: { account: false, why: 'registration is closed; when an admin opens it again, your next sign-in opens your account' },
     });
@@ -1108,6 +1297,8 @@ describe('the account', () => {
   });
   test('preferences have defaults and are set whole or in part', async () => {
     const { fake } = world();
+    /* A player no seeded character has marked welcomed or toured. */
+    fake.signInAs(fake.seed.account('fresh'));
     const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } as const;
     expect(await fake.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', ...glass });
     expect(await fake.setPreferences({ motion: 'reduce' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'reduce', ...glass } });
@@ -1135,6 +1326,8 @@ describe('the account', () => {
   });
   test('the glass\'s three preferences are set and kept as the server keeps them, and refused in its words', async () => {
     const { fake } = world();
+    /* A player no seeded character has marked welcomed or toured. */
+    fake.signInAs(fake.seed.account('fresh'));
     expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } });
     expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } });
     /* A fresh read is what the next load sees. */
@@ -1206,6 +1399,8 @@ describe('the account', () => {
   });
   test('the tips: the welcome is seen once, a tip once, 64 at most, skipping and restoring and replaying undo each other', async () => {
     const { fake } = world();
+    /* A player no seeded character has marked welcomed or toured. */
+    fake.signInAs(fake.seed.account('fresh'));
     expect(await fake.preferences()).toMatchObject({ welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
     const first = must(await fake.seeWelcome()).welcomedAt;
     expect(first).not.toBeNull();
@@ -1241,6 +1436,8 @@ describe('the account', () => {
   });
   test('replaying the tour marks the welcome seen when it never was, and keeps a first time', async () => {
     const { fake } = world();
+    /* A player no seeded character has marked welcomed or toured. */
+    fake.signInAs(fake.seed.account('fresh'));
     expect((await fake.preferences()).welcomedAt).toBeNull();
     const at = must(await fake.replayTour()).welcomedAt;
     expect(at).not.toBeNull();
@@ -2411,6 +2608,9 @@ describe('a finished season\'s results and its announcements', () => {
     const items = await fake.seasonNews();
     expect(items.find((n) => n.kind === 'roster')?.turns.map((t) => [t.character, t.face])).toEqual([[anaFace, 'ana.webp'], [boFace, null]]);
     expect(items.filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => [t.character, t.face])).toEqual([[anaHeel, null]]);
+    /* Its alert is a roster row with its count, as my_alerts gives it (supabase/tests/0440-roster.sql, section 8). */
+    fake.signInAs(fake.seed.account('reader'));
+    expect((await fake.alerts()).filter((a) => a.kind === 'seasonNews' && a.act === post).map((a) => [a.sub, a.count])).toEqual([['roster', 2]]);
     /* An avatar given after the news was last read is the face the next read gives. */
     fake.seed.avatar(anaHeel, { square: 'heel.webp' });
     expect((await fake.seasonNews()).filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => t.face)).toEqual(['heel.webp']);
@@ -4971,6 +5171,26 @@ describe('gear, trophies and Random Events', () => {
     expect((await fake.characters([a1]))[0]!.trophies.map((t) => t.name)).toEqual(['First']);
     expect(await fake.showTrophies(a1, [pet])).toEqual(refused('that trophy has been taken back'));
     expect((await fake.trophies(a1)).awards.map((t) => t.name)).toEqual(['The Belt', 'First']);
+  });
+
+  test('a belt given again to its holder ends the first reign as the second begins', async () => {
+    const { fake, a1 } = dressing();
+    const t0 = Date.parse('2026-10-01T00:00:00Z');
+    const first = fake.seed.award(a1, 'belt', { at: t0 });
+    const second = fake.seed.award(a1, 'belt', { at: t0 + 1000 });
+    expect((await fake.trophies(a1)).awards.map((t) => [t.award, t.held, t.ended])).toEqual([[second, true, null], [first, false, new Date(t0 + 1000).toISOString()]]);
+  });
+
+  test('two awards of a belt at one instant are ordered by their ids, as the lineage orders them, whoever they went to', async () => {
+    for (const flip of [false, true]) {
+      const { fake, a1, b1 } = dressing();
+      const at = Date.parse('2026-10-01T00:00:00Z');
+      for (const to of flip ? [b1, a1] : [a1, b1]) fake.seed.award(to, 'belt', { at });
+      const [newest, oldest] = must(await fake.beltLineage('belt')).reigns;
+      const item = async (character: string) => (await fake.trophies(character)).awards[0]!;
+      expect(await item(newest!.character)).toMatchObject({ award: newest!.award, held: true, ended: null });
+      expect(await item(oldest!.character)).toMatchObject({ award: oldest!.award, held: false, ended: new Date(at).toISOString() });
+    }
   });
 
   test('an award names its move and says whether it is shown; a belt\'s reigns page newest first from a cursor', async () => {
@@ -10315,5 +10535,28 @@ describe('a machine move\'s slot (move_slots, 0523_move_slot_facts.sql)', () => 
     const { fake, slot, move } = await machine();
     const acts = Array.from({ length: 51 }, () => move('pullSlot', { slot }));
     expect(Object.keys(await fake.moveSlots(acts.map((act) => ({ act, slot }))))).toEqual(acts.slice(0, 50));
+  });
+});
+
+describe('a seeded character is one from before the welcome (0940)', () => {
+  test('seed.character marks its owner\'s welcome and the tour\'s tips seen, keeping what was seen', async () => {
+    const fake = buildWorld();
+    const me = fake.seed.account('me');
+    fake.signInAs(me);
+    await fake.seeTip('grid');
+    await fake.seeTip('tour-orbs');
+    fake.seed.character(me, 'Old Hand', 'face');
+    const first = await fake.preferences();
+    expect(first.welcomedAt).not.toBeNull();
+    expect(first.tipsSeen).toEqual(['grid', 'tour-orbs', 'tour-plate', 'tour-hand']);
+    fake.seed.character(me, 'Second Hand', 'heel', { retired: true });
+    expect(await fake.preferences()).toMatchObject({ welcomedAt: first.welcomedAt, tipsSeen: first.tipsSeen });
+  });
+
+  test('a character made with createCharacter marks nothing', async () => {
+    const fake = buildWorld();
+    fake.signInAs(fake.seed.account('me'));
+    expect((await fake.createCharacter('Newcomer', 'face')).ok).toBe(true);
+    expect(await fake.preferences()).toMatchObject({ welcomedAt: null, tipsSeen: [] });
   });
 });

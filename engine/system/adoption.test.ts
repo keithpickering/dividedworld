@@ -177,7 +177,7 @@ test('with no sentence end it is cut at a word, never mid-word', () => {
   assert.equal(r.line, 'Stamp '.repeat(46).trim());
   assert.deepEqual(r.trims, trim(text.length, r.line.length));
   /* The 280th character is a comma before a space: a word's end, not a sentence's, so the comma never closes the line. */
-  assert.equal(said(`${'abcd '.repeat(55)}abcd, more`).line, 'abcd '.repeat(55).trim());
+  assert.equal(said(`${'abcd '.repeat(55)}abcd, more`).line, 'abcd '.repeat(56).trim(), 'a word that ends inside the bound is kept, without its comma');
 });
 
 test('a sentence too early to cut at, or a point inside a number, is not a sentence end', () => {

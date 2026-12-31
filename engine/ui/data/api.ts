@@ -891,16 +891,18 @@ export interface ShownTrophy {
 
 /** An award on a character's trophies page: what its postbit shows, and the words it was given with (`trophies_of`). Never which admin. */
 export interface TrophyItem extends ShownTrophy {
-  /** The words it carries: the award's own, else the kind's; null for none. */
+  /** The words it carries: the award's own, else the kind's while the reign has no end; null for none, as for a past reign given with no words of its own. */
   readonly line: string | null;
   readonly at: string;
+  /** When the reign ended: the instant of the next standing award of the same belt; null for a belt held now and for a trophy that is no belt. */
+  readonly ended: string | null;
   /** Who gave it, in plain words ("the season", "a met demand", "an admin", or the Boss's name). */
   readonly by: string;
   /** The season's number for a season's place; null for any other award. */
   readonly season: number | null;
   /** The move that gave it, for the Boss's award and a met demand's: its Act, its thread and its number there (the address of a post); null for any other award. */
   readonly move: TrophyMove | null;
-  /** Whether the character's posts show this award (its own choice, which a post makes public). */
+  /** Whether the character's posts show this award (its own choice, which a post makes public); false for a past reign, which no post shows even where it was chosen. */
   readonly shown: boolean;
 }
 
@@ -3326,6 +3328,13 @@ export interface LogPage {
   readonly newestSettlement?: { readonly endsAt: string; readonly from: string } | null;
 }
 
+/** An application's choices, as `my_application` answers them: the name that was taken, and what else was applied for. */
+export interface MyApplication {
+  readonly name: string;
+  readonly class: string;
+  readonly pronouns: PronounSet;
+}
+
 export interface KayfaApi {
   /**
    * Each press of an action in ONCE, handed over synchronously as it is made, before the method's first await, so it can be kept while
@@ -3344,8 +3353,8 @@ export interface KayfaApi {
   /* Signing in: passwordless, through the account function only, in the same words for every address. */
   session(): Promise<Session>;
   onSession(listener: (s: Session) => void): () => void;
-  /** `next` is the path the player came from, which the emailed link carries back; the server drops one that is not a path on the site. `conduct` is the version of the code of conduct the register form's box agreed to; it rides with the login and the account records it when it opens. */
-  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null, door?: { readonly shownFor: number; readonly website: string }): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
+  /** `next` is the path the player came from, which the emailed link carries back; the server drops one that is not a path on the site. `conduct` is the version of the code of conduct the register form's box agreed to; it rides with the login and the account records it when it opens. `application` is the character the form asks for; its answers never leave the page. Only a request with one makes a login. */
+  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null, door?: { readonly shownFor: number; readonly website: string }, application?: { readonly name: string; readonly class: string; readonly pronouns: PronounSet }): Promise<Answer<{ readonly message: string }>>;
   verifyCode(email: string, code: string): Promise<Answer<SignedIn>>;
   /** The link in the same email as the code: `tokenHash` is the `token_hash` the link carries, and a good one signs in exactly as the code does (the same `account`, the same `why`, the same `barred`); a link that does not work is refused with field `link`. */
   verifyLink(tokenHash: string): Promise<Answer<SignedIn>>;
@@ -3658,6 +3667,11 @@ export interface KayfaApi {
   myBan(character: Id): Promise<MyBan | null>;
   /** The player's own characters in one read, with what the Characters and Edit profile screens draw of each. */
   myCharactersPage(): Promise<MyCharactersPage>;
+  /**
+   * The caller's own application whose name was taken by the time its code was used (`my_application`, 0930); null when there is none, it
+   * has lapsed (seven days), or a character has been made since.
+   */
+  myApplication(): Promise<MyApplication | null>;
   /** The season page in one read, by `tab` ('news', else the standings or a finished `season`'s table, at `page` or around `character`); null where the season does not exist. */
   seasonPage(tab: string | null, season: number | null, character: Id | null, page: number | null): Promise<SeasonPage | null>;
   /** The Alerts page in one read, the rows at or before `before`. */

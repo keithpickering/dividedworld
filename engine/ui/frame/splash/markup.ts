@@ -19,7 +19,6 @@ const ICON = {
   forward: svg('<circle cx="8" cy="8" r="7.5" fill="#1b5e20"/><circle cx="8" cy="8" r="6.5" fill="#2f9e3a"/><path d="M2.91 6.92A5.2 5.2 0 0 1 7.28 2.85" fill="none" stroke="#7ed36f" stroke-width="1.4" stroke-linecap="round"/><path d="M3.5 8 8 3.8v2.7h4.5v3H8v2.7z" transform="matrix(-1 0 0 1 16 0)" fill="#fff" stroke="#1b5e20" stroke-width=".6" stroke-linejoin="round"/>'),
   stop: svg('<path d="M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2z" fill="#d23a2a" stroke="#7a1a10"/><path d="M2.6 5.6 5.6 2.6h4.6" fill="none" stroke="#f28a74"/><path d="m5.2 5.2 5.6 5.6m0-5.6-5.6 5.6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'),
   refresh: svg('<path d="M2.5 1.5h7l3 3v10h-10z" fill="#fff" stroke="#555"/><path d="M9.5 1.5v3h3" fill="#ddd" stroke="#555"/><path d="M5.2 8.8A2.3 2.3 0 0 1 8.82 6.92" fill="none" stroke="#2f9e3a" stroke-width="1.3"/><path d="M9.74 5.61L10.38 8.01L7.9 8.23z" fill="#2f9e3a"/><path d="M9.8 8.8A2.3 2.3 0 0 1 6.18 10.68" fill="none" stroke="#2a7ad2" stroke-width="1.3"/><path d="M5.26 11.99L4.62 9.59L7.1 9.37z" fill="#2a7ad2"/>'),
-  full: svg('<rect x="4.5" y="4.5" width="7" height="7" fill="#cfe6ff" stroke="#2a5a92"/><path d="M1.5 5v-3.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11" fill="none" stroke="#2a5a92" stroke-width="1.6"/>'),
   home: svg('<path d="M10.5 1.5h2v5h-2z" fill="#c8452f" stroke="#7a1a10" stroke-width=".8"/><path d="M3.5 14.5V8.2L8 3.7l4.5 4.5v6.3z" fill="#f4e7b8" stroke="#7a5a10"/><path d="M6.5 10.5h3v4h-3z" fill="#7a5a10"/><path d="M.6 8.7 8 1.3l7.4 7.4h-2.6L8 3.9 3.2 8.7z" fill="#c8452f" stroke="#7a1a10" stroke-linejoin="round"/><path d="M2.4 7.6 8 2.2" stroke="#f28a74" stroke-width=".9" stroke-linecap="round"/>'),
   search: svg('<path d="m10.2 10.2 4.3 4.3" stroke="#7a5a10" stroke-width="3" stroke-linecap="round"/><path d="m10.6 10.6 3.4 3.4" stroke="#e8b23a" stroke-width="1.2" stroke-linecap="round"/><circle cx="6.5" cy="6.5" r="5" fill="#cfe6ff" stroke="#555" stroke-width="1.6"/><path d="M3.8 6.6a2.8 2.8 0 0 1 2.7-2.8" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>'),
   page: svg('<path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555"/><path d="M10 1.5v3h3" fill="#ddd" stroke="#555"/><path d="M5 7h6M5 9h6M5 11h4" stroke="#2a5a92"/>'),
@@ -72,7 +71,6 @@ export function splashHtml(globe: boolean): string {
     ${btn(ICON.stop, ' kb-splash-tb-hide-md')}
     ${btn(ICON.refresh, ' kb-splash-tb-hide-sm')}
     ${btn(ICON.home, ' kb-splash-tb-hide-sm')}
-    ${btn(ICON.full, ' kb-splash-tb-fs')}
     ${btn(ICON.search, ' kb-splash-tb-hide-md', 'Search')}
     <span class="kb-splash-tb-sep kb-splash-tb-hide-sm" aria-hidden="true"></span>
     <span class="kb-splash-tb-addr-label kb-splash-tb-hide-md" aria-hidden="true">Address</span>

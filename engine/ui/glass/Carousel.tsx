@@ -1,6 +1,6 @@
 /**
  * The carousel: one row of cards, as many as fit at the theme's card width, the next peeking under
- * a fade, with arrows and a count ("1–4 of 6") while the row overflows. How many show comes from
+ * a fade, with arrows and a count ("1–4 of 6", or "2 of 6" for one card) while the row overflows. How many show comes from
  * the width, never from how many items there are. The row scrolls the chosen card whole into view,
  * gliding, or at once under reduced motion. A card scrolled out of view is never hidden or inert,
  * so a screen reader reaches every one (docs/plans/2026-11-04-glass-polish-design.md, section 4).
@@ -143,12 +143,26 @@ export function Carousel<T extends { readonly key: string }>({ role, label, item
     cardOf(key)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: instant || motionReduced() ? 'auto' : 'smooth' });
   }, []);
 
-  /* It opens on the chosen item (a pending Turn's, the page's selection), or else at the start, without motion. */
-  const opened = useRef(false);
+  /*
+   * It opens on the chosen item (a pending Turn's, the page's selection), or else at the start, without motion. A first choice that
+   * arrives after that (New character's, filled in from an application) is brought into view too, by the row alone: the page stays where
+   * the player is reading. A choice the player makes in the row follows itself, and one that arrives
+   * while they are in the row moves nothing.
+   */
+  const mounted = useRef(false);
+  const chosen = useRef(false);
   useLayoutEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
-    if (value) follow(value, true);
+    const late = mounted.current;
+    mounted.current = true;
+    if (!value || chosen.current) return;
+    chosen.current = true;
+    if (!late) { follow(value, true); return; }
+    const el = rowRef.current;
+    if (!el || el.contains(document.activeElement)) return;
+    const { cards, step } = measure(el);
+    const at = cards.findIndex((c) => c.dataset['kbItem'] === value);
+    const { overflow, first, last } = read(el);
+    if (overflow && at >= 0 && (at + 1 < first || at + 1 > last)) el.scrollTo({ left: at * step });
   }, [value, follow]);
 
   /* An arrow moves the row by one card and its gap. */
@@ -207,7 +221,7 @@ export function Carousel<T extends { readonly key: string }>({ role, label, item
       </CalmRegion>
       {row.overflow && (
         <CalmRegion className="kb-class-nav">
-          <span className="kb-class-count" data-kb-enter="text">{`${row.first}–${row.last} of ${count}`}</span>
+          <span className="kb-class-count" data-kb-enter="text">{`${row.first === row.last ? row.first : `${row.first}–${row.last}`} of ${count}`}</span>
           <GlassButton ref={earlier} size="s" className="kb-class-arrow" aria-label={tabs ? 'Earlier characters' : 'Earlier classes'} disabled={!row.before} onClick={() => move(-1)}>
             <span aria-hidden="true">‹</span>
           </GlassButton>
@@ -222,7 +236,8 @@ export function Carousel<T extends { readonly key: string }>({ role, label, item
   return tabs ? (
     <div className={['kb-carousel', 'kb-class-cards', className].filter(Boolean).join(' ')} data-kb-role="tablist" data-kb-overflow={row.overflow || undefined}>{body}</div>
   ) : (
-    <fieldset className={['kb-class-cards', className].filter(Boolean).join(' ')} data-kb-overflow={row.overflow || undefined}>
+    /* The player's own pick, marked before it is drawn: a press does not always take focus (Safari's radios). */
+    <fieldset className={['kb-class-cards', className].filter(Boolean).join(' ')} data-kb-overflow={row.overflow || undefined} onChangeCapture={() => { chosen.current = true; }}>
       <legend>{label}</legend>
       {body}
     </fieldset>

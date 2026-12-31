@@ -22,7 +22,12 @@
  * it the Phone board's at any width, the glass's one column, and it follows the text size as it
  * changes (board.ts, FOLD_FROM_TEXT_SIZE).
  *
- * Every caller sets the same two values, so they are shared: a count of the callers mounted keeps
+ * Where the side HUD is on (side.ts: a window wide and short, a phone held sideways) it is the
+ * Phone board's at any width, at scale 1, and the root is marked `data-kb-hud="side"` as well. That
+ * is read in the same render as the layout, so the two never disagree. While it is, the room's top and foot are published
+ * beside it (side.ts).
+ *
+ * Every caller sets the same values, so they are shared: a count of the callers mounted keeps
  * them on the root until the last one unmounts, and only then are they taken off, so the shell
  * that mounts next sets its own.
  */
@@ -30,6 +35,10 @@ import { useLayoutEffect, useState } from 'react';
 import { useTextSize } from '../appearance.ts';
 import { useKayfa } from '../context.tsx';
 import { boardSwitch, FOLD_FROM_TEXT_SIZE, MAIN_BOARD_WIDTH, type BoardLayout } from './board.ts';
+import { publishRoomEdges, useSideHud } from './side.ts';
+
+/** The layout where the side HUD is on: one object, so what a caller holds stays the same from render to render. */
+const SIDE: BoardLayout = { board: 'phone', scale: 1 };
 
 /** How many callers are mounted; the root's mark and scale are theirs until it is 0. */
 let mounted = 0;
@@ -53,7 +62,9 @@ export function useBoard(): BoardLayout {
   const at = boardSwitch(ui.glass);
   /* The player's text size, as the root is marked (appearance.ts): from 150% up the page is one column. */
   const size = useTextSize();
-  const [layout, setLayout] = useState(() => read(at, size));
+  const side = useSideHud();
+  const [byWidth, setLayout] = useState(() => read(at, size));
+  const layout = side ? SIDE : byWidth;
 
   useLayoutEffect(() => {
     const on = () => setLayout((was) => {
@@ -83,12 +94,23 @@ export function useBoard(): BoardLayout {
   }, [layout]);
 
   useLayoutEffect(() => {
+    if (!side) {
+      document.documentElement.removeAttribute('data-kb-hud');
+      return undefined;
+    }
+    document.documentElement.setAttribute('data-kb-hud', 'side');
+    /* A keyboard covers the room beside the rail, which what is fixed to the window stays out of. */
+    return publishRoomEdges();
+  }, [side]);
+
+  useLayoutEffect(() => {
     mounted += 1;
     return () => {
       mounted -= 1;
       if (mounted > 0) return;
       const root = document.documentElement;
       root.removeAttribute('data-kb-layout');
+      root.removeAttribute('data-kb-hud');
       root.style.removeProperty('--kb-board-scale');
     };
   }, []);

@@ -673,8 +673,8 @@ describe('reads and their rows', () => {
     });
     expect(await h.api.wardrobe()).toEqual({ ok: true, value: [{ gear: 'hat', rarity: 'rare', held: 2, wornBy: [B] }] });
     expect(await h.api.trophies(B, { before: '2026-10-02T00:00:00+00:00', beforeId: T })).toEqual({
-      awards: [{ award: A, trophy: 'p1', name: 'First', art: null, belt: false, held: false, sprite: null, line: null, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true },
-        { award: T, trophy: 'pet', name: 'Pet', art: null, belt: false, held: false, sprite: { width: 3, height: 5 }, line: null, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false }], more: true,
+      awards: [{ award: A, trophy: 'p1', name: 'First', art: null, belt: false, held: false, sprite: null, line: null, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true, ended: null },
+        { award: T, trophy: 'pet', name: 'Pet', art: null, belt: false, held: false, sprite: { width: 3, height: 5 }, line: null, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false, ended: null }], more: true,
     });
     expect(h.to('rpc/trophies_of')[0]?.body).toEqual({ of_character: B, before: '2026-10-02T00:00:00+00:00', before_id: T, most: 50 });
     expect(await h.api.beltLineage('belt')).toEqual({ ok: true, value: { reigns: [{ award: A, character: B, name: 'Bea', began: '2026-10-01T00:00:00+00:00', ended: null, by: 'an admin' }], more: true } });
@@ -792,6 +792,12 @@ describe('reads and their rows', () => {
     expect((await h.api.trophies(B)).awards.map((a) => a.sprite)).toEqual(cases.map(([, want]) => want));
   });
 
+  it('reads an award\'s season only where it is a number', async () => {
+    const row = (season: unknown) => ({ award: A, trophy: 'p1', name: 'N', line: null, art: null, sprite: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'the season', season, move: null, shown: false, held: null });
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/trophies_of') ? json({ awards: [row(3), row(null), row('3')], more: false }) : undefined));
+    expect((await h.api.trophies(B)).awards.map((a) => a.season)).toEqual([3, null, null]);
+  });
+
   it('marks a set as unread only where a profile row came without one: a row with a set, and a character with no row, carry no marker', async () => {
     const h = harness((r) => (r.url.pathname.endsWith('/characters_public') ? rows([{ id: A, name: 'Al', joined: '2026-09-01' }, { id: B, name: 'Bea', joined: '2026-10-01' }, { id: C, name: 'Cy', joined: '2026-10-02' }]) : rows([{ character: A, title: 'T' }, { character: B, pronouns: PRONOUN_PRESETS.she }])));
     const [al, bea, cy] = await h.api.characters([A, B, C]);
@@ -832,6 +838,14 @@ describe('reads and their rows', () => {
     expect(mine[1]?.classDueAt).toBe('2026-10-31T00:00:00+00:00');
     expect(mine[1]?.pendingTurn).toEqual({ class: 'heel', loudness: 'announced', showFrom: true, showTo: false, takesEffectAt: '2026-11-01T00:00:00+00:00', announced: { act: A, thread: T, seq: 4, title: 'Where it was said' } });
     expect(mine[0]?.pendingTurn).toBeNull();
+  });
+
+  it('reads the caller\'s own taken-name application from my_application, and none as null', async () => {
+    const h = harness(() => json({ name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he }));
+    expect(await h.api.myApplication()).toEqual({ name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
+    expect(h.rest().map((r) => r.url.pathname)).toEqual(['/rest/v1/rpc/my_application']);
+    expect(await harness(() => json(null)).api.myApplication()).toBeNull();
+    for (const bad of [() => json([]), () => json('Gloomba'), () => json({ message: 'no' }, 500)]) await expect(harness(bad).api.myApplication()).rejects.toMatchObject({ kind: 'server' });
   });
 
   it('reads the wallet from my_wallet and the cap from settings when there is no row', async () => {
@@ -1769,14 +1783,14 @@ describe('signing in goes through the account function', () => {
   it('requests a code and verifies it there, installs the session it carries, and never calls Auth for a code', async () => {
     const h = harness((r) => {
       if (r.url.pathname === '/functions/v1/account') {
-        return (r.body as { action: string }).action === 'requestCode' ? json({ message: 'If this address can sign in...', invite: 'that invite opens nothing, so no new login is made with it' }, 202) : json({ session: SESSION, account: true });
+        return (r.body as { action: string }).action === 'requestCode' ? json({ message: 'If this address can sign in...' }, 202) : json({ session: SESSION, account: true });
       }
       if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
       if (r.url.pathname === '/rest/v1/rpc/whoami') return json(A);
       if (r.url.pathname.endsWith('/rpc/conduct_accepted')) return json(true);
       return undefined;
     });
-    expect(await h.api.requestCode(' a@b.c ', 'inv', '/board/general?page=2', 4)).toEqual({ ok: true, value: { message: 'If this address can sign in...', invite: 'that invite opens nothing, so no new login is made with it' } });
+    expect(await h.api.requestCode(' a@b.c ', 'inv', '/board/general?page=2', 4)).toEqual({ ok: true, value: { message: 'If this address can sign in...' } });
     expect(await h.api.verifyCode('a@b.c', '123456')).toEqual({ ok: true, value: { account: true } });
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body)).toEqual([
       { action: 'requestCode', email: ' a@b.c ', invite: 'inv', next: '/board/general?page=2', conduct: 4 },
@@ -1794,6 +1808,21 @@ describe('signing in goes through the account function', () => {
     const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
     expect(bodies[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, website: '' });
     expect('shownFor' in bodies[1]! || 'website' in bodies[1]!).toBe(false);
+  });
+
+  it('an answer with no message in it is an empty one, never the word undefined', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({}, 202) : undefined));
+    expect(await h.api.requestCode('a@b.c', null, null)).toEqual({ ok: true, value: { message: '' } });
+  });
+
+  it('posts an application with a code request, and none without one', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
+    const application = { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he };
+    await h.api.requestCode('a@b.c', null, null, 3, undefined, application);
+    await h.api.requestCode('a@b.c', null, null);
+    const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
+    expect(bodies[0]).toEqual({ action: 'requestCode', email: 'a@b.c', invite: null, next: null, conduct: 3, application });
+    expect('application' in bodies[1]!).toBe(false);
   });
 
   it('answers a sign-in Auth refused as barred with the barred answer, signed out, never "try again"', async () => {

@@ -23,7 +23,7 @@ const { MIGRATION_DATA, NOT_CARRIED } = (await import(files)) as { MIGRATION_DAT
 const root = path.resolve(import.meta.dirname, '../../..');
 
 /** The tables that hold a row in the fixture, before the round trip and again after the import (an empty table would round-trip as well, and prove nothing). */
-const HELD = ['wallet_events', 'card_ledger', 'gear_ledger', 'conduct_decisions', 'landed_check', 'edit_states', 'rewind_pictures', 'rewind_layers', 'staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'staff_overtime', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'staff_pitches', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'summons_settled', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'duel_sides', 'duel_results', 'play_post', 'post_kinds', 'landed', 'post_quotes', 'persona_tags', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days', 'trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open', 'character_owners', 'pound_stays', 'pound_leaves', 'pound_stays_open', 'adoption_files', 'adoption_files_open', 'adoption_letters', 'adoption_rulings', 'letter_refunds', 'pound_reclaims', 'pound_reclaim_ends', 'known_links', 'link_flags', 'link_flag_closes', 'sign_in_networks', 'register_attempts', 'address_allowances', 'address_allowance_uses'];
+const HELD = ['wallet_events', 'card_ledger', 'gear_ledger', 'conduct_decisions', 'landed_check', 'edit_states', 'rewind_pictures', 'rewind_layers', 'staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'staff_overtime', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'staff_pitches', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'summons_settled', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'duel_sides', 'duel_results', 'play_post', 'post_kinds', 'landed', 'post_quotes', 'persona_tags', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days', 'trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open', 'character_owners', 'pound_stays', 'pound_leaves', 'pound_stays_open', 'adoption_files', 'adoption_files_open', 'adoption_letters', 'adoption_rulings', 'letter_refunds', 'pound_reclaims', 'pound_reclaim_ends', 'known_links', 'link_flags', 'link_flag_closes', 'sign_in_networks', 'register_attempts', 'address_allowances', 'address_allowance_uses', 'applications'];
 
 /** The polls the fixture wrote, as poll_counts reads them ("question:counts:voters:closed"), and the ballots each player reads in my_ballots ("question:character:picks", oldest first). */
 const POLL_COUNTS = 'Exported closed poll?:{0,1,1}:1:true,Exported replaced poll?:{0,0}:0:false,Exported secret poll?:{1,1}:2:false';
@@ -140,6 +140,8 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into trophy_awards (id, trophy, character, by, act) values ('00000000-0000-4000-8000-0000000000a3', 'expbelt', a, 'boss', p);
       insert into trophy_reversals (award, by) values ('00000000-0000-4000-8000-0000000000a1', ann);
       insert into trophies_shown (character, award, position) values (a, '00000000-0000-4000-8000-0000000000a3', 0);
+      -- The belt then passes to b, so the choice a saved is of a belt since lost (0900): the row is left as it is, and imports again.
+      insert into trophy_awards (id, trophy, character, by, line) values ('00000000-0000-4000-8000-0000000000a4', 'expbelt', b, 'admin', 'Taken over.');
       insert into trophy_award_failures (id, move_act, error) values ('00000000-0000-4000-8000-0000000000f1', p, 'a failure kept for an admin (23514)');
       insert into trophy_failure_resolutions (failure, character, award, by) values ('00000000-0000-4000-8000-0000000000f1', a, '00000000-0000-4000-8000-0000000000a3', ann);
       insert into invites (code_hash, inviter) values (invite_hash('exported'), ann);
@@ -543,6 +545,10 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into link_flags (a, signal) values ('00000000-0000-4000-8000-0000000000d1', 'door');
       insert into sign_in_networks (account, key) select id, 'exported-network' from accounts order by id limit 1;
       insert into register_attempts (key) values ('address:exported');
+      -- Applications (0930): one waiting for a newcomer who never signed in, so it has no login and no account and only the table carries it, and one marked with the
+      -- first account, whose character was refused.
+      perform save_application('{"address": "exported.newcomer@example.org", "name": "Exported Newcomer", "class": "alpha", "conduct": 1, "invite": "exported-application", "pronouns": {"subject": "they", "object": "them", "determiner": "their", "possessive": "theirs", "reflexive": "themself", "plural": true}}');
+      insert into applications (address, name, class, account, expires_at) select 'exported.marked@example.org', 'Exported Marked', 'no-such-class', id, now() + interval '7 days' from accounts order by id limit 1;
       -- The answer kept for a press (0570): no export carries it, held below.
       insert into requests (account, request, digest, answer) select id, gen_random_uuid(), 'exported', '{"kept": true}' from accounts order by id limit 1;
       -- An allowed address on the open door flag (0530), and its use by the second account, so both rows round-trip with the flag and accounts they name.
@@ -1024,11 +1030,20 @@ test('an instance exported and imported into a fresh database is the same instan
     for (const [k, v] of Object.entries(files)) assert.deepEqual(fs.readFileSync(path.join(dir, 'files', k)), v, `${k} is carried`);
     assert.ok(oldStore.seen.every((r) => r.startsWith('GET') && r.endsWith(' keyed')), oldStore.seen.join('\n'));
 
+    // A new project's scheduled jobs run from the moment it is migrated, for days before anything is seeded or imported (#2749): each is run once here, as pg_cron runs it, in a session of its own. None may leave
+    // a row. The commands are the ones the migrations schedule, read from the database, so a job a later migration adds is run too.
+    const jobs = JSON.parse(psqlOn(fresh.toString(), `select jsonb_agg(jsonb_build_object('job', jobname, 'command', command) order by jobname) from cron.job where jobname like 'kayfabb-%'`)) as { job: string; command: string }[];
+    assert.ok(jobs.some((j) => j.job === 'kayfabb-search-rebuild') && jobs.some((j) => j.job === 'kayfabb-log-check'), 'the migrations schedule their jobs on a database with no settings');
+    for (const { command } of jobs) psqlOn(fresh.toString(), command);
+
     // The tables a fresh, migrated database already holds rows in are the ones the export leaves
     // to the migrations (MIGRATION_DATA): one more, and every import would be refused as not empty.
     const filled = psqlOn(fresh.toString(), `select string_agg(name, ',' order by name) from (select format('%I.%I', schemaname, tablename) as name from pg_tables where schemaname = 'public') t
       where (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %s', name), false, true, '')))[1]::text::bigint > 0`);
-    assert.equal(filled, [...MIGRATION_DATA].sort().join(','), 'the tables the migrations fill are MIGRATION_DATA');
+    assert.equal(filled, [...MIGRATION_DATA].sort().join(','), 'the tables the migrations fill are MIGRATION_DATA, and the jobs that ran since fill none');
+    // And a function called by hand before there is an instance, whose run claims its job, is turned away and leaves no claim.
+    assert.equal(psqlOn(fresh.toString(), `select claim_job_run('kayfabb-mail', gen_random_uuid(), 150)`), 'f', 'a run called before there is an instance does nothing');
+    assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.job_runs'), '0', 'and leaves no row');
     psqlOn(fresh.toString(), 'create table public.export_probe (id integer primary key, amount numeric(10,2), tags text[], said text);');
 
     // The export is as private as the database: no file in it is readable by anyone else.
@@ -1433,7 +1448,7 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.equal(psqlOn(from, `select count(*) from gift_box where gear is not null and not exists (select 1 from acts o where o.kind = 'open_gift' and o.target_act_id = box)`), '1', 'one gear box is still unopened');
     assert.equal(giveRows(fresh.toString()), giveRows(from), 'gift_box, the given card rows and the open Acts survive the round trip');
 
-    // The trophies' six tables are carried as they were: the kinds (an instance's with its place, a belt, an admin's with its art), the three awards, the taking back, the shown award, a met demand's failure and its giving by hand.
+    // The trophies' six tables are carried as they were: the kinds (an instance's with its place, a belt, an admin's with its art), the four awards, the taking back, the shown award of a belt since lost, a met demand's failure and its giving by hand.
     for (const t of ['trophy_kinds', 'trophy_awards', 'trophy_reversals', 'trophies_shown', 'trophy_award_failures', 'trophy_failure_resolutions']) assert.notEqual(psqlOn(from, `select count(*) from public.${t}`), '0', `the exported instance holds ${t} rows`);
     const trophyRows = (url: string) => psqlOn(url, `select coalesce(string_agg(x, ' | ' order by x), '') from (
       select to_jsonb(k)::text x from trophy_kinds k union all select to_jsonb(w)::text from trophy_awards w union all select to_jsonb(r)::text from trophy_reversals r
@@ -1443,11 +1458,13 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.match(trophyRows(from), /"art_width": 16, "art_height": 14/, 'the admin\'s kind carries its picture\'s size');
     assert.match(trophyRows(from), /"by": "boss"/, 'the Boss\'s award is in the export');
     assert.equal(trophyRows(fresh.toString()), trophyRows(from), 'the trophies survive the round trip');
-    // What the imported instance shows is what the old one did: the admin's taken back, the Boss's belt held and shown.
+    // What the imported instance shows is what the old one did: the admin's taken back, the Boss's belt since lost with its reign's end, and the holder's belt held.
     const exportedA = sql(`select id from characters where name = 'Exported A'`);
+    const exportedB = sql(`select id from characters where name = 'Exported B'`);
     const shelf = (url: string, who: string) => psqlOn(url, `select (trophies_of('${who}') -> 'awards')::text`);
-    assert.equal(shelf(fresh.toString(), exportedA), shelf(from, exportedA), 'a character\'s trophies are the same after the round trip');
-    assert.match(shelf(from, exportedA), /"held": true/, 'the belt is held in the exported instance');
+    for (const who of [exportedA, exportedB]) assert.equal(shelf(fresh.toString(), who), shelf(from, who), 'a character\'s trophies are the same after the round trip');
+    assert.match(shelf(from, exportedA), /"held": false/, 'the belt since lost is not held in the exported instance');
+    assert.match(shelf(from, exportedB), /"held": true/, 'the belt is held by the one it passed to');
 
     // The imported instance goes on: each identity column's next value is past every row it holds.
     const identities = psqlOn(fresh.toString(), `

@@ -23,7 +23,7 @@ import type { AdoptionLines } from '../rules/types.ts';
 import { cutAtSentence } from './chatter.ts';
 import { excerpt, EXCERPT_WORDS } from './excerpt.ts';
 import { clip, oneLine, tag } from './judgment.ts';
-import { cutAtWord, type Trim } from './validate.ts';
+import type { Trim } from './validate.ts';
 
 /** The most characters the line under a ruling may keep. */
 export const ADOPTION_LINE_MOST: number = 280;
@@ -170,13 +170,6 @@ const namesOne = (line: string, bodies: readonly string[], names: readonly strin
   });
 };
 
-/** A line over the bound, cut at its last sentence end inside it, or at a word where `cutAtSentence` found none. */
-const cutLine = (text: string): string => {
-  const cut = cutAtSentence(text, ADOPTION_LINE_MOST);
-  const sentence = /[.!?]["')\]]*$/.test(cut) && /^\s/.test(text.slice(cut.length));
-  return sentence ? cut : cutAtWord(text, ADOPTION_LINE_MOST);
-};
-
 /**
  * The agency's answer. `names` are the characters' names a line may not repeat from a letter: the caller leaves the given-up character's own out, and gives only names some letter holds
  * (adoption_names in SQL, which reads a letter much as `readings` does), since each costs a pass over the line and the letters. The letters are bounded by the database. `lines` are the stock lines, the engine's where none are given. Nothing given is changed.
@@ -200,7 +193,7 @@ export function repairAdoption(raw: unknown, i: Pick<AdoptionInput, 'letters'>, 
     trims.push({ path: 'line', predicate, before: line.length, after: next.length });
     line = next;
   };
-  if (line.length > ADOPTION_LINE_MOST) change(`maxLength(${ADOPTION_LINE_MOST})`, cutLine(line));
+  if (line.length > ADOPTION_LINE_MOST) change(`maxLength(${ADOPTION_LINE_MOST})`, cutAtSentence(line, ADOPTION_LINE_MOST));
   if (seen(line).trim() === '') change('atLeast(1)', lines[verdict]);
   else {
     const bodies = i.letters.map((l) => l.body);

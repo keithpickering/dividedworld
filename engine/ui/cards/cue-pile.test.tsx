@@ -199,6 +199,76 @@ describe('the store: marks of one pile', () => {
     expect(store.showing()).toBe('elsewhere');
   });
 
+  /* A fold's bar goes in the update that finishes its effect: the mark is withdrawn, then offered again where it now hangs, already finished (issue #2480). */
+  test('one withdrawn while it was up and offered again finished went with its effect: it stays gone, and the live one\'s shows', () => {
+    const store = made();
+    mark(store, 'live', at(0));
+    const withdraw = mark(store, 'fold', at(1));
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('fold');
+    withdraw();
+    mark(store, 'fold', over());
+    expect(store.showing()).toBeNull();
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('live');
+    store.close('live');
+    wait(CUE_DELAY_MS * 3);
+    expect(store.showing()).toBeNull();
+  });
+
+  test('so does one whose mark was replaced by the finished one, with no withdrawal between', () => {
+    const store = made();
+    mark(store, 'fold', at(0));
+    wait(CUE_DELAY_MS);
+    mark(store, 'fold', over());
+    wait(CUE_DELAY_MS * 3);
+    expect(store.showing()).toBeNull();
+  });
+
+  test('one withdrawn while it was up and offered again with its effect still up has its turn again, and so if that effect then finishes before it', () => {
+    const store = made();
+    const withdraw = mark(store, 'fold', at(0));
+    wait(CUE_DELAY_MS);
+    withdraw();
+    mark(store, 'fold', at(0));
+    store.setPlace('fold', over());
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('fold');
+  });
+
+  test('one that was up for an effect already finished, and only moved, has its turn again', () => {
+    const store = made();
+    const withdraw = mark(store, 'fold', over());
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('fold');
+    withdraw();
+    mark(store, 'fold', over());
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('fold');
+  });
+
+  test('only the same card on the same post is held to it: the card on another post, and another card on this one, have their turns', () => {
+    for (const [card, pile] of [['fold', 'another'], ['smoke', 'post']] as const) {
+      const store = made();
+      const withdraw = mark(store, 'fold', at(0));
+      wait(CUE_DELAY_MS);
+      withdraw();
+      mark(store, card, over(pile));
+      wait(CUE_DELAY_MS);
+      expect(store.showing(), `${card} on ${pile}`).toBe(card);
+    }
+  });
+
+  test('one that is due again after its effect is up again is not held to the end before it', () => {
+    const store = made();
+    mark(store, 'fold', at(0));
+    wait(CUE_DELAY_MS);
+    mark(store, 'fold', over());
+    mark(store, 'fold', at(0));
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('fold');
+  });
+
   test('one that went with its effect is due again if the effect is up again', () => {
     const store = made();
     mark(store, 'smoke', at(0));
@@ -328,7 +398,9 @@ describe('a post wearing a pile', () => {
     const land = (kind: string) => act(async () => { fake.seed.cards(me, { [kind]: 1 }); expect((await fake.playCard(kind, mine, post, {}, '')).ok).toBe(true); });
     /** Time passes, for the server's clock and the page's timers together. */
     const pass = async (ms: number) => { fake.clock.advance(ms); await soon(ms); };
-    return { land, article, clear, pass };
+    /** An admin ends a play. */
+    const reverse = (i: number) => act(async () => { fake.seed.admin(me); expect((await fake.reverseCard(plays[i]!)).ok).toBe(true); });
+    return { land, article, clear, pass, reverse };
   }
   const tip = (): string | null => document.querySelector('.kb-cue-words')?.textContent ?? null;
   /** The next tip to come, within the delay and what the page takes to hear of it, is `key`'s. */
@@ -384,6 +456,16 @@ describe('a post wearing a pile', () => {
     await none('the post is still folded');
     await press('the fold');
     await shows('telly');
+  });
+
+  test('a fold\'s own tip goes when an admin ends the fold, and does not come back on the post that has none (#2480)', async () => {
+    const { reverse } = await pile(['folder']);
+    await shows('folder');
+    await reverse(0);
+    await waitFor(() => expect(screen.queryByText('the fold')).toBeNull());
+    /* The row the mark hangs from now is in view, as the browser says of a thing newly watched. */
+    view.show();
+    await none('the fold is over');
   });
 
   test('opening a fold that is over nothing shut leaves its own tip up', async () => {

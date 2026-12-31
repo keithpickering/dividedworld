@@ -21,7 +21,7 @@ import { Pane } from '../glass/Pane.tsx';
 import { Link, useLocation } from '../router.tsx';
 import { Classes, CardDoor, Letter, ReactionGrid } from './markers.tsx';
 import { parse, sectionsOf, settingText, type MarkerName } from './markdown.ts';
-import { Blocks, DASH, type Fill } from './render.tsx';
+import { asideOf, Blocks, DASH, type Fill } from './render.tsx';
 import './guide.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 
@@ -41,7 +41,7 @@ export function Guide() {
     settings,
     path,
     icon: (name) => ui.proseIcons?.[name],
-    aside: (name) => (ui.guide.asides !== undefined && Object.hasOwn(ui.guide.asides, name) ? ui.guide.asides[name] : undefined),
+    aside: asideOf(ui.guide.asides),
     marker: (name: string): ReactNode => {
       switch (name as MarkerName) {
         case 'letter': return <Letter fill={fill} />;
@@ -56,7 +56,8 @@ export function Guide() {
   /*
    * A fragment is the page's to scroll to (the glass page leaves it), and it is the section on screen from then. The page opens at it
    * at once, and again when the fonts are in, since a section's height above it changes with them and a glide begun before would end
-   * in the wrong place; a link followed on the page glides, unless motion is reduced.
+   * in the wrong place; a link followed on the page glides, unless motion is reduced. Reached by Back or Forward the page is left where
+   * it was read, which the router brings back (#2931).
    */
   const arrived = useRef(false);
   useEffect(() => {
@@ -64,6 +65,7 @@ export function Guide() {
     if (!target) return;
     const initial = !arrived.current;
     arrived.current = true;
+    if (location.restored !== undefined) return;
     const go = (behavior: ScrollBehavior) => target.scrollIntoView?.({ block: 'start', behavior });
     setCurrent(hash);
     go(initial || motionReduced() ? 'auto' : 'smooth');

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Modal } from '../modal.tsx';
 import { renderInWorld } from '../test-world.tsx';
 import { Float } from './Float.tsx';
-import { Layers, useLayer } from './layer.tsx';
+import { LAYER_RESTED, Layers, useLayer } from './layer.tsx';
 import { modal, overlay, useFeel, type ActiveFeel } from './motion.ts';
 import { Overlay } from './Overlay.tsx';
 
@@ -202,6 +202,19 @@ describe('the cut-off mark on a layer', () => {
     call('onAnimationStart');
     call('onAnimationComplete');
     expect(box).not.toHaveAttribute('data-kb-cut-off');
+  });
+
+  test('the box says it has come to rest as its move completes, once, and not as it starts (issue #2691)', () => {
+    renderInWorld(<Probe />, { path: '/characters' });
+    const heard = vi.fn();
+    window.addEventListener(LAYER_RESTED, heard);
+    try {
+      call('onAnimationStart');
+      expect(heard).not.toHaveBeenCalled();
+      call('onAnimationComplete');
+      expect(heard).toHaveBeenCalledTimes(1);
+      expect((heard.mock.calls[0]![0] as Event).target, 'from the box, so a listener can tell whose move it was').toBe(screen.getByTestId('box'));
+    } finally { window.removeEventListener(LAYER_RESTED, heard); }
   });
 
   test('under Off the box has no callbacks and never wears it', () => {

@@ -2,9 +2,10 @@
  * The welcome page at /welcome (the onboarding design, sections 2, 10 and 11; the plan's Task 7; boards
  * docs/research/2026-11-02-onboarding/01-welcome.html and 04-phone.html): a glass page in the Updates page's frame. The instance's developer
  * persona's letter (`InstanceUi.onboarding.letter`, Markdown through the guide's renderer, so the letter is written once and the Strategy
- * Guide's first section reads the same words) stands on a post with the persona's picture, name and tagline; under it, Before you start
- * (the theme tiles Settings › The board draws, without its preview, and the motion, text size and Brighter effects rows Settings › Accessibility draws, saved as they change); then Make your first character, and a
- * quieter link to the Strategy Guide. A column beside says what happens next, plainly.
+ * Guide's first section reads the same words) stands on a post, drawing the guide's asides it names (`InstanceUi.guide.asides`); under it,
+ * Before you start (the theme tiles Settings › The board draws, without its preview, and the motion, text size, Brighter effects and sound
+ * rows Settings draws, saved as they change); then the way on (Go to the board for a player with a character who can post, else Make your
+ * first character, or Choose another name where the one applied for was taken) and a quieter link to the Strategy Guide. A column beside says what happens next, plainly.
  *
  * It shows once. The page marks the welcome seen when it opens (`seeWelcome`), and `SendToWelcome` sends an account here only while it has
  * not been seen, so leaving by any way (the button, the guide, a menu tab, Back to the board) leaves it behind. The page is a glass page
@@ -17,22 +18,23 @@
  * Signed out the board is hidden, and so is this page: the sign-in prompt stands in its place.
  */
 import { useEffect, useId, useMemo, useRef } from 'react';
-import { DEFAULT_DEVELOPER } from '../../rules/instance.ts';
 import { EffectsRow, MotionRow, SoundRow, TextSizeRow } from '../account/appearanceRows.tsx';
 import { ThemeRow } from '../account/ThemePicker.tsx';
+import { useTakenName } from '../characters/takenName.ts';
+import { pagePreferences } from '../account/pagePreferences.ts';
 import { usePreferenceSaves } from '../account/preferences.ts';
 import { useBoot } from '../boot.tsx';
 import { WELCOME_PATH } from '../data/arrive.ts';
 import { useKayfa } from '../context.tsx';
+import { backHref, boardPlace, returnState } from '../glass/back.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
-import { Blocks, DASH, type Fill } from '../guide/render.tsx';
+import { asideOf, Blocks, DASH, type Fill } from '../guide/render.tsx';
 import { inlineText, parse, settingText } from '../guide/markdown.ts';
 import { SignInPrompt, useSignedIn } from '../mini.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { usePlayer } from '../player.tsx';
-import { PersonaMark } from '../updates/Persona.tsx';
 import './welcome.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -40,31 +42,43 @@ import { PageTitle } from '../title.ts';
 
 export { WELCOME_PATH };
 
-/** What happens next, in the glass's own words: out of character, plain and true of the game as it stands. */
-const NEXT: readonly { readonly title: string; readonly line: string }[] = [
-  { title: 'Your first character', line: 'A name, a class, and when the character arrives on the board. Then it can post.' },
+/** What happens next, in the glass's own words: out of character, plain and true of the game as it stands. A player with a character has made the first of them. */
+const CHARACTER = {
+  ready: { lede: 'You\'re in. One letter, a few settings, then the board.', title: 'Your main character', line: 'Ready to post.' },
+  none: { lede: 'You\'re in. One letter, a few settings, then your first character.', title: 'Your first character', line: 'A name, a class, and when the character arrives on the board. Then it can post.' },
+  /* The application opened the account, and its name was taken by then (takenName.ts). */
+  taken: { lede: 'You\'re in. One letter, a few settings, then your first character.', title: 'Your main character', line: 'Its name was taken. Choose another, and it can post.' },
+} as const;
+const LATER: readonly { readonly title: string; readonly line: string }[] = [
   { title: 'A short tour', line: 'On the board, three short notes point out your mask, your orbs and your hand. Skip all tips ends them.' },
   { title: 'Change anything later', line: 'These settings live in Settings › Accessibility, and the Strategy Guide has the rest.' },
 ];
 
 export function Welcome() {
-  const { api, instance, ui, settings } = useKayfa();
-  const { session } = usePlayer();
+  const { api, ui, settings } = useKayfa();
+  const { session, loaded, actingCharacters, charactersFailed } = usePlayer();
+  /* Nothing is claimed, and neither way on offered, until the roster is read (a roster unread or failed reads as empty) and, for a player with no character, their application. */
+  const taken = useTakenName();
+  const none = taken === undefined ? null : taken === null ? CHARACTER.none : CHARACTER.taken;
+  const character = actingCharacters.length > 0 ? CHARACTER.ready : session.account !== null && loaded && !charactersFailed ? none : null;
   const { path } = useLocation();
   const boot = useBoot();
   /* The preferences are boot's (the page's start); none is read for them while boot has them. */
   const { prefs, refusal, saved, change } = usePreferenceSaves(session.account, boot ? boot.preferences : undefined);
   const setup = useId();
-  const persona = instance.developer ?? DEFAULT_DEVELOPER;
-  const picture = persona.avatar === undefined ? undefined : ui.avatars?.[persona.avatar];
+  /* The page the player came for, where the menu's Back to the board goes too, or the index. */
+  const place = boardPlace();
 
   /* It shows once whatever the player does next: seen when it opens. A refusal changes nothing; the page is still a way on. */
-  const marked = useRef(false);
   useEffect(() => {
-    if (marked.current) return;
-    marked.current = true;
-    void api.seeWelcome().catch(() => { /* the next board page decides again from the account */ });
-  }, [api]);
+    const account = session.account;
+    if (account === null) return;
+    /* The board the player goes to next reads its tips from what the page holds, so the tour starts there with no reload. An answer for an account the page no longer holds changes nothing. */
+    api.seeWelcome().then(
+      (a) => { if (a.ok) pagePreferences.setTips(account, { welcomedAt: a.value.welcomedAt }); },
+      () => { /* the next board page decides again from the account */ },
+    );
+  }, [api, session.account]);
 
   /* The letter's first heading is the post's headline; the rest is its prose. A marker has no place in a letter, nor has a conditional passage: a letter is the same for every state of the switch. */
   const letter = useMemo(() => {
@@ -75,7 +89,7 @@ export function Welcome() {
       ? { title: inlineText(first.children, say), rest: blocks.slice(1) }
       : { title: null, rest: blocks };
   }, [ui.onboarding.letter, settings]);
-  const fill: Fill = { settings, path, marker: () => null };
+  const fill: Fill = { settings, path, marker: () => null, aside: asideOf(ui.guide.asides) };
   const headline = useId();
 
   return (
@@ -83,13 +97,6 @@ export function Welcome() {
       <PageHead title="Welcome" />
       <div className="kb-welcome-cols">
         <Pane as="article" cut="dialog" className="kb-welcome-post" aria-labelledby={letter.title === null ? undefined : headline}>
-          <div className="kb-updates-by">
-            <PersonaMark name={persona.name} picture={picture} />
-            <div>
-              <b className="kb-updates-name kb-glass-display-face">{persona.name}</b>
-              {persona.tagline !== '' && <span className="kb-updates-tagline">{persona.tagline}</span>}
-            </div>
-          </div>
           {letter.title !== null && <h2 id={headline} className="kb-welcome-headline kb-glass-display">{letter.title}</h2>}
           <div className="kb-welcome-prose"><Blocks blocks={letter.rest} fill={fill} demote={1} /></div>
 
@@ -114,15 +121,17 @@ export function Welcome() {
 
           <div className="kb-welcome-go">
             <ButtonRow>
-              <GlassButton to="/characters/new" kind="primary">Make your first character</GlassButton>
+              {character === CHARACTER.ready && <GlassButton to={backHref(place)} state={place?.thread ? returnState(place.thread) : undefined} kind="primary">Go to the board</GlassButton>}
+              {character === CHARACTER.none && <GlassButton to="/characters/new" kind="primary">Make your first character</GlassButton>}
+              {character === CHARACTER.taken && <GlassButton to="/characters/new" kind="primary">Choose another name</GlassButton>}
               <GlassButton to="/guide">Read the Strategy Guide first</GlassButton>
             </ButtonRow>
           </div>
         </Pane>
         <aside className="kb-welcome-side" aria-label="What happens next">
-          <CalmRegion as="p" className="kb-welcome-lede">You&apos;re in. One letter, three settings, then your first character.</CalmRegion>
+          {character !== null && <CalmRegion as="p" className="kb-welcome-lede">{character.lede}</CalmRegion>}
           <CalmRegion as="ul" className="kb-welcome-next">
-            {NEXT.map((n) => <li key={n.title}><b>{n.title}</b>{n.line}</li>)}
+            {[...(character === null ? [] : [character]), ...LATER].map((n) => <li key={n.title}><b>{n.title}</b>{n.line}</li>)}
           </CalmRegion>
         </aside>
       </div>
@@ -140,15 +149,13 @@ export function WelcomeScreen() {
 }
 
 /**
- * The session listener that sends a new account to the welcome: a signed-in account with no `welcomedAt` and no character at all (a
- * waiting or a retired one counts, so a player who has played is never sent), on a board page (`active`; the sign-in pages and the glass
- * pages are let through, and it waits for the first board page after them). It decides once for each account while it stays mounted, at the
- * first board page after the player's rows are read (and an answer that comes after the player has moved to a glass page sends nobody), so the
- * welcome shows once. A glass page unmounts it, so an account with no character asks again on its next board page; a player with one never asks.
+ * The session listener that sends a new account to the welcome: a signed-in account with no `welcomedAt`, with a character or without, on a
+ * board page (`active`; the sign-in pages and the glass pages are let through, and it waits for the first board page after them). It decides
+ * once for each account for the app's life, at the first board page after the session is known (and an answer that comes after the player has
+ * moved to a glass page sends nobody), so the welcome shows once.
  *
- * It reads nothing for an account that has a character, which is every player after the first. For one that has none it reads the
- * preferences and the roster once, at that first board page: the roster again because a roster that failed to load reads as empty in the
- * player's rows, and a failed read must not send a player who has characters. A read that fails sends nobody.
+ * It reads nothing while boot is in hand, which holds the preferences. A session that changed after boot reads them once, at that first board
+ * page. A read that fails sends nobody.
  */
 const decisions = new WeakMap<object, Set<string>>();
 const decidedFor = (api: object): Set<string> => {
@@ -159,7 +166,7 @@ const decidedFor = (api: object): Set<string> => {
 
 export function SendToWelcome({ active }: { readonly active: boolean }) {
   const { api } = useKayfa();
-  const { session, sessionKnown, loaded, characters } = usePlayer();
+  const { session, sessionKnown } = usePlayer();
   const { path } = useLocation();
   const navigate = useNavigate();
   const boot = useBoot();
@@ -183,13 +190,11 @@ export function SendToWelcome({ active }: { readonly active: boolean }) {
     if (!account || !sessionKnown) return;
     /* On the welcome itself it is seen (or is being); a Back to the board from it is not decided again. */
     if (path === WELCOME_PATH) { decided.current.add(account); return; }
-    if (!active || !loaded || decided.current.has(account)) return;
+    if (!active || decided.current.has(account)) return;
     decided.current.add(account);
-    if (characters.length > 0) return;
-    /* Boot holds both; a session that changed after boot reads them. */
-    void (boot ? Promise.resolve([boot.preferences, boot.characters] as const) : Promise.all([api.preferences(), api.myCharacters()])).then(([p, mine]) => {
-      if (now.current === account && mounted.current && onBoard.current && p.welcomedAt === null && mine.length === 0) navigate(WELCOME_PATH, { replace: true });
+    void (boot ? Promise.resolve(boot.preferences) : api.preferences()).then((p) => {
+      if (now.current === account && mounted.current && onBoard.current && p.welcomedAt === null) navigate(WELCOME_PATH, { replace: true });
     }, () => { /* nobody is sent on a read that failed */ });
-  }, [api, boot, account, sessionKnown, active, loaded, characters.length, path, navigate]);
+  }, [api, boot, account, sessionKnown, active, path, navigate]);
   return null;
 }

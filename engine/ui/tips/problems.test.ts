@@ -41,6 +41,16 @@ const door = (change: (d: { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] }
 };
 
 describe('instanceUiProblems', () => {
+  test('reports what is wrong with the application form against the instance\'s classes, and passes a sound one or none', () => {
+    const form = (classes: readonly string[]): InstanceUi['application'] => ({
+      title: 'T', subtitle: 'S',
+      sections: [{ title: 'Q', questions: [{ kind: 'email', key: 'email', label: 'E' }, { kind: 'name', key: 'name', label: 'N' }, { kind: 'choice', key: 'c', label: 'C', options: classes.map((c) => ({ label: c, weights: { [c]: 1 } })) }] }],
+      placement: { section: 'Q', lines: ['Done.'] },
+    });
+    assert.deepEqual(instanceUiProblems(ui(good), rules), []);
+    assert.deepEqual(instanceUiProblems({ ...ui(good), application: form(['face', 'heel']) }, rules), []);
+    assert.deepEqual(instanceUiProblems({ ...ui(good), application: form(['face']) }, rules), ['no set of answers places the class "heel"']);
+  });
   test('refuses a card\'s cue with no words, over six words, or a gesture the engine does not draw, each naming the card', () => {
     const withCue = (cue: unknown) => instanceUiProblems({ ...ui(good), cards: [{ key: 'whoops', summary: 'A card.', status: 'Ink on this post', cue }] as unknown as readonly CardUi[] }, rules);
     assert.deepEqual(withCue(undefined), []);
@@ -289,13 +299,16 @@ describe('instanceUiProblems', () => {
     assert.deepEqual(instanceUiProblems(guided, rules), ['the Strategy Guide names the icon "ghost", which the instance\'s proseIcons do not have']);
   });
   describe('an aside in the welcome letter', () => {
-    const lettered = (letter: string) => instanceUiProblems({ ...ui(good), onboarding: { ...ui(good).onboarding, letter } }, rules);
-    const bad = (name: string) => `the welcome letter names the aside "${name}", which a letter does not draw`;
-    test('is a problem, once for each name, inside a passage too; a letter with none has no problem', () => {
-      assert.deepEqual(lettered('Hello.\n\n<!-- kayfabb:aside pic -->'), [bad('pic')]);
-      assert.deepEqual(lettered('<!-- kayfabb:aside pic -->\n\n<!-- kayfabb:aside pic -->\n\n<!-- kayfabb:aside two -->'), [bad('pic'), bad('two')]);
-      assert.deepEqual(lettered('<!-- kayfabb:if system-on -->\n<!-- kayfabb:aside pic -->\n<!-- kayfabb:end -->'), [bad('pic')]);
+    const held = { pic: { draw: 'D', alt: 'A picture.', width: { desktop: 100, phone: 50 } } };
+    const lettered = (letter: string) => instanceUiProblems({ ...ui(good), onboarding: { ...ui(good).onboarding, letter }, guide: { markdown: '## A', hints: {}, asides: held } as unknown as InstanceUi['guide'] }, rules);
+    const bad = (name: string) => `the welcome letter names the aside "${name}", which the instance's guide.asides do not have`;
+    test('may name one the instance holds, and a letter with none has no problem', () => {
+      assert.deepEqual(lettered('Hello.\n\n<!-- kayfabb:aside pic -->'), []);
       assert.deepEqual(lettered('Hello.\n\n<!-- kayfabb:letter -->'), []);
+    });
+    test('one the instance lacks, a prototype\'s key too, is a problem once for each name, inside a passage too', () => {
+      assert.deepEqual(lettered('<!-- kayfabb:aside x -->\n\n<!-- kayfabb:aside x -->\n\n<!-- kayfabb:aside constructor -->'), [bad('x'), bad('constructor')]);
+      assert.deepEqual(lettered('<!-- kayfabb:if system-on -->\n<!-- kayfabb:aside x -->\n<!-- kayfabb:end -->'), [bad('x')]);
     });
   });
   describe('guide asides', () => {

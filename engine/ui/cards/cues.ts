@@ -97,6 +97,8 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   const hidden = new Set<string>();
   /* The effects whose cue was up as they finished: each card by its pile. One is not shown again while its effect stays finished, wherever its mark is offered from. */
   const ended = new Map<string, Set<string>>();
+  /* The card and pile of the mark last withdrawn with its cue up and its effect not finished, until a mark of the two is offered again or another cue shows. A fold's bar goes in the update that finishes its effect, so its mark is withdrawn and offered again already finished, and no `setPlace` hears the end (issue #2480). */
+  let left: { readonly card: string; readonly pile: string } | null = null;
   /* Followed before the page's read arrived, in order: written (or not) when `setMemory` brings account memory. */
   let pending: string[] = [];
   /* The candidates of the decision being made: each post's outermost eligible mark, by its pile (a mark with no place by itself). Kept, and filled again for each decision. */
@@ -116,6 +118,12 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   };
   /* An effect that is up is finished no more: what was said of its last end is dropped, so its next one is judged by itself. */
   const forgetEnd = (card: string, place: CuePlace | undefined) => { if (place !== undefined && place.finished !== true) ended.get(place.pile)?.delete(card); };
+  const wentWith = (card: string, pile: string) => {
+    const cards = ended.get(pile);
+    if (cards) cards.add(card); else ended.set(pile, new Set([card]));
+  };
+  /* Before a mark is taken out: what it was, where its cue is up. */
+  const leaving = (m: Mark) => { if (current === m.id && m.place !== undefined && m.place.finished !== true) left = { card: m.card, pile: m.place.pile }; };
   const eligible = (id: string): boolean => {
     const m = marks.get(id);
     if (m === undefined || !open || !inView.has(id) || m.place?.under === true || hidden.has(m.card)) return false;
@@ -160,6 +168,7 @@ export function createCueStore(handlers: CueHandlers): CueStore {
     if (top === undefined) { settle(); return; }
     const best = top.id;
     current = best;
+    left = null;
     /* The budget is spent before any listener runs: one that closes the cue at once does not undo the spend's order. A
        `shown` that itself ended the cue (the tips closing) has already woken the listeners with the stop. */
     handlers.shown?.();
@@ -200,16 +209,23 @@ export function createCueStore(handlers: CueHandlers): CueStore {
     },
     register(id, card, el, place) {
       /* The id offered again replaces its mark: the old one is withdrawn first, and its own withdrawal then does nothing. */
-      if (marks.has(id)) {
+      const before = marks.get(id);
+      if (before) {
+        leaving(before);
         marks.delete(id);
         inView.delete(id);
         if (current === id) settle();
       }
       forgetEnd(card, place);
+      if (left !== null && left.card === card && left.pile === place?.pile) {
+        if (place.finished === true) wentWith(card, place.pile);
+        left = null;
+      }
       const mark: Mark = { id, card, el, place, since: 0 };
       marks.set(id, mark);
       return () => {
         if (marks.get(id) !== mark) return;
+        leaving(mark);
         marks.delete(id);
         const wasIn = inView.delete(id);
         /* Only a mark in view can show, and only the showing one changes what is armed. */
@@ -223,10 +239,7 @@ export function createCueStore(handlers: CueHandlers): CueStore {
       if (was !== undefined && was.pile === place.pile && was.rank === place.rank && was.under === place.under && (was.finished === true) === (place.finished === true)) return;
       m.place = place;
       forgetEnd(m.card, place);
-      if (current === id && place.finished === true && was?.finished !== true) {
-        const cards = ended.get(place.pile);
-        if (cards) cards.add(m.card); else ended.set(place.pile, new Set([m.card]));
-      }
+      if (current === id && place.finished === true && was?.finished !== true) wentWith(m.card, place.pile);
       if (!inView.has(id)) return;
       if (was?.under === true && !place.under) m.since = Date.now();
       settle();

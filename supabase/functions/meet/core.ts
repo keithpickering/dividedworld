@@ -29,7 +29,7 @@
 import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
 import { shownBeats, type ArcRead, type PlotRead } from '../../../engine/system/beats.ts';
 import type { Career } from '../../../engine/system/career.ts';
-import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, requestsAsked, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { calendarDay, type CalendarEntry } from '../../../engine/system/calendar.ts';
@@ -72,7 +72,7 @@ import type { RuleInForce } from '../../../engine/rules/predicates.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { phaseAt } from '../../../engine/system/phases.ts';
 import { type Trim } from '../../../engine/system/validate.ts';
-import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, TransportError, said, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, SchemaRefused } from '../_shared/models/index.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
@@ -187,8 +187,6 @@ const DAY = 86_400_000;
 const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
 /** One turn's result: a turn that was not kept always says why, and a bundle's turn that was skipped says how many moves the bank had left for it. */
 type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 'rejected' | 'failed'; error: string } | { part: string; outcome: 'skipped'; left: number };
-
-const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
 
 /** A digest part that could not be read, and what the database or the network said (a database error's code too; never its details, which can carry a row's values). */
 export interface MissingPart { readonly part: string; readonly error: string; readonly code?: string }
@@ -524,6 +522,7 @@ export async function runMeeting(
       key: t.key, name: t.name, belt: t.belt, holder: t.holder ? t.holder.id.toLowerCase() : null, holderName: t.holder ? t.holder.name : null,
     }));
     const cardsByKey = new Map(tuned.cards.map((c) => [c.key, c]));
+    const listedThreads = digest.threads.slice(0, REFERENCE_MOST.threads).map((t) => ({ id: t.thread, title: t.title }));
     const message = [
       // Told at the slot the meeting is for (a retry reads as the meeting it retries), each play by the instance's own sentence for its card, else its name.
       renderDigest(digest, memory, titles, requestLimits, {
@@ -541,7 +540,7 @@ export async function runMeeting(
       '',
       referenceText({
         boards: context.boards,
-        threads: digest.threads.map((t) => ({ id: t.thread, title: t.title })),
+        threads: listedThreads,
         characters: shown.map((c) => ({ id: c.id, name: c.name, pronouns: c.pronouns, group: groupOf.get(c.id.toLowerCase()) })),
         machine: context.machine,
         trophies: { boss: bossList, barred: new Set(), given: new Set() },
@@ -570,7 +569,7 @@ export async function runMeeting(
       }
       const asked = p.key === 'bundle' && turn === 'successor'
         ? { part: 'successor', fields: ['successor'], schema: successorSchema(), rules: SUCCESSOR_RULE, maxTokens: SUCCESSOR_TOKENS }
-        : { part: p.key, fields: p.fields, schema: partSchema(p.key), rules: partRule(p.key), maxTokens: PART_TOKENS[p.key] };
+        : { part: p.key, fields: p.fields, schema: partSchema(p.key, heldBack), rules: partRule(p.key), maxTokens: PART_TOKENS[p.key] };
       if (i > 0) messages.push({ role: 'user', content: partAsk(p.key, { successor: successorAllowed, bundle: turn === 'bundle' }) });
       let shown: string;
       try {
@@ -644,9 +643,9 @@ export async function runMeeting(
       now,
       boards: new Set(context.boards.map((b) => b.id)),
       // The threads the model was shown (the reference list is bounded), the only ones a demand may name.
-      threads: new Set(digest.threads.slice(0, REFERENCE_MOST.threads).map((t) => t.thread)),
+      threads: new Set(listedThreads.map((t) => t.id)),
       isPublic: (id) => publicNow.has(id),
-      requests: { shown: new Map(shownReqs.map((r) => [r.id, { thread: r.thread, board: r.board }])), postMaxLength: settings.postMaxLength },
+      requests: { ...requestsAsked(shownReqs, context.boards.slice(0, REFERENCE_MOST.boards), listedThreads), postMaxLength: settings.postMaxLength },
       successorAllowed,
       ...(nomination ? { nomination } : {}),
       successors,

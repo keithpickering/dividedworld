@@ -1,11 +1,11 @@
 /**
- * Divided World's guide asides (docs/plans/2026-12-20-guide-polaroid-plan.md, Task 3): the pictures the Strategy Guide's Markdown names with
- * `<!-- kayfabb:aside <name> -->` (guide/strategy-guide.md). The engine places them; this draws them and says what they show, in the guide's
+ * Divided World's guide asides (docs/plans/2026-12-20-guide-polaroid-plan.md, Task 3): the pictures the Strategy Guide's Markdown and the welcome
+ * letter name with `<!-- kayfabb:aside <name> -->` (guide/strategy-guide.md, onboarding.ts). The engine places them; this draws them and says what they show, in the guide's
  * words. `gabe-beach` is Gabe's holiday snap, the owner's sprite (`gabe-beach@3x.png`, three points to a sprite pixel) in a Polaroid: 389px
  * wide on the desktop, so its window is 357px, and 259px on a phone, so its window is about 238px, two points to a pixel.
  *
  * The sprite's shapes are about 80 KB, so the picture is a chunk of its own (GabeBeach.tsx), not part of the board's first load. The guide's
- * route awaits `preloadGuide` beside its own chunk (web/src/App.tsx), so the picture is drawn with the guide's first render; a box of its
+ * route and the welcome's await `preloadGuide` beside their own chunks (web/src/App.tsx), so the picture is drawn with the page's first render; a box of its
  * proportions holds its place only where nothing preloaded it (a story, a test).
  */
 import { Suspense } from 'react';

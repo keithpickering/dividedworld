@@ -72,6 +72,13 @@ describe('Divided World\'s code of conduct', () => {
 });
 
 describe('Divided World\'s onboarding words', () => {
+  test('the tour\'s first tip points at nothing a phone\'s HUD leaves out: not the class tag, nor the avatar', () => {
+    expect(instanceUi.onboarding.tips['tour-plate']).toEqual({
+      title: 'This is your mask',
+      line: 'It\'s the character you\'re posting as. Its class is a secret no other player can see, unless you make it public. Swap masks here, or open the menu to see all of yours.',
+    });
+  });
+
   test('fill the engine\'s tips exactly, and the check is run against the real instance', () => {
     expect(instanceUiProblems(instanceUi, instance)).toEqual([]);
     expect(Object.keys(instanceUi.onboarding.tips).sort()).toEqual([...TIP_KEYS].sort());
@@ -153,8 +160,11 @@ describe('Divided World\'s onboarding words', () => {
   test('the letter\'s first block is a heading, which the welcome page draws as its headline', () => {
     expect(parse(instanceUi.onboarding.letter)[0]?.t).toBe('heading');
   });
-  test('the letter holds no conditional and no marker', () => {
-    expect(instanceUi.onboarding.letter).not.toMatch(/<!--|\{\{|kayfabb/u);
+  test('the letter holds no conditional and no marker, and one aside: the guide\'s picture, after its heading', () => {
+    const blocks = parse(instanceUi.onboarding.letter);
+    expect(blocks[1]).toEqual({ t: 'aside', name: 'gabe-beach' });
+    expect(blocks.filter((b) => b.t === 'aside' || b.t === 'when' || b.t === 'marker')).toHaveLength(1);
+    expect(instanceUi.onboarding.letter).not.toMatch(/\{\{/u);
   });
   /* "Administrator" was once refused here too, for matching the Boss's name elsewhere; the owner keeps it on the front door, quoted, as the
      gag of a forum admin so robotic he is a robot (2026-12-13). */

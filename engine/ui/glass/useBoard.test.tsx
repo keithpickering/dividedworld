@@ -17,6 +17,15 @@ function Probe() {
 }
 const mount = () => render(<KayfaProvider value={kayfa}><Probe /></KayfaProvider>);
 
+/** Turns the window to `width` by `height` and says so. */
+function turn(width: number, height: number) {
+  act(() => {
+    window_(width);
+    vi.stubGlobal('innerHeight', height);
+    globalThis.dispatchEvent(new Event('resize'));
+  });
+}
+
 /** A window `outer` wide, as matchMedia and innerWidth answer it, whose page has `room` of it (less a classic scrollbar). */
 function window_(outer: number, room = outer) {
   vi.stubGlobal('matchMedia', (q: string) => {
@@ -114,5 +123,52 @@ describe('useBoard', () => {
     expect(waiting).toHaveLength(1);
     view.unmount();
     expect(f.cancelled).toContain(waiting[0]);
+  });
+
+  test('a phone held sideways marks the root for the side HUD, and turning it upright takes the mark off', () => {
+    turn(844, 390);
+    const view = mount();
+    expect(root).toHaveAttribute('data-kb-hud', 'side');
+    turn(390, 844);
+    expect(root).not.toHaveAttribute('data-kb-hud');
+    turn(844, 390);
+    expect(root).toHaveAttribute('data-kb-hud', 'side');
+    view.unmount();
+  });
+
+  test('the side HUD\'s mark stays for the other callers, and only the last unmount takes it off', () => {
+    turn(844, 390);
+    const first = mount();
+    const second = mount();
+    first.unmount();
+    expect(root).toHaveAttribute('data-kb-hud', 'side');
+    second.unmount();
+    expect(root).not.toHaveAttribute('data-kb-hud');
+  });
+
+  test('where the side HUD is on it is the Phone board\'s at scale 1, however wide, as one object from render to render', () => {
+    turn(1280, 450);
+    const seen: unknown[] = [];
+    function Keep() {
+      seen.push(useBoard());
+      return null;
+    }
+    const tree = () => <KayfaProvider value={kayfa}><Probe /><Keep /></KayfaProvider>;
+    const view = render(tree());
+    view.rerender(tree());
+    expect(root).toHaveAttribute('data-kb-layout', 'phone');
+    expect(root).toHaveAttribute('data-kb-hud', 'side');
+    expect(scale()).toBe('1');
+    expect(view.container.textContent).toBe('phone 1');
+    expect(seen.at(-1)).toBe(seen.at(-2));
+    view.unmount();
+  });
+
+  test('a desktop window has no side HUD mark', () => {
+    turn(1280, 800);
+    const view = mount();
+    expect(root).toHaveAttribute('data-kb-layout', 'main');
+    expect(root).not.toHaveAttribute('data-kb-hud');
+    view.unmount();
   });
 });

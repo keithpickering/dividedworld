@@ -1,0 +1,22 @@
+diff --git a/engine/mail/door.ts b/engine/mail/door.ts
+index a0d32809..7504a290 100644
+--- a/engine/mail/door.ts
++++ b/engine/mail/door.ts
+@@ -6,7 +6,7 @@
+  * fact a template has no slot for.
+  */
+ import { renderSlotless, type ConductWords } from './conduct.ts';
+-import type { Mail } from './types.ts';
++import type { Mail, MailTheme } from './types.ts';
+ 
+ /**
+  * 'variantAddress' is sent with the admins' address as its reply-to; 'variantAddressNoReply' where the instance has set none
+@@ -38,3 +38,8 @@ export function renderDoorMail(template: DoorTemplate, facts: Readonly<Record<st
+   if (words === undefined) throw new Error(`no door mail template "${String(template)}"`);
+   return renderSlotless(template, words, facts);
+ }
++
++/** The email to an address with no account: the way to apply, or, where registration is closed, that it is. */
++export function noAccountMail(theme: MailTheme, closed: boolean): Mail {
++  throw new Error('not built');
++}

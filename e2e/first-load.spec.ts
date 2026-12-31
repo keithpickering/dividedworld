@@ -149,6 +149,11 @@ test('with JavaScript off, the noscript line shows and no meter does', async ({ 
  */
 const BOARD_FLAG = 'kb-splash-board';
 const box = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
+/** Where a toolbar row's drawn buttons and its Address stand, left to right, in whole px: one shape for the splash's row and the real one's. */
+const row = (page: Page, tb: '.kb-splash-tb' | '.kb-tb') => page.locator(tb).evaluate((el) => {
+  const drawn = [...el.querySelectorAll('[class~="kb-splash-tb-btn"], [class~="kb-tb-btn"], [class~="kb-splash-tb-addr"], [class~="kb-tb-addr"]')].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
+  return drawn.map((b) => [Math.round(b.left), Math.round(b.width)]);
+});
 
 /** One signed-in visit with nothing held, so the toolbar has written its flag, and the colors the splash will paint are saved. */
 async function visitSignedIn(page: Page) {
@@ -187,6 +192,7 @@ for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['mid', { w
     const before = await box(drawn);
     expect(before.y, 'the toolbar directly under the title bar').toBe(barHeight);
     expect(before.width, 'across the window').toBe(size.width);
+    const buttons = await row(page, '.kb-splash-tb');
     release();
     /* The real toolbar is up while the splash holds its last 250 ms; then the splash is gone. */
     const real = page.locator('.kb-tb');
@@ -194,6 +200,8 @@ for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['mid', { w
     await expect(real).toBeVisible();
     expect(await box(real), 'the real toolbar where the splash\'s was').toEqual(before);
     expect(await box(realTitle), 'the real title bar where the splash\'s was').toEqual(beforeTitle);
+    /* What is in the row stands still too: a button drawn in one and not the other moves every one after it (issue #2095). */
+    expect(await row(page, '.kb-tb'), 'each button and the Address where the splash drew it').toEqual(buttons);
     await expect(splash(page)).toHaveCount(0);
     expect(await box(real), 'and still, once the splash is gone').toEqual(before);
     expect(await box(realTitle), 'and the title bar too').toEqual(beforeTitle);

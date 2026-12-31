@@ -1,0 +1,51 @@
+/*
+ * The alert icon (AlertIcon.tsx), and the ink of an alert's look (icons.ts), for the rows of Alerts and the toasts alike: `data-kb-alert-ink` on the row or
+ * the toast sets `--kb-alert-ink`, which its icon, its diamond and its border read.
+ *
+ * A card played is its mark in a square frame in the ink. A card an admin ended has its mark gray, as a spent mark is on the post, with a line corner
+ * to corner; the line is a border turned, not a gradient, so it stays where the device picks the colors.
+ */
+/* world: glass */
+
+[data-kb-alert-ink='neon'] { --kb-alert-ink: var(--kb-glass-neon); }
+[data-kb-alert-ink='salty'] { --kb-alert-ink: var(--kb-glass-salty); }
+[data-kb-alert-ink='ready'] { --kb-alert-ink: var(--kb-glass-ready); }
+[data-kb-alert-ink='pale'] { --kb-alert-ink: var(--kb-glass-pale); }
+
+.kb-alert-card {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: var(--kb-glass-line-frame) solid currentColor;
+  background: var(--kb-glass-field);
+}
+
+.kb-alert-card > img {
+  width: 72%;
+  height: 72%;
+  object-fit: contain;
+}
+
+.kb-alert-card[data-kb-over] > img {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.kb-alert-card[data-kb-over]::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 141.4%;
+  border-top: var(--kb-glass-line-mark) solid currentColor;
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+/* Where the device picks the colors, a mark keeps its own, so its tile keeps the ground they were drawn for; the frame is the text's color, which reads on the page's. */
+@media (forced-colors: active) {
+  .kb-alert-card {
+    border-color: CanvasText;
+    forced-color-adjust: none;
+  }
+}

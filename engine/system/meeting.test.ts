@@ -1884,7 +1884,7 @@ test('a Mod\'s allowance is cut after the requests are paid: they come out of th
   assert.ok(r.trims.some((t) => t.path === 'orders[0].allowance' && t.predicate === 'withinBank'));
 });
 
-test('a fulfill that loses its move (none, a kind outside a request\'s, a thread not shown) becomes a reject with fulfillToReject and the reason of the drop', () => {
+test('a fulfill that loses its move (none, a kind outside a request\'s, a board that is none) becomes a reject with fulfillToReject and the reason of the drop', () => {
   const none = repairAnswer(withRequests([{ id: 7, ruling: 'fulfill', line: 'Yes.' }]), requestsCtx());
   assert.ok(none.ok && none.requests[0]!.ruling === 'reject' && none.requests[0]!.move === null, JSON.stringify(none));
   assert.ok(none.trims.some((t) => t.path === 'requests[0].ruling' && t.predicate === 'fulfillToReject'));
@@ -1892,9 +1892,33 @@ test('a fulfill that loses its move (none, a kind outside a request\'s, a thread
   const other = repairAnswer(withRequests([grant(7, { move: { kind: 'setRule', params: { board: BOARD, thread: '', into: '', name: '', premise: '' }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
   assert.ok(other.ok && other.requests[0]!.ruling === 'reject', JSON.stringify(other));
   assert.ok(other.trims.some((t) => t.path === 'requests[0].move.kind' && /^oneOf\(/.test(t.predicate)), JSON.stringify(other.trims));
-  const elsewhere = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: { thread: OTHER_THREAD, board: BOARD, into: '', name: '', premise: '' }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
-  assert.ok(elsewhere.ok && elsewhere.requests[0]!.ruling === 'reject');
-  assert.ok(elsewhere.trims.some((t) => t.path === 'requests[0].move.params.thread' && t.predicate === 'knownThread'), JSON.stringify(elsewhere.trims));
+  const nowhere = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: { board: 'Nowhere', into: '', name: '', premise: '' }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
+  assert.ok(nowhere.ok && nowhere.requests[0]!.ruling === 'reject');
+  assert.ok(nowhere.trims.some((t) => t.path === 'requests[0].move.params.board'), JSON.stringify(nowhere.trims));
+});
+
+test('a grant is paid from what the bundle leaves of the bank: past it a fulfill becomes a reject', () => {
+  const parts = [1, 2].map((i) => part({ role: `r${i}`, params: { name: `Pirate Puns Palace ${i}`, premise: 'p', description: 'd' } }));
+  const r = repairAnswer(withRequests([grant(7), grant(8)], { bundle: { name: 'Two', parts } }), requestsCtx({ bank: 3 }));
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual([r.bundles[0]!.cost, r.requests.map((x) => x.ruling)], [2, ['fulfill', 'reject']], JSON.stringify(r.trims));
+});
+
+test('a grant with a param that is no text becomes a reject, and the trim names the param', () => {
+  const r = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: { board: true }, expires_in_hours: 0, why: 'x' } })]), requestsCtx());
+  assert.deepEqual(r.ok && r.requests.map((x) => x.ruling), ['reject']);
+  assert.ok(r.trims.some((t) => t.path === 'requests[0].move.params.board' && t.predicate === 'isString'), JSON.stringify(r.trims));
+});
+
+test('what a request may be granted is offered by kind: every one, or all but those held back, with any other refused', () => {
+  const line = (heldBack: string[]) => meetingSystemPrompt(promptFacts({ beats: [], heldBack, requestsWaiting: 1 })).split('\n').filter((l) => /^- (fulfill|reject): /.test(l));
+  const [fulfill, reject] = line([]);
+  const kinds = (l: string) => /of a kind a request may carry: ([^.]*)\./.exec(l)?.[1]!.split(', ').sort();
+  assert.deepEqual(kinds(fulfill!), ['createBoard', 'mergeBoard', 'moveThread', 'renameBoard']);
+  assert.equal(reject, '- reject: refuse it. Give no move.');
+  const [fewer, refuse] = line(['moveThread', 'createBoard']);
+  assert.deepEqual(kinds(fewer!), ['mergeBoard', 'renameBoard']);
+  assert.equal(refuse, '- reject: refuse it. Give no move. A request that would need any other kind of move is refused: say no in your own words, and promise nothing for later.');
 });
 
 test('a fulfill\'s move names its own request\'s thread only: another shown request\'s thread is dropped with ownRequestThread, and its own is kept', () => {
@@ -1905,6 +1929,20 @@ test('a fulfill\'s move names its own request\'s thread only: another shown requ
   assert.ok(across.trims.some((t) => t.path === 'requests[0].move.params.thread' && t.predicate === 'ownRequestThread'), JSON.stringify(across.trims));
   const own = repairAnswer(withRequests([grant(7, { move: move(R_THREAD) }), grant(8, { move: move(OTHER_THREAD) })]), ctxTwo);
   assert.ok(own.ok && own.requests.map((r) => r.ruling).join() === 'fulfill,fulfill', JSON.stringify(own));
+});
+
+test('a granted move lasts no longer than the instance\'s most days, where the phase would allow more', () => {
+  const rename = { kind: 'renameBoard', params: { board: BOARD, thread: '', into: '', name: 'The Lounge', premise: 'Where people lounge.' }, expires_in_hours: 9999, why: 'x' };
+  assert.ok(ctx().phase.numbers.moveExpiryMostDays > 1);
+  const r = repairAnswer(withRequests([grant(7, { move: rename })]), requestsCtx({ settings: { ...settings, moveExpiryMostDays: 1 } }));
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.requests[0]!.move?.expires_in_hours, 24, JSON.stringify(r));
+});
+
+test('a granted moveThread whose params are none is a refusal, and costs the meeting nothing else', () => {
+  const r = repairAnswer(withRequests([grant(7, { move: { kind: 'moveThread', params: null, expires_in_hours: 0, why: 'x' } }), { id: 8, ruling: 'reject', line: 'No.' }]), requestsCtx());
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.requests.map((x) => [x.id, x.ruling]), [[7, 'reject'], [8, 'reject']]);
 });
 
 test('a reject that carries a move has it dropped (noMove)', () => {
@@ -2016,7 +2054,7 @@ test('minutes past the bound end at the last whole sentence that fits, not in th
   assert.equal(cutMinutes(`Short. ${spaced(293)}\n${spaced(299)} more`), `Short. ${spaced(293)}`);
 });
 
-test('minutes past the bound with no sentence end to cut at end at a word, and at the bound only where there is no space', () => {
+test('minutes past the bound with no sentence end to cut at end at a word, and at the bound only where no space keeps half of it', () => {
   const words = 'minutes '.repeat(90).trim();
   assert.equal(cutMinutes(words), 'minutes '.repeat(75).trim());
   // A word that ends at the bound exactly is whole.
@@ -2026,8 +2064,8 @@ test('minutes past the bound with no sentence end to cut at end at a word, and a
   // A first sentence too short to stand for the post is passed over, and so is a first line.
   assert.equal(cutMinutes(`Short. ${words}`), `Short. ${'minutes '.repeat(74).trim()}`);
   assert.equal(cutMinutes(`Patch notes\n${words}`), `Patch notes\n${'minutes '.repeat(73).trim()}`);
-  // One space is enough, however early it stands.
-  assert.equal(cutMinutes(`Look: ${'x'.repeat(700)}`), 'Look');
+  // A space that would lose more than half of the room is no place to cut (#2856).
+  assert.equal(cutMinutes(`Look: ${'x'.repeat(700)}`), `Look: ${'x'.repeat(594)}`);
   assert.equal(cutMinutes(`${'a'.repeat(300)} ${'b'.repeat(298)}\u{1F600}${'b'.repeat(50)}`), 'a'.repeat(300));
   // A space past the bound is no place to cut, and a space that does not break a line never carries the cut past it.
   assert.equal(cutMinutes(`${'x'.repeat(601)} more`), 'x'.repeat(600));

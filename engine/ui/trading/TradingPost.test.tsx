@@ -197,6 +197,138 @@ describe('the Trading Post page: its states', () => {
   });
 });
 
+describe('Your offers past one page', () => {
+  /** Ana with `n` offers open, the oldest first posted, on an instance that lets one account hold 50. */
+  async function holding(n: number) {
+    const p = players({ ana: { whoops: n } }, 50);
+    const ids: string[] = [];
+    for (let i = 0; i < n; i++) ids.push(await post(p, 'ana', [card1('whoops', 1)], [wantCard('stick', 1)]));
+    show(p);
+    const pane = await screen.findByRole('region', { name: 'Your offers' });
+    await mine();
+    return { p, ids, pane, more: () => within(pane).queryByRole('button', { name: 'Show more' }) };
+  }
+  const withdraw = async (row: HTMLElement) => {
+    await userEvent.click(within(row).getByRole('button', { name: /^Withdraw/u }));
+    await userEvent.click(within(row).getByRole('button', { name: 'Withdraw it' }));
+  };
+
+  test('26 open offers: Show more brings the last, which can be withdrawn', async () => {
+    const { p, ids, more } = await holding(26);
+    expect(await mine()).toHaveLength(25);
+    await userEvent.click(more()!);
+    await waitFor(async () => expect(await mine()).toHaveLength(26));
+    expect(more()).toBeNull();
+    const last = (await mine())[25]!;
+    expect(last).toHaveAttribute('data-kb-offer', ids[0]);
+    /* The button that was pressed is gone: focus is on the first row it brought. */
+    await waitFor(() => expect(within(last).getByRole('button', { name: /^Withdraw/u })).toHaveFocus());
+    await withdraw(last);
+    await waitFor(async () => expect(await mine()).toHaveLength(25));
+    expect((await p.fake.tradingPage('mine', null, false, null)).open).toBe(25);
+  }, 20_000);
+
+  test('25 open offers are one page, with no Show more', async () => {
+    const { more } = await holding(25);
+    expect(await mine()).toHaveLength(25);
+    expect(more()).toBeNull();
+  }, 20_000);
+
+  test('a withdrawal reads back as many as were shown, so the rows below the first page stay', async () => {
+    const { more } = await holding(28);
+    await userEvent.click(more()!);
+    await waitFor(async () => expect(await mine()).toHaveLength(28));
+    await withdraw((await mine())[26]!);
+    await waitFor(async () => expect(await mine()).toHaveLength(27));
+    await waitFor(async () => expect(within((await mine())[26]!).getByRole('button', { name: /^Withdraw/u })).toHaveFocus());
+    expect(more()).toBeNull();
+  }, 20_000);
+
+  test('a second press while the page is on its way asks nothing more, and the pane is busy meanwhile', async () => {
+    const { p, pane, more } = await holding(26);
+    const real = p.fake.tradingPage.bind(p.fake);
+    let answer = () => {};
+    const gate = new Promise<void>((r) => { answer = r; });
+    const read = vi.spyOn(p.fake, 'tradingPage').mockImplementation(async (...a) => { await gate; return real(...a); });
+    expect(pane).not.toHaveAttribute('aria-busy');
+    await userEvent.click(more()!);
+    expect(pane).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(more()!);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith('mine', null, false, expect.objectContaining({ id: expect.any(String) }));
+    answer();
+    await waitFor(async () => expect(await mine()).toHaveLength(26));
+    expect(pane).not.toHaveAttribute('aria-busy');
+  }, 20_000);
+
+  test('an old read answered while Show more is on its way is dropped', async () => {
+    const { p, pane, more } = await holding(26);
+    const real = p.fake.tradingPage.bind(p.fake);
+    const never = new Promise<never>(() => {});
+    let late = () => {};
+    const old = new Promise<void>((r) => { late = r; });
+    let asked = 0;
+    vi.spyOn(p.fake, 'tradingPage').mockImplementation(async (which, ...rest) => {
+      const page = await real(which, ...rest);
+      if (which !== 'mine') return page;
+      asked++;
+      if (asked === 1) { await old; return { ...page, open: 49 }; }
+      return asked === 2 ? page : never;
+    });
+    const go = (path: string) => act(() => { window.history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); });
+    go('/trading?tab=mine');
+    go('/trading?tab=recent');
+    go('/trading?tab=mine');
+    await waitFor(() => expect(asked).toBe(2));
+    await waitFor(() => expect(pane).not.toHaveAttribute('aria-busy'));
+    await userEvent.click(more()!);
+    expect(asked).toBe(3);
+    await act(async () => { late(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(within(pane).getByText('26 of 50 open')).toBeInTheDocument();
+    expect(pane).toHaveAttribute('aria-busy', 'true');
+  }, 20_000);
+
+  test('a withdrawal with only the first page shown reads only the first page back, and marks the pane busy', async () => {
+    const { p, pane, more } = await holding(28);
+    const real = p.fake.tradingPage.bind(p.fake);
+    let answer = () => {};
+    const gate = new Promise<void>((r) => { answer = r; });
+    const read = vi.spyOn(p.fake, 'tradingPage').mockImplementation(async (...a) => { await gate; return real(...a); });
+    await withdraw((await mine())[0]!);
+    await waitFor(() => expect(pane).toHaveAttribute('aria-busy', 'true'));
+    answer();
+    expect(await within(pane).findByText('27 of 50 open')).toBeInTheDocument();
+    expect(await mine()).toHaveLength(25);
+    expect(more()).toBeInTheDocument();
+    expect(read.mock.calls.filter((c) => c[0] === 'mine')).toEqual([['mine', null, false, null]]);
+  }, 20_000);
+
+  test('a withdrawal past the first page asks for the second by the first one\'s cursor', async () => {
+    const { p, more } = await holding(28);
+    await userEvent.click(more()!);
+    await waitFor(async () => expect(await mine()).toHaveLength(28));
+    const read = vi.spyOn(p.fake, 'tradingPage');
+    await withdraw((await mine())[27]!);
+    await waitFor(async () => expect(await mine()).toHaveLength(27));
+    expect(read.mock.calls.filter((c) => c[0] === 'mine')).toEqual([['mine', null, false, null], ['mine', null, false, expect.objectContaining({ id: expect.any(String) })]]);
+  }, 20_000);
+
+  test('a Show more that fails keeps the rows read, says so, and Try again reads on', async () => {
+    const { p, pane, more } = await holding(26);
+    const real = p.fake.tradingPage.bind(p.fake);
+    const down = vi.spyOn(p.fake, 'tradingPage').mockImplementation((which, ...rest) => (which === 'mine' ? Promise.reject(new Error('offline')) : real(which, ...rest)));
+    await userEvent.click(more()!);
+    expect(await within(pane).findByRole('alert')).toHaveTextContent("That didn't load.");
+    expect(await mine()).toHaveLength(25);
+    expect(more()).toBeNull();
+    expect(within(pane).getByText('26 of 50 open')).toBeInTheDocument();
+    down.mockRestore();
+    await userEvent.click(within(pane).getByRole('button', { name: 'Try again' }));
+    await waitFor(async () => expect(await mine()).toHaveLength(26));
+    expect(within(pane).queryByRole('alert')).toBeNull();
+  }, 20_000);
+});
+
 describe('the filters', () => {
   test('an item filter keeps the offers that name the item on either side, and says when none do', async () => {
     const p = players();

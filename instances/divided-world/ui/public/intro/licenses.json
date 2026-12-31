@@ -30,5 +30,19 @@
     "terms": "layer",
     "work": "The teaser's still, with a play button on it",
     "note": "A frame of the teaser, which films the site itself; the play button is drawn by docs/research/2026-12-27-intro-post/draw.mjs."
+  },
+  {
+    "files": ["link-preview.jpg"],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "The picture a shared link to the site shows",
+    "note": "The same frame of the teaser as video.png, with no play button, cut to 1200 by 630. web/index.html names it."
+  },
+  {
+    "files": ["rating.png"],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "The forum intro post's joke content rating",
+    "note": "A parody of a video game's rating label, drawn from nothing by draw.mjs in docs/research/2026-12-27-intro-post: no rating board's name, logo or art is in it. The lettering is Barlow Condensed."
   }
 ]

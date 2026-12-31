@@ -5,7 +5,7 @@
  * with three characters. The rows are the board's kinds, read from a world on the fake backend, so their words are the engine's own words:
  * a quote, a followed thread, a card on a post, a hint and a ruling after the mark; a settlement, an update, and the Boss's arrival before it.
  * `Open` is the board's own scene, which the board match reads (e2e/boards.spec.ts). `Rulings` is the same world with every sub of a ruling, a card an admin ended or
- * refunded, a drawing, a gift and each real moderation outcome added (the rulings design, docs/plans/2026-11-23-rulings-and-missing-alerts-design.md, section 7), each about an
+ * refunded, a drawing, a gift, each real moderation outcome, a Sweet card, a Salty card and a batch of cards added (the rulings design, docs/plans/2026-11-23-rulings-and-missing-alerts-design.md, section 7), each about an
  * Act in the shape the server writes it (an infraction with its Mod's key and the post it names, a move with its params, a donation with its hundredths, a draw on a wall), so
  * the words are what a player reads. They are a story of their own because they fill more than the board's first page.
  */
@@ -111,6 +111,16 @@ const rulings: World = (fake, instance) => {
   mine('conduct', 'hideMoved', hidden, spritey, 45);
   mine('conduct', 'unhide', hidden, spritey, 45);
   mine('conduct', 'approve', seed.edit(hidden, spritey, 'A post that was fixed.', { at: utc(2, 9, 46) }), spritey, 47);
+  /* A Sweet card and a Salty one, each alone on a post of its own, and three cards on one post, which are one row: the server writes their alerts itself. */
+  const sweet = cardOf(instance.cards, 'feelin-fab').key;
+  const salty = cardOf(instance.cards, 'whoops').key;
+  const carded = (keys: readonly string[], words: string, minute: number) => {
+    const post = seed.post(ink.thread, spritey, words, { at: at(minute) });
+    keys.forEach((key, i) => seed.card(quoter, post, key, { at: at(minute + 1 + i) }));
+  };
+  carded([sweet], 'A post somebody liked.', 48);
+  carded([salty], 'A post somebody did not.', 50);
+  carded([card, sweet, salty], 'A post everyone had a go at.', 52);
   signIn(fake, me);
 };
 

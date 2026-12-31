@@ -16,7 +16,7 @@
  *  - A bar is not refused by post, start thread or spin (the database's `barred()` does); `apologize` is, `barState` reads it, and `myCharacters` carries `bars`.
  *  - The Pound's files are ruled on by `closeFile` alone, at any time (the server waits for the close); a line left out is written empty (the server asks 1 to 280 characters), there is no sweep of stale files, no verdict `off` and no mail of a move.
  *  - After a move, the rows that were its old player's stay theirs by their moment (my_stretches).
- *  - A barred account's writes are not refused (the server's refuse_if_barred); the bar shows in the session and sets its letters aside.
+ *  - A barred account's writes are not refused (the server's refuse_if_barred), and of its reads only `boot` is; the bar shows in the session until its date, and sets its letters aside.
  *  - A month is thirty days (a cooldown, a lifetime); the server counts calendar months.
  *  - A name is taken by the engine's own `sameName` (case and look-alike folding, as the database's).
  *  - A new character is active at once and writes no Act (0436); `seed.character(..., { debuted: false })` still makes a waiting character of any kind, which the server makes only for a staff persona.
@@ -27,7 +27,7 @@ import { pollHeard, type LogBallot, type LogPlace, type LogPollClose, type Settl
 import { decide, ONCE } from '../../rules/actions.ts';
 import { countedBallots, lastsHours, pickRefusal, pollCounts, pollDraftProblems, type PollDraft } from '../../rules/polls.ts';
 import { isFixed, rollPack } from '../../rules/packs.ts';
-import { beltHolder, eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
+import { eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
 import { fallsOn, inPrint, instant, RARITIES, type Rarity } from '../../rules/cards.ts';
 import { atOrBelow, gearNotFreeWords, giftNotHeldWords, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type Gift, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
 import { sameName } from '../../rules/names.ts';
@@ -76,7 +76,7 @@ import type {
 /** The tour's tips, which `replayTour` forgets alone: the engine's one list, which the SQL's replay_tour is held to (engine/ui/tips/keys.test.ts). */
 const TOUR_TIPS: readonly string[] = TOUR_KEYS;
 
-/** When a seasoned account (`Seed.account`) saw the welcome: fixed, so nothing about it moves with a scene's clock. */
+/** When a seasoned account (`Seed.account`, `Seed.character`) saw the welcome: fixed, so nothing about it moves with a scene's clock. */
 const SEASONED_WELCOME = '2026-10-01T00:00:00.000Z';
 
 /** The code `verifyCode` accepts for any address. */
@@ -85,7 +85,9 @@ export const TEST_CODE = '123456';
 /** The link hash `verifyLink` accepts, for the address of the last code asked for: the shape the server takes (16 to 256 of A-Z, a-z, 0-9, `_` and `-`). */
 export const TEST_LINK = 'test-link-hash-0123456789_ABCDEF';
 
-const CODE_MESSAGE = 'If this address can sign in here, a code and a link to sign in are on their way to it. A new login needs an invite where this instance asks for one. If nothing comes in a few minutes, ask again.';
+/** The account function's two answers (core.ts): to an application, and to Sign in, which makes no login. The same for every address. */
+const RECEIVED = 'Your application has been received. A code is on its way to the address you gave. Enter it here to open your account.';
+const SIGN_IN = 'If this address has an account, a code is on its way. If not, the email says how to apply.';
 const ALREADY_PUBLIC = 'that character\'s class is already public; after a Turn, the new class can be revealed';
 const SYSTEM_BOARD = 'only the staff post here; spin a thread from what they said';
 const MINUTE = 60_000;
@@ -106,6 +108,8 @@ export interface Seed {
    * move with the clock) and every onboarding tip seen, so no spotlight or tour waits on the board. Tips stay 'on'.
    */
   account(name: string, options?: { email?: string; admin?: boolean; joinedAt?: number; seasoned?: boolean }): Id;
+  /** A login with no account behind it: what an application leaves once it lapses or its invite is spent. Its code signs in. */
+  login(address: string): void;
   admin(account: Id, on?: boolean): void;
   /** Bars an account (`until` in epoch ms, null for a ban) or, with no `until`, lifts the bar; the account's session then carries it. */
   bar(account: Id, until?: number | null): void;
@@ -732,7 +736,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const postKinds = new Map<string, { readonly post: Id; readonly key: string; readonly emoji: string; readonly quadrant: Quadrant; readonly play: Id }>();
   const postKindKey = (post: Id, key: string) => `${post} ${key}`;
   const invites: InviteRec[] = [];
-  const pendingInvite = new Map<string, string | null>();
+  /** The logins Auth holds beside the seeded accounts' own, each with the invite it was made with (Auth keeps the first request's), by address. Only an application, or the seed, makes one. */
+  const logins = new Map<string, string | null>();
+  /** `applications` (0930), by address. `account` is set where the account opened and its character was refused. */
+  const applications = new Map<string, { name: string; class: string; pronouns: PronounSet; invite: string | null; conduct: number | null; expiresAt: number; account: Id | null }>();
   /** The address the last code was asked for, which `TEST_LINK` signs in. */
   let lastAsked: string | null = null;
   let lastNextAsked: string | null = null;
@@ -810,10 +817,16 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** Each account's bar (null `until` is a ban) and whether it has accepted the current code: a test sets them through the seed; an account has accepted by default. */
   const bars = new Map<Id, { until: number | null }>();
   const unaccepted = new Set<Id>();
+  /** The account's bar now, or null: a suspension whose date has passed is no bar (account_bar, 0340). */
+  const barNow = (account: Id | null): { until: string | null } | null => {
+    const bar = account === null ? undefined : bars.get(account);
+    if (!bar || (bar.until !== null && bar.until <= now())) return null;
+    return { until: bar.until === null ? null : iso(bar.until) };
+  };
   const sessionNow = (): Session => ({
     signedIn: session.email !== null,
     account: session.account,
-    bar: session.account !== null && bars.has(session.account) ? { until: bars.get(session.account)!.until === null ? null : iso(bars.get(session.account)!.until!) } : null,
+    bar: barNow(session.account),
     conductAccepted: session.account === null || !unaccepted.has(session.account),
   });
   const setSession = (next: typeof session) => {
@@ -2547,14 +2560,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return board;
   }
 
-  /** not_barred (0138): the character's words for a bar on the board, with the time it ends rounded up to the minute; null for no bar. */
+  /** When a board's bars end, as not_barred and spin_places read it (0880): the latest end, or null while any of them has none. */
+  function barsEnd(here: readonly { readonly expiresAt: string | null }[]): string | null {
+    return here.reduce<string | null>((latest, { expiresAt }, i) => (i === 0 ? expiresAt : latest === null || expiresAt === null ? null : Date.parse(expiresAt) > Date.parse(latest) ? expiresAt : latest), null);
+  }
+
+  /** not_barred (0880): the character's words for a bar on the board, with the time it ends rounded up to the minute; null for no bar. */
   function barRefusal(character: Id, board: Board): Refusal | null {
     const here = barsOf(character).filter((b) => b.board === board.id);
     if (here.length === 0) return null;
-    /* max(expires_at) ignores a bar with no end: null only when every bar is open. */
-    const ends = here.flatMap((b) => (b.expiresAt === null ? [] : [Date.parse(b.expiresAt)]));
-    const until = ends.length === 0 ? null : Math.max(...ends);
-    const shown = until === null ? 'a time not yet set' : `${iso(Math.ceil(until / 60_000) * 60_000).slice(0, 16).replace('T', ' ')} UTC`;
+    const until = barsEnd(here);
+    const shown = until === null ? 'a time not yet set' : `${iso(Math.ceil(Date.parse(until) / 60_000) * 60_000).slice(0, 16).replace('T', ' ')} UTC`;
     return refuse(`${characters.get(character)!.name} is barred from posting on ${boardNow(board).name} until ${shown}`);
   }
 
@@ -4609,11 +4625,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (lockedOut) return lockedOut;
     const closed = closedRefusal(found.board);
     if (closed) return closed;
-    /* not_barred (0138): the latest end over every bar on the board (max(expires_at)), and "a time not yet set" only when none of them has one. */
+    /* not_barred (0880): the latest end over every bar on the board, and "a time not yet set" while any of them has none. */
     const bars = barsOf(c.id).filter((b) => b.board === found.board.id);
     if (bars.length > 0) {
-      const ends = bars.flatMap((b) => (b.expiresAt === null ? [] : [Date.parse(b.expiresAt)]));
-      return refuse(`${c.name} is barred from posting on ${boardNow(found.board).name} until ${ends.length === 0 ? 'a time not yet set' : refusalTime(iso(Math.ceil(Math.max(...ends) / 60_000) * 60_000))}`);
+      const until = barsEnd(bars);
+      return refuse(`${c.name} is barred from posting on ${boardNow(found.board).name} until ${until === null ? 'a time not yet set' : refusalTime(iso(Math.ceil(Date.parse(until) / 60_000) * 60_000))}`);
     }
     return null;
   }
@@ -4688,6 +4704,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     // Active at once, and no Act (0436): nothing announces a new character.
     const c = addCharacter(account.id, named, cls, { debuted: true, ...(pronouns === undefined ? {} : { pronouns: normalizePronouns(pronouns) }) });
     grantWelcomePack(account);
+    for (const [address, row] of applications) if (row.account === account.id) applications.delete(address);
     return ok({ id: c.id, name: c.name, class: cls });
   }
 
@@ -4727,14 +4744,54 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return ok({ invite, code: found.code });
   }
 
+  const liveInvite = (code: string | null) => (code === null ? undefined : invites.find((i) => i.code === code && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime)));
+
   /** What opening an account with `code` for `email` does: the account, or why not and the way on. */
   function tryOpen(email: string, code: string | null): { account: Id } | { why: string; way: string } {
     if (settings.registrationMode === 'closed') return { why: 'registration is closed', way: 'when an admin opens it again, your next sign-in opens your account' };
-    const valid = code === null ? undefined : invites.find((i) => i.code === code && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime));
+    const valid = liveInvite(code);
     if (settings.registrationMode === 'invite' && !valid) return { why: 'that invite opens nothing', way: 'open the account with another invite' };
     const account = addAccount(email);
     if (valid) valid.usedBy = account.id;
     return { account: account.id };
+  }
+
+  /** `open_account` for an address signing in: a waiting application's invite before `code`, then its character, as that session. */
+  function openFor(email: string, code: string | null): ReturnType<typeof tryOpen> {
+    const found = applications.get(email);
+    const waiting = found && found.account === null && now() < found.expiresAt ? found : undefined;
+    const opened = tryOpen(email, waiting && liveInvite(waiting.invite) ? waiting.invite : code);
+    if (!('account' in opened)) return opened;
+    /* Listeners hear a session a microtask later, so the character is there when they do. */
+    setSession({ email, account: opened.account });
+    if (waiting) {
+      if (createCharacter(waiting.name, waiting.class, waiting.pronouns).ok) applications.delete(email);
+      else waiting.account = opened.account;
+    }
+    return opened;
+  }
+
+  /** An address whose account exists opens nothing, so a waiting application for it is dropped; a marked one stays. */
+  const dropWaiting = (email: string) => { if (applications.get(email)?.account === null) applications.delete(email); };
+
+  /** The account function's checks of a form, in its order; then the row, held over a waiting one (`save_application`). */
+  function saveApplication(address: string, invite: string | null, conduct: number | null, form: { readonly name: string; readonly class: string; readonly pronouns: PronounSet }): Refusal | null {
+    /* createCharacter's own parse of the name, asked with a class that holds so that only the name can fail. */
+    const parsed = decide({ action: 'createCharacter', name: form.name, class: instance.classes[0]!.key }, instance);
+    if (!parsed.ok) return refuse(parsed.why, parsed.field);
+    const name = String(parsed.args.name);
+    if (!instance.classes.some((c) => c.key === form.class)) return refuse(`there is no class ${JSON.stringify(form.class)}`, 'class');
+    const lowered = Object.fromEntries(Object.entries(form.pronouns).map(([k, x]) => [k, typeof x === 'string' ? x.trim().toLowerCase() : x]));
+    const problems = pronounProblems(lowered);
+    if (problems.length) return refuse(problems.join('; '), 'pronouns');
+    if ([...characters.values()].some((c) => sameName(c.name, name))) return refuse('that name is taken', 'name');
+    if (settings.registrationMode === 'closed') return refuse('registration is closed, so no applications are taken', 'registration');
+    if (settings.registrationMode === 'invite' && !liveInvite(invite)) return refuse('that invite opens nothing', 'invite');
+    for (const [held, row] of applications) if (row.expiresAt <= now()) applications.delete(held);
+    if ((applications.get(address)?.account ?? null) === null) {
+      applications.set(address, { name, class: form.class, pronouns: normalizePronouns(form.pronouns), invite, conduct, expiresAt: now() + 7 * 86_400_000, account: null });
+    }
+    return null;
   }
 
   /* ------------------------------------------------------- gear, trophies, events ---- */
@@ -4748,19 +4805,23 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return made ? { key: made.key, name: made.name, line: made.line, belt: made.belt, art: made.art === null ? null : `https://trophies.fake.test/${made.art}`, sprite: made.size !== null && [made.size.width, made.size.height].every((n) => Number.isInteger(n) && n >= 1 && n <= 16) ? { ...made.size } : null } : undefined;
   };
   const standing = (trophy: string) => awards.filter((a) => a.trophy === trophy && !a.reversed);
-  /** Whether an award of a belt is the one held now: the latest standing award of its kind (`beltHolder`), its holder's latest. */
-  const heldNow = (a: (typeof awards)[number]): boolean => {
-    if (beltHolder(standing(a.trophy).map((x) => ({ character: x.character, at: iso(x.at) }))) !== a.character) return false;
-    return standing(a.trophy).filter((x) => x.character === a.character).every((x) => x.at <= a.at);
+  /** The order of two awards in time, by (`at`, `id`), as every read of a belt's reigns orders them. */
+  const byReign = (x: (typeof awards)[number], y: (typeof awards)[number]): number => x.at - y.at || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+  /** `reign_end` (0900): the instant of the next standing award of the same belt; null where there is none, or where the trophy is no belt. */
+  const reignEnd = (a: (typeof awards)[number]): number | null => {
+    if (!kindOf(a.trophy)?.belt) return null;
+    return standing(a.trophy).sort(byReign).find((x) => byReign(x, a) > 0)?.at ?? null;
   };
+  /** Whether a standing award of a belt is held now: its reign has no end. */
+  const heldNow = (a: (typeof awards)[number]): boolean => reignEnd(a) === null;
   const shownOf = (a: (typeof awards)[number]): ShownTrophy => {
     const k = kindOf(a.trophy)!;
     return { award: a.id, trophy: a.trophy, name: k.name, art: k.art, belt: k.belt, held: k.belt && heldNow(a), sprite: k.sprite };
   };
-  /** `trophy_shelf`: the awards a character shows in its order, then every belt it holds that is not among them. */
+  /** `trophy_shelf`: the awards a character shows in its order, then every belt it holds that is not among them; a belt whose reign has ended is neither. */
   function shelf(character: Id): ShownTrophy[] {
     const c = charOf(character)!;
-    const shown = c.shown.map((id) => awards.find((a) => a.id === id)).filter((a): a is (typeof awards)[number] => a !== undefined && !a.reversed).map(shownOf);
+    const shown = c.shown.map((id) => awards.find((a) => a.id === id)).filter((a): a is (typeof awards)[number] => a !== undefined && !a.reversed && heldNow(a)).map(shownOf);
     const belts = awards.filter((a) => a.character === character && !a.reversed && kindOf(a.trophy)?.belt && !c.shown.includes(a.id) && heldNow(a)).sort((x, y) => y.at - x.at).map(shownOf);
     return [...shown, ...belts];
   }
@@ -4833,7 +4894,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const all = awards.filter((a) => a.character === character && !a.reversed && (before === null || a.at < before || (a.at === before && a.id < cursor!.beforeId)))
       .sort((x, y) => y.at - x.at || (x.id < y.id ? 1 : x.id > y.id ? -1 : 0));
     return {
-      awards: all.slice(0, PAGE).map((a): TrophyItem => ({ ...shownOf(a), line: a.line ?? kindOf(a.trophy)!.line, at: iso(a.at), by: givenBy(a.by), season: a.season, move: moveOf(a), shown: characters.get(a.character)?.shown.includes(a.id) === true })),
+      awards: all.slice(0, PAGE).map((a): TrophyItem => {
+        const end = reignEnd(a);
+        return { ...shownOf(a), line: a.line ?? (end === null ? kindOf(a.trophy)!.line : null), at: iso(a.at), ended: end === null ? null : iso(end), by: givenBy(a.by), season: a.season, move: moveOf(a), shown: end === null && characters.get(a.character)?.shown.includes(a.id) === true };
+      }),
       more: all.length > PAGE,
     };
   }
@@ -4843,9 +4907,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const k = kindOf(trophy);
     if (!k) return refuse(`there is no trophy "${trophy}"`);
     if (!k.belt) return refuse(`"${trophy}" is not a belt`);
-    const line = standing(trophy).sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1));
+    const line = standing(trophy).sort(byReign);
     const before = cursor ? Date.parse(cursor.before) : null;
-    const newest = line.map((a, i) => ({ a, ended: line[i + 1] ? iso(line[i + 1]!.at) : null })).reverse()
+    const newest = line.map((a) => { const end = reignEnd(a); return { a, ended: end === null ? null : iso(end) }; }).reverse()
       .filter(({ a }) => before === null || a.at < before || (a.at === before && a.id < cursor!.beforeId));
     return ok({
       reigns: newest.slice(0, REIGNS_PAGE).map(({ a, ended }): BeltReign => ({ award: a.id, character: a.character, name: characters.get(a.character)?.name ?? '', began: iso(a.at), ended, by: givenBy(a.by) })),
@@ -4865,6 +4929,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const a = awards.find((x) => x.id === id);
       if (!a || a.character !== character) return refuse('that trophy is not this character\'s');
       if (a.reversed) return refuse('that trophy has been taken back');
+      if (!heldNow(a)) return refuse('a belt is shown only while it is held');
     }
     c.shown = [...chosen];
     return ok({ shown: chosen.length });
@@ -5407,9 +5472,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* Auth refuses a barred login after a correct code or link (mail/core.ts sets its ban), and nothing is signed in. */
     const held = known ? bars.get(known) : undefined;
     if (known && held && (held.until === null || held.until > now())) return ok({ account: false, barred: { until: held.until === null ? null : iso(held.until) } });
-    if (known) { setSession({ email: address, account: known }); return ok({ account: true }); }
-    const opened = tryOpen(address, pendingInvite.get(address) ?? null);
-    if ('account' in opened) { setSession({ email: address, account: opened.account }); return ok({ account: true }); }
+    if (known) { dropWaiting(address); setSession({ email: address, account: known }); return ok({ account: true }); }
+    const opened = openFor(address, logins.get(address) ?? null);
+    if ('account' in opened) return ok({ account: true });
     setSession({ email: address, account: null });
     return ok({ account: false, why: `${opened.why}; ${opened.way}` });
   }
@@ -5542,36 +5607,37 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     now: () => now(),
     session: () => sessionNow(),
     onSession(listener) { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; },
-    requestCode(email, invite, next, _conduct, door) {
+    requestCode(email, invite, next, conduct, door, application) {
       const address = email.trim().toLowerCase();
       if (address.length < 3 || address.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(address)) return refuse('is not an email address', 'email');
-      pendingInvite.set(address, invite);
+      if (application) {
+        const refusal = saveApplication(address, invite, conduct ?? null, application);
+        if (refusal) return refusal;
+      }
+      if (application && !byEmail.has(address) && !logins.has(address)) logins.set(address, invite);
       lastAsked = address;
       lastNextAsked = next;
       if (door !== undefined) lastDoorAsked = door;
-      // Said of the invite alone, never of the address: an answer that differs would say whether it has an account.
-      const valid = invite !== null && invites.some((i) => i.code === invite && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime));
-      if (invite === null || settings.registrationMode === 'open' || valid) return ok({ message: CODE_MESSAGE });
-      return ok({
-        message: CODE_MESSAGE,
-        invite: settings.registrationMode === 'closed' ? 'registration is closed, so no new login is made' : 'that invite opens nothing, so no new login is made with it',
-      });
+      // Said of nothing but what was sent: an answer that differs would say whether the address has an account.
+      return ok({ message: application ? RECEIVED : SIGN_IN });
     },
     verifyCode(email, code) {
       const digits = code.replace(/\s/g, '');
       if (!/^\d{6,10}$/.test(digits)) return refuse('is the digits from the email', 'code');
-      if (digits !== TEST_CODE) return refuse('that code does not match, or it has expired: ask for a new one', 'code');
-      return signInVerified(email.trim().toLowerCase());
+      const address = email.trim().toLowerCase();
+      /* An address with no login was sent no code: any is wrong for it, in the words a wrong one is. */
+      if (digits !== TEST_CODE || !(byEmail.has(address) || logins.has(address))) return refuse('that code does not match, or it has expired: ask for a new one', 'code');
+      return signInVerified(address);
     },
     verifyLink(tokenHash) {
-      if (tokenHash !== TEST_LINK || lastAsked === null) return refuse('that link does not work, or it has expired: ask for a new code', 'link');
+      if (tokenHash !== TEST_LINK || lastAsked === null || !(byEmail.has(lastAsked) || logins.has(lastAsked))) return refuse('that link does not work, or it has expired: ask for a new code', 'link');
       return signInVerified(lastAsked);
     },
     openAccount(invite) {
       if (session.email === null) return refuse('sign in first');
-      if (session.account !== null) return ok({ opened: false });
-      const opened = tryOpen(session.email, invite);
-      if ('account' in opened) { setSession({ email: session.email, account: opened.account }); return ok({ opened: true }); }
+      if (session.account !== null) { dropWaiting(session.email); return ok({ opened: false }); }
+      const opened = openFor(session.email, invite);
+      if ('account' in opened) return ok({ opened: true });
       return refuse(opened.why);
     },
     signOut() { setSession({ email: null, account: null }); },
@@ -5691,10 +5757,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return {
         default: today === null ? null : boardNow(today).slug,
         boards: boards.filter((b) => !b.isSystem && !closedBoards.has(b.id)).map((b) => {
-          const here = bars.filter((x) => x.board === b.id).map((x) => x.expiresAt);
-          const ends = here.flatMap((e) => (e === null ? [] : [e]));
-          const until = ends.length === 0 ? null : ends.reduce((a, e) => (Date.parse(e) > Date.parse(a) ? e : a));
-          return { slug: b.slug, name: boardNow(b).name, barred: here.length > 0, until };
+          const here = bars.filter((x) => x.board === b.id);
+          return { slug: b.slug, name: boardNow(b).name, barred: here.length > 0, until: barsEnd(here) };
         }),
       };
     },
@@ -6406,6 +6470,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     nextSettlementAt: () => takesEffectAt(),
 
+    myApplication() {
+      const account = me();
+      const row = account && [...applications.values()].find((r) => r.account === account.id && now() < r.expiresAt);
+      return row ? { name: row.name, class: row.class, pronouns: { ...row.pronouns } } : null;
+    },
+
     myCharacters() {
       const account = me();
       if (!account) return [];
@@ -6484,6 +6554,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* The screens' documents, each composed of the fake's own methods the document's types name, so a screen sees the same answers either way. */
     boot(): Boot {
       if (session.email === null) throw new Error('sign in first');
+      /* Refused with the bar's hint (refuse_if_barred), on which the adapter reads the session again and tells it. */
+      if (barNow(session.account)) { setSession(session); throw new ReadFailure('server'); }
       const mine = core.myCharacters();
       return {
         settings: core.settings(), account: session.account, preferences: core.preferences(), characters: mine, faces: core.characters(mine.map((c) => c.id)),
@@ -7497,7 +7569,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     for (const w of seededAlerts) if (w.account === account.id) out.push(line({ kind: w.kind, sub: w.sub, act: w.act, character: w.character, at: w.at }));
     for (const f of followedFor(account)) out.push(line({ kind: 'followed', sub: null, act: null, character: null, at: Date.parse(f.newestAt), thread: f.thread, title: f.title, count: f.newPosts }));
     /* Every player's news, the same for each (alerts_news, 0062): one line per update, and nothing of the player's in it. Season news joins here. */
-    for (const n of newsItems()) out.push(line({ kind: 'seasonNews', sub: n.kind === 'roster' ? 'tally' : n.kind, act: n.act, character: null, at: Date.parse(n.at), thread: n.thread, title: null, name: n.name, count: n.count }));
+    for (const n of newsItems()) out.push(line({ kind: 'seasonNews', sub: n.kind, act: n.act, character: null, at: Date.parse(n.at), thread: n.thread, title: null, name: n.name, count: n.count }));
     for (const u of updateActs()) out.push(line({ kind: 'update', sub: null, act: u.id, character: null, at: u.at, thread: u.thread, title: String(u.payload['title']), name: characters.get(u.character!)?.name ?? null }));
     for (const x of settlements) {
       const mine = x.lines.filter((l) => l.account === account.id);
@@ -7534,6 +7606,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (o?.seasoned === true) a.prefs = { ...a.prefs, welcomedAt: SEASONED_WELCOME, tipsSeen: [...TIP_KEYS] };
       return a.id;
     },
+    login(address) { logins.set(address.toLowerCase(), null); },
     admin(account, on = true) { accounts.get(account)!.admin = on; },
     bar(account, until) { if (until === undefined) bars.delete(account); else bars.set(account, { until }); },
     unaccepted(account) { unaccepted.add(account); },
@@ -7567,6 +7640,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     character(account, name, cls, o) {
       if (!accounts.has(account)) throw new Error(`no such account ${account}`);
+      /* An account that has a character is one from before the welcome, as 0940 leaves it: the welcome seen and the tour's tips seen. */
+      const a = accounts.get(account)!;
+      a.prefs = { ...a.prefs, welcomedAt: a.prefs.welcomedAt ?? SEASONED_WELCOME, tipsSeen: [...a.prefs.tipsSeen, ...TOUR_TIPS.filter((k) => !a.prefs.tipsSeen.includes(k))] };
       return addCharacter(account, name, cls, { debuted: o?.debuted ?? true, retired: o?.retired, at: o?.at, ...(o?.pronouns === undefined ? {} : { pronouns: o.pronouns }) }).id;
     },
     /** Copies of gear the account holds (`gear_ledger`): the state a seed starts from, past the Random Events and grants that would have made it. */

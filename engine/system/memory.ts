@@ -94,12 +94,15 @@ export const MEMORY_MOST = { hobbyName: 80, mark: 120 } as const;
 /** What a profile holds, and so the most a profile answer's lists and strings are cut to. Here, beside the rule, so the recap's rule needs no load-time import of the meeting (which reads the recap's renderers). */
 export const PROFILE_MOST = { interests: 8, interest: 40, favorites: 6, mood: 80, signature: 500 } as const;
 
+/** The longest a recap's answer may name a character, in characters: a name with its pronouns and, for one already held, the id beside it, all of which its prompt shows (recap.ts, `withCharacters` makes it the id). */
+export const CHARACTER_MOST = 160;
+
 /** The profile a persona's recap answers (interests, favorites, a mood and a signature), as the provider's schema is cut from it. */
 export const PROFILE_RULE: Rule = {
   type: 'object',
   fields: {
     interests: { type: 'list', of: { type: 'string', maxLength: PROFILE_MOST.interest, minLength: 1 } },
-    favorites: { type: 'list', of: { type: 'string', maxLength: 64 } },
+    favorites: { type: 'list', of: { type: 'string', maxLength: CHARACTER_MOST } },
     mood: { type: 'string', maxLength: PROFILE_MOST.mood },
     signature: { type: 'string', maxLength: PROFILE_MOST.signature },
   },
@@ -242,10 +245,10 @@ export interface MemoryChanges {
 export const CHANGES_RULE: Rule = {
   type: 'object',
   fields: {
-    opinions: { type: 'list', optional: true, of: { type: 'object', fields: { character: text(64), score: { type: 'number' }, note: { type: 'string', maxLength: 300 }, act: { type: 'string', maxLength: 64, optional: true } } } },
-    grudges: { type: 'list', optional: true, of: { type: 'object', fields: { character: text(64), note: { type: 'string', maxLength: 300 }, act: { type: 'string', maxLength: 64, optional: true } } } },
-    dropOpinions: { type: 'list', optional: true, of: text(64) },
-    dropGrudges: { type: 'list', optional: true, of: text(64) },
+    opinions: { type: 'list', optional: true, of: { type: 'object', fields: { character: text(CHARACTER_MOST), score: { type: 'number' }, note: { type: 'string', maxLength: 300 }, act: { type: 'string', maxLength: 64, optional: true } } } },
+    grudges: { type: 'list', optional: true, of: { type: 'object', fields: { character: text(CHARACTER_MOST), note: { type: 'string', maxLength: 300 }, act: { type: 'string', maxLength: 64, optional: true } } } },
+    dropOpinions: { type: 'list', optional: true, of: text(CHARACTER_MOST) },
+    dropGrudges: { type: 'list', optional: true, of: text(CHARACTER_MOST) },
     hobby: { type: 'object', optional: true, fields: { name: text(MEMORY_MOST.hobbyName), since: text(40), from: text(120) } },
     realWorld: { type: 'list', optional: true, of: text(120) },
   },

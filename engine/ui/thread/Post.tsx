@@ -50,7 +50,7 @@ import { watchInView } from '../shine/inView.ts';
 import { hudInset, onHudInset } from '../frame/hud-inset.ts';
 import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from './context.ts';
-import { moveLabel, moveOffice, officeRole, UNINTRODUCED } from '../board/move-words.ts';
+import { moveLabel, moveOffice, NOMINEE_UNREAD, officeRole, UNINTRODUCED } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
 import { ConcealingLate, ConcealingNote, HiddenNoEdit, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
 import { AnnounceLine, LastEdited, PoundPost, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
@@ -343,9 +343,9 @@ function DebutBand({ act, person, again }: { readonly act: Act; readonly person:
 
 /** The move's sentence, as the thread names its boards, the character a group move names and the nominee of a nomination, with its full stop. */
 function MoveLine({ move }: { readonly move: MoveNow }) {
-  const { boardNames, staffNames, nameOf } = useThread();
-  /* A nomination says nothing until the staff's names are read: "not introduced" may be false of its nominee, and the key is never shown. */
-  if (move.kind === 'nameSuccessor' && staffNames === undefined) return null;
+  const { boardNames, staffNames, staffUnread, nameOf } = useThread();
+  /* A nomination names no one until the staff's names are read: "not introduced" may be false of its nominee, and the key is never shown. It says nothing while they are first asked for. */
+  if (move.kind === 'nameSuccessor' && staffNames === undefined) return staffUnread ? NOMINEE_UNREAD : null;
   const who = typeof move.params['character'] === 'string' ? nameOf(move.params['character']) : undefined;
   return <><MoveSentence kind={move.kind} params={move.params} boards={boardNames ?? []} {...(staffNames ? { bosses: staffNames } : {})} unnamed={UNINTRODUCED} tense="done" act={move.act} {...(who !== undefined ? { character: who } : {})} />.</>;
 }
@@ -516,7 +516,7 @@ const PostArticle = memo(function PostArticle({ act, person, own: author, layout
   /* A press that asks for a form sounds as the React button does (useLensCue), from the press itself: its open as it opens the Lens (Marks's `ask` effect toggles it after), its close as the same control, pressed again, closes the form it opened. */
   const lensStore = useLensStore();
   const lensCue = useLensCue();
-  /* The strip the ask opens on reports its Lens owner here while it is on the date row; the press is sounded as the store will toggle it (owner and card, `togglesShut`), and a post with no such strip (a folded one) sounds nothing, as nothing opens: that press is a known dead end, #1728. */
+  /* The strip the ask opens on reports its Lens owner here while it is on the date row or the fold bar; the press is sounded as the store will toggle it (owner and card, `togglesShut`), and with no such strip it sounds nothing, as nothing opens. */
   const askOwner = useRef<string | null>(null);
   const soundAsk = useCallback((kind: string): boolean => {
     if (askOwner.current === null) return false;

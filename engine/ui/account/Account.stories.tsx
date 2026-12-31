@@ -14,7 +14,6 @@ const player = ((fake: Fake) => {
 }) satisfies World;
 
 export const SignIn: StoryObj = { render: () => <SignInScreen mode="sign-in" />, parameters: { path: '/sign-in' } };
-export const Register: StoryObj = { render: () => <SignInScreen mode="register" />, parameters: { path: '/register?invite=ab12cd34' } };
 export const Settings: StoryObj = { render: () => <LoadedSettings />, parameters: { world: player, path: '/settings' } };
 export const SettingsAccount: StoryObj = { render: () => <LoadedSettings />, parameters: { world: player, path: '/settings?section=account' } };
 export const SettingsAccountWithInvites: StoryObj = {

@@ -47,27 +47,38 @@ export type Repaired =
 /** How far over its bound a list may be and still be trimmed; past it the model did not mean the bound. */
 export const TRIM_LIST_BY = 2;
 
-/** The first `most` UTF-16 units, dropping a high surrogate the cut would leave alone (Postgres jsonb refuses it). */
-function capLength(text: string, most: number): string {
+/** The first `most` UTF-16 units, without a high surrogate the cut would leave alone (Postgres jsonb refuses it). */
+export function capLength(text: string, most: number): string {
   const cut = text.slice(0, most);
   const last = cut.charCodeAt(cut.length - 1);
-  if (!(last >= 0xd800 && last <= 0xdbff)) return cut;
-  // Half an emoji is refused by Postgres, so the pair goes whole: dropped where text stays
-  // before it, kept (one unit over the bound) where dropping it would leave nothing, since a
-  // string that had text is never trimmed to empty.
-  return cut.length > 1 ? cut.slice(0, -1) : text.slice(0, most + 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
-/**
- * `text` over `most`, cut at a word: the `capLength` head, then at the last whitespace in it where that keeps at least half of
- * `most` (no such space: the head as it is), with trailing whitespace and any of `,;:-–—` removed. Never empties a string that had text.
- */
-export function cutAtWord(text: string, most: number): string {
-  const head = capLength(text, most);
-  const space = Math.max(head.lastIndexOf(' '), head.lastIndexOf('\n'), head.lastIndexOf('\t'));
+/** `capLength`, but text that starts with an emoji the bound would split keeps it, one unit over: a string that had text is never trimmed to empty. */
+const capKept = (text: string, most: number): string => (most > 0 && capLength(text, most) === '' ? text.slice(0, most + 1) : capLength(text, most));
+
+/** `head` cut at `space` where that keeps at least half of `most`, else whole; then without trailing whitespace and any of `,;:-–—`, unless nothing else is there. */
+function endAt(head: string, space: number, most: number): string {
   const at = space >= most / 2 ? head.slice(0, space) : head;
   const trimmed = at.replace(/[\s,;:\-–—]+$/u, '');
   return trimmed === '' ? at : trimmed;
+}
+
+/**
+ * `text` over `most`, cut at a word: the `capKept` head, then at the last whitespace in it where that keeps at least half of
+ * `most` (no such space: the head as it is), with trailing whitespace and any of `,;:-–—` removed. Never empties a string that had text.
+ */
+export function cutAtWord(text: string, most: number): string {
+  const head = capKept(text, most);
+  return endAt(head, Math.max(head.lastIndexOf(' '), head.lastIndexOf('\n'), head.lastIndexOf('\t')), most);
+}
+
+/**
+ * `cutAtWord` for what a staff member writes to be read: a word that ends exactly at `most` is kept, any whitespace ends a word, and what is kept is never over `most`, so a loop that cuts
+ * to fit always ends. An emoji the bound would split at the start of the text is the one thing it drops to nothing.
+ */
+export function cutAtWholeWord(text: string, most: number): string {
+  return endAt(capLength(text, most), text.slice(0, most + 1).search(/\s\S*$/), most);
 }
 
 type Step = { ok: true; value: unknown } | { ok: false; path: string; predicate: string };
@@ -182,7 +193,7 @@ export function cutCompletion(text: string, stop: readonly string[], most: numbe
   const trims: Trim[] = [];
   if (cut.length > most) {
     const before = cut.length;
-    cut = capLength(cut, most);
+    cut = capKept(cut, most);
     trims.push({ path: '', predicate: `maxLength(${most})`, before, after: cut.length });
   }
   return { ok: true, text: cut, trims };

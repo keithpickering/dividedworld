@@ -24,7 +24,7 @@ function setup(faces: (ids: readonly string[]) => Promise<readonly Character[]> 
   const api = {
     now: () => Date.now(),
     jobStatus: async () => [],
-    session: async () => ({ signedIn: true, account: 'acc' }),
+    session: async () => ({ signedIn: true, account: 'acc', bar: null, conductAccepted: true }),
     onSession: () => () => {},
     myCharacters: async () => [mine('a', 'Pipewrench', 'heel'), mine('b', 'Mrs. Hooligan', 'face'), mine('c', 'Gutterball', 'heel')],
     wallet: async () => ({ balance: 240, cap: 600 }),
@@ -169,7 +169,7 @@ describe('the HUD with no aura', () => {
 
   test('on the Phone board, signed out, the HUD is the door and not a plain band', async () => {
     phone();
-    setup(undefined, { session: async () => ({ signedIn: false, account: null }), myCharacters: never, wallet: never });
+    setup(undefined, { session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), myCharacters: never, wallet: never });
     const hud = await screen.findByRole('region', { name: 'Game HUD' });
     await screen.findAllByRole('link', { name: /sign in/iu });
     expect(hud).not.toHaveAttribute('data-kb-aura');

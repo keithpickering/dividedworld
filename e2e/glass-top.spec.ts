@@ -81,8 +81,8 @@ test('a long glass page left for a board stays where it was scrolled while it cl
 /*
  * Two glass pages that share a document (engine/ui/glass-routes.tsx) are one screen to the page's count and two pages to the player, so a move between them
  * starts at the top with focus on main as any other does (#2914), and the browser's Back still finds the page where it was read. Nothing in My log links
- * to the settlement's summary, so that pair's other way is engine/ui/glass/Page.test.tsx's alone. Back is checked on
- * the summary, which has no menu bar: on a page with one the bar's current tab moves the window after the scroll is restored (#2922).
+ * to the settlement's summary, so that pair's other way is engine/ui/glass/Page.test.tsx's alone. Back to the summary, which has no menu bar,
+ * is checked here; Back to the pages with one is checked below.
  */
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 /** Scrolls partway down, as a reader does. */
@@ -123,4 +123,145 @@ test('My log opened from a scrolled settlement summary starts at its top, and Ba
   await page.goBack();
   await page.waitForURL('**/log/settlement');
   await expect.poll(() => scrollY(page), 'Back finds the summary where it was read').toBe(read);
+});
+
+/*
+ * Back to a page with the menu bar: the bar brings its current tab into the strip as the page opens and as the tabs settle, and moves the strip
+ * alone. It once moved the window too, up by about the bar's height, after the scroll was restored (#2922). So the window is read once the page
+ * is at rest, and the tab is read to be whole in the strip.
+ */
+for (const { name, viewport } of [{ name: 'at a desk', viewport: { width: 1440, height: 500 } }, { name: "at a phone's width", viewport: { width: 390, height: 600 } }]) {
+  test.describe(name, () => {
+    test.use({ viewport });
+    for (const { path, tab } of [{ path: '/characters', tab: 'Characters' }, { path: '/guide', tab: 'Guide' }, { path: '/settings', tab: 'Settings' }]) {
+      test(`Back to ${path} finds it where it was read, with its tab in the strip`, async ({ page }) => {
+        await page.goto(path);
+        const menu = page.getByRole('navigation', { name: 'Menu' });
+        const current = menu.getByRole('link', { name: tab, exact: true });
+        await expect(current).toHaveAttribute('aria-current', 'page');
+        const read = await readOn(page);
+        await menu.getByRole('link', { name: 'Alerts', exact: true }).evaluate((el: HTMLElement) => el.click());
+        await page.waitForURL('**/alerts');
+        await atTop(page);
+        await page.goBack();
+        await page.waitForURL(`**${path}`);
+        await expect(current).toHaveAttribute('aria-current', 'page');
+        await heightAtRest(page);
+        expect(await scrollY(page), 'Back finds the page where it was read').toBe(read);
+        const out = await current.evaluate((el) => {
+          const strip = el.closest('ul')!.getBoundingClientRect();
+          const r = el.getBoundingClientRect();
+          return Math.max(strip.left - r.left, r.right - strip.right);
+        });
+        expect(out, 'the current tab is whole in the strip').toBeLessThanOrEqual(1);
+      });
+    }
+  });
+}
+
+/*
+ * Back to a page that is short as it is drawn and gets its height after: the scroll is held until the page is tall enough for it, and is the reader's from
+ * their first input (#2932). The Wardrobe is as tall as the window until its reads answer, and the welcome letter until its pictures and parts are in.
+ */
+/** Leaves by the menu's tab and comes Back, with the page then at rest. */
+async function awayAndBack(page: Page, path: string, tab: string): Promise<void> {
+  await page.locator(`nav[aria-label="Menu"] a[href="${tab}"]`).evaluate((el: HTMLElement) => el.click());
+  await page.waitForURL(`**${tab}`);
+  await atTop(page);
+  await page.goBack();
+  await page.waitForURL(`**${path}`);
+}
+/** Scrolls to the page's foot, the place a page that comes back short loses first. */
+async function toFoot(page: Page): Promise<number> {
+  await heightAtRest(page);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
+  return scrollY(page);
+}
+/** The part of the Wardrobe that is there once its reads have answered, whatever the mask wears. */
+const wardrobe = (page: Page) => page.getByRole('heading', { name: 'Shown on posts' });
+/** Makes the Wardrobe's read take `ms`, as a slow line does. */
+async function slowWardrobe(page: Page, ms: number): Promise<void> {
+  await page.evaluate((wait) => {
+    const fake = (globalThis as unknown as { __kbFake: { wardrobe: () => Promise<unknown> } }).__kbFake;
+    const read = fake.wardrobe.bind(fake);
+    fake.wardrobe = async () => { await new Promise((done) => setTimeout(done, wait)); return read(); };
+  }, ms);
+}
+
+for (const { name, viewport } of [{ name: 'at a desk', viewport: { width: 1440, height: 500 } }, { name: "at a phone's width", viewport: { width: 390, height: 600 } }]) {
+  test(`Back to the Wardrobe finds it where it was read, ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/wardrobe');
+    await expect(wardrobe(page)).toBeVisible();
+    const read = await toFoot(page);
+    await awayAndBack(page, '/wardrobe', '/alerts');
+    await expect(wardrobe(page)).toBeVisible();
+    await heightAtRest(page);
+    await expect.poll(() => scrollY(page), 'Back finds the page where it was read').toBe(read);
+  });
+}
+
+test('Back to the Wardrobe on a slow line, from a page far longer than it, finds it where it was read', async ({ page }) => {
+  await page.goto('/wardrobe');
+  await expect(wardrobe(page)).toBeVisible();
+  const read = await toFoot(page);
+  await slowWardrobe(page, 2500);
+  await awayAndBack(page, '/wardrobe', '/guide');
+  await expect(page.getByText('Loading the wardrobe.')).toBeVisible();
+  await expect(wardrobe(page)).toBeVisible();
+  await heightAtRest(page);
+  await expect.poll(() => scrollY(page), 'Back finds the page where it was read').toBe(read);
+});
+
+test('a reader who scrolls while the Wardrobe loads keeps their own place', async ({ page }) => {
+  await page.goto('/wardrobe');
+  await expect(wardrobe(page)).toBeVisible();
+  await toFoot(page);
+  await slowWardrobe(page, 1500);
+  await awayAndBack(page, '/wardrobe', '/alerts');
+  await expect(page.getByText('Loading the wardrobe.')).toBeVisible();
+  await page.mouse.move(700, 300);
+  await page.mouse.wheel(0, -50);
+  await expect(wardrobe(page)).toBeVisible();
+  await heightAtRest(page);
+  expect(await scrollY(page), 'the page is left at the top the reader scrolled to').toBe(0);
+});
+
+test('Back to the welcome letter finds it where it was read', async ({ page }) => {
+  await page.goto('/welcome');
+  await expect(page.locator('.kb-welcome')).toBeVisible();
+  const read = await toFoot(page);
+  await awayAndBack(page, '/welcome', '/alerts');
+  await heightAtRest(page);
+  await expect.poll(() => scrollY(page), 'Back finds the page where it was read').toBe(read);
+});
+
+/*
+ * The Guide opened at a section brings the section's heading to the top, and again once the faces are in. Reached by Back it is where it was read instead,
+ * past that heading (#2931); a link to the section still opens at its heading.
+ */
+test('Back to the Guide at a section finds it where it was read, and a link to a section opens at its heading', async ({ page }) => {
+  await page.goto('/guide#classes');
+  const top = () => page.locator('#classes').evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  await heightAtRest(page);
+  const landed = await top();
+  expect(landed, 'the section opens under the menu bar').toBeGreaterThanOrEqual(0);
+  expect(landed, 'the section opens near the top').toBeLessThan(250);
+  const heading = await scrollY(page);
+  await page.evaluate(() => window.scrollBy(0, 282));
+  await expect.poll(() => scrollY(page)).toBe(heading + 282);
+  await awayAndBack(page, '/guide#classes', '/alerts');
+  await heightAtRest(page);
+  await expect.poll(() => scrollY(page), 'Back finds the Guide where it was read').toBe(heading + 282);
+  /* Off to another section by the contents, and Back: the same place again, within the one page. */
+  await page.locator('.kb-guide-toc a').last().evaluate((el: HTMLElement) => el.click());
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(heading + 1000);
+  await heightAtRest(page);
+  await page.goBack();
+  await page.waitForURL('**/guide#classes');
+  await expect.poll(() => scrollY(page), 'Back within the Guide finds the place too').toBe(heading + 282);
+  /* The link itself, pressed again, still goes to the heading. */
+  await page.locator('.kb-guide-toc a[href="/guide#classes"]').evaluate((el: HTMLElement) => el.click());
+  await expect.poll(top, 'the link lands on the heading').toBe(landed);
 });

@@ -1,5 +1,5 @@
 /**
- * The emailed link's panel, where Sign in and Register hold the form while a link is in hand. Opening a page never spends the link for a
+ * The emailed link's panel, where the form would stand while a link is in hand (on Sign in, and on Register). Opening a page never spends the link for a
  * mail scanner, which is not the browser that asked for the code: there, and anywhere else with no note (asked.ts), only a press does.
  * In the browser that asked, signed out, the panel uses the link by itself, once, when the page is on show, and goes on where the address
  * it signed in is the note's (docs/plans/2026-12-29-one-move-in-design.md, section 4). Each state is one sentence in a status region that
