@@ -13,11 +13,11 @@ import { useLocation, useNavigate } from '../router.tsx';
 import { useSession, useUnchecked, useWhy } from './session.ts';
 import { WhoseSignIn } from './WhoseSignIn.tsx';
 import './account.css';
-import { usePlayerIfAny } from '../player.tsx';
+import { usePlayer, usePlayerIfAny } from '../player.tsx';
 import { useLanding } from './landing.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Accept } from '../conduct/Accept.tsx';
-import { Barred, barHolds } from './Barred.tsx';
+import { Barred } from './Barred.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 export function OpenAccount() {
@@ -97,10 +97,10 @@ export function OpenAccount() {
 export function AccountGate({ children }: { readonly children: ReactNode }) {
   const session = useSession();
   const { path } = useLocation();
-  const { api } = useKayfa();
+  const { barred } = usePlayer();
   const unchecked = useUnchecked();
   /* A bar comes first, then the code; neither lets any page through, and a stale suspension (its date passed on this clock) is no bar. */
-  if (path !== CONTACT_PATH && session && (!session.signedIn || session.account !== null) && barHolds(session.bar, api.now())) return <Barred until={session.bar.unknown ? undefined : session.bar.until} signedIn={session.signedIn} />;
+  if (path !== CONTACT_PATH && session && (!session.signedIn || session.account !== null) && barred && session.bar) return <Barred until={session.bar.unknown ? undefined : session.bar.until} signedIn={session.signedIn} />;
   /* A sign-in the emailed link's panel made by itself is no one's to go on with until its address is the one asked for, or is said. */
   if (session?.signedIn && unchecked !== null && path !== CONTACT_PATH) return <WhoseSignIn key={session.account ?? ''} asked={unchecked} />;
   if (session?.signedIn && session.account && !session.conductAccepted) return <Accept />;

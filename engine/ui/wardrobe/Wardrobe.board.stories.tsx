@@ -4,6 +4,8 @@
  * cap, mustache and button on a 1:2 portrait; Sock Puppet wears two more of the six mustaches and Dr. Bones the shades, so the cards say where each copy is.
  * The portraits are plain pictures of the board's shapes. The piece selected is the mustache, chosen in Worn now by the manifest's press
  * (e2e/boards/2026-11-04-cosmetics/02-dressup.ts). The pieces are the instance's own placeholders; the board draws its own (art.svg).
+ *
+ * A second story, held to no board, is a character whose only trophy is a belt.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect } from 'react';
@@ -50,6 +52,16 @@ const arranging: World = (fake, instance) => {
   void storyWork(fake.setOutfit(bones, [{ gear: 'shades', x: 0.5, y: 0.3, w: 0.5, turn: 0, layer: 0, view: null }]));
 };
 
+/** Pipewrench holds a belt and has no other trophy, so the trophies panel has nothing to choose. */
+const onlyBelts: World = (fake, instance) => {
+  const me = fake.seed.account('story-player');
+  const pipe = fake.seed.character(me, 'Pipewrench', instance.classes[0]!.key);
+  fake.seed.avatar(pipe, { square, portrait: tall });
+  fake.seed.gear(me, { 'baseball-cap': 1, mustache: 1 });
+  fake.seed.award(pipe, instance.trophies.kinds.find((k) => k.belt)!.key);
+  fake.signInAs(me);
+};
+
 /** The page opens on the mask the HUD acts as; the roster lists Dr. Bones first, so the story picks Pipewrench as a player would. */
 function WardrobePage() {
   const { characters, hudCharacter, setHudCharacter } = usePlayer();
@@ -69,3 +81,6 @@ type Story = StoryObj<typeof WardrobePage>;
 
 /** The page at 1440 wide, Pipewrench dressed in the cap, the mustache and the button. */
 export const Arranging: Story = {};
+
+/** The trophies panel with nothing to choose: its words about belts and the belt always shown. */
+export const OnlyBelts: Story = { parameters: { world: onlyBelts } };
