@@ -15,7 +15,7 @@ import { codeFileFailed, reloadPage } from '../release.ts';
 import { areaOfRow, bodyOf, rowOf, unturned, wordsBoxOf } from './body.ts';
 import { useHideCue } from './Cue.tsx';
 import { useBand } from './effect-bands.ts';
-import type { Covers } from './obscure.ts';
+import { UNLOADED_SLOT, type Covers } from './obscure.ts';
 import type { CardPlay, CardUi, CardView, CoverProps, EffectProps, Obscured } from './types.ts';
 import './unloaded.css';
 
@@ -116,9 +116,14 @@ function overWords(area: HTMLElement, el: HTMLElement): () => void {
 }
 
 /** The cover over a post's content area, for an effect that hides words. `children` are the post's words as they stand without the card, or nothing where the effect is drawn in the row's layer (`CardUi.fillsRow`). */
-function PostCover({ play, card, covers, obscure, show, children }: Pick<EffectProps, 'obscure' | 'show'> & { readonly play: CardPlay; readonly card: string; readonly covers: Covers; readonly children?: ReactNode }) {
+function PostCover({ play, card, covers, slot: of, obscure, show, children }: Pick<EffectProps, 'obscure' | 'show'> & { readonly play: CardPlay; readonly card: string; readonly covers: Covers; /** The key the card's own covers go under. */ readonly slot: string; readonly children?: ReactNode }) {
   const cover = useMemo<Obscured>(() => { const c: Obscured = { at: () => true, version: 0 }; said.add(c); return c; }, []);
-  useLayoutEffect(() => { obscure(cover); return () => obscure(null); }, [obscure, cover]);
+  /* Said as the card's drawing leaves the page, and under a key of its own (`UNLOADED_SLOT`): a card that worked and then broke takes its own cover back after this, and the words are never bare between the two. A cover the broken card left, or said late, goes with this one. */
+  useLayoutEffect(() => {
+    const key = `${UNLOADED_SLOT}${of}`;
+    covers.set(key, cover);
+    return () => { covers.set(key, null); obscure(null); };
+  }, [covers, of, cover, obscure]);
   const broke = useContext(BrokeCtx);
   useEffect(() => { show(broke ? BROKE_VIEW : VIEW); }, [show, broke]);
   /* The card's cue asks for a gesture there is nothing to make on. */
@@ -155,7 +160,7 @@ function Bare({ card, undrawn, children }: { readonly card: string; readonly und
 /** Around a card's `Effect` on a post, in a moment and on a History version: what the post draws if the effect cannot be. `words` is what the effect wraps. */
 export function EffectGuard({ ui, plays, released, reach, words, undrawn, children, ...say }: Pick<EffectProps, 'plays' | 'released' | 'reach' | 'obscure' | 'show'> & {
   /** The card whose effect this is. */
-  readonly ui: CardUi | undefined; readonly covers: Covers; readonly words: ReactNode; readonly children: ReactNode;
+  readonly ui: CardUi | undefined; readonly covers: Covers; /** The key the card's `obscure` says its covers under. */ readonly slot: string; readonly words: ReactNode; readonly children: ReactNode;
   /** Names the card as not drawn on its post, and answers what takes that back: for a live effect on the post's own reach alone. */
   readonly undrawn?: (() => () => void) | undefined;
 }) {
