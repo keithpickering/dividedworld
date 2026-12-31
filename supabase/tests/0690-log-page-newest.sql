@@ -151,13 +151,14 @@ begin
 end $$;
 
 -- A busy player's newest 200 of each view, as a read of a whole view asks for them (the read 0805 dropped did; log_page asks by name, above): a stated bound for 3,000 lines of the kind. No index stops it early (the order is over all of the caller's stretches), so it
--- reads each line's row in `landed` and what decides or sorts it, by key, and reads what the answer only shows for the 200 it gives. A lookup joined again for every line, or a view Postgres cannot merge (a `with`), goes over.
+-- reads each line's row in `landed` and what decides or sorts it, by key. Since 0910 the views are security barriers, so what the answer only shows (names, mostly) is looked up for all of the caller's own lines before the cut to 200, where
+-- it was looked up for the 200 alone: seven of the bounds were raised for it, to the cost measured then (21,095 to 99,134 buffers) and about a sixth more. It grows with the caller's own lines and no one else's, and nothing in the game asks for this read.
 do $$
 declare r record; bad text := '';
 begin
   for r in select c.view, c.buffers, c.rows, b.most from cost c
-      join (values ('my_posts_played_on', 35000), ('my_effects_saved', 16000), ('my_posts_written_on', 16000), ('my_cards_ended', 43000), ('my_caught', 40000), ('my_duels', 35000),
-                   ('my_scored_as', 24000), ('my_poll_closes', 15000), ('my_threads_moved', 34000)) b(view, most) on b.view = c.view
+      join (values ('my_posts_played_on', 60000), ('my_effects_saved', 25000), ('my_posts_written_on', 35000), ('my_cards_ended', 115000), ('my_caught', 40000), ('my_duels', 66000),
+                   ('my_scored_as', 38000), ('my_poll_closes', 15000), ('my_threads_moved', 66000)) b(view, most) on b.view = c.view
       where c.state = 'after' and c.who = 'busy' and c.mode = 'top' order by c.view loop
     raise notice 'a busy player''s newest 200 of %: % buffers (at most %)', r.view, r.buffers, r.most;
     if r.buffers > r.most or r.rows <> 200 then bad := bad || format(E'\n  %s: %s buffers for %s rows, over %s', r.view, r.buffers, r.rows, r.most); end if;
