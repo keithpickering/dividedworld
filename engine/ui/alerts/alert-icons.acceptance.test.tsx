@@ -1,6 +1,6 @@
 /**
  * Acceptance (the alert icons plan, Task 1, spec 8 to 10): `AlertIcon` draws a look, a row on the Alerts page and a toast carry the look's ink as
- * `data-kb-ink`, and a card on the player's post shows that card's own mark. The cards here are the test's own.
+ * `data-kb-alert-ink`, and a card on the player's post shows that card's own mark. The cards here are the test's own.
  */
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -97,7 +97,7 @@ describe('the Alerts page (spec 9)', () => {
     test(`a row for ${name} on the player's post is ${ink} and shows that card's mark`, async () => {
       await alertsPage();
       const row = await rowOf(`${name} was played on Pipewrench's post #${card === 'sugar' ? 1 : 2}`);
-      expect(row.getAttribute('data-kb-ink')).toBe(ink);
+      expect(row.getAttribute('data-kb-alert-ink')).toBe(ink);
       const icon = row.querySelector(`[data-kb-card="${card}"]`);
       expect(icon).not.toBeNull();
       expect(icon!.getAttribute('aria-hidden')).toBe('true');
@@ -116,7 +116,7 @@ describe('the Alerts page (spec 9)', () => {
       expect(li).not.toBeNull();
       return li!;
     });
-    expect(row.getAttribute('data-kb-ink')).toBe('salty');
+    expect(row.getAttribute('data-kb-alert-ink')).toBe('salty');
     const icon = [...row.querySelectorAll('svg')].find((svg) => svg.innerHTML === sign);
     expect(icon).toBeDefined();
     expect(icon!.getAttribute('aria-hidden')).toBe('true');
@@ -134,7 +134,7 @@ describe('the toasts (spec 10)', () => {
     const arrival = { id: 'a1', kind: 'cardOnYours' as const, sub: null, act: sweet, character: pipe, at: new Date(fake.now()).toISOString() };
     renderIn(fake, <Toasts arrivals={[arrival]} hold={false} />, { ...world, settings: { toastDefaults: ['cardOnYours'] } });
     const toast = await toastOf('Sugar Rush was played on Pipewrench\'s post #1');
-    expect(toast.getAttribute('data-kb-ink')).toBe('neon');
+    expect(toast.getAttribute('data-kb-alert-ink')).toBe('neon');
     expect(toast.querySelector('[data-kb-card="sugar"] img')?.getAttribute('src')).toBe('sugar-mark.svg');
   });
 
@@ -144,7 +144,7 @@ describe('the toasts (spec 10)', () => {
       cleanup();
       renderIn(buildWorld(undefined, instance), <Toasts arrivals={[]} hold={false} notices={[{ id: 'n1', outcome, line: 'A press', detail: '' }]} />, world);
       const toast = await toastOf('A press');
-      expect(toast.getAttribute('data-kb-ink')).toBe(ink);
+      expect(toast.getAttribute('data-kb-alert-ink')).toBe(ink);
       expect([...toast.querySelectorAll('svg')].map((svg) => svg.innerHTML)).toContain(sign);
     });
   }

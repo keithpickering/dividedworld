@@ -320,7 +320,7 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
     solid: true,
     'data-kb-over': '',
     'data-kb-kind': toast.kind,
-    'data-kb-ink': toast.look.ink,
+    'data-kb-alert-ink': toast.look.ink,
     'aria-labelledby': lineId,
     /* Only a mouse holds a toast by hovering: a tap on a touch screen is not a pointer resting on it. */
     onPointerEnter: (e: React.PointerEvent<HTMLElement>) => { if (e.pointerType === 'mouse') setHovered(true); },

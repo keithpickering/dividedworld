@@ -83,7 +83,7 @@ interface RowProps {
 function Row({ item, said, look, fresh, character, face, note, onUnfollow, entering }: RowProps) {
   const row = item.rows[0]!;
   return (
-    <li className="kb-alerts-row" tabIndex={-1} data-kb-kind={row.kind} data-kb-ink={look.ink} data-kb-new={fresh ? '' : undefined} data-kb-key={item.key} {...(entering ? { [ENTERING]: '' } : {})}>
+    <li className="kb-alerts-row" tabIndex={-1} data-kb-kind={row.kind} data-kb-alert-ink={look.ink} data-kb-new={fresh ? '' : undefined} data-kb-key={item.key} {...(entering ? { [ENTERING]: '' } : {})}>
       <AlertIcon look={look} className="kb-alerts-ico" />
       <div>
         <p className="kb-alerts-line"><Words parts={said.line} /></p>

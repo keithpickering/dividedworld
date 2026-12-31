@@ -1,5 +1,5 @@
 /*
- * The alert icon (AlertIcon.tsx), and the ink of an alert's look (icons.ts), for the rows of Alerts and the toasts alike: `data-kb-ink` on the row or
+ * The alert icon (AlertIcon.tsx), and the ink of an alert's look (icons.ts), for the rows of Alerts and the toasts alike: `data-kb-alert-ink` on the row or
  * the toast sets `--kb-alert-ink`, which its icon, its diamond and its border read.
  *
  * A card played is its mark in a square frame in the ink. A card an admin ended has its mark gray, as a spent mark is on the post, with a line corner
@@ -7,10 +7,10 @@
  */
 /* world: glass */
 
-[data-kb-ink='neon'] { --kb-alert-ink: var(--kb-glass-neon); }
-[data-kb-ink='salty'] { --kb-alert-ink: var(--kb-glass-salty); }
-[data-kb-ink='ready'] { --kb-alert-ink: var(--kb-glass-ready); }
-[data-kb-ink='pale'] { --kb-alert-ink: var(--kb-glass-pale); }
+[data-kb-alert-ink='neon'] { --kb-alert-ink: var(--kb-glass-neon); }
+[data-kb-alert-ink='salty'] { --kb-alert-ink: var(--kb-glass-salty); }
+[data-kb-alert-ink='ready'] { --kb-alert-ink: var(--kb-glass-ready); }
+[data-kb-alert-ink='pale'] { --kb-alert-ink: var(--kb-glass-pale); }
 
 .kb-alert-card {
   position: relative;

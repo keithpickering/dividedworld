@@ -1,6 +1,6 @@
 /**
  * The icon of an alert, as its look says (icons.ts): a drawing in the text's color, or the mark of the card played, in a square frame. The caller sets
- * the size and the ink (`data-kb-ink`, alert-icon.css): Alerts' rows and the toasts draw it, and the toasts' notices about the player's own press.
+ * the size and the ink (`data-kb-alert-ink`, alert-icon.css): Alerts' rows and the toasts draw it, and the toasts' notices about the player's own press.
  *
  * The drawings are Phosphor's Bold weight (engine/ui/button/phosphor/), the board buttons' own; four are drawn here in Bold's 24-unit line, since
  * Phosphor has no true picture of a card going off, a title belt, a lost belt or a trophy taken back (docs/plans/2026-12-30-alert-icons-design.md,

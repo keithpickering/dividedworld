@@ -43,7 +43,7 @@ describe('a toast whose Act could not be read', () => {
     const arrival = { id: 'a1', kind: 'cardOnYours' as const, sub: null, act: play, character: pipe, at: new Date(fake.now()).toISOString() };
     renderIn(fake, <Toasts arrivals={[arrival]} hold={false} />, world);
     const toast = await toastOf('A card was played on something of yours');
-    expect(toast.getAttribute('data-kb-ink')).toBe('neon');
+    expect(toast.getAttribute('data-kb-alert-ink')).toBe('neon');
     expect(toast.querySelector('[data-kb-card]')).toBeNull();
     expect(toast.querySelector('svg.kb-toast-ico')).not.toBeNull();
   });
