@@ -1,25 +1,27 @@
 /**
  * What the laid test (web/src/App.application.acceptance.test.tsx) does not reach: the code's step and back, the analysis still running,
- * the server's refusals on their fields, the hand-offs to Register's own screen and the dark flag. Over the test world and its two-question
+ * the server's refusals on their fields, and
+ * what stands at /register for an emailed link or a sign-in with no account, with the moves on from there. Over the test world and its two-question
  * form, open registration unless a case says otherwise.
  */
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { TEST_CODE, TEST_LINK, type Fake } from '../data/fake.ts';
+import { DEFAULT_DOOR } from '../../rules/instance.ts';
+import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
+import { LOAD_LIMIT_MS } from '../ahead.ts';
+import { useLocation } from '../router.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { AccountDoor } from './Application.tsx';
 import { askedFor, deviceStorage, noteAsked } from './asked.ts';
 import { LinkHandProvider } from './LinkHand.tsx';
 
-const where = vi.hoisted(() => ({ value: 'dev' as 'dev' | 'deployed' }));
-vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
-
 const WAIT = { timeout: 4_000 };
 const LIMIT = 30_000;
 
-beforeEach(() => { localStorage.clear(); where.value = 'dev'; });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+beforeEach(() => { localStorage.clear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 type Mode = 'open' | 'invite' | 'closed';
 function open(mode: Mode = 'open', options: { fake?: Fake; path?: string; instance?: typeof testInstance } = {}) {
@@ -232,7 +234,15 @@ describe('the dialog', () => {
   }, LIMIT);
 });
 
-describe('who gets Register\'s own screen', () => {
+/** A session with no account: the address has its login, and no invite opened it. */
+async function unopened(): Promise<Fake> {
+  const fake = buildWorld({ registrationMode: 'invite' });
+  fake.seed.login('new@example.test');
+  await fake.verifyCode('new@example.test', TEST_CODE);
+  return fake;
+}
+
+describe('who gets something other than the form', () => {
   const application = () => screen.queryByRole('button', { name: 'Submit application' });
 
   test('closed, a sentence and a way to sign in', async () => {
@@ -250,12 +260,18 @@ describe('who gets Register\'s own screen', () => {
   });
 
   test('a sign-in with no account', async () => {
-    const fake = buildWorld({ registrationMode: 'invite' });
-    await fake.requestCode('new@example.test', null, null);
-    await fake.verifyCode('new@example.test', TEST_CODE);
+    const fake = await unopened();
     open('invite', { fake });
     expect(await screen.findByRole('button', { name: 'Open the account' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Register' })).toBeInTheDocument();
     expect(application()).toBeNull();
+  });
+
+  test('signing out from there shows the form', async () => {
+    const fake = await unopened();
+    open('invite', { fake });
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('button', { name: 'Submit application' })).toBeInTheDocument();
   });
 
   test('a signed-in account goes on to `next`, and no form is drawn', async () => {
@@ -267,11 +283,132 @@ describe('who gets Register\'s own screen', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/guide'));
     expect(application()).toBeNull();
   });
+});
 
-  test('dark, the screen of today', async () => {
-    where.value = 'deployed';
-    open();
-    expect(await screen.findByRole('button', { name: 'Send a code' })).toBeInTheDocument();
-    expect(application()).toBeNull();
+describe('an emailed link at /register, set aside or refused', () => {
+  const PANEL = 'This link signs you in, and finishes signing you up if you are new. It works once.';
+  const REFUSED = 'That link does not work, or it has expired: ask for a new code';
+  /** The app's one screen for both paths, and nothing of it on any other. */
+  function Door() {
+    const { path } = useLocation();
+    if (path !== '/register' && path !== '/sign-in') return null;
+    return <AccountDoor mode={path === '/register' ? 'register' : 'sign-in'} />;
+  }
+  async function door(hash: string, options: { noted?: boolean; signedIn?: boolean; next?: string } = {}) {
+    const fake = buildWorld({ registrationMode: 'open' });
+    await fake.requestCode('new@example.test', null, null, 1, undefined, { name: 'Gloomba', class: testInstance.classes[0]!.key, pronouns: PRONOUN_PRESETS.they });
+    if (options.signedIn) fake.signInAs(fake.seed.account('known', { email: 'known@example.test' }));
+    if (options.noted) noteAsked(deviceStorage(), 'new@example.test', fake.now(), 'register');
+    const search = options.next ? `?next=${encodeURIComponent(options.next)}` : '';
+    const view = renderIn(fake, <LinkHandProvider><Door /></LinkHandProvider>, { path: `/register${search}#token_hash=${hash}`, settings: { registrationMode: 'open' } });
+    return { fake, view };
+  }
+  /** Whether the application's form was ever drawn. */
+  function watchForForm() {
+    let seen = false;
+    const observer = new MutationObserver(() => { if (document.querySelector('.kb-app-paper')) seen = true; });
+    observer.observe(document.body, { subtree: true, childList: true });
+    return () => { observer.disconnect(); return seen; };
+  }
+
+  test('Stay signed in goes on as that account', async () => {
+    await door(TEST_LINK, { signedIn: true, noted: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Stay signed in' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
+
+  test('set aside, signed out, where the note says Register: the code step, never the empty form', async () => {
+    const { fake } = await door(TEST_LINK, { noted: true });
+    vi.spyOn(fake, 'verifyLink').mockImplementation(() => new Promise<never>(() => {}));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const form = watchForForm();
+    await screen.findByText('Signing you in…');
+    await act(async () => { await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS); });
+    fireEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+    expect(await codeField()).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/register');
+    expect(form()).toBe(false);
+  });
+
+  test('set aside with no note: Sign in, keeping next, with no empty form on the way', async () => {
+    await door(TEST_LINK, { next: '/guide' });
+    const form = watchForForm();
+    await userEvent.click(await screen.findByRole('button', { name: 'Use a code instead' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/sign-in'));
+    expect(window.location.search).toBe('?next=%2Fguide');
+    expect(await screen.findByLabelText('Email address')).toHaveFocus();
+    expect(screen.queryByText(PANEL)).toBeNull();
+    expect(form()).toBe(false);
+  });
+
+  test('refused: Sign in, with the sentence, even where the note says Register', async () => {
+    await door('aaaaaaaaaaaaaaaaaaaa', { noted: true, next: '/guide' });
+    const form = watchForForm();
+    /* With the note, the panel presses for itself. */
+    await waitFor(() => expect(window.location.pathname).toBe('/sign-in'));
+    expect(window.location.search).toBe('?next=%2Fguide');
+    expect(await screen.findByRole('alert')).toHaveTextContent(REFUSED);
+    expect(screen.getByLabelText('Email address')).toHaveFocus();
+    expect(form()).toBe(false);
+  });
+
+  test('refused while signed in as another account: Sign in, with the sentence and Stay signed in', async () => {
+    await door('aaaaaaaaaaaaaaaaaaaa', { signedIn: true, next: '/guide' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in with the link' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/sign-in'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(REFUSED);
+    await settle(50);
+    expect(window.location.pathname).toBe('/sign-in');
+    await userEvent.click(screen.getByRole('button', { name: 'Stay signed in' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/guide'));
+  });
+
+  test('refused, where React runs each effect twice', async () => {
+    configure({ reactStrictMode: true });
+    try {
+      await door('aaaaaaaaaaaaaaaaaaaa');
+      await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(REFUSED);
+      expect(window.location.pathname).toBe('/sign-in');
+    } finally { configure({ reactStrictMode: false }); }
+  });
+});
+
+describe('the time on the page, as the application sends it (the one-account door)', () => {
+  const LEAST = DEFAULT_DOOR.minSeconds * 1000;
+
+  test('the ask carries how long the form was open, in whole milliseconds, and the hidden field\'s value', async () => {
+    const { fake, container } = open();
+    await fill();
+    fireEvent.change(container.querySelector('input[name="kb_xq7"]')!, { target: { value: 'filled by a bot' } });
+    waited();
+    await submit();
+    await codeField();
+    expect(Number.isInteger(fake.lastDoor!.shownFor)).toBe(true);
+    expect(fake.lastDoor!.shownFor).toBeGreaterThanOrEqual(0);
+    expect(fake.lastDoor!.website).toBe('filled by a bot');
+  }, LIMIT);
+
+  test('a form open 5000 ms before it is sent says at least 5000', async () => {
+    const { fake } = open();
+    await fill();
+    const later = Date.now() + 5_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    await submit();
+    await codeField();
+    expect(fake.lastDoor!.shownFor).toBeGreaterThanOrEqual(5_000);
+  }, LIMIT);
+
+  test('a form sent sooner than the door\'s least time waits for it before asking, and says at least that', async () => {
+    /* A clock that stands still: the form has been open no time at all when it is sent. */
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const { fake } = open();
+    const asked = vi.spyOn(fake, 'requestCode');
+    await fill();
+    await submit();
+    await settle(LEAST / 2);
+    expect(asked).not.toHaveBeenCalled();
+    await waitFor(() => expect(asked).toHaveBeenCalledTimes(1), { timeout: LEAST * 2 });
+    expect(fake.lastDoor!.shownFor).toBeGreaterThanOrEqual(LEAST);
+  }, LIMIT);
 });

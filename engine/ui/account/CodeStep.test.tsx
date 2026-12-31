@@ -20,7 +20,7 @@ async function open(over: Partial<Props> = {}) {
   fake.seed.account('known', { email: EMAIL });
   await fake.requestCode(EMAIL, null, null, null, { shownFor: 9999, website: '' });
   noteAsked(localStorage, EMAIL, fake.now());
-  const props = { email: EMAIL, sent: { message: 'A code is on its way.', invite: 'Your invite holds.' }, onResend: vi.fn(async () => null), onBack: vi.fn(), onBarred: vi.fn(), onSignedIn: vi.fn(), ...over } satisfies Props;
+  const props = { email: EMAIL, sent: { message: 'A code is on its way.' }, onResend: vi.fn(async () => null), onBack: vi.fn(), onBarred: vi.fn(), onSignedIn: vi.fn(), ...over } satisfies Props;
   renderIn(fake, <Step {...props} />);
   const field = screen.getByLabelText<HTMLInputElement>('Code from the email');
   return { fake, props, field, kept: () => askedFor(localStorage, fake.now()) };
@@ -28,13 +28,12 @@ async function open(over: Partial<Props> = {}) {
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 
 describe('the code\'s step', () => {
-  test('says the answer to the ask and its invite note, and takes the keyboard', async () => {
+  test('says the answer to the ask, and takes the keyboard', async () => {
     const { field } = await open();
     expect(screen.getByText('A code is on its way.')).toBeInTheDocument();
-    expect(screen.getByText('Your invite holds.')).toBeInTheDocument();
     expect(field).toHaveFocus();
   });
-  test('come back to after a reload, says neither', async () => {
+  test('come back to after a reload, says nothing of it', async () => {
     await open({ sent: null });
     expect(document.querySelector('.kb-acct-notice')).toBeNull();
   });

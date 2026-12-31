@@ -1783,14 +1783,14 @@ describe('signing in goes through the account function', () => {
   it('requests a code and verifies it there, installs the session it carries, and never calls Auth for a code', async () => {
     const h = harness((r) => {
       if (r.url.pathname === '/functions/v1/account') {
-        return (r.body as { action: string }).action === 'requestCode' ? json({ message: 'If this address can sign in...', invite: 'that invite opens nothing, so no new login is made with it' }, 202) : json({ session: SESSION, account: true });
+        return (r.body as { action: string }).action === 'requestCode' ? json({ message: 'If this address can sign in...' }, 202) : json({ session: SESSION, account: true });
       }
       if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
       if (r.url.pathname === '/rest/v1/rpc/whoami') return json(A);
       if (r.url.pathname.endsWith('/rpc/conduct_accepted')) return json(true);
       return undefined;
     });
-    expect(await h.api.requestCode(' a@b.c ', 'inv', '/board/general?page=2', 4)).toEqual({ ok: true, value: { message: 'If this address can sign in...', invite: 'that invite opens nothing, so no new login is made with it' } });
+    expect(await h.api.requestCode(' a@b.c ', 'inv', '/board/general?page=2', 4)).toEqual({ ok: true, value: { message: 'If this address can sign in...' } });
     expect(await h.api.verifyCode('a@b.c', '123456')).toEqual({ ok: true, value: { account: true } });
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body)).toEqual([
       { action: 'requestCode', email: ' a@b.c ', invite: 'inv', next: '/board/general?page=2', conduct: 4 },

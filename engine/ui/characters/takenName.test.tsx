@@ -6,10 +6,7 @@ import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { useTakenName } from './takenName.ts';
 
-const where = vi.hoisted(() => ({ value: 'dev' as 'dev' | 'deployed' }));
-vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
-
-beforeEach(() => { localStorage.clear(); where.value = 'dev'; });
+beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 100)));
@@ -85,15 +82,5 @@ test('an answer that lands after a switch is dropped', async () => {
   act(() => fake.signInAs(other));
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   await act(async () => { land(form); });
-  expect(shown()).toBe('none');
-});
-
-test('dark, it asks nothing', async () => {
-  where.value = 'deployed';
-  const { fake } = await taken();
-  const read = vi.spyOn(fake, 'myApplication');
-  renderIn(fake, <Probe />);
-  await settle();
-  expect(read).not.toHaveBeenCalled();
   expect(shown()).toBe('none');
 });

@@ -3,18 +3,15 @@
  * with no character; null otherwise.
  */
 import { useEffect, useRef, useState } from 'react';
-import { engineFlags } from '../../flags.ts';
 import { useKayfa } from '../context.tsx';
 import type { Id, MyApplication } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
-import { WHERE } from '../where.ts';
 
 export function useTakenName(): MyApplication | null {
   const { api } = useKayfa();
   const { session, characters, loaded } = usePlayer();
   const account = session.account;
-  /* Dark, nothing is asked: `my_application` is not granted until the flag lifts. */
-  const wants = engineFlags.lit('application-form', WHERE) && account !== null && loaded && characters.length === 0;
+  const wants = account !== null && loaded && characters.length === 0;
   /* Kept once held, so a form filled from it does not empty while the move after making a character is under way. */
   const [held, setHeld] = useState<{ readonly for: Id; readonly answer: MyApplication | null } | null>(null);
   const asked = useRef<Id | null>(null);

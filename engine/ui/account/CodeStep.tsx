@@ -1,6 +1,6 @@
 /**
- * The code's step: the emailed code is entered, a new one may be asked for, and another address may be used. Sign in, Register and the
- * application page draw the same one, in the same words. Its callers differ in how a new code is asked for, and where the page goes after.
+ * The code's step: the emailed code is entered, a new one may be asked for, and another address may be used. Sign in and the application
+ * page (Register) draw the same one, in the same words. Its callers differ in how a new code is asked for, and where the page goes after.
  * The words about the address are the server's, the same for every address ("A response never proves a private fact").
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -15,7 +15,7 @@ import type { useLanding } from './landing.ts';
 import { clearUnchecked, setWhy } from './session.ts';
 import './account.css';
 
-export type Sent = { readonly message: string; readonly invite?: string };
+export type Sent = { readonly message: string };
 export type Bar = { readonly until: string | null | undefined };
 
 /**
@@ -135,7 +135,6 @@ export function CodeStep({ email, sent, landing, onResend, onBack, onBarred, onS
   return (
     <form aria-label="Enter the code" aria-busy={busy !== null} onSubmit={(e) => void verify(e)} noValidate>
       {shown && <p className="kb-acct-notice">{shown.message}</p>}
-      {shown?.invite && <p className="kb-acct-notice">{shown.invite}</p>}
       <label className="kb-acct-row kb-acct-field">
         <span className="kb-acct-row-label">Code from the email</span>
         <input ref={codeField} className="kb-acct-input kb-acct-code" name="code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} aria-invalid={refusal?.onCode ? true : undefined} aria-describedby={refusal?.onCode ? errId : undefined} />

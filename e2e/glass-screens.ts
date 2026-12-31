@@ -122,7 +122,7 @@ export const PAGES: readonly Screen[] = [
   { name: 'Settings › The board', board: '2026-11-06-board-look/19-theme-picker', path: '/settings?section=board' },
   { name: 'Settings › Account, with the invites', board: '2026-11-05-backfill/33-settings-account', path: '/settings?section=account' },
   { name: 'Sign in', board: '2026-11-05-backfill/14-sign-in', path: '/sign-in', signedOut: true },
-  { name: 'Register', board: '2026-11-05-backfill/15-register', path: '/register?invite=ab12cd34', signedOut: true },
+  { name: 'Register', board: { none: 'the application: no backfill board draws it, and the owner checks it by eye against docs/research/2026-12-30-fighter-application/' }, path: '/register?invite=ab12cd34', signedOut: true },
   { name: 'The HUD, on the Main board\'s moment', board: '01-main', path: '/?fixture=boards&moment=01-main' },
   { name: 'The HUD, signed out', board: '2026-11-05-backfill/17-front-door', path: '/b/general', signedOut: true },
   {

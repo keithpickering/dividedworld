@@ -6,10 +6,11 @@
  * The answers never leave this page: what is sent is the address, the invite, the conduct version and the name, class and pronouns
  * ("A response never proves a private fact"). The door's wait and the code's step are Register's own (CodeStep.tsx).
  *
- * `AccountDoor` draws both /sign-in and /register, so a move between them keeps one screen; the flag is read there and nowhere else.
+ * `AccountDoor` draws both /sign-in and /register. At /register it draws the application, except while an emailed link is in hand or a
+ * session is signed in with no account: those, and Sign in, are `SignInScreen`, which stays the same one across the two paths, so a
+ * refusal said on the way from one to the other is still there.
  */
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { engineFlags } from '../../flags.ts';
 import { place, type ApplicationForm, type Question } from '../../rules/application.ts';
 import { PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
@@ -23,7 +24,6 @@ import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { Link, useLocation, useNavigate } from '../router.tsx';
-import { WHERE } from '../where.ts';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
 import { Barred } from './Barred.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
@@ -44,25 +44,27 @@ const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'ei
 const article = (word: string) => (/^[aeiou]/iu.test(word) ? 'an' : 'a');
 
 export function AccountDoor({ mode }: { readonly mode: 'sign-in' | 'register' }) {
-  if (mode === 'register' && engineFlags.lit('application-form', WHERE)) return <Application />;
-  return <SignInScreen mode={mode} />;
-}
-
-export function Application() {
-  const { ui } = useKayfa();
   const session = useSession();
   const { hash, path, query } = useLocation();
   const navigate = useNavigate();
   const hand = useLinkHand();
-  /* Decided as the page opens: Register's own screen takes the fragment out of the address. */
-  const [linked] = useState(() => (hand ? hand.read(hash, path).tokenHash : tokenHashOf(hash)) !== null);
-  const next = safeNext(query.get('next'));
+  /* Whether an emailed link is in hand, decided as a page opens (the screen takes the fragment out of the address), and until the link is set aside. */
+  const read = () => (hand ? hand.read(hash, path).tokenHash : tokenHashOf(hash)) !== null;
+  const [link, setLink] = useState(() => ({ path, held: read() }));
+  if (link.path !== path) setLink({ path, held: read() });
+  const forms = mode === 'register' && !link.held;
   /* A code that signed in moves on from here, so no form is drawn between the code and the board. */
-  const open = !linked && !!session?.account;
+  const open = forms && !!session?.account;
+  const next = safeNext(query.get('next'));
   useEffect(() => { if (open) navigate(next, { replace: true }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- once: the address moved to carries no `next`
-  if (session === null || open) return <div className="kb-acct" aria-busy="true" />;
-  /* A sign-in with no account to open, and an emailed link, are Register's own business. */
-  if (linked || session.signedIn) return <SignInScreen mode="register" />;
+  if (mode === 'register' && (session === null || open)) return <div className="kb-acct" aria-busy="true" />;
+  if (forms && !session!.signedIn) return <Application />;
+  return <SignInScreen mode={mode} onLinkLeft={() => setLink({ path, held: false })} />;
+}
+
+/** Register's form. The routes reach it through `AccountDoor`; its stories draw it alone. */
+export function Application() {
+  const { ui } = useKayfa();
   return <ApplicationSheet form={ui.application} />;
 }
 
@@ -417,7 +419,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
               <span>I&apos;ve read and agree to the <Link to="/conduct" target="_blank" rel="noopener">code of conduct</Link>.</span>
             </label>
             <p className="kb-acct-row-sentence">We email a code to the address above.</p>
-            {/* The honeypot, as Register's: off-screen, out of Tab and reading order, and named so that no autofill matches it (SignIn.tsx). */}
+            {/* The honeypot, as Sign in's: off-screen, out of Tab and reading order, and named so that no autofill matches it (SignIn.tsx). */}
             <div aria-hidden="true" className="kb-door-pot">
               <input type="text" name="kb_xq7" tabIndex={-1} autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="true" data-form-type="other" value={website} onChange={(e) => setWebsite(e.target.value)} />
             </div>
