@@ -1810,6 +1810,11 @@ describe('signing in goes through the account function', () => {
     expect('shownFor' in bodies[1]! || 'website' in bodies[1]!).toBe(false);
   });
 
+  it('an answer with no message in it is an empty one, never the word undefined', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({}, 202) : undefined));
+    expect(await h.api.requestCode('a@b.c', null, null)).toEqual({ ok: true, value: { message: '' } });
+  });
+
   it('posts an application with a code request, and none without one', async () => {
     const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
     const application = { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he };

@@ -152,6 +152,16 @@ describe('the code\'s step', () => {
   }, LIMIT);
 });
 
+describe('the invite field', () => {
+  test('says how to get one, or that the link filled it in', async () => {
+    const { unmount } = open('invite');
+    expect(await screen.findByRole('textbox', { name: 'Invite' })).toHaveAccessibleDescription('Registration is by invite for now. A player gives you a link; its code is filled in for you.');
+    unmount();
+    open('invite', { path: '/register?invite=abc' });
+    expect(await screen.findByRole('textbox', { name: 'Invite' })).toHaveAccessibleDescription('Registration is by invite for now. Your invite link filled this in.');
+  });
+});
+
 describe('what is sent, and when', () => {
   test('a changed answer sends what the current answers place, though the analysis still runs', async () => {
     const { fake } = open();
@@ -495,6 +505,23 @@ describe('an emailed link at /register, set aside or refused', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Stay signed in' }));
     await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
+
+  test('refused while signed in as another account, then a code: it goes on, signed in anew', async () => {
+    const { fake } = await door('aaaaaaaaaaaaaaaaaaaa', { signedIn: true, next: '/guide' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in with the link' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/sign-in'));
+    const form = await screen.findByRole('form', { name: 'Sign in' });
+    expect(form).toHaveAttribute('aria-busy', 'false');
+    let answer: (() => void) | undefined;
+    const real = fake.requestCode.bind(fake);
+    vi.spyOn(fake, 'requestCode').mockImplementationOnce(async (...args) => { await new Promise<void>((done) => { answer = done; }); return real(...args); });
+    await userEvent.type(screen.getByLabelText('Email address'), 'new@example.test{Enter}');
+    await waitFor(() => expect(form).toHaveAttribute('aria-busy', 'true'));
+    await waitFor(() => expect(answer).toBeDefined());
+    answer!();
+    await userEvent.type(await codeField(), `${TEST_CODE}{Enter}`);
+    await waitFor(() => expect(window.location.pathname).toBe('/guide'));
+  }, LIMIT);
 
   test('refused, where React runs each effect twice', async () => {
     configure({ reactStrictMode: true });
