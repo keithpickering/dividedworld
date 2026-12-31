@@ -23,6 +23,7 @@ describe('the pronoun picker', () => {
     const names = within(group()).getAllByRole('radio').map((r) => r.getAttribute('aria-label') ?? r.closest('label')?.textContent);
     expect(names.map((n) => n?.replace(/\s+/gu, ' ').trim())).toEqual(['it/its', 'they/them', 'she/her', 'he/him', 'Custom…']);
     expect(within(group()).getByRole('radio', { name: /^it\/its/u })).toBeChecked();
+    expect(group()).toHaveClass('kb-choice kb-pronoun-cards', { exact: true });
   });
 
   test('choosing she/her sends she/her', async () => {
