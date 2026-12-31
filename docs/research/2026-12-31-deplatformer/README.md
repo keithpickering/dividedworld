@@ -49,6 +49,38 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
   "Play again button works, but can probably live in the Lens controls".
 - **three.js, loaded only near a post that wears the card, is the way the design leans.** The parts the bench uses are 571 KB minified and 146 KB gzipped.
 
+- **The card's settled facts**, put to the owner in one table and approved ("All approved"): Pepperoni, legendary, a Move on a post, one to a post; 5.00 orbs at the machine;
+  nothing more to play up to 500 characters, then Whoops!'s price; no options, a random tower for each play and the same for every reader; until each reader
+  reaches the star, and then open for them on every device; leaving mid-climb starts again from the bottom; the author and the caster climb too, before
+  they edit, quote or react; it may be set face down, with no charge for length; Mod Bots may play it; an admin can end it. It may be played on one's own post to
+  gather reactions: three to a player, as many bad as good, and none from the author's own characters.
+- **Its words**, approved with them. Tagline: "Read it and leap." Card: "Turns a post into a tower. Each reader has to climb to the star to read it." Cue: "Get to the
+  top!" Log: "Sam turned this post into a tower, 2 hours ago. Each reader climbs it once, and it stays open for them."
+
+## The climb in words
+
+`words.js` is its rules, `words-bot.mjs` its readers. It is the 3D's own tower, told a beat at a time, and it moves only on a press, so nothing waits on how fast anyone reads, hears or presses.
+
+- **The skill is the 3D's: judge where the next platform will be.** It is told as two numbers, steps off and steps up, and which way they are going. A hop makes 3 off and 2 up; a leap 6 off and 3 up. A jump is half
+  a second in the air, so a mover is not where it was said to be. A miss goes to the ground.
+- A hop lands on the near side and a leap on the far side, so the jump picks which reactions are run into. A leap where a hop would do costs a beat.
+- A belt drops a reader after three beats and a sinking platform goes under after four. A chair is called a beat ahead: duck, or be gone. Goop slides them off unless they wash it or jump. An ad has to be shoved, or landed on
+  with a leap. The post's covered words are read as "(goop)" until washed.
+- A held reaction sends after 4 beats and never before 5 seconds.
+- A still diagram shows the two numbers and what each jump makes, for a reader who can see but not play in 3D.
+
+100 towers of 17 platforms, by the bot's readers, with no effects and then with all of them:
+
+| Reader | Reached the top | Presses, median | Falls each |
+|---|---|---|---|
+| Knows where everything will be | 100, 100 | 20, 30 | 0.1, 0.6 |
+| Reads which way things are going | 100, 100 | 28, 51 | 0.7, 1.4 |
+| Takes the numbers as they stand | 98, 98 | 23, 44 | 4.5, 4.6 |
+| Presses anything | 0, 0 | none | 66, 73 |
+
+The last two were stopped at 600 presses. Two first tries were thrown out: a jump that took a whole beat, and a leap that fell for overshooting. A reader who judged well did worse with them than one who did not. No person has timed it,
+and no screen reader has been run on it. A tower of 36 with every effect is long: the reader who judges well was not at the top by 600 presses in 4 of 60.
+
 ## The third round
 
 - The avatar is the whole of the ball's near side, with no border.
@@ -96,4 +128,4 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
 ## For the design
 
 - A tower could be climbed by the bot in the reader's browser before it is shown, and dealt again where the bot fails, so no reader is given one that cannot be won.
-- The climb in words is not in this bench.
+- The bench's climb in words still needs the page's 3D to load. The card's must not.

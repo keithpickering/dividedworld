@@ -3,6 +3,7 @@ import * as T from 'three';
 import data from './data.js';
 import { snap } from './snap.js';
 import { goop, sheet } from './ink.js';
+import { climb, HOP, LEAP } from './words.js';
 import { AD, ad, flock, shove } from './ads.js';
 import { tower, pose, body, step, knock, under, chance, STEP, COLUMN, FLOOR } from './sim.js';
 
@@ -154,6 +155,7 @@ function skyOf(skin, fab) {
 const region = (geo, face, r) => { const uv = geo.attributes.uv, { w, h } = picture; const at = [[0, 0], [1, 0], [0, 1], [1, 1]]; at.forEach(([u, v], i) => uv.setXY(face * 4 + i, (r.x + u * r.w) / w, 1 - (r.y + v * r.h) / h)); uv.needsUpdate = true; };
 
 async function build() {
+  leave(); $('words-go').hidden = false;
   $('go').textContent = 'Loading…'; $('press').hidden = false; running = false;
   const on = (id) => $(id).checked, skin = $('skin').value, S = SKINS[skin];
   post.dataset.skin = skin; post.classList.toggle('fab', on('fab')); $('words').innerHTML = SAID[+$('long').value].map(HTML).join(''); $('goo')?.remove();
@@ -425,6 +427,62 @@ function loop(now) {
   if (Math.hypot(b.vx, b.vz) > 1 && !b.slick) pourFace = b.face;
   hose(dt); draw(dt); requestAnimationFrame(loop);
 }
+/*
+ * The climb in words. It reads the same tower, words, reactions, tape, goop and ads the 3D built, and draws no 3D at all.
+ */
+let game = null; const SAYS = [];
+/** Every word of the post and where it stands, once, so that a platform reads out the words its picture shows. */
+function wordsAt() {
+  const r0 = post.getBoundingClientRect(), all = [], walk = document.createTreeWalker($('words'), NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) { const tape = n.parentElement.localName === 'i'; if (tape && !$('tape').checked) continue; const under = !tape && $('tape').checked && n.parentElement.classList.contains('tape'); for (const m of n.data.matchAll(/\S+/g)) { range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length); const q = range.getClientRects()[0]; if (q) all.push({ text: m[0], x: q.left - r0.left + q.width / 2, y: q.top - r0.top + q.height / 2, tape, under }); } }
+  return all;
+}
+function tell() {
+  stage.hidden = true; $('told').classList.add('on'); void hear(); SAYS.length = 0; sent = []; $('reacts').innerHTML = tally();
+  row.classList.add('words-on'); const words = wordsAt();
+  const peeled = new Set(), shut = new Set(), began = performance.now();
+  const at = (i) => {
+    const p = W.platforms[i], r = meshes[i].userData.r, here = words.filter((o) => o.x >= r.x && o.x <= r.x + r.w && o.y >= r.y && o.y <= r.y + r.h), taped = here.filter((o) => o.tape), wet = (o) => goo?.wet(o.x, o.y);
+    const said = []; let row0 = null; for (const o of here) { if (o.tape ? peeled.has(i) : o.under && !peeled.has(i)) continue; const word = wet(o) ? 'goop' : o.text; if (row0 !== null && Math.abs(o.y - row0) > 6 && said.at(-1) !== '…') said.push('…'); row0 = o.y; if (word !== 'goop' || said.at(-1) !== 'goop') said.push(word); }
+    const it = items.find((x) => x.p === p && !sent.includes(x.kind)), a = pops.find((x) => x.p === p && !shut.has(i));
+    return {
+      said: said.map((x) => (x === 'goop' ? '(goop)' : x)).join(' '), item: it ? { kind: it.kind, near: it.lx < 0 } : null, ad: a ? ADS[a.n % ADS.length].text : null, shut: () => { shut.add(i); play('jump', 1.7, 0.35); },
+      wet: goo ? [goo.wet(r.x + r.w * 0.28, r.y + r.h / 2), here.some(wet)] : [false, false],
+      peel: taped.length && !peeled.has(i) ? () => { peeled.add(i); play('peel', 1, 0.6); return `Tape peels off: it said “${taped.map((o) => o.text).join(' ')}”.`; } : null,
+    };
+  };
+  game = climb(W, { at, seed, chairs: $('chair').checked, now: () => performance.now(), can: (k) => !sent.includes(k) && sent.length + game.s.held.length < CAP, send: (k) => { sent.push(k); play('coin', 1.35, 0.4); $('reacts').innerHTML = tally(); }, wash: (i) => { const r = meshes[i].userData.r; for (let n = 0; n < 12; n++) for (let x = 0; x <= r.w; x += 24) for (let y = 0; y <= r.h; y += 24) goo.wash(r.x + x, r.y + y, 26); play('peel', 2.4, 0.3); } });
+  game.began = began; told(game.start()); $('told-keys').querySelector('button').focus({ preventScroll: true });
+}
+function told(line) {
+  if (!line) return; const g = game.s; SAYS.push(line); $('told-lines').innerHTML = ''; for (const l of SAYS.slice(-12)) { const p = document.createElement('p'); p.textContent = l; $('told-lines').append(p); } $('told-lines').scrollTop = 1e6;
+  $('told-say').textContent = ''; requestAnimationFrame(() => { $('told-say').textContent = line; });
+  $('told-at').textContent = `${g.won ? 'At the top' : g.on < 0 ? 'On the ground' : `Platform ${g.on + 1} of ${W.platforms.length}`}${g.held.length ? ` · ${g.held.map((h) => h.kind).join('')}` : ''}`;
+  const u = game.use(), b1 = $('told-keys').querySelector('[data-k=use]'), b2 = $('told-keys').querySelector('[data-k=letgo]'); b1.textContent = u?.label ?? 'Nothing to do here'; b1.setAttribute('aria-disabled', String(!u)); b2.textContent = g.held.length ? `Let go ${g.held.at(-1).kind}` : 'Let go'; b2.setAttribute('aria-disabled', String(!g.held.length));
+  if (!g.won) map();
+}
+/** A still diagram of the two numbers: what each jump makes, and where the next one is. It changes only on a press. */
+function map() {
+  const d = game.gap(), g = game.s, X = (n) => 70 + n * 50, Y = (n) => 180 - n * 34, zone = (j, o) => `<path d="M${X(0)} ${Y(0)}V${Y(j.up + 0.35)}H${X(j.off + 0.35)}V${Y(0)}z" fill="currentColor" opacity="${o}"/>`;
+  let out = zone(LEAP, 0.1) + zone(HOP, 0.13); for (let i = 1; i <= 8; i++) out += `<text x="${X(i)}" y="203" text-anchor="middle">${i}</text>`; for (let i = 1; i <= 4; i++) out += `<text x="8" y="${Y(i) + 5}">${i}</text>`;
+  const S = SKINS[$('skin').value], plate = (x, y, c, t) => `<rect x="${x}" y="${y}" width="70" height="15" rx="2" fill="${c}" stroke="#fff" stroke-width="2"/>${t}`;
+  out += plate(0, Y(0), S.trim, `<circle cx="44" cy="${Y(0) - 13}" r="12" fill="#3d8bff" stroke="#fff" stroke-width="2"/>${g.slide ? `<text x="4" y="${Y(0) - 8}">slip</text>` : ''}`);
+  const x = Math.min(X(d.off), 446), y = Math.max(8, Y(d.up)); out += plate(x, y, g.on + 1 >= W.platforms.length ? '#ffb400' : S.trim, g.on + 1 >= W.platforms.length ? `<text x="${x + 35}" y="${y - 4}" text-anchor="middle" font-size="24">★</text>` : '');
+  if (g.chair === 0) out += '<text x="30" y="40" font-size="30">🪑</text>';
+  $('told-map').innerHTML = `<g fill="currentColor" font-family="Courier New,monospace" font-size="14">${out}</g>`;
+}
+const SOUND = { hop: ['jump', 1.2], leap: ['jump', 0.9], duck: ['bump', 1.4] };
+function pressWord(k) {
+  if (!game || game.s.won) return; const falls0 = game.s.falls, hits0 = game.s.hits, line = game.press(k); if (SOUND[k]) play(...SOUND[k], 0.3); if (game.s.falls > falls0) play(game.s.hits > hits0 ? 'hit' : 'bump', 0.8, 0.6);
+  told(line);
+  if (game.s.won) { play('coin', 0.7, 0.6); clock = (performance.now() - game.began) / 1000; falls = game.s.falls; hits = game.s.hits; const n = game.s.beats; frames = 1; slow = 0; setTimeout(() => { leave(); finish(); runs[0].words = n; try { localStorage.setItem('deplatformer-runs-2', JSON.stringify(runs.slice(0, 40))); } catch { /* this page's only */ } list(); }, 1800); }
+}
+function leave() { game = null; row.classList.remove('words-on'); $('told').classList.remove('on'); }
+$('told-keys').onclick = (e) => { const k = e.target.closest('button'); if (k && k.getAttribute('aria-disabled') !== 'true') pressWord(k.dataset.k); };
+$('told').addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; const k = { h: 'hop', l: 'leap', w: 'wait', d: 'duck', e: 'use', x: 'letgo', r: 'again' }[e.key.toLowerCase()]; if (e.key === 'Escape') { leave(); again(); } else if (k && !(k === 'use' && !game?.use())) { e.preventDefault(); pressWord(k); } });
+$('told-out').onclick = () => { leave(); again(); };
+$('words-go').onclick = () => { if (W && !/Loading/.test($('go').textContent)) tell(); };
+
 function finish() {
   running = false; stage.classList.remove('on', 'full'); stage.hidden = true; row.classList.remove('shut'); keys.clear(); leap = false; pour = null;
   if (goo && goo.left() > 0.02) { const c = goo.picture(); c.id = 'goo'; c.style.cssText = `width:${picture.w}px;height:${picture.h}px`; post.append(c); }
@@ -433,11 +491,11 @@ function finish() {
   post.tabIndex = -1; post.focus({ preventScroll: true });
 }
 let runs = []; try { runs = JSON.parse(localStorage.getItem('deplatformer-runs-2')) ?? []; } catch { /* none */ }
-const list = () => { $('runs').innerHTML = runs.length ? runs.map((r) => `<li>${Math.floor(r.s / 60)}:${String(Math.floor(r.s % 60)).padStart(2, '0')} for ${r.n} platforms. Falls ${r.falls}, chairs taken ${r.hits}. ${r.got ? `Left ${r.got}` : 'Left nothing'}. With ${r.on || 'no effects'}. ${r.slow}% of frames slow.</li>`).join('') : '<li>None yet.</li>'; }; list();
+const list = () => { $('runs').innerHTML = runs.length ? runs.map((r) => `<li>${Math.floor(r.s / 60)}:${String(Math.floor(r.s % 60)).padStart(2, '0')} for ${r.n} platforms. Falls ${r.falls}, chairs taken ${r.hits}. ${r.got ? `Left ${r.got}` : 'Left nothing'}. With ${r.on || 'no effects'}. ${r.slow}% of frames slow.${r.words ? ` In words, ${r.words} presses.` : ''}</li>`).join('') : '<li>None yet.</li>'; }; list();
 function start() { void hear(); if (stage.classList.contains('coarse') && !stage.classList.contains('full')) { stage.classList.add('full'); $('full').setAttribute('aria-label', 'Back to the post'); size(); } if (stage.classList.contains('title')) { stage.classList.remove('title'); titlePose(stage.clientWidth, stage.clientHeight); swoop = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1; } $('press').hidden = true; stage.classList.add('on'); stage.focus({ preventScroll: true }); running = true; last = performance.now(); requestAnimationFrame(loop); }
 function pause() { if (!running || won) return; if (stage.classList.contains('coarse')) stage.classList.remove('full'); running = false; keys.clear(); leap = false; pour = null;
   /* A chair on its way, or being aimed, is called off: nobody comes back to one in the face. */
-  thrown = null; chair.visible = false; ring.visible = false; nextThrow = Math.max(nextThrow, 3); stick.x = stick.y = 0; stage.classList.remove('on'); $('press').hidden = false; $('go').textContent = 'Keep climbing'; $('how').textContent = 'Paused.'; }
+  thrown = null; chair.visible = false; ring.visible = false; nextThrow = Math.max(nextThrow, 3); stick.x = stick.y = 0; stage.classList.remove('on'); $('press').hidden = false; $('words-go').hidden = true; $('go').textContent = 'Keep climbing'; $('how').textContent = 'Paused.'; }
 
 $('go').onclick = () => { if (W && !/Loading/.test($('go').textContent)) start(); };
 $('full').onclick = () => { const f = stage.classList.toggle('full'); $('full').setAttribute('aria-label', f ? 'Back to the post' : 'Fill the screen'); size(); if (!running && W) (stage.classList.contains('title') ? title : draw)(0); };
@@ -474,4 +532,4 @@ let queue = Promise.resolve(); const again = () => { queue = queue.then(build).c
 for (const id of ['skin', 'long', 'chair', 'fab', 'fog', 'tape', 'ink', 'ads']) $(id).onchange = again;
 $('deal').onclick = () => { seed = Math.floor(Math.random() * 1e6); again(); };
 again();
-window.bench = { get s() { return { b, t, W, held, sent, won, hits, falls, items, running, goo, pops, meshes, tapes, ring, thrown, nextThrow, picture, cam }; }, postAt, pause, start, local, set next(v) { nextThrow = v; }, set running(v) { running = v; }, tick, draw, keys, set seed(v) { seed = v; again(); }, ready: () => queue };
+window.bench = { get game() { return game; }, tell, get s() { return { b, t, W, held, sent, won, hits, falls, items, running, goo, pops, meshes, tapes, ring, thrown, nextThrow, picture, cam }; }, postAt, pause, start, local, set next(v) { nextThrow = v; }, set running(v) { running = v; }, tick, draw, keys, set seed(v) { seed = v; again(); }, ready: () => queue };

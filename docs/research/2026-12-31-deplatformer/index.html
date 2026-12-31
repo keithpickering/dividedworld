@@ -35,6 +35,7 @@ body{margin:0;background:#c9d8ea;color:#0d1b2e;font:15px/1.5 Verdana,"DejaVu San
 main{max-width:900px;margin:0 auto;padding:12px 10px 40px}
 .row{position:relative;overflow:hidden}
 .row.shut{height:min(600px,86vh)}
+.row.shut.words-on{height:auto}
 .row.shut .post{visibility:hidden;position:absolute;inset:0 0 auto}
 .stage{position:absolute;inset:0;background:#000;overflow:hidden;border:1px solid #7f9fc6;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
 .stage.on{touch-action:none}
@@ -53,6 +54,22 @@ main{max-width:900px;margin:0 auto;padding:12px 10px 40px}
 .fullb{position:absolute;right:8px;top:6px;width:44px;height:44px;background:rgb(0 0 0/.45);color:#fff;border:1px solid rgb(255 255 255/.6);font-size:20px!important}
 .press{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;background:rgb(0 0 0/.28);text-align:center;color:#fff;text-shadow:0 2px 3px #000;padding:16px}
 .press[hidden]{display:none}
+#words-go{min-height:44px;padding:0 18px;font-size:15px!important;background:rgb(10 20 50/.82);color:#fff;border:2px solid #fff;border-radius:6px;text-shadow:none}
+.told{display:none;background:var(--told-bg,#0b1a33);color:var(--told-ink,#e8f1ff);border:1px solid var(--line,#6f97c9);padding:12px;font:14px/1.5 "Courier New",Courier,monospace}
+.told.on{display:block}
+.told .top{background:none;padding:0;color:inherit;display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:bold}
+.told .top button{min-height:44px}
+.told svg{display:block;width:100%;max-width:520px;height:auto;margin:8px auto;background:rgb(255 255 255/.04)}
+.told .lines{min-height:9.5em;max-height:15em;overflow:auto;border-block:1px solid currentColor;padding:8px 0;margin:8px 0}
+.told .lines p{margin:0 0 .6em;opacity:.62}.told .lines p:last-child{opacity:1;margin:0;font-weight:bold}
+.told .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.told .keys button,.told .top button{font:bold 15px "Courier New",Courier,monospace;min-height:52px;background:transparent;color:inherit;border:2px solid currentColor;border-radius:4px;padding:4px 6px;cursor:pointer}
+.told .keys button:hover:not([aria-disabled=true]){background:rgb(255 255 255/.14)}
+.told .keys [aria-disabled=true]{opacity:.45}
+.told .keys .wide{grid-column:span 2}
+.told :focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+.told details{margin-top:10px;font-size:13px}
+.told .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #title{position:absolute;inset:0;width:100%;height:100%;display:none}
 .stage.title #title{display:block}
 .stage.title .press{background:none;align-content:end;padding-bottom:9%}
@@ -92,13 +109,24 @@ select,.act{font:16px Verdana,"DejaVu Sans",sans-serif;min-height:44px;padding:0
         <div class="words" id="words"></div>
       </div>
     </article>
+    <section class="told" id="told" aria-label="Climb in words">
+      <div class="top"><span id="told-at"></span><button type="button" id="told-out">Leave</button></div>
+      <svg id="told-map" viewBox="0 0 520 210" aria-hidden="true"></svg>
+      <div class="lines" id="told-lines" tabindex="0" role="group" aria-label="What has happened"></div>
+      <div class="sr" id="told-say" role="status"></div>
+      <div class="keys" id="told-keys">
+        <button type="button" data-k="hop">Hop</button><button type="button" data-k="leap">Leap</button><button type="button" data-k="wait">Wait</button><button type="button" data-k="duck">Duck</button>
+        <button type="button" data-k="use" class="wide">Nothing to do here</button><button type="button" data-k="letgo">Let go</button><button type="button" data-k="again">Say again</button>
+      </div>
+      <details><summary>How to climb</summary><p>Each press is one beat, and the tower moves only when you press.</p><p>A hop makes 3 off and 2 up, and lands on the near side. A leap makes 6 off and 3 up, and lands on the far side. Leap where a hop would do and you lose a beat.</p><p>You're in the air for half a beat, so jump for where it's going.</p><p>Keys: H hop, L leap, W wait, D duck, E the thing at hand, X let go, R say again.</p></details>
+    </section>
     <div class="stage" id="stage" tabindex="0" role="application" aria-label="The post as a tower to climb. Arrow keys or WASD run, Space jumps, F washes goop, X lets go of a reaction, Escape pauses.">
       <canvas id="view"></canvas>
       <div class="hud"><div class="at" id="at"></div><div class="got" id="got"><button class="slot" type="button" tabindex="-1"><span></span></button><button class="slot" type="button" tabindex="-1"><span></span></button><button class="slot" type="button" tabindex="-1"><span></span></button></div><div class="say" id="say" role="status"></div></div>
       <div class="touch"><div class="pad" id="pad"><div class="nub" id="nub"><i></i></div></div><button class="leap" id="leap" type="button">Jump</button></div>
       <button class="fullb" id="full" type="button" aria-label="Fill the screen">⤢</button>
       <canvas id="title" aria-hidden="true"></canvas>
-      <div class="press" id="press"><strong>DEPLATFORMER</strong><button id="go" type="button">Loading…</button><small id="how"></small></div>
+      <div class="press" id="press"><strong>DEPLATFORMER</strong><button id="go" type="button">Loading…</button><button id="words-go" type="button">Climb in words</button><small id="how"></small></div>
     </div>
   </div>
   <div class="reacts" id="reacts" aria-label="Reactions on this post"></div>
