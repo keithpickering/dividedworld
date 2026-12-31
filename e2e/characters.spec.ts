@@ -369,7 +369,7 @@ test('the Technician\'s name, the longest, keeps clear of its radio', async ({ p
 test('on a phone the Turn shows one class card and a peek, a swipe snaps to the next, and the page never scrolls sideways', async ({ page }) => {
   const dialog = await openTurnAt(page, 390, 844);
   const group = classGroup(dialog);
-  await expect(group.getByText('1–1 of 6')).toBeVisible();
+  await expect(group.getByText('1 of 6', { exact: true })).toBeVisible();
   expect(await inView(dialog)).toEqual({ whole: ['face'], part: ['heel'] });
   const row = group.locator('.kb-class-grid');
   await row.scrollIntoViewIfNeeded();
@@ -378,7 +378,7 @@ test('on a phone the Turn shows one class card and a peek, a swipe snaps to the 
   // Past half a card, as a swipe carries: mandatory snapping settles on the nearer card.
   await page.mouse.wheel(200, 0);
   await expect.poll(async () => (await inView(dialog)).whole).toEqual(['heel']);
-  await expect(group.getByText('2–2 of 6')).toBeVisible();
+  await expect(group.getByText('2 of 6', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
@@ -436,7 +436,7 @@ test('on a phone the arrow keys carry the choice to the Tweener and the row foll
   await page.keyboard.press('ArrowRight');
   await expect(group.getByRole('radio', { name: 'Tweener' })).toBeChecked();
   await expect.poll(async () => (await inView(dialog)).whole).toEqual(['tweener']);
-  await expect(group.getByText('5–5 of 6')).toBeVisible();
+  await expect(group.getByText('5 of 6', { exact: true })).toBeVisible();
   await group.getByRole('button', { name: 'Earlier classes' }).click();
   await expect.poll(async () => (await inView(dialog)).whole).toEqual(['technician']);
   await group.getByRole('button', { name: 'More classes' }).click();
@@ -520,13 +520,13 @@ test('the fade covers only a peeking card, at its start and its end, and never a
 
   const phone = await openTurnAt(page, 390, 844);
   const group = classGroup(phone);
-  await expect(group.getByText('1–1 of 6')).toBeVisible();
+  await expect(group.getByText('1 of 6', { exact: true })).toBeVisible();
   const row = group.locator('.kb-class-grid');
   await row.scrollIntoViewIfNeeded();
   const box = (await row.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(200, 0);
-  await expect(group.getByText('2–2 of 6')).toBeVisible();
+  await expect(group.getByText('2 of 6', { exact: true })).toBeVisible();
   // The Jabroni peeks at its end.
   // Snapped to the Heel, nothing of the Face shows in the column: no fade at its start, and the glow's room there is hidden (cards lie before it).
   await expect.poll(async () => (await fades(phone)).before).toBe(0);
@@ -540,18 +540,18 @@ test('the fade covers only a peeking card, at its start and its end, and never a
  * New character's phone row has a card of calc(100% - 64px) of a 355px row, 291.375px: not a whole number of pixels,
  * where the Turn's card happens to be a whole number. The count and the fade must read the real boxes, not a rounded width.
  */
-test('on a phone, choosing the Tweener on New character counts 5–5 of 6 and fades none of it', async ({ page }) => {
+test('on a phone, choosing the Tweener on New character counts 5 of 6 and fades none of it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/characters/new');
   await expect(page.getByRole('heading', { level: 1, name: 'New character' })).toBeVisible();
   const group = page.getByRole('group', { name: 'Class' });
   await group.getByRole('radio', { name: 'Tweener' }).check({ force: true });
-  await expect(group.getByText('5–5 of 6')).toBeVisible();
+  await expect(group.getByText('5 of 6', { exact: true })).toBeVisible();
   const row = group.locator('.kb-class-grid');
   await expect.poll(async () => (await inView(group, group)).whole).toEqual(['tweener']);
   // The glide has landed; the fade at the row's start is none, since the Technician lies wholly out of the column.
   await expect.poll(async () => row.evaluate((el) => (el.hasAttribute('data-kb-peek-before') ? parseFloat(getComputedStyle(el).getPropertyValue('--kb-class-peek-before')) : 0))).toBe(0);
-  await expect(group.getByText('5–5 of 6')).toBeVisible();
+  await expect(group.getByText('5 of 6', { exact: true })).toBeVisible();
 });
 
 test('on a phone, a class filled in from an application after New character is drawn is brought into view, and the page stays where it is', async ({ page }) => {
@@ -685,7 +685,7 @@ test('on the Phone board\'s layout at 1024 the roster is still a carousel with i
  */
 test('on a phone the Turn dialog never scrolls sideways', async ({ page }) => {
   const dialog = await openTurnAt(page, 390, 844);
-  await expect(classGroup(dialog).getByText('1–1 of 6')).toBeVisible();
+  await expect(classGroup(dialog).getByText('1 of 6', { exact: true })).toBeVisible();
   const over = await page.locator('.kb-glass-overlay').evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(over).toBeLessThanOrEqual(0);
   /* Nor does the row reach the dialog's frame: the ring is drawn inside the dialog's box, a border thick, and the row stops a border short of it. */

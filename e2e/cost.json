@@ -1593,7 +1593,7 @@
     "chamfer-borders.spec.ts › the settled rank card (a dialog-cut pane, Task 5) is cut by its face and its edge is the ring between the cut and the cut one border in": 1,
     "chamfer-borders.spec.ts › the welcome letter (a dialog-cut pane, Task 6) is cut by its face and its edge is the ring between the cut and the cut one border in": 1,
     "characters.spec.ts › a refusal notice on the glass is the regular weight, not the board's bold": 1,
-    "characters.spec.ts › on a phone, choosing the Tweener on New character counts 5–5 of 6 and fades none of it": 1,
+    "characters.spec.ts › on a phone, choosing the Tweener on New character counts 5 of 6 and fades none of it": 1,
     "characters.spec.ts › on the Phone board's layout at 1024 the roster is still a carousel with its panel under it": 1.5,
     "characters.spec.ts › the fade covers only a peeking card, at its start and its end, and never a card snapped whole on a phone": 6.4,
     "csp.spec.ts › no sound is inlined into the build as a data: URL, which connect-src refuses: each ships as a file the mixer fetches": 0.1,
