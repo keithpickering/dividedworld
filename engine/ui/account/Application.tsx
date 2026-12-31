@@ -391,7 +391,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
             </CalmRegion>
           </div>
         )}
-        <div className="kb-app-paper">
+        <div className="kb-app-paper" data-kb-enter="pane">
           <div className="kb-app-sheet">
             <div className="kb-app-banner"><p className="kb-app-logo">{form.title}</p><span className="kb-app-logo-sub">{form.subtitle}</span></div>
             <table className="kb-table kb-app-table">

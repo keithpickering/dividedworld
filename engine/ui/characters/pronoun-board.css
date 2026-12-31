@@ -32,6 +32,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4em;
+  min-height: calc(24px / var(--kb-board-scale, 1));
 }
 
 .kb-pronouns-board .kb-pronoun-opt input {
