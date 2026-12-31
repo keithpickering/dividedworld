@@ -23,7 +23,7 @@
  *
  * Beside the side HUD (the root's mark, side.ts) an anchored overlay is a sheet before any of that, whatever the window's size: from the rail
  * (shell.css) to the window's right edge, on the window's foot, or on a keyboard's top edge, and as tall as what it holds up to 4px under the
- * window's top. The rail is dimmed under it, a late settlement's note with it. It is placed again when the mark comes or goes, and when a
+ * top of what is in view. The rail is dimmed under it, a late settlement's note with it. It is placed again when the mark comes or goes, and when a
  * keyboard moves the visual viewport.
  *
  * An overlay may have a foot (`foot`): what stays in view under the part that scrolls (the picker's control hints). One that draws nothing
@@ -153,10 +153,10 @@ function short(box: HTMLElement): boolean {
   return cut && left < SHORT;
 }
 
-/** Stands `box` as a sheet on `foot` (a height in the window), with the window's room above it. */
-function sheetOn(box: HTMLElement, foot: number, viewportHeight: number): void {
+/** Stands `box` as a sheet on `foot` (a height in the window), with the room above it, which starts at `top`. */
+function sheetOn(box: HTMLElement, foot: number, viewportHeight: number, top = 0): void {
   box.style.bottom = `${Math.max(0, viewportHeight - foot)}px`;
-  box.style.maxHeight = `${Math.max(0, foot - MARGIN)}px`;
+  box.style.maxHeight = `${Math.max(0, foot - top - MARGIN)}px`;
 }
 
 /** Whether the HUD is a rail at the side: the root's mark, which useBoard.ts sets (side.ts). */
@@ -183,9 +183,9 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   const viewport = { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight };
   if (railed()) {
     /* The room's foot, not `hudTopOf`'s, which stops at a late settlement's note: the note is the HUD's, dimmed under this. */
-    const covered = parseFloat(document.documentElement.style.getPropertyValue('--kb-room-foot')) || 0;
+    const covered = (edge: string) => parseFloat(document.documentElement.style.getPropertyValue(edge)) || 0;
     box.setAttribute('data-kb-place', 'sheet');
-    sheetOn(box, viewport.height - covered, viewport.height);
+    sheetOn(box, viewport.height - covered('--kb-room-foot'), viewport.height, covered('--kb-room-top'));
     return 'sheet';
   }
   const hudTop = hudTopOf(viewport.height);
@@ -298,9 +298,11 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     marked?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-hud'] });
     const covered = () => { if (railed()) soon(); };
     window.visualViewport?.addEventListener('resize', covered);
+    window.visualViewport?.addEventListener('scroll', covered);
     return () => {
       marked?.disconnect();
       window.visualViewport?.removeEventListener('resize', covered);
+      window.visualViewport?.removeEventListener('scroll', covered);
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', onScroll, true);
       grown?.disconnect();

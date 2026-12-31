@@ -435,7 +435,7 @@ describe('placing a popover overlay', () => {
   describe('where the HUD is a rail at the side', () => {
     const mark = () => document.documentElement.setAttribute('data-kb-hud', 'side');
     const unmark = () => document.documentElement.removeAttribute('data-kb-hud');
-    afterEach(() => { unmark(); document.documentElement.style.removeProperty('--kb-room-foot'); });
+    afterEach(() => { unmark(); document.documentElement.style.removeProperty('--kb-room-top'); document.documentElement.style.removeProperty('--kb-room-foot'); });
     /* The observer that watches the mark tells after a microtask; the placement waits for a frame. */
     const settle = async () => { await act(async () => {}); await frame(); };
 
@@ -467,6 +467,14 @@ describe('placing a popover overlay', () => {
       const d = await openIt();
       expect([d.style.bottom, d.style.maxHeight]).toEqual(['150px', '236px']);
     });
+    test('keeps its top in view where the visual viewport has moved down the window', async () => {
+      mark();
+      windowOf(844, 390);
+      document.documentElement.style.setProperty('--kb-room-top', '100px');
+      document.documentElement.style.setProperty('--kb-room-foot', '90px');
+      const d = await openIt();
+      expect([d.style.bottom, d.style.maxHeight]).toEqual(['90px', '196px']);
+    });
     test('is placed again when the window leaves the layout or enters it while open, with no resize', async () => {
       const d = await openIt();
       expect(d).toHaveAttribute('data-kb-place', 'below');
@@ -479,19 +487,20 @@ describe('placing a popover overlay', () => {
       expect(d).toHaveAttribute('data-kb-place', 'below');
       expect(d.style.bottom).toBe('');
     });
-    test('is placed again when a keyboard moves the visual viewport, in this layout alone', async () => {
+    test.each(['resize', 'scroll'])('is placed again at the visual viewport\'s %s, in this layout alone', async (moved) => {
       const view = new EventTarget();
       vi.stubGlobal('visualViewport', view);
       windowOf(900, 700);
       const d = await openIt();
       anchorReads = 0;
-      view.dispatchEvent(new Event('resize'));
+      view.dispatchEvent(new Event(moved));
       await frame();
       expect(anchorReads).toBe(0);
       mark();
       await settle();
+      await frame(); // the change to a sheet places it once more by itself
       document.documentElement.style.setProperty('--kb-room-foot', '200px');
-      view.dispatchEvent(new Event('resize'));
+      view.dispatchEvent(new Event(moved));
       await frame();
       expect([d.style.bottom, d.style.maxHeight]).toEqual(['200px', '496px']);
     });
