@@ -36,6 +36,7 @@ import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfa } from '../context.tsx';
 import { useModalLayer } from '../modal.tsx';
+import { GlassWaits } from '../wait.ts';
 import type { GlassSurface } from '../types.ts';
 import { onHudInset } from '../frame/hud-inset.ts';
 import { hudTopOf, placePopover } from './place.ts';
@@ -47,6 +48,7 @@ import { useDialogCues } from './useDialogCues.ts';
 import { useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
+import './wait.css';
 
 export interface OverlayProps {
   readonly title: ReactNode;
@@ -287,6 +289,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
   const lifted = useLayer({ box, kind: 'overlay', anchor, overrides: ui.glass.motion });
 
   return createPortal(
+    <GlassWaits value={true}>
     <motion.div
       ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
@@ -319,7 +322,8 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
         {onOver && <div ref={onOver} className="kb-glass-overlay-over" />}
       </Pane>
       {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
-    </motion.div>,
+    </motion.div>
+    </GlassWaits>,
     document.body,
   );
 }

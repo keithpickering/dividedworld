@@ -33,6 +33,7 @@ import { bezier, useFeel, type ActiveFeel } from '../glass/motion.ts';
 import { Link } from '../router.tsx';
 import { GlassButton } from '../glass/Button.tsx';
 import { useModalOpen } from '../modal.tsx';
+import { GlassWaits } from '../wait.ts';
 import { useCue } from '../glass/useCue.ts';
 import { Pane } from '../glass/Pane.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
@@ -43,6 +44,7 @@ import { remember, type Arrival } from './useAlertFeed.ts';
 import { readTrapActs } from './trap-reads.ts';
 import { duelFoe, plainText, replierOf, wordsFor, type Way, type WordsContext } from './words.ts';
 import './toasts.css';
+import '../glass/wait.css';
 
 /** How many show at once, and how long each stays (unpaused). */
 export const TOASTS_SHOWN = 3;
@@ -266,18 +268,20 @@ export function Toasts({ arrivals, hold, mark, returnFocus, notices = NO_NOTICES
         {said.map((e) => <p key={e.key}>{e.text}</p>)}
       </div>
       <div ref={column} className="kb-toasts">
-      <div className="kb-toasts-list" hidden={hold}>
-        {more > 0 && (
-          <GlassButton to="/alerts" className="kb-toasts-more" data-kb-over="" aria-label={`+${more} more alerts`} onClick={() => { setQueue([]); left.current.clear(); }}>
-            +{more} more
-          </GlassButton>
-        )}
-        <AnimatePresence initial={false}>
-          {shown.map((t) => (
-            <Card key={t.id} toast={t} feel={feel} held={hold} left={left.current} onDismiss={dismiss} onGone={drop} />
-          ))}
-        </AnimatePresence>
-      </div>
+      <GlassWaits value={true}>
+        <div className="kb-toasts-list" hidden={hold}>
+          {more > 0 && (
+            <GlassButton to="/alerts" className="kb-toasts-more" data-kb-over="" aria-label={`+${more} more alerts`} onClick={() => { setQueue([]); left.current.clear(); }}>
+              +{more} more
+            </GlassButton>
+          )}
+          <AnimatePresence initial={false}>
+            {shown.map((t) => (
+              <Card key={t.id} toast={t} feel={feel} held={hold} left={left.current} onDismiss={dismiss} onGone={drop} />
+            ))}
+          </AnimatePresence>
+        </div>
+      </GlassWaits>
       </div>
     </>
   );
