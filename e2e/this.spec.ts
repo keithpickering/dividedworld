@@ -24,7 +24,7 @@ interface Note { readonly phrase: string; readonly words?: string; readonly by?:
 interface Card { readonly card: string; readonly config?: Record<string, unknown>; readonly by?: 'spritey' | 'pipewrench'; readonly layer?: number }
 interface Seed { readonly filler?: number; readonly body?: string; readonly notes?: readonly Note[]; readonly cards?: readonly Card[]; readonly author?: 'hooligan' | 'other' }
 
-/** Collects what must stay silent: a ResizeObserver complaint on the console or on the window, and any uncaught error. */
+/** Collects what must stay silent: a ResizeObserver complaint on the console, and any uncaught error. The browser's "ResizeObserver loop" report comes to neither; `listenToThis` answers for THIS's part in one. */
 function listen(page: Page): { readonly problems: string[]; readonly origins: Set<string> } {
   const problems: string[] = [];
   const origins = new Set<string>();
