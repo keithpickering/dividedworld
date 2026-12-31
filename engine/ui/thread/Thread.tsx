@@ -1036,7 +1036,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       from = next;
     }
   };
-  /* The names being asked for, or left unread: a join asks again for those left. */
+  /* The names' reads, until the screen no longer wants them: a join asks again for those left unread, and nothing of one answered. */
   const namesAsked = useRef(new Set<Asking>());
   const askNames = useCallback((ask: () => Promise<boolean>, onLeft?: () => void) => {
     const asking = askAgain(ask, 0, onLeft);
@@ -1301,7 +1301,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     gapAsked.current = asking;
     return () => { asking.stop(); gapAsked.current = null; };
   }, [gapStart, readGap]);
-  /* Another post held past a gap that was left asks for it once more. */
+  /* Another post held past a gap that was left asks for it once more (so does one taken out of the held, which costs one paced read). */
   useEffect(() => { gapAsked.current?.once(); }, [feed.held.size]);
 
   /* ---------------------------------------------------------------- derived things ---- */
