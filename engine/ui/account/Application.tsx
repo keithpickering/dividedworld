@@ -4,7 +4,7 @@
  * Turn's frame, where the player keeps it or appeals.
  *
  * The answers never leave this page: what is sent is the address, the invite, the conduct version and the name, class and pronouns
- * ("A response never proves a private fact"). The door's wait and the code's step are Register's own (CodeStep.tsx).
+ * ("A response never proves a private fact"). The door's wait and the code's step are shared with Sign in (CodeStep.tsx).
  *
  * `AccountDoor` draws both /sign-in and /register. At /register it draws the application, except while an emailed link is in hand or a
  * session is signed in with no account: those, and Sign in, are `SignInScreen`, which stays the same one across the two paths, so a

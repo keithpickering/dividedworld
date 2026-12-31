@@ -480,6 +480,22 @@ describe('an emailed link at /register, set aside or refused', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/guide'));
   });
 
+  test('barred: the bar, and another address brings the form, never an empty page', async () => {
+    const { fake } = await door(TEST_LINK, { noted: true });
+    vi.spyOn(fake, 'verifyLink').mockResolvedValue({ ok: true, value: { account: false, barred: { until: null } } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Use another address' }));
+    expect(await screen.findByRole('textbox', { name: 'Email' })).toHaveValue('');
+    expect(window.location.pathname).toBe('/register');
+    /* The address is given up: a reload is not to come back to its code. */
+    expect(askedFor(deviceStorage(), fake.now())).toBeNull();
+  });
+
+  test('a link whose next is Register itself still goes on', async () => {
+    await door(TEST_LINK, { signedIn: true, next: '/register' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Stay signed in' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+  });
+
   test('refused, where React runs each effect twice', async () => {
     configure({ reactStrictMode: true });
     try {

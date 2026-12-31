@@ -142,8 +142,8 @@ export function SignInScreen({ mode, onLinkLeft }: {
   if (link === null && session.signedIn && !session.account) return <div className="kb-acct">{title}<CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
 
   const back = () => { pressedBack.current = true; toForm(); };
-  /* The address is given up: nothing of it is come back to. */
-  const leaveBar = () => { setBarred(null); forgetAsked(deviceStorage()); back(); setSent(null); };
+  /* The address is given up: nothing of it is come back to. At /register the bar followed an emailed link, now spent, so the page is the application's again. */
+  const leaveBar = () => { setBarred(null); forgetAsked(deviceStorage()); back(); setSent(null); if (registering) onLinkLeft?.(); };
   if (barred) return <Barred until={barred.until} signedIn={false} onLeave={leaveBar} />;
 
   /* Sends the ask. Null where it was given up: its answer is nobody's. It makes no login, so the door has no least time to wait out. */
