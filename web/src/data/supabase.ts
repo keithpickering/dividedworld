@@ -1736,7 +1736,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return a.ok ? { ok: true, value: {} } : a;
     },
     async requestCode(email, invite, next, conduct, door, application) {
-      const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor, website: door.website } : {}), ...(application ? { application } : {}) }, NOT_DONE);
+      const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor, website: door.website } : {}), ...(application ? { application: { ...application, pronouns: normalizePronouns(application.pronouns) } } : {}) }, NOT_DONE);
       return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? '') } } : a;
     },
     verifyCode: async (email, code) => signedIn(await edge('account', { action: 'verifyCode', email, code }, NOT_DONE)),
@@ -3013,11 +3013,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     announceTurn: (character, thread, showFrom, showTo) => press('announceTurn', { character, thread, showFrom, showTo }),
     withdrawTurn: (character) => press('withdrawTurn', { character }),
     unmask: (character, thread, message) => press('unmask', { character, thread, message }),
-    createCharacter: (name, cls, pronouns) => press('createCharacter', { name, class: cls, ...(pronouns === undefined ? {} : { pronouns }) }),
+    createCharacter: (name, cls, pronouns) => press('createCharacter', { name, class: cls, ...(pronouns === undefined ? {} : { pronouns: normalizePronouns(pronouns) }) }),
     async setProfile(character, title, signature, pipStyle, pronouns) {
-      /* A null set keeps the stored one (set_profile, 0124). A set goes out normalized: the picker and the fake judge it trimmed and lowercased, as the act
-         function sends createCharacter's, and set_profile lowers a set but refuses a space, in words that name no form. */
-      const a = await rpcWrite(() => client.rpc('set_profile', { through: character, title, signature, pip_style: pipStyle, pronouns: pronouns === undefined ? null : normalizePronouns(pronouns) }));
+      /* A null set keeps the stored one (set_profile, 0124). A set goes out normalized: the picker and the fake judge it trimmed and lowercased, as createCharacter's
+         goes, and set_profile lowers a set but refuses a space, in words that name no form. It always says `also`, `[]` for one set: a set without the key is what an
+         old tab sends, and set_profile keeps the stored others for it (0960). */
+      const a = await rpcWrite(() => client.rpc('set_profile', { through: character, title, signature, pip_style: pipStyle, pronouns: pronouns === undefined ? null : { also: [], ...normalizePronouns(pronouns) } }));
       return a.ok ? { ok: true, value: await profileCharacter(a.value) } : a;
     },
     async setAvatar(upload: AvatarUpload) {

@@ -45,9 +45,11 @@ const keep = async () => {
   await waitFor(() => expect(dialog()).toBeNull());
 };
 
+const pronoun = (label: string) => userEvent.click(screen.getByRole('checkbox', { name: label }));
 async function fill() {
   await userEvent.type(await screen.findByRole('textbox', { name: 'Email' }), 'a@example.test');
   await userEvent.type(name(), 'Gloomba');
+  await pronoun('they/them');
   await pick('first', 'Boo');
   await pick('second', 'Boo');
   await keep();
@@ -196,6 +198,7 @@ describe('what is sent, and when', () => {
     const asked = vi.spyOn(fake, 'requestCode');
     await userEvent.type(await screen.findByRole('textbox', { name: 'Email' }), 'a@example.test');
     await userEvent.type(name(), 'Gloomba');
+    await pronoun('she/her');
     await pick('first', 'Boo');
     await pick('second', 'Boo');
     await submit();
@@ -271,11 +274,37 @@ describe('a refusal from the server stands on its field', () => {
     expect(email()).toHaveFocus();
   });
 
+  test('with no pronouns checked, Submit says so, takes focus to the first box and asks for nothing', async () => {
+    const { fake } = open();
+    const asked = vi.spyOn(fake, 'requestCode');
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Email' }), 'a@example.test');
+    await userEvent.type(name(), 'Gloomba');
+    await submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check at least one set of pronouns.');
+    expect(screen.getByRole('checkbox', { name: 'it/its' })).toHaveFocus();
+    await pronoun('she/her');
+    expect(screen.queryByText('Check at least one set of pronouns.')).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  }, LIMIT);
+
+  test('a custom set not yet filled in is refused "Fix the pronouns.", with focus on the first empty word', async () => {
+    open();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Email' }), 'a@example.test');
+    await userEvent.type(name(), 'Gloomba');
+    await pronoun('she/her');
+    await pronoun('Custom…');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Subject' }), 'xe');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Object' }), '  ');
+    await submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fix the pronouns.');
+    expect(screen.getByRole('textbox', { name: 'Object' })).toHaveFocus();
+  }, LIMIT);
+
   test('pronouns with a fault take focus to the field at fault', async () => {
     open();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Email' }), 'a@example.test');
     await userEvent.type(name(), 'Gloomba');
-    await userEvent.click(screen.getByRole('radio', { name: /Custom/u }));
+    await pronoun('Custom…');
     const possessive = screen.getAllByRole('textbox').filter((f) => f.closest('.kb-pronoun-field'))[2]!;
     await userEvent.clear(possessive);
     await userEvent.type(possessive, 'two words');

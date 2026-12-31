@@ -1598,9 +1598,14 @@ label.kb-class-card .kb-class-title:has(> .kb-class-now) {
   gap: var(--kb-glass-space-m);
 }
 
-/* The five cards share a row and wrap; each is a .kb-choice-option (its panel, lit edge and radio), centered on its radio. */
+/* The five cards share a row and wrap, as the row under "Which comes first?" does; each is a .kb-choice-option (its panel, lit edge and input), centered on its input. */
 .kb-pronoun-cards {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+}
+
+/* On a phone they stand two across. */
+:where(:root[data-kb-layout='phone']) .kb-pronoun-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5em), 1fr));
 }
 
 .kb-pronoun-card {
@@ -1619,8 +1624,13 @@ label.kb-class-card .kb-class-title:has(> .kb-class-now) {
   align-items: start;
 }
 
-.kb-pronoun-verbs {
+.kb-pronoun-verbs,
+.kb-pronoun-fill {
   grid-column: 1 / -1;
+}
+
+.kb-pronoun-says {
+  margin: 0;
 }
 
 /* The picker's live sentence, set a little apart from the choices it reads. */

@@ -106,6 +106,7 @@ describe('a character made since the page loaded', () => {
     const form = await screen.findByRole('form', { name: 'New character' });
     await userEvent.type(within(form).getByLabelText('Name'), 'Spritey');
     await userEvent.click(within(form).getByRole('radio', { name: /^Heel/u }));
+    await userEvent.click(within(form).getByRole('checkbox', { name: 'it/its' }));
     await userEvent.click(within(form).getByRole('button', { name: 'Make the character' }));
     await waitFor(() => expect(window.location.pathname).toBe('/characters'));
     const made = (await w.fake.myCharacters()).find((c) => c.name === 'Spritey')!;

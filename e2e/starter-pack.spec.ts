@@ -18,6 +18,7 @@ async function makeCharacter(page: Page, name: string, way: Locator) {
   await expect(form).toBeVisible();
   await form.getByLabel('Name').fill(name);
   await form.getByRole('group', { name: 'Class' }).getByRole('radio').first().check({ force: true });
+  await form.getByRole('checkbox', { name: 'it/its' }).check();
   await form.getByRole('button', { name: 'Make the character' }).click();
   await expect(page.getByRole('form', { name: 'New character' })).toHaveCount(0);
 }
