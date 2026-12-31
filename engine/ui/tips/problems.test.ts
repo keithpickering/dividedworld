@@ -41,6 +41,16 @@ const door = (change: (d: { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] }
 };
 
 describe('instanceUiProblems', () => {
+  test('reports what is wrong with the application form against the instance\'s classes, and passes a sound one or none', () => {
+    const form = (classes: readonly string[]): InstanceUi['application'] => ({
+      title: 'T', subtitle: 'S',
+      sections: [{ title: 'Q', questions: [{ kind: 'email', key: 'email', label: 'E' }, { kind: 'name', key: 'name', label: 'N' }, { kind: 'choice', key: 'c', label: 'C', options: classes.map((c) => ({ label: c, weights: { [c]: 1 } })) }] }],
+      placement: { section: 'Q', lines: ['Done.'] },
+    });
+    assert.deepEqual(instanceUiProblems(ui(good), rules), []);
+    assert.deepEqual(instanceUiProblems({ ...ui(good), application: form(['face', 'heel']) }, rules), []);
+    assert.deepEqual(instanceUiProblems({ ...ui(good), application: form(['face']) }, rules), ['no set of answers places the class "heel"']);
+  });
   test('refuses a card\'s cue with no words, over six words, or a gesture the engine does not draw, each naming the card', () => {
     const withCue = (cue: unknown) => instanceUiProblems({ ...ui(good), cards: [{ key: 'whoops', summary: 'A card.', status: 'Ink on this post', cue }] as unknown as readonly CardUi[] }, rules);
     assert.deepEqual(withCue(undefined), []);
