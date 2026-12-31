@@ -2,13 +2,14 @@
  * Board 15, Register (docs/research/2026-11-05-backfill/15-register.html, 1440 by 1000): signed out, opened from an invite link so the invite is
  * filled in, as the story `Boards/00 Sign in`'s Register (engine/ui/account/SignIn.board.stories.tsx) draws it. What is compared is board 14's, and
  * the same departures hold (14-sign-in.ts: the page head's 40px, the GlassButtons' 48px), plus the invite field with its note, and the 18+ check
- * with its acknowledgement under it ("Already playing?" with Sign in in the aside).
+ * ("Already playing?" with Sign in in the aside).
  *
  * The check's line is set in the regular weight where the board draws 700 (the backfill design, section 2: "its line regular weight"), so its type is
- * not compared; the box, the 30px check and the note under it are.
+ * not compared; the box and the 30px check are. The acknowledgement the board draws under it is not in the build
+ * (docs/plans/2026-12-30-short-application-plan.md, Task 1), so it is not compared.
  *
- * The build's second check, "I've read and agree to the code of conduct" (the conduct plan, Task 5), is a row the board does not draw under the 18+ check's note:
- * Send a code stands 74px lower under it (`SEND`).
+ * The build's second check, "I've read and agree to the code of conduct" (the conduct plan, Task 5), is a row the board does not draw, standing where the board has the
+ * 18+ check's note: Send a code stands 40.5px lower for the two (`SEND`).
  */
 import type { BoardManifest } from '../../board-match.ts';
 import { TEXT_HI, withMoves, type Moves, themedBack, NEON_INK } from '../../board-moves.ts';
@@ -16,8 +17,8 @@ import { TEXT_HI, withMoves, type Moves, themedBack, NEON_INK } from '../../boar
 const UP = { y: -40 } as const;
 const BUTTON = { y: -40, height: -6 } as const;
 const AFTER = { y: -46 } as const;
-/** The BUTTON shift and the conduct check's row (the conduct plan, Task 5), which the board does not draw: Send a code stands 74px lower. */
-const SEND = { y: -40 + 74, height: -6 } as const;
+/** The BUTTON shift and the conduct check's row (the conduct plan, Task 5), which the board does not draw, less the 18+ check's note, which the build does not: Send a code stands 40.5px lower. */
+const SEND = { y: -40 + 40.5, height: -6 } as const;
 
 const manifest: BoardManifest = {
   board: '2026-11-05-backfill/15-register',
@@ -36,7 +37,6 @@ const manifest: BoardManifest = {
     { id: 'invite-note', role: 'text', name: 'Registration is by invite for now. Your invite link filled this in.', buildShift: UP },
     { id: 'ack', role: 'checkbox', name: 'I am 18 or older.', type: false, buildShift: UP },
     { id: 'ack-line', role: 'text', name: 'I am 18 or older.', type: false, buildShift: UP },
-    { id: 'ack-note', role: 'text', name: 'An acknowledgement, nothing legally binding.', buildShift: UP },
     { id: 'send', role: 'button', name: 'SEND A CODE', box: 'height', buildShift: SEND },
     { id: 'aside', role: 'complementary', name: 'Other ways in', type: false, box: 'across' },
     { id: 'back-heading', role: 'heading', name: 'ALREADY PLAYING?', within: 'aside', buildShift: UP },
@@ -89,7 +89,6 @@ const LOCKUP: Moves = {
   'invite-note': { y: 1.81 },
   ack: { y: 3.81 },
   'ack-line': { y: 3.81 },
-  'ack-note': { y: 3.81 },
   send: { y: 3.81 },
   'back-heading': { y: -3 },
   'back-text': { y: 1.41 },

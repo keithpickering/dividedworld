@@ -515,11 +515,6 @@
   margin: var(--kb-glass-space-l) 0 0;
 }
 
-/* The acknowledgement is a note under its check, in line with the check's words: the box (30px) and its gap, 46px, as the nearest step (48px: the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10). */
-.kb-door .kb-door-ack-note {
-  margin: var(--kb-glass-space-3xs) 0 0 var(--kb-glass-space-2xl);
-}
-
 .kb-door .kb-button-row {
   margin-top: var(--kb-glass-space-l);
 }

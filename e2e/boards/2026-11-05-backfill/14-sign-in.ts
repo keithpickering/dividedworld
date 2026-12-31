@@ -166,7 +166,7 @@ const phoneDrawn: BoardManifest = withMoves({
         /* The invite's note is one line on one machine and two on another (its words fill the 358px column), so what follows it is held from where it ends. */
         at('invite-note', 'text', 'Your invite link filled this in.', {}, { buildName: 'Registration is by invite for now. Your invite link filled this in.', box: 'none' }),
         at('ack', 'text', 'I am 18 or older.', { y: 12 }, { origin: 'invite-note', originEdge: 'bottom' }),
-        at('send', 'button', 'SEND A CODE', { y: 125.5 }, { nth: 1, buildNth: 0, origin: 'invite-note', originEdge: 'bottom' }),
+        at('send', 'button', 'SEND A CODE', { y: 100 }, { nth: 1, buildNth: 0, origin: 'invite-note', originEdge: 'bottom' }),
       ],
     },
     {
