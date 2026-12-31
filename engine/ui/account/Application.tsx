@@ -22,7 +22,7 @@ import { FormFoot } from '../glass/FormFoot.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
-import { Link, useLocation, useNavigate } from '../router.tsx';
+import { Link, match, useLocation, useNavigate } from '../router.tsx';
 import { WHERE } from '../where.ts';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
 import { Barred } from './Barred.tsx';
@@ -59,7 +59,7 @@ export function Application() {
   const [linked] = useState(() => (hand ? hand.read(hash, path).tokenHash : tokenHashOf(hash)) !== null);
   const asked = safeNext(query.get('next'));
   /* Register itself is nowhere to go on to: an open account would stand on this page for good. */
-  const next = /^\/register(?:[?#]|$)/u.test(asked) ? '/' : asked;
+  const next = match('/register', asked.split(/[?#]/u)[0]!) ? '/' : asked;
   /* An open account moves on: one that arrives sees no form, and one a code just opened keeps the step until the page has gone. */
   const open = !linked && !!session?.account;
   const drawn = useRef(false);

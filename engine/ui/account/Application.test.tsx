@@ -336,10 +336,10 @@ describe('who gets Register\'s own screen', () => {
     expect(application()).toBeNull();
   });
 
-  test('a `next` that is Register itself goes on to the board', async () => {
+  test.each(['/register', '/register/', '/register?invite=x', '//register'])('a `next` that is Register itself goes on to the board: %s', async (next) => {
     const fake = buildWorld({ registrationMode: 'open' });
     fake.signInAs(fake.seed.account('known', { email: 'known@example.test' }));
-    open('open', { fake, path: '/register?next=%2Fregister' });
+    open('open', { fake, path: `/register?next=${encodeURIComponent(next)}` });
     await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 
