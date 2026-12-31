@@ -144,6 +144,7 @@ describe('asking for a code passes the door', () => {
     await screen.findByLabelText('Code from the email');
     const sentAtOnce = doorOf(first.mock.calls[0]!)!.shownFor;
     cleanup();
+    localStorage.clear();
     const slow = open();
     await screen.findByLabelText('Email address');
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });

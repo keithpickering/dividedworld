@@ -79,6 +79,7 @@ describe('what a sign-in reads', () => {
     const estimate = vi.spyOn(fake, 'estimate');
     const page = vi.spyOn(fake, 'indexPage');
     boot.mockClear(); estimate.mockClear(); page.mockClear();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'I am 18 or older.' }, WAIT));
     await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
     await landed();
     await settle();
@@ -480,6 +481,7 @@ describe('a sign-out before the backend has told of it', () => {
     const boot = gatedBoot(fake);
     await signIn(fake);
     await screen.findByRole('heading', { level: 1, name: 'Code of conduct' }, WAIT);
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'I am 18 or older.' }, WAIT));
     await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
     await settle();
     const swap = watchSwap();
@@ -553,7 +555,8 @@ describe('focus after a landing', () => {
     const { fake, demo } = await world();
     fake.seed.unaccepted(demo.me);
     await signIn(fake);
-    await userEvent.click(await screen.findByRole('button', { name: 'I agree' }, WAIT));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'I am 18 or older.' }, WAIT));
+    await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
     await landed();
     await settle(400);
     await onIt();
@@ -563,7 +566,8 @@ describe('focus after a landing', () => {
     fake.seed.unaccepted(demo.me);
     fake.signInAs(demo.me);
     render(<App api={fake} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'I agree' }, WAIT));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'I am 18 or older.' }, WAIT));
+    await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
     await landed();
     await settle(400);
     await onIt();
