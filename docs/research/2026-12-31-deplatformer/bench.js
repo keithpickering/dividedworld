@@ -333,7 +333,7 @@ function tick() {
   }
   adsTick();
   if ($('chair').checked) chairs();
-  if (!won && b.on === 'top' && Math.hypot(b.x, b.z) < 1.5) { won = true; wonAt = 0; for (const it of held) { it.state = 'sent'; sent.push(it.kind); } held = []; $('reacts').innerHTML = tally(); say('Got it!', 9); play('coin', 0.7, 0.6); }
+  if (!won && b.on === 'top' && Math.hypot(b.x, b.z) < 1.5) { won = true; wonAt = 0; for (const it of held) { it.state = 'sent'; sent.push(it.kind); } held = []; $('reacts').innerHTML = tally(); honor(); }
 }
 const local = (p) => { const q = pose(p, t), dx = b.x - q.x, dz = b.z - q.z, c = Math.cos(q.yaw), s = Math.sin(q.yaw); return [dx * c - dz * s, dx * s + dz * c]; };
 function chairs() {
@@ -375,7 +375,7 @@ function draw(dt) {
   me.position.set(b.x, b.y, b.z); me.rotation.set(0, b.face, 0); if (b.stun > 0) me.rotation.set(t * 11, b.face, 0); else if (b.slick) me.rotation.set(-0.35, b.face, Math.sin(t * 19) * 0.3, 'YXZ');
   f1.position.z = k * 0.26; f2.position.z = -k * 0.26; f1.position.y = 0.1 + Math.max(0, k) * 0.14; f2.position.y = 0.1 + Math.max(0, -k) * 0.14; head.position.y = 0.95 + (g ? Math.abs(k) * 0.05 : 0.04); torso.rotation.x = g ? 0.08 * Math.min(1, run / 5) : -0.15;
   const uy = under(W, b, t); shadow.position.set(b.x, uy + 0.02, b.z); shadow.material.opacity = 0.5 - Math.min(0.28, (b.y - uy) * 0.06); shadow.scale.setScalar(1 - Math.min(0.45, (b.y - uy) * 0.07));
-  star.rotation.y = t * 2 + wonAt * wonAt * 6; if (won) star.position.y = W.top + 1.5 + wonAt * 1.2;
+  star.rotation.y = t * 2;
 
   /* The camera stays outside and looks in, so it needs no thumb of its own. */
   const r = Math.hypot(b.x, b.z);
@@ -385,6 +385,7 @@ function draw(dt) {
   const a = camA + nudge, wide = Math.min(1.25, Math.max(1, 1.05 / cam.aspect)), d = r + 8.6 * wide; cam.position.set(Math.cos(a) * d, camY + 6.3 * wide, Math.sin(a) * d);
   cam.lookAt(Math.cos(a) * r * 0.62, camY + 1.5, Math.sin(a) * r * 0.62);
   if (swoop > 0) { swoop = Math.max(0, swoop - dt / 0.9); const e = swoop * swoop * (3 - 2 * swoop), q = cam.quaternion.clone(), at = cam.position.clone(); cam.position.copy(from); cam.lookAt(aimed); cam.position.lerpVectors(at, from, e); cam.quaternion.slerpQuaternions(q, cam.quaternion.clone(), e); }
+  if (won && !calm()) ceremony(dt);
   ring.position.set(b.x, b.y + 0.7, b.z); ring.quaternion.copy(cam.quaternion); if (ring.visible) ring.scale.setScalar(1 + nextThrow * 1.6);
   scene.userData.dome.position.copy(cam.position);
   /* The face keeps to the camera, and leans a little the way it runs. */
@@ -398,6 +399,16 @@ function draw(dt) {
  * The title screen: one drawing, kept as a picture. Nothing in it moves and it needs no 3D once it is made, so a cover that lies over this one (a jigsaw, a television) shows it as it shows any row.
  */
 const LETTERS = ['#ff4b3e', '#ffb400', '#38c172', '#3d8bff'];
+/** The game's own lettering, a block letter to a platform. */
+function lettering(x, word, cx, top, size) {
+  const step = size * 0.69; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.font = `900 ${size}px Impact,"Arial Black",Haettenschweiler,"DejaVu Sans",sans-serif`;
+  [...word].forEach((l, i) => {
+    if (l === ' ') return;
+    const off = i - (word.length - 1) / 2; x.save(); x.translate(cx + off * step, top + off * off * size * 0.011 + (i % 2 ? -1 : 1) * size * 0.045); x.rotate(off * 0.022 + (i % 2 ? 0.05 : -0.05)); const m = x.measureText(l).width, sq = Math.min(1.1, (step * 0.96) / m); x.scale(sq, 1.12);
+    x.lineWidth = size * 0.2; x.strokeStyle = '#140a2c'; for (let j = 8; j >= 0; j--) x.strokeText(l, 0, j * size * 0.016); x.lineWidth = size * 0.07; x.strokeStyle = '#fff'; x.strokeText(l, 0, 0);
+    const g = x.createLinearGradient(0, -size / 2, 0, size / 2); g.addColorStop(0, '#fff'); g.addColorStop(0.35, LETTERS[i % 4]); g.addColorStop(1, LETTERS[i % 4]); x.fillStyle = g; x.fillText(l, 0, 0); x.restore();
+  });
+}
 let swoop = 0; const from = new T.Vector3(), aimed = new T.Vector3();
 function titlePose(w, h) { const a = Math.PI / 2 + 0.42, wide = Math.max(1, 1.15 / (w / h)); from.set(Math.cos(a) * (13 + 4 * wide), 1.5, Math.sin(a) * (13 + 4 * wide)); aimed.set(0, 6.2 + wide, 0); }
 function title() {
@@ -410,19 +421,19 @@ function title() {
   gl.render(scene, cam); const x = c.getContext('2d'); x.drawImage($('view'), 0, 0, c.width, c.height);
   star.position.copy(was[0]); star.scale.setScalar(was[1]); star.rotation.set(0, 0, 0); cam.fov = 50; cam.updateProjectionMatrix();
   /* The name, a block letter to a platform. */
-  x.scale(k, k); const word = 'DEPLATFORMER', size = Math.min(w / 8.6, 92), step = size * 0.69, top = h * 0.2; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.font = `900 ${size}px Impact,"Arial Black",Haettenschweiler,"DejaVu Sans",sans-serif`;
-  [...word].forEach((l, i) => {
-    const off = i - (word.length - 1) / 2; x.save(); x.translate(w / 2 + off * step, top + off * off * size * 0.011 + (i % 2 ? -1 : 1) * size * 0.045); x.rotate(off * 0.022 + (i % 2 ? 0.05 : -0.05)); const m = x.measureText(l).width, sq = Math.min(1.1, (step * 0.96) / m); x.scale(sq, 1.12);
-    x.lineWidth = size * 0.2; x.strokeStyle = '#140a2c'; for (let j = 8; j >= 0; j--) x.strokeText(l, 0, j * size * 0.016); x.lineWidth = size * 0.07; x.strokeStyle = '#fff'; x.strokeText(l, 0, 0);
-    const g = x.createLinearGradient(0, -size / 2, 0, size / 2); g.addColorStop(0, '#fff'); g.addColorStop(0.35, LETTERS[i % 4]); g.addColorStop(1, LETTERS[i % 4]); x.fillStyle = g; x.fillText(l, 0, 0); x.restore();
-  });
+  x.scale(k, k); const size = Math.min(w / 8.6, 92), top = h * 0.2; lettering(x, 'DEPLATFORMER', w / 2, top, size); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   x.font = `bold ${Math.max(11, size * 0.2)}px Verdana,"DejaVu Sans",sans-serif`; x.lineWidth = 4; x.strokeStyle = '#140a2c'; x.fillStyle = '#fff'; const by = `BASED ON THE POST BY ${post.querySelector('.side b, .side strong, .side a')?.textContent.toUpperCase() ?? ''}`; x.strokeText(by, w / 2, top + size * 1.12, w - 24); x.fillText(by, w / 2, top + size * 1.12, w - 24);
   stage.classList.add('title');
 }
 function loop(now) {
   if (!running) return;
   const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; frames++; if (dt > 0.025) slow++;
-  if (won) { wonAt += dt; t += dt; draw(dt); if (wonAt > 1.7) return finish(); return void requestAnimationFrame(loop); }
+  if (won) {
+    const was = wonAt; wonAt += dt; t += dt * (wonAt < END.catch ? 0.15 : 1); draw(dt); const at = calm() ? { card: 0.25, white: 1.6, end: 2.2 } : END;
+    if (was < at.card && wonAt >= at.card) card(); if (!calm() && was < at.lift && wonAt >= at.lift) rise();
+    $('white').style.opacity = String(Math.min(1, Math.max(0, (wonAt - at.white) / (at.end - at.white))) ** 1.4);
+    if (wonAt > at.end) return open_(finish); return void requestAnimationFrame(loop);
+  }
   acc += dt; while (acc >= STEP) { acc -= STEP; tick(); }
   if (Math.hypot(b.vx, b.vz) > 1 && !b.slick) pourFace = b.face;
   hose(dt); draw(dt); requestAnimationFrame(loop);
@@ -430,6 +441,52 @@ function loop(now) {
 /*
  * The climb in words. It reads the same tower, words, reactions, tape, goop and ads the 3D built, and draws no 3D at all.
  */
+/*
+ * The ending. The reader is let in the moment the star is touched, so nothing here can keep them out: a press skips it, and a page left in the middle of it is open when they come back.
+ * The star circles them, small and bright; the card; then up into the sky and into white, and the white clears on the post.
+ */
+const END = { catch: 0.3, card: 1.45, lift: 2.75, white: 3.35, end: 4.35 }, calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const ease = (v) => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
+let glow = null, was = null;
+function honor() {
+  stage.classList.add('won'); $('say').textContent = ''; keys.clear(); leap = false; thrown = null; chair.visible = false; ring.visible = false; was = { cam: cam.position.clone(), turn: cam.quaternion.clone(), star: star.position.clone(), a: camA + nudge, x: b.x, y: b.y, z: b.z };
+  glow = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false, map: paint(256, 256, (x) => { const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgb(255 250 220)'); g.addColorStop(0.16, 'rgb(255 225 120/.8)'); g.addColorStop(0.5, 'rgb(255 190 60/.16)'); g.addColorStop(1, 'rgb(255 190 60/0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); x.translate(128, 128); for (let i = 0; i < 12; i++) { x.rotate(Math.PI / 6); const l = i % 2 ? 122 : 84, r = x.createLinearGradient(0, 0, l, 0); r.addColorStop(0, 'rgb(255 245 200/.85)'); r.addColorStop(1, 'rgb(255 245 200/0)'); x.fillStyle = r; x.beginPath(); x.moveTo(0, -7); x.lineTo(l, 0); x.lineTo(0, 7); x.fill(); } }) }));
+  scene.add(glow); glow.scale.setScalar(0.01); chime([[392, 0], [523, 0.09], [659, 0.18], [784, 0.27], [1047, 0.36], [1319, 0.45]], 0.09, 'sine', 0.5);
+}
+const GOLD = [1, 0.86, 0.35];
+function ceremony(dt) {
+  const e = wonAt, near = ease((e - END.catch) / 1.0), up = Math.max(0, e - END.lift), a = was.a + 0.35 * near;
+  /* They float a little while it circles, hang there for the card, and then go. */
+  const y = was.y + 0.55 * ease((e - END.catch) / 0.9) + Math.sin(e * 3) * 0.05 * near + 7.5 * up * up, x = was.x * (1 - near * 0.4), z = was.z * (1 - near * 0.4);
+  me.position.set(x, y, z); me.rotation.set(0, Math.PI / 2 - a + up * up * 5, 0); const { f1, f2, torso } = me.userData; f1.position.set(-0.15, 0.02, 0.05); f2.position.set(0.15, 0.06, -0.06); torso.rotation.x = 0;
+  shadow.position.set(x, W.top + 0.02, z); shadow.scale.setScalar(Math.max(0.1, 1 - (y - was.y) * 0.2)); shadow.material.opacity = Math.max(0, 0.4 - (y - was.y) * 0.1);
+  /* Down from its place, twice round, and in at their side. */
+  const round = ease((e - END.catch) / 1.15), turn = a + 0.4 + round * Math.PI * 3.4, wide = 1.15 + Math.sin(round * Math.PI) * 0.35, sx = x + Math.cos(turn) * wide, sz = z + Math.sin(turn) * wide, sy = y + 0.75 + (1 - round) * 0.9, from_ = ease((e - END.catch) / 0.35);
+  star.position.set(was.star.x + (sx - was.star.x) * from_, was.star.y + (sy - was.star.y) * from_, was.star.z + (sz - was.star.z) * from_); star.scale.setScalar(1 - 0.62 * from_ + (e < END.catch ? Math.sin((e / END.catch) * Math.PI) * 0.25 : 0)); star.rotation.y = Math.PI / 2 - a + (1 - round) * 9 + Math.sin(e * 4) * 0.25;
+  glow.position.copy(star.position); glow.material.rotation = e * 0.7; glow.scale.setScalar(1.5 + 1.1 * from_ + Math.sin(e * 9) * 0.12 + 3.5 * ease(up / 1.2));
+  if (dt && e > END.catch) { splash(up ? 5 : 2, star.position, new T.Vector3(0, up ? -1 : 2.2, 0), up ? 4 : 3, Math.random() < 0.4 ? [1, 1, 1] : GOLD); }
+  /* In close, and then it only looks up after them. */
+  const back = 5.4 * Math.max(1, 0.8 / cam.aspect), to = new T.Vector3(Math.cos(a) * back + x * 0.6, was.y + 1.55, Math.sin(a) * back + z * 0.6), see = new T.Vector3(x, was.y + 0.85 + (y - was.y) * (up ? Math.min(1, 0.5 + up) : 0.5), z);
+  cam.position.lerpVectors(was.cam, to, near); cam.lookAt(see); cam.quaternion.slerpQuaternions(was.turn, cam.quaternion.clone(), near);
+}
+/** POST GET! */
+function card() {
+  const c = $('card'), w = c.clientWidth || row.clientWidth, h = c.clientHeight, k = Math.min(2, devicePixelRatio); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d'); x.scale(k, k); lettering(x, 'POST GET!', w / 2, h / 2, Math.min(w / 6.8, 100)); c.classList.add('on');
+  chime([[523, 0, 0.1], [523, 0.12, 0.1], [523, 0.24, 0.1], [698, 0.36, 0.3], [659, 0.68, 0.14], [784, 0.84, 0.16], [1047, 1.02, 0.9]], 0.1, 'square', 0.2); chime([[262, 0, 0.3], [349, 0.36, 0.3], [392, 0.68, 0.3], [330, 1.02, 0.9], [392, 1.02, 0.9], [523, 1.02, 0.9]], 0.09, 'triangle', 0.3);
+}
+const rise = () => chime([523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093].map((f, i) => [f, i * 0.085, 0.3]), 0.05, 'sine', 0.3);
+function chime(notes, gain, type, long) { if (!audio || $('mute').checked) return; for (const [f, at, len = long] of notes) { const o = audio.createOscillator(), g = audio.createGain(), n = audio.currentTime + at; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(gain, n + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, n + len); o.connect(g).connect(audio.destination); o.start(n); o.stop(n + len + 0.05); } }
+/** Under the white the tower goes and the post comes, and the row draws in to the post's height before the white clears. */
+function open_(then) {
+  const veil = $('white'), h0 = row.getBoundingClientRect().height, whole = veil.classList.contains('full'); veil.style.opacity = '1'; $('card').classList.remove('on');
+  then(); const h1 = row.getBoundingClientRect().height, still = calm() || whole; if (whole) row.scrollIntoView({ block: 'center' });
+  if (!still) { row.style.height = `${h0}px`; void row.offsetHeight; row.style.transition = 'height .45s ease-in-out'; row.style.height = `${h1}px`; }
+  setTimeout(() => { row.style.height = row.style.transition = ''; veil.classList.add('clears'); veil.style.opacity = '0'; setTimeout(() => veil.classList.remove('clears', 'full'), 1100); }, still ? 120 : 480);
+}
+const skip = () => { if (running && won && wonAt > 0.7 && wonAt < END.white) wonAt = calm() ? 1.6 : END.white + 0.35; };
+stage.addEventListener('pointerdown', () => skip()); stage.addEventListener('keydown', (e) => { if (!e.repeat && /^(Escape|Enter|Space)$/.test(e.code)) skip(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && running && won) open_(finish); });
+
 let game = null; const SAYS = [];
 /** Every word of the post and where it stands, once, so that a platform reads out the words its picture shows. */
 function wordsAt() {
@@ -475,7 +532,7 @@ const SOUND = { hop: ['jump', 1.2], leap: ['jump', 0.9], duck: ['bump', 1.4] };
 function pressWord(k) {
   if (!game || game.s.won) return; const falls0 = game.s.falls, hits0 = game.s.hits, line = game.press(k); if (SOUND[k]) play(...SOUND[k], 0.3); if (game.s.falls > falls0) play(game.s.hits > hits0 ? 'hit' : 'bump', 0.8, 0.6);
   told(line);
-  if (game.s.won) { play('coin', 0.7, 0.6); clock = (performance.now() - game.began) / 1000; falls = game.s.falls; hits = game.s.hits; const n = game.s.beats; frames = 1; slow = 0; setTimeout(() => { leave(); finish(); runs[0].words = n; try { localStorage.setItem('deplatformer-runs-2', JSON.stringify(runs.slice(0, 40))); } catch { /* this page's only */ } list(); }, 1800); }
+  if (game.s.won) { $('white').classList.remove('full'); $('card').classList.remove('full'); card(); clock = (performance.now() - game.began) / 1000; falls = game.s.falls; hits = game.s.hits; const n = game.s.beats; frames = 1; slow = 0; setTimeout(() => { $('white').classList.add('clears'); $('white').style.opacity = '1'; }, 1700); setTimeout(() => { open_(() => { leave(); finish(); }); runs[0].words = n; try { localStorage.setItem('deplatformer-runs-2', JSON.stringify(runs.slice(0, 40))); } catch { /* this page's only */ } list(); }, 2500); }
 }
 function leave() { game = null; row.classList.remove('words-on'); $('told').classList.remove('on'); }
 $('told-keys').onclick = (e) => { const k = e.target.closest('button'); if (k && k.getAttribute('aria-disabled') !== 'true') pressWord(k.dataset.k); };
@@ -484,7 +541,7 @@ $('told-out').onclick = () => { leave(); again(); };
 $('words-go').onclick = () => { if (W && !/Loading/.test($('go').textContent)) tell(); };
 
 function finish() {
-  running = false; stage.classList.remove('on', 'full'); stage.hidden = true; row.classList.remove('shut'); keys.clear(); leap = false; pour = null;
+  running = false; stage.classList.remove('on', 'full', 'won'); stage.hidden = true; row.classList.remove('shut'); keys.clear(); leap = false; pour = null;
   if (goo && goo.left() > 0.02) { const c = goo.picture(); c.id = 'goo'; c.style.cssText = `width:${picture.w}px;height:${picture.h}px`; post.append(c); }
   runs.unshift({ s: +clock.toFixed(1), n: W.platforms.length, falls, hits, got: sent.join(' '), on: ['chair', 'fab', 'fog', 'tape', 'ink', 'ads'].filter((i) => $(i).checked).join(', '), slow: Math.round((slow / Math.max(1, frames)) * 100), seed });
   try { localStorage.setItem('deplatformer-runs-2', JSON.stringify(runs.slice(0, 40))); } catch { /* this page's only */ } list();
@@ -492,13 +549,13 @@ function finish() {
 }
 let runs = []; try { runs = JSON.parse(localStorage.getItem('deplatformer-runs-2')) ?? []; } catch { /* none */ }
 const list = () => { $('runs').innerHTML = runs.length ? runs.map((r) => `<li>${Math.floor(r.s / 60)}:${String(Math.floor(r.s % 60)).padStart(2, '0')} for ${r.n} platforms. Falls ${r.falls}, chairs taken ${r.hits}. ${r.got ? `Left ${r.got}` : 'Left nothing'}. With ${r.on || 'no effects'}. ${r.slow}% of frames slow.${r.words ? ` In words, ${r.words} presses.` : ''}</li>`).join('') : '<li>None yet.</li>'; }; list();
-function start() { void hear(); if (stage.classList.contains('coarse') && !stage.classList.contains('full')) { stage.classList.add('full'); $('full').setAttribute('aria-label', 'Back to the post'); size(); } if (stage.classList.contains('title')) { stage.classList.remove('title'); titlePose(stage.clientWidth, stage.clientHeight); swoop = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1; } $('press').hidden = true; stage.classList.add('on'); stage.focus({ preventScroll: true }); running = true; last = performance.now(); requestAnimationFrame(loop); }
+function start() { void hear(); $('white').classList.toggle('full', stage.classList.contains('coarse') || stage.classList.contains('full')); $('card').classList.toggle('full', $('white').classList.contains('full')); if (stage.classList.contains('coarse') && !stage.classList.contains('full')) { stage.classList.add('full'); $('full').setAttribute('aria-label', 'Back to the post'); size(); } if (stage.classList.contains('title')) { stage.classList.remove('title'); titlePose(stage.clientWidth, stage.clientHeight); swoop = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1; } $('press').hidden = true; stage.classList.add('on'); stage.focus({ preventScroll: true }); running = true; last = performance.now(); requestAnimationFrame(loop); }
 function pause() { if (!running || won) return; if (stage.classList.contains('coarse')) stage.classList.remove('full'); running = false; keys.clear(); leap = false; pour = null;
   /* A chair on its way, or being aimed, is called off: nobody comes back to one in the face. */
   thrown = null; chair.visible = false; ring.visible = false; nextThrow = Math.max(nextThrow, 3); stick.x = stick.y = 0; stage.classList.remove('on'); $('press').hidden = false; $('words-go').hidden = true; $('go').textContent = 'Keep climbing'; $('how').textContent = 'Paused.'; }
 
 $('go').onclick = () => { if (W && !/Loading/.test($('go').textContent)) start(); };
-$('full').onclick = () => { const f = stage.classList.toggle('full'); $('full').setAttribute('aria-label', f ? 'Back to the post' : 'Fill the screen'); size(); if (!running && W) (stage.classList.contains('title') ? title : draw)(0); };
+$('full').onclick = () => { const f = stage.classList.toggle('full'); $('white').classList.toggle('full', f); $('card').classList.toggle('full', f); $('full').setAttribute('aria-label', f ? 'Back to the post' : 'Fill the screen'); size(); if (!running && W) (stage.classList.contains('title') ? title : draw)(0); };
 stage.addEventListener('keydown', (e) => { if (!running) return; if (e.code === 'Escape') { pause(); return; } if (/^(Arrow|Key[WASDFX]$|Space$)/.test(e.code) && !e.ctrlKey && !e.metaKey) { if (e.code === 'KeyX' && !e.repeat) letGo(held.at(-1)); keys.add(e.code); e.preventDefault(); } });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -532,4 +589,6 @@ let queue = Promise.resolve(); const again = () => { queue = queue.then(build).c
 for (const id of ['skin', 'long', 'chair', 'fab', 'fog', 'tape', 'ink', 'ads']) $(id).onchange = again;
 $('deal').onclick = () => { seed = Math.floor(Math.random() * 1e6); again(); };
 again();
-window.bench = { get game() { return game; }, tell, get s() { return { b, t, W, held, sent, won, hits, falls, items, running, goo, pops, meshes, tapes, ring, thrown, nextThrow, picture, cam }; }, postAt, pause, start, local, set next(v) { nextThrow = v; }, set running(v) { running = v; }, tick, draw, keys, set seed(v) { seed = v; again(); }, ready: () => queue };
+/** The bench's shortcut to the ending: a few steps from the star. */
+$('near').onclick = async () => { if (!stage.hidden && !W) return; again(); await queue; while ($('go').textContent !== 'Start') await new Promise((r) => { setTimeout(r, 50); }); start(); Object.assign(b, { x: Math.cos(camA) * 2.6, z: Math.sin(camA) * 2.6, y: W.top + 0.4, vy: 0 }); };
+window.bench = { get wonAt() { return wonAt; }, set wonAt(v) { wonAt = v; }, card, get game() { return game; }, tell, get s() { return { b, t, W, held, sent, won, hits, falls, items, running, goo, pops, meshes, tapes, ring, thrown, nextThrow, picture, cam }; }, postAt, pause, start, local, set next(v) { nextThrow = v; }, set running(v) { running = v; }, tick, draw, keys, set seed(v) { seed = v; again(); }, ready: () => queue };

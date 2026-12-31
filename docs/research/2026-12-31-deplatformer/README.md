@@ -57,6 +57,19 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
 - **Its words**, approved with them. Tagline: "Read it and leap." Card: "Turns a post into a tower. Each reader has to climb to the star to read it." Cue: "Get to the
   top!" Log: "Sam turned this post into a tower, 2 hours ago. Each reader climbs it once, and it stays open for them."
 
+- **The climb in words "feels right"**, played by the owner.
+
+## The ending
+
+The owner asked for more ceremony at the star and a way across to the post, with a still from a game where the star circles the hero, and "maybe the character gets lifted up into the sky as the screen fades to white, then fades back out to
+the normal post." What the bench does, awaiting the owner's word:
+
+- The star shrinks, lights up and flies round the climber as the camera comes in close (0.3 to 1.45 seconds). "POST GET!" drops in, in the title's lettering, with a fanfare. At 2.75 they rise into the sky trailing gold, and it goes to white by
+  4.35. Under the white the tower becomes the post and the row draws in to the post's height; then the white clears.
+- **The post is the reader's from the moment the star is touched**, so the ending can keep nobody out: held reactions send then, Escape, Enter, Space or a tap goes straight to the white, and a page left partway is open on return. The card should send its release at the touch too.
+- With reduced motion there is no flight and no close-up: the card, a fade, the post. In words: the fanfare, the card over the panel and the same white.
+- "POST GET!" is new copy, not yet approved.
+
 ## The climb in words
 
 `words.js` is its rules, `words-bot.mjs` its readers. It is the 3D's own tower, told a beat at a time, and it moves only on a press, so nothing waits on how fast anyone reads, hears or presses.
