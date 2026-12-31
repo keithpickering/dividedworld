@@ -55,6 +55,45 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
+/*
+ * The room's top and foot: how far the visual viewport's edges stand inside the window, which is what a keyboard covers. A
+ * reader's pinch to zoom moves those edges too and covers nothing, so it counts as none. One listener however many callers, as above.
+ */
+let holding = 0;
+
+function writeEdges(): void {
+  const view = globalThis.visualViewport;
+  const held = view && view.scale === 1 ? view : null;
+  const top = held ? Math.max(0, Math.round(held.offsetTop)) : 0;
+  const foot = held ? Math.max(0, Math.round(globalThis.innerHeight - held.offsetTop - held.height)) : 0;
+  const style = document.documentElement.style;
+  style.setProperty('--kb-room-top', `${top}px`);
+  style.setProperty('--kb-room-foot', `${foot}px`);
+}
+
+/** Publishes `--kb-room-top` and `--kb-room-foot` on the root until the returned function is called, by every caller that asked. */
+export function publishRoomEdges(): () => void {
+  if (holding === 0) {
+    globalThis.addEventListener('resize', writeEdges);
+    globalThis.visualViewport?.addEventListener('resize', writeEdges);
+    globalThis.visualViewport?.addEventListener('scroll', writeEdges);
+  }
+  holding += 1;
+  writeEdges();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    holding -= 1;
+    if (holding > 0) return;
+    globalThis.removeEventListener('resize', writeEdges);
+    globalThis.visualViewport?.removeEventListener('resize', writeEdges);
+    globalThis.visualViewport?.removeEventListener('scroll', writeEdges);
+    document.documentElement.style.removeProperty('--kb-room-top');
+    document.documentElement.style.removeProperty('--kb-room-foot');
+  };
+}
+
 const here = (): boolean => typeof window !== 'undefined' && sideHudHere(textSize());
 
 /** Kept current as the window or the text size changes. */

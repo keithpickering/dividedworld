@@ -204,7 +204,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const [name, viewport, open] of [
       ["the hand's sheet", { width: 390, height: 420 }, openHand],
       ["a card's dock of tools", { width: 390, height: 420 }, openDock],
-      ["a card's dock of tools in a short desktop window", { width: 1100, height: 360 }, openDock],
+      /* Beside the HUD's rail (engine/ui/glass/side.ts) the dock has the window's whole height, so the window is shorter than it was with the HUD at its foot. */
+      ["a card's dock of tools in a short desktop window", { width: 1100, height: 270 }, openDock],
     ] as const) {
       test(`${name} scrolls with the browser's dark bar`, async ({ page }) => {
         await page.setViewportSize(viewport);

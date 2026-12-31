@@ -159,7 +159,8 @@ const inView = (at: Locator, start = false) => at.evaluate((el, startOnly) => {
 }, start);
 
 test('a menu that scrolls brings the item the keys reach into its view, and leaves the page where it is', async ({ page }) => {
-  await open(page, 568, 320);
+  /* 559 wide is the widest short window the HUD stays at the foot of (engine/ui/glass/side.ts); beside the rail the menu has the window's height and does not scroll. */
+  await open(page, 559, 320);
   await textSize(page, '200');
   await account(page).focus();
   await page.keyboard.press('Enter');
@@ -175,7 +176,8 @@ test('a menu that scrolls brings the item the keys reach into its view, and leav
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
 });
 
-for (const [width, height] of [[568, 320], [844, 390]] as const) {
+/* Above the foot HUD the menu scrolls at 559; beside the rail, at 844 by 390, it has the window's height. */
+for (const [width, height] of [[559, 320], [844, 390]] as const) {
   test(`a failure under a menu that scrolls is brought into view at ${width} by ${height}`, async ({ page }) => {
     await open(page, width, height);
     await page.waitForFunction(() => '__kbFake' in globalThis);
