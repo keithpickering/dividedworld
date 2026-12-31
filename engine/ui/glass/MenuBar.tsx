@@ -41,7 +41,7 @@
  * themselves `data-kb-pending`. While the `glass-loading` flag is dark the old corner stands in its place: one small Signal spinner, which
  * fades in and out, for a load a bar control started or no control claimed.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion, type Transition } from 'motion/react';
 import { motionReduced } from '../appearance.ts';
 import { useKayfa } from '../context.tsx';
@@ -52,7 +52,7 @@ import { useJobHealth } from '../jobs/useJobHealth.ts';
 import { Link, useLocation, useNavigation } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
 import { waitsLit } from '../wait.ts';
-import { CornerMeter } from './CornerMeter.tsx';
+import { CornerMeter, useCorner } from './CornerMeter.tsx';
 import { ClaimsProvider, useHasClaims, usePendingControl, useUnclaimed } from './claims.tsx';
 import { Pane } from './Pane.tsx';
 import { Seam } from './Seam.tsx';
@@ -112,8 +112,13 @@ function MenuTab({ tab, index, current, transition, onWait, stopped = 0 }: { rea
 }
 
 /** The bar makes its own set of claimed sources where no page has (a bar drawn alone); on a page, Page.tsx's serves it and the page's controls. */
-export function MenuBar({ surface }: { /** The page's surface: the bar takes a window of the same smoke under its pane (the page passes its own). */ readonly surface?: GlassSurface } = {}) {
-  return useHasClaims() ? <Bar surface={surface} /> : <ClaimsProvider><Bar surface={surface} /></ClaimsProvider>;
+export function MenuBar({ surface, plate }: { /** The page's surface: the bar takes a window of the same smoke under its pane (the page passes its own). */ readonly surface?: GlassSurface; /** The page's corner plate, whose state is the page's own; a bar drawn alone makes its own. */ readonly plate?: ReactNode } = {}) {
+  return useHasClaims() ? <Bar surface={surface} plate={plate} /> : <ClaimsProvider><Bar surface={surface} plate={plate} /></ClaimsProvider>;
+}
+
+/** The plate of a bar with no page around it. */
+function OwnPlate({ moving }: { readonly moving: boolean }) {
+  return <CornerMeter corner={useCorner(moving)} />;
 }
 
 /** A link of the group's strip, which names its own load as a tab does (the pending mark and the corner's spinner). */
@@ -156,7 +161,7 @@ function AdminTab(props: { readonly tab: MenuEntry; readonly index: number; read
   return <MenuTab {...props} stopped={health === null ? 0 : stoppedJobs(health).length} />;
 }
 
-function Bar({ surface }: { readonly surface?: GlassSurface }) {
+function Bar({ surface, plate }: { readonly surface?: GlassSurface; readonly plate?: ReactNode }) {
   const { api, ui } = useKayfa();
   const feel = useFeel(ui.glass.motion);
   const { session } = usePlayer();
@@ -364,7 +369,7 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
       {surface !== undefined && <Smoke surface={surface} loop />}
       <div className="kb-glass-menu-top">
         <div className="kb-glass-menu-row">
-          {lit ? <div className="kb-glass-menu-head">{backLink}<CornerMeter moving={moving} /></div> : backLink}
+          {lit ? <div className="kb-glass-menu-head">{backLink}{plate ?? <OwnPlate moving={moving} />}</div> : backLink}
           {session.signedIn && (
             <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(entries.length)} data-kb-fade={fade}>
               {entries.map((t, i) => (

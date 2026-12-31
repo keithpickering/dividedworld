@@ -371,7 +371,7 @@
 }
 
 @starting-style {
-  .kb-glass-menu-corner[data-kb-on] > .kb-glass-menu-plate { translate: 100% 0; }
+  .kb-glass-menu-corner[data-kb-on]:not([data-kb-kept]) > .kb-glass-menu-plate { translate: 100% 0; }
 }
 
 /* The meter, about three times the spinner's own size. */

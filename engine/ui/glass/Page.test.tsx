@@ -522,6 +522,40 @@ describe('the page while a load is out', () => {
     } finally { where.value = 'dev'; }
   });
 
+  test.each([[false, true], [true, false]])('the plate is kept for its 400 ms over a move from a page with the bar %s to one with it %s, and does not slide in again', async (from, to) => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    let land: (doc: unknown) => void = () => undefined;
+    const routes: Route[] = [
+      { path: '/alerts', render: () => <p>alerts</p> },
+      { path: '/season', load: () => new Promise<unknown>((r) => { land = r; }), render: () => <p>arrived</p> },
+    ];
+    function At() { return <Page surface="log" menu={useLocation().path === '/alerts' ? from : to}><Link to="/season">plain</Link><Routes routes={routes} /></Page>; }
+    const { container } = renderInWorld(<At />, { path: '/alerts', seed: signedIn });
+    const link = await screen.findByRole('link', { name: 'plain' });
+    const on = () => container.querySelectorAll('.kb-glass-menu-corner[data-kb-on]');
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => { link.click(); });
+      await tick(150);
+      expect(on()).toHaveLength(1);
+      expect(on()[0]).not.toHaveAttribute('data-kb-kept');
+      await tick(50);
+      await act(async () => { land('doc'); });
+      expect(screen.getByText('arrived')).toBeInTheDocument();
+      expect(on()).toHaveLength(1);
+      expect(on()[0]!.hasAttribute('data-kb-fixed')).toBe(!to);
+      expect(on()[0]).toHaveAttribute('data-kb-kept');
+      await tick(349);
+      expect(on()).toHaveLength(1);
+      await tick(1);
+      expect(on()).toHaveLength(0);
+      expect(container.querySelectorAll('.kb-glass-menu-corner')).toHaveLength(1);
+      await tick(180);
+      expect(container.querySelector('.kb-glass-menu-corner')).toBeNull();
+    } finally { vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); }
+  });
+
   test.each([['lit', 'dev', 1], ['dark', 'deployed', 0]] as const)('while the flag is %s a page with no menu bar draws the plate only if lit', async (_, value, plates) => {
     where.value = value;
     try {

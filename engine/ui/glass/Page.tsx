@@ -21,7 +21,7 @@ import { addressOf, useLocation, useNavigation, useRouterInternals } from '../ro
 import type { GlassSurface } from '../types.ts';
 import { cameFromBoard, restoreScroll } from './back.ts';
 import { ClaimsProvider } from './claims.tsx';
-import { CornerMeter } from './CornerMeter.tsx';
+import { CornerMeter, useCorner } from './CornerMeter.tsx';
 import { enterScreen } from './enter.ts';
 import { playFills } from './fills.ts';
 import { entranceKind } from './entrance.ts';
@@ -101,6 +101,11 @@ export function Page({ surface, menu = true, children }: PageProps) {
   /* The status says Loading when the plate shows, so a move that lands at once says only that it landed. */
   const shownWait = useShown(moving);
   const lit = waitsLit();
+  const corner = useCorner(lit && moving);
+  /* A move between a page with the bar and one without draws the plate in its other place as it lands: `barred` is where it began. */
+  const [barred, setBarred] = useState(menu);
+  if (!corner.drawn && barred !== menu) setBarred(menu);
+  const kept = barred !== menu;
   const waited = useRef(false);
   const [landed, setLanded] = useState(false);
   useEffect(() => {
@@ -254,7 +259,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
     <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={moving ? '' : undefined} style={calm}>
       <ClaimsProvider>
         <Smoke surface={surface} loop layer={PAGE_LAYER}>
-          {menu && <MenuBar surface={surface} />}
+          {menu && <MenuBar surface={surface} plate={<CornerMeter corner={corner} kept={kept} />} />}
           <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={moving ? true : undefined} onClick={tap}>
             <AnimatePresence initial={false} custom={dir}>
               <Leaving key={screenKey} custom={dir} className="kb-glass-screen" {...screen(feel)}>
@@ -262,7 +267,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
               </Leaving>
             </AnimatePresence>
           </main>
-          {lit && !menu && <CornerMeter moving={moving} fixed />}
+          {!menu && <CornerMeter corner={corner} kept={kept} fixed />}
           <div role="status" className="kb-visually-hidden">{lit && shownWait ? 'Loading' : landed && !moving ? 'Screen loaded' : ''}</div>
         </Smoke>
       </ClaimsProvider>
