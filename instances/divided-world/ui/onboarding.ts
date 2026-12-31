@@ -50,7 +50,7 @@ export const onboarding: OnboardingUi = Object.freeze({
     '',
     'I\'m so glad you decided to sign up for Divided World. Everyone else here is super lame, but you actually seem really cool.',
     '',
-    'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to make your first character.',
+    'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to post.',
     '',
     'Have fun,\\',
     'Gabe',

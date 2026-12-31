@@ -4,12 +4,13 @@
  * Turn's frame, where the player keeps it or appeals.
  *
  * The answers never leave this page: what is sent is the address, the invite, the conduct version and the name, class and pronouns
- * ("A response never proves a private fact"). The door's wait and the code's step are Register's own (CodeStep.tsx).
+ * ("A response never proves a private fact"). The door's wait and the code's step are shared with Sign in (CodeStep.tsx).
  *
- * `AccountDoor` draws both /sign-in and /register, so a move between them keeps one screen; the flag is read there and nowhere else.
+ * `AccountDoor` draws both /sign-in and /register. At /register it draws the application, except while an emailed link is in hand or a
+ * session is signed in with no account: those, and Sign in, are `SignInScreen`, which stays the same one across the two paths, so a
+ * refusal said on the way from one to the other is still there.
  */
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { engineFlags } from '../../flags.ts';
 import { place, type ApplicationForm, type Question } from '../../rules/application.ts';
 import { PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
@@ -22,10 +23,9 @@ import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { Link, match, useLocation, useNavigate } from '../router.tsx';
-import { WHERE } from '../where.ts';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
 import { Barred } from './Barred.tsx';
-import { Honeypot, InviteHelp } from './RegisterFields.tsx';
+import { Honeypot } from './Honeypot.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
@@ -44,32 +44,31 @@ const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'ei
 const article = (word: string) => (/^[aeiou]/iu.test(word) ? 'an' : 'a');
 
 export function AccountDoor({ mode }: { readonly mode: 'sign-in' | 'register' }) {
-  if (mode === 'register' && engineFlags.lit('application-form', WHERE)) return <Application />;
-  return <SignInScreen mode={mode} />;
-}
-
-export function Application() {
-  const { ui } = useKayfa();
   const session = useSession();
   const { hash, path, query } = useLocation();
   const navigate = useNavigate();
   const hand = useLinkHand();
-  /* Decided as the page opens: Register's own screen takes the fragment out of the address. */
-  const [linked] = useState(() => (hand ? hand.read(hash, path).tokenHash : tokenHashOf(hash)) !== null);
+  /* Whether an emailed link is in hand, decided as a page opens (the screen takes the fragment out of the address), and until the link is set aside. */
+  const read = () => (hand ? hand.read(hash, path).tokenHash : tokenHashOf(hash)) !== null;
+  const [link, setLink] = useState(() => ({ path, held: read() }));
+  if (link.path !== path) setLink({ path, held: read() });
+  const forms = mode === 'register' && !link.held;
+  /* An open account moves on: one that arrives sees no form, and one a code just opened keeps the step until the page has gone. */
+  const open = forms && !!session?.account;
+  const drawn = useRef(false);
   const asked = safeNext(query.get('next'));
   /* Register itself is nowhere to go on to: an open account would stand on this page for good. */
   const next = match('/register', asked.split(/[?#]/u)[0]!) ? '/' : asked;
-  /* An open account moves on: one that arrives sees no form, and one a code just opened keeps the step until the page has gone. */
-  const open = !linked && !!session?.account;
-  const drawn = useRef(false);
   useEffect(() => { if (open) navigate(next, { replace: true }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- once: the address moved to carries no `next`
-  if (session === null || (open && !drawn.current)) return <div className="kb-acct" aria-busy="true" />;
-  /* A sign-in with no account to open, and an emailed link, are Register's own business. */
-  if (linked || (session.signedIn && !open)) {
-    drawn.current = false;
-    return <SignInScreen mode="register" />;
-  }
-  drawn.current = true;
+  if (mode === 'register' && (session === null || (open && !drawn.current))) return <div className="kb-acct" aria-busy="true" />;
+  drawn.current = forms && (open || !session!.signedIn);
+  if (drawn.current) return <Application />;
+  return <SignInScreen mode={mode} onLinkLeft={() => setLink({ path, held: false })} />;
+}
+
+/** Register's form. The routes reach it through `AccountDoor`; its stories draw it alone. */
+export function Application() {
+  const { ui } = useKayfa();
   return <ApplicationSheet form={ui.application} />;
 }
 
@@ -207,7 +206,17 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     pressedBack.current = false;
   }, [step, emailKey]);
 
+  /* Submit is at the foot of a long form, and the page keeps its scroll as the shorter code's step takes the form's place: the step opens at its top, before it is painted. */
+  const submitted = useRef(false);
+  useLayoutEffect(() => {
+    if (step === 'code' && submitted.current) window.scrollTo(0, 0);
+    submitted.current = false;
+  }, [step]);
+
   const refuse = (text: string, field: string | null) => setRefusal({ text, field });
+  /* The form's own field for the one a refusal of the server's names; null where the form holds none. */
+  const fieldOf = (field: string | null | undefined): string | null =>
+    field === 'email' ? keyOf('email') : field === 'name' ? keyOf('name') : field === 'invite' || field === 'class' || field === 'pronouns' ? field : null;
 
   /* Null where the player left, or gave the ask up, while it waited for the door. */
   const send = async (payload: Payload) => {
@@ -245,11 +254,11 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
       });
       if (r === null) return;
       if (!r.ok) {
-        const field = r.field === 'email' ? keyOf('email') : r.field === 'name' ? keyOf('name') : r.field === 'invite' || r.field === 'class' || r.field === 'pronouns' ? r.field : null;
-        refuse(sentence(r.field, r.error), field);
+        refuse(sentence(r.field, r.error), fieldOf(r.field));
         return;
       }
       setSent(r.value);
+      submitted.current = true;
       setStep('code');
     } catch {
       refuse(NO_ANSWER, null);
@@ -268,7 +277,14 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     try {
       const r = await send(payload);
       if (r === null) return null;
-      return r.ok ? r.value : { refusal: sentence(r.field, r.error) };
+      if (r.ok) return r.value;
+      const refused = sentence(r.field, r.error);
+      const field = fieldOf(r.field);
+      if (field === null) return { refusal: refused };
+      /* Only the form can put it right: it comes back with its answers and the refusal on the field. The first code still works, so the note stays. */
+      refuse(refused, field);
+      setStep('sheet');
+      return null;
     } catch {
       return { refusal: NO_ANSWER };
     }
@@ -394,7 +410,9 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
                 <input className="kb-acct-input kb-door-invite" name="invite" autoComplete="off" spellCheck={false} readOnly={busy} data-kb-field="invite" value={invite}
                   onChange={(e) => { settle('invite'); setInvite(e.target.value); }} {...bad('invite', `${uid}-invite-help`)} />
               </label>
-              <InviteHelp id={`${uid}-invite-help`} filled={!!query.get('invite')} />
+              <p id={`${uid}-invite-help`} className="kb-acct-row-sentence">
+                {query.get('invite') ? 'Registration is by invite for now. Your invite link filled this in.' : 'Registration is by invite for now. A player gives you a link; its code is filled in for you.'}
+              </p>
             </CalmRegion>
           </div>
         )}

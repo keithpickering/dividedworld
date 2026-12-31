@@ -1737,7 +1737,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     async requestCode(email, invite, next, conduct, door, application) {
       const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor, website: door.website } : {}), ...(application ? { application } : {}) }, NOT_DONE);
-      return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? ''), ...(str(a.value['invite']) ? { invite: a.value['invite'] } : {}) } } : a;
+      return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? '') } } : a;
     },
     verifyCode: async (email, code) => signedIn(await edge('account', { action: 'verifyCode', email, code }, NOT_DONE)),
     verifyLink: async (tokenHash) => signedIn(await edge('account', { action: 'verifyLink', tokenHash }, NOT_DONE)),

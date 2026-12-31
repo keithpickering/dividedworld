@@ -549,7 +549,7 @@ describe('the welcome', () => {
     const invite = await fake.createInvite();
     if (!invite.ok) throw new Error('the host could not invite');
     fake.signInAs(null);
-    await fake.requestCode('new@example.test', null, null);
+    fake.seed.login('new@example.test');
     await fake.verifyCode('new@example.test', '123456');
     window.history.pushState(null, '', '/');
     return { fake, code: invite.value.code };
@@ -1143,6 +1143,7 @@ describe('The emailed link, through the app', () => {
     const fake = createFake({ instance, settings: { ...fallbackSettings, registrationMode: 'closed' } });
     seedDemo(fake);
     await fake.signOut();
+    fake.seed.login('new@example.test');
     await fake.requestCode('new@example.test', null, null);
     window.history.pushState(null, '', `/register#token_hash=${TEST_LINK}`);
     render(<App api={fake} />);

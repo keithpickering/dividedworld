@@ -31,21 +31,21 @@ test('sign-in words', () => {
 
 test('sign-up words', () => {
   const m = signUp(theme, parts);
-  assert.equal(m.subject, 'Your Fixture Forum sign-up code');
+  assert.equal(m.subject, 'Your application to Fixture Forum');
   assert.equal(m.preheader, 'Your code is {{ .Token }}.');
   assert.deepEqual(m.blocks, [
-    { type: 'heading', text: 'Finish signing up for Fixture Forum' },
-    { type: 'paragraph', text: 'Type this code where you asked for it, or use the button to finish signing up.' },
+    { type: 'heading', text: 'Your application has been accepted' },
+    { type: 'paragraph', text: 'Enter this code where you applied, or use the button, to open your account.' },
     { type: 'code', label: 'Your code', code: '{{ .Token }}' },
-    { type: 'button', label: 'Finish signing up', href: LINK },
-    { type: 'note', text: 'If you did not ask to sign up, you can ignore this email: nothing is made without the code or the link.' },
+    { type: 'button', label: 'Open your account', href: LINK },
+    { type: 'note', text: 'The code works for one hour. If you did not apply, you can ignore this email: nothing is made without the code or the button.' },
   ]);
 });
 
 test('the name slot takes the theme name', () => {
   const other = { ...theme, name: 'Other Place' };
   assert.match(JSON.stringify(signIn(other, parts)), /Sign in to Other Place/);
-  assert.match(JSON.stringify(signUp(other, parts)), /Finish signing up for Other Place/);
+  assert.equal(signUp(other, parts).subject, 'Your application to Other Place');
   assert.doesNotMatch(JSON.stringify(signUp(other, parts)), /Fixture/);
 });
 

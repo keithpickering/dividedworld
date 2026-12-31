@@ -46,7 +46,7 @@ export const SCREENS: readonly (readonly [string, string])[] = [
 export const screenOf = (file: string): string => /\/([a-z-]+)\/[^/]+\.stories\.tsx$/u.exec(file)?.[1] ?? '';
 
 /** Stories that are an error or an empty state on purpose: a missing thing, a signed-out reader, a bare orb row. */
-const BY_DESIGN = /NotFound|SignedOut|\/ SignIn$|\/ Register$|^HUD\/Orbs/u;
+const BY_DESIGN = /NotFound|SignedOut|\/ SignIn$|^HUD\/Orbs/u;
 /** Least visible text a story that shows a screen has. */
 const FLOOR = 30;
 

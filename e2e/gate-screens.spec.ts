@@ -20,7 +20,9 @@ async function landLink(page: Page, asked: string, path: string): Promise<void> 
   await page.evaluate(async ([asked, newcomer]) => {
     const { __kbFake: fake } = globalThis as unknown as Exposed;
     fake.signInAs(null);
-    await fake.requestCode(newcomer, null, '/');
+    /* An address with a login and no account: what an application leaves once its invite is spent. */
+    fake.seed.login(newcomer!);
+    await fake.requestCode(newcomer!, null, '/');
     localStorage.setItem('kb-asked', JSON.stringify({ address: asked, at: await fake.now(), on: 'sign-in' }));
   }, [asked, NEWCOMER] as const);
   await go(page, `/sign-in#token_hash=${TEST_LINK}`);

@@ -25,7 +25,7 @@ const HASH = 'sampletokenhash';
 const LINK = `${REDIRECT}#token_hash=${HASH}`;
 const MAIL = new URL('../instances/divided-world/ui/public/mail/', import.meta.url);
 
-const BUTTON: Record<string, string> = { 'sign-in': 'Sign in', 'sign-up': 'Finish signing up' };
+const BUTTON: Record<string, string> = { 'sign-in': 'Sign in', 'sign-up': 'Open your account' };
 const TYPES: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', woff2: 'font/woff2' };
 
 async function serve(page: Page, images: boolean) {
