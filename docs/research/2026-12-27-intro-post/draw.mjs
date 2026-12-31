@@ -59,11 +59,13 @@ body { background: transparent; --cyan: #19e3ff; --pale: #c9f8ff; --violet: #8c2
 .rating .top { top: 8px; font-size: 36px; letter-spacing: -.3px; }
 .rating .low { bottom: 11px; font-size: 21px; letter-spacing: .1px; }
 .rating .left { left: 14px; }
+/* The name starts where the words under it do, so the two read as one sentence. */
+.rating .name { left: 168px; }
 .rating .right { right: 14px; }
 .rating .lower { text-transform: none; }
 .rating .letter { left: 14px; top: 44px; width: 134px; height: 138px; background: #fff; }
 .rating .letter svg { position: absolute; left: 9px; top: 10px; width: 116px; height: 118px; fill: #17131a; }
-.rating .says { left: 155px; right: 14px; top: 44px; height: 138px; padding: 0 13px; display: flex; align-items: center; background: #fff; color: #17131a; font-size: 29px; line-height: 1.02; text-transform: none; }
+.rating .says { left: 155px; right: 14px; top: 44px; height: 138px; padding: 9px 13px; background: #fff; color: #17131a; font-size: 29px; line-height: 1.02; text-transform: none; }
 
 /* FanGaME's picture in a frame of its own: courses of brick with a bolt at each corner, drawn here pixel by pixel. It is over the picture, whose corners are under the plates. */
 .frame canvas { position: absolute; z-index: 1; inset: 0; image-rendering: pixelated; }
@@ -122,7 +124,7 @@ const ART = {
   },
   rating: {
     w: 416, h: 220, cls: 'rating',
-    html: `<b class="top left">Mario</b><b class="top right">18+</b><div class="letter"><svg viewBox="0 0 116 118"><path transform="rotate(-13 58 59)" d="M8 12 H42 L58 62 L74 12 H108 V106 H79 V52 L65 100 H51 L37 52 V106 H8 Z"/></svg></div>
+    html: `<b class="top name">Mario</b><b class="top right">18+</b><div class="letter"><svg viewBox="0 0 116 118"><path transform="rotate(-13 58 59)" d="M8 12 H42 L58 62 L74 12 H108 V106 H79 V52 L65 100 H51 L37 52 V106 H8 Z"/></svg></div>
       <div class="says"><span>would be disappointed if you played this under 18</span></div><b class="low left"><span class="lower">FanGaME</span> content rating</b><b class="low right lower">dw.gripe</b>`,
   },
   fangame: { w: 320, h: 320, cls: 'frame', html: `<canvas style="width:320px;height:320px"></canvas><img src="${data('avatars/fangame-square.webp', 'image/webp')}">`, draw: DRAW_FRAME },
