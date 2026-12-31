@@ -267,6 +267,7 @@ describe('An account that has not accepted the code (the conduct plan, Task 4)',
     expect(screen.getByRole('heading', { name: 'Code of conduct' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'The mask is fair game.' })).toBeInTheDocument();
     expect(screen.queryByText('The page')).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'I am 18 or older.' }));
     await userEvent.click(agree);
     expect(spy).toHaveBeenCalledWith(1);
     expect(await screen.findByText('The page')).toBeInTheDocument();
@@ -280,6 +281,36 @@ describe('An account that has not accepted the code (the conduct plan, Task 4)',
     expect(heading.closest('.kb-page-head')).not.toBeNull();
     expect(heading).toHaveAttribute('tabindex', '-1');
     expect(heading).toHaveFocus();
+  });
+
+  test('asks for the 18+ acknowledgement Register asks for: I agree is refused, with the refusal tied to the box, until it is checked', async () => {
+    const fake = barredWorld(null, { unaccepted: true });
+    const spy = vi.spyOn(fake, 'acceptConduct');
+    renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
+    const box = await screen.findByRole('checkbox', { name: 'I am 18 or older.' });
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription('An acknowledgement, nothing legally binding.');
+    expect(box).not.toHaveAttribute('aria-invalid');
+    await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to say you are 18 or older; then agree.');
+    expect(spy).not.toHaveBeenCalled();
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(box).toHaveAccessibleDescription('An acknowledgement, nothing legally binding. Check the box to say you are 18 or older; then agree.');
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
+    expect(await screen.findByText('The page')).toBeInTheDocument();
+  });
+
+  test('a sign-out that fails says so in place of the box\'s refusal, and the box is not marked wrong for it', async () => {
+    const fake = barredWorld(null, { unaccepted: true });
+    vi.spyOn(fake, 'signOut').mockRejectedValue(new Error('lost'));
+    renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
+    await userEvent.click(await screen.findByRole('button', { name: 'I agree' }));
+    const box = screen.getByRole('checkbox', { name: 'I am 18 or older.' });
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(screen.getByRole('alert')).not.toHaveTextContent('Check the box'));
+    expect(box).not.toHaveAttribute('aria-invalid');
   });
 
   test('an account that has accepted goes straight through, and Sign out is on the screen for one that has not', async () => {
@@ -296,8 +327,10 @@ describe('An account that has not accepted the code (the conduct plan, Task 4)',
     const fake = barredWorld(null, { unaccepted: true });
     vi.spyOn(fake, 'acceptConduct').mockResolvedValue({ ok: false, error: 'that is not the current code' });
     renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
-    await userEvent.click(await screen.findByRole('button', { name: 'I agree' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'I am 18 or older.' }));
+    await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('That is not the current code');
+    expect(screen.getByRole('checkbox', { name: 'I am 18 or older.' })).not.toHaveAttribute('aria-invalid');
     expect(screen.getByRole('button', { name: 'I agree' })).toBeInTheDocument();
   });
 });

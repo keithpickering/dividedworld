@@ -242,6 +242,7 @@ test('12. agreeing lands in one move', async () => {
   const agreed = vi.spyOn(fake, 'acceptConduct');
   let neither = 0;
   const stop = watch(() => { if (h1('Code of conduct').length === 0 && h1('Index').length === 0) neither += 1; });
+  await userEvent.click(screen.getByRole('checkbox', { name: 'I am 18 or older.' }));
   await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
   await waitFor(() => expect(agreed).toHaveBeenCalled(), WAIT);
   await settle();
