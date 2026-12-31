@@ -114,6 +114,41 @@ describe('the emailed link, in a browser signed in as another account', () => {
     expect(at()).toBe('/welcome');
   });
 
+  test('the boot landing while the player\'s own move loads does not end that move', async () => {
+    const { fake, demo } = world();
+    let land = () => {};
+    const booted = new Promise<void>((r) => { land = r; });
+    const boot = fake.boot.bind(fake);
+    const go = await over(fake, NEW, '/sign-in', () => {
+      vi.spyOn(fake, 'boot').mockImplementation(async () => { await booted; return boot(); });
+      vi.spyOn(fake, 'preferences').mockImplementation(() => new Promise<never>(() => {}));
+    });
+    vi.spyOn(fake, 'threadPage').mockImplementation(() => new Promise<never>(() => {}));
+    await userEvent.click(go);
+    await settle();
+    await act(async () => { window.history.pushState(null, '', `/t/${demo.thread}`); window.dispatchEvent(new PopStateEvent('popstate')); });
+    land();
+    await settle(500);
+    expect(screen.queryByRole('heading', { level: 1, name: 'Welcome' })).toBeNull();
+    expect(window.location.pathname).toBe(`/t/${demo.thread}`);
+  });
+
+  test.each(['/sign-in', '/register'])('Escape while the next page loads leaves no one at %s: the move is made again', async (path) => {
+    const { fake, fresh } = world();
+    fake.signInAs(fresh);
+    const go = await over(fake, DEMO, path);
+    const index = fake.indexPage.bind(fake);
+    let calls = 0;
+    vi.spyOn(fake, 'indexPage').mockImplementation((...a) => { calls += 1; return calls === 1 ? new Promise<never>(() => {}) : index(...a); });
+    await userEvent.click(go);
+    await waitFor(() => expect(calls).toBe(1), WAIT);
+    await settle();
+    expect(at()).toBe(path);
+    await userEvent.keyboard('{Escape}');
+    await screen.findByRole('heading', { level: 1, name: 'Index' }, WAIT);
+    expect(at()).toBe('/');
+  });
+
   test('a new account goes to the page asked for where that is on the glass', async () => {
     const { fake } = world();
     await userEvent.click(await over(fake, NEW, '/sign-in?next=%2Fsettings'));

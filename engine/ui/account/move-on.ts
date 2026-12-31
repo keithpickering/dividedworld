@@ -17,7 +17,7 @@ import { decidedFor } from '../welcome/decided.ts';
 /** Which paths are board pages: the app's word (engine code names no glass list). With none given no page is, and every move is made at once. */
 export const BoardPaths = createContext<(path: string) => boolean>(() => false);
 
-/** Moves to `next`, once for each `account` and `next` given; no account moves nowhere. */
+/** Moves to `next`, once for each `account` and `next` given, and again if that is stopped; no account moves nowhere. */
 export function useMoveOn(account: Id | null, next: string): void {
   const { api } = useKayfa();
   const isBoard = useContext(BoardPaths);
@@ -26,20 +26,21 @@ export function useMoveOn(account: Id | null, next: string): void {
   const prefetch = usePrefetch();
   const { pending } = useNavigation();
   const moving = pending !== null && !pending.silent;
-  /* The move made, so boot landing while its page loads does not make it again. */
-  const moved = useRef<string | null>(null);
+  /* The move made, so boot landing while its page loads does not make it again; `out` once its page is loading. */
+  const made = useRef<{ readonly move: string; out: boolean } | null>(null);
   useEffect(() => {
-    if (account === null) { moved.current = null; return; }
+    if (account === null) { made.current = null; return; }
     const move = `${account} ${next}`;
-    if (moved.current === move) return;
-    const go = (to: string) => { moved.current = move; navigate(to, { replace: true }); };
+    const mine = made.current?.move === move ? made.current : null;
+    /* A move that is loading stands, this one's or the player's own; one that was stopped leaves this screen shown, so the move is made again. */
+    if (moving) { if (mine) mine.out = true; return; }
+    if (mine && !mine.out) return;
+    const go = (to: string) => { made.current = { move, out: false }; navigate(to, { replace: true }); };
     /* Decided already on this page (it was shown, or was not due): boot does not know, and the welcome shows once. */
     if (decidedFor(api).has(account)) { go(next); return; }
     if (boot) { go(welcomeFirst(next, boot.preferences, isBoard)); return; }
     /* No answer could send this move elsewhere. */
     if (welcomeFirst(next, { welcomedAt: null }, isBoard) === next) { go(next); return; }
-    /* The player's own move, made while this asks, stands; stopped, this asks again. */
-    if (moving) return;
     let live = true;
     const once = (to: string) => { if (live) { live = false; clearTimeout(limit); go(to); } };
     const limit = setTimeout(() => once(next), LOAD_LIMIT_MS);
