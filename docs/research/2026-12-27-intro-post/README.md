@@ -54,6 +54,7 @@ there now, on 2026-12-31. Each word tips FanGaME into another memory: a keyboard
 automated queue, and "booth" is Abraham Lincoln's assassination.
 
 The content rating under the buttons is the owner's idea, added on 2026-12-31: a game's rating label whose MATURE is MARIO.
+FanGaME's portrait got a ribbon with his name the same day, because nothing before his part of the post says who he is.
 
 ## What the links need first
 
