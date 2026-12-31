@@ -11,7 +11,7 @@ import { useBoot } from '../boot.tsx';
 import { useKayfa } from '../context.tsx';
 import type { Id } from '../data/api.ts';
 import { welcomeFirst } from '../data/arrive.ts';
-import { useNavigate, usePrefetch } from '../router.tsx';
+import { useNavigate, useNavigation, usePrefetch } from '../router.tsx';
 import { decidedFor } from '../welcome/decided.ts';
 
 /** Which paths are board pages: the app's word (engine code names no glass list). With none given no page is, and every move is made at once. */
@@ -24,6 +24,8 @@ export function useMoveOn(account: Id | null, next: string): void {
   const boot = useBoot();
   const navigate = useNavigate();
   const prefetch = usePrefetch();
+  const { pending } = useNavigation();
+  const moving = pending !== null && !pending.silent;
   /* The move made, so boot landing while its page loads does not make it again. */
   const moved = useRef<string | null>(null);
   useEffect(() => {
@@ -36,11 +38,13 @@ export function useMoveOn(account: Id | null, next: string): void {
     if (boot) { go(welcomeFirst(next, boot.preferences, isBoard)); return; }
     /* No answer could send this move elsewhere. */
     if (welcomeFirst(next, { welcomedAt: null }, isBoard) === next) { go(next); return; }
+    /* The player's own move, made while this asks, stands; stopped, this asks again. */
+    if (moving) return;
     let live = true;
     const once = (to: string) => { if (live) { live = false; clearTimeout(limit); go(to); } };
     const limit = setTimeout(() => once(next), LOAD_LIMIT_MS);
     prefetch(next, { now: true });
     api.preferences().then((p) => once(welcomeFirst(next, p, isBoard)), () => once(next));
     return () => { live = false; clearTimeout(limit); };
-  }, [api, account, next, boot, isBoard, navigate, prefetch]);
+  }, [api, account, next, boot, moving, isBoard, navigate, prefetch]);
 }

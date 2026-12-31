@@ -44,12 +44,13 @@ function late(fake: Fake, name: 'boot' | 'preferences', ms: number) {
 }
 let watching: MutationObserver | null = null;
 function stop(): void { watching?.disconnect(); watching = null; }
-/** Everything the page has had for a first heading, and whether the board's frame was ever there, from now on. */
+/** Everything the page has had for a first heading, and whether the board's frame, or the form that asks for an address, was ever there, from now on. */
 function watch() {
-  const seen = { headings: new Set<string>(), board: false };
+  const seen = { headings: new Set<string>(), board: false, form: false };
   const read = () => {
     for (const h of document.querySelectorAll('h1')) seen.headings.add(h.textContent?.trim() ?? '');
     if (document.querySelector('[data-kb-world="board"]')) seen.board = true;
+    if (document.querySelector('input[type="email"]')) seen.form = true;
   };
   stop();
   watching = new MutationObserver(read);
@@ -60,25 +61,57 @@ function watch() {
 const welcomed = () => screen.findByRole('heading', { level: 1, name: 'Welcome' }, WAIT);
 
 describe('the emailed link, in a browser signed in as another account', () => {
-  async function over(fake: Fake, address: string, path = '/register') {
+  /** `slow` runs once the page is drawn, before the link signs in: boot is asked for from then. */
+  async function over(fake: Fake, address: string, path = '/register', slow = () => {}) {
     await fake.requestCode(address, null, null, null);
     window.history.pushState(null, '', `${path}#token_hash=${TEST_LINK}`);
     render(<App api={fake} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign in with the link' }, WAIT));
+    const press = await screen.findByRole('button', { name: 'Sign in with the link' }, WAIT);
+    slow();
+    await userEvent.click(press);
     return screen.findByRole('button', { name: 'Continue' }, WAIT);
   }
 
-  test.each([['the boot is late', 400, 100], ['the preferences are late', 100, 400]])('a new account goes from Continue to the welcome, where %s', async (_, boot, preferences) => {
+  test.each([
+    ['/register', 'the boot is late', 1_500, 300], ['/register', 'the preferences are late', 700, 1_500], ['/sign-in', 'the boot is late', 1_500, 300], ['/sign-in', 'the preferences are late', 700, 1_500],
+  ])('a new account goes from Continue at %s to the welcome, where %s', async (path, _, boot, preferences) => {
     const { fake } = world();
-    const go = await over(fake, NEW);
-    late(fake, 'boot', boot);
-    late(fake, 'preferences', preferences);
+    const go = await over(fake, NEW, path, () => { late(fake, 'boot', boot); late(fake, 'preferences', preferences); });
     const seen = watch();
     await userEvent.click(go);
     await welcomed();
     await settle();
     expect(at()).toBe('/welcome');
     expect(seen.board, 'the board was drawn').toBe(false);
+    expect(seen.form, 'the form was drawn').toBe(false);
+  });
+
+  test('a move the player makes while it is asked stands, and one they stop leaves them on the way', async () => {
+    const { fake, demo } = world();
+    let answer = () => {};
+    const asked = new Promise<void>((r) => { answer = r; });
+    const preferences = fake.preferences.bind(fake);
+    const go = await over(fake, NEW, '/sign-in', () => {
+      vi.spyOn(fake, 'boot').mockImplementation(() => new Promise<never>(() => {}));
+      vi.spyOn(fake, 'preferences').mockImplementation(async () => { await asked; return preferences(); });
+    });
+    /* The player's own move, by Back to a thread whose page is slow. */
+    let page = () => {};
+    const slow = new Promise<void>((r) => { page = r; });
+    const thread = fake.threadPage.bind(fake);
+    vi.spyOn(fake, 'threadPage').mockImplementation(async (...a) => { await slow; return thread(...a); });
+    await userEvent.click(go);
+    await settle();
+    await act(async () => { window.history.pushState(null, '', `/t/${demo.thread}`); window.dispatchEvent(new PopStateEvent('popstate')); });
+    answer();
+    await settle();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Welcome' })).toBeNull();
+    expect(window.location.pathname).toBe(`/t/${demo.thread}`);
+    await userEvent.keyboard('{Escape}');
+    await welcomed();
+    page();
+    await settle();
+    expect(at()).toBe('/welcome');
   });
 
   test('a new account goes to the page asked for where that is on the glass', async () => {

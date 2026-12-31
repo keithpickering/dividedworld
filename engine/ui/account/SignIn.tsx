@@ -130,7 +130,8 @@ export function SignInScreen({ mode, onLinkLeft }: {
     navigate(toOther('/sign-in'), { replace: true });
   }, [left, session, refusal]); // eslint-disable-line react-hooks/exhaustive-deps -- the link's end and who is signed in decide it
   /* While a link is held the screen stays: the link's panel says who is signed in, and its Continue is what moves on. */
-  useMoveOn(link === null && !held ? session?.account ?? null : null, next);
+  const goingOn = link === null && !held ? session?.account ?? null : null;
+  useMoveOn(goingOn, next);
   /* The session's first answer draws the form, so the address is only there to focus once it has come. */
   const waiting = session === null;
   useEffect(() => {
@@ -140,6 +141,8 @@ export function SignInScreen({ mode, onLinkLeft }: {
 
   const title = <PageHead title={registering ? 'Register' : 'Sign in'} />;
   if (session === null) return <div className="kb-acct" aria-busy="true" />;
+  /* Signed in and on the way out: no form is drawn, as Register draws none. */
+  if (goingOn !== null) return <div className="kb-acct" aria-busy="true">{title}</div>;
   if (link === null && session.signedIn && !session.account) return <div className="kb-acct">{title}<CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
 
   const back = () => { pressedBack.current = true; toForm(); };
