@@ -84,6 +84,22 @@ describe('the code\'s step', () => {
     expect(await screen.findByRole('textbox', { name: 'Email' })).toHaveValue('');
   }, LIMIT);
 
+  test('it opens at its top after Submit, and a reload that opens at it leaves the scroll alone', async () => {
+    const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const { fake, unmount } = open();
+    await fill();
+    waited();
+    scrolled.mockClear();
+    await submit();
+    await codeField();
+    expect(scrolled.mock.calls).toEqual([[0, 0]]);
+    unmount();
+    scrolled.mockClear();
+    open('open', { fake });
+    await codeField();
+    expect(scrolled).not.toHaveBeenCalled();
+  }, LIMIT);
+
   test('a new code sends the same application again', async () => {
     const { fake } = open();
     const asked = vi.spyOn(fake, 'requestCode');

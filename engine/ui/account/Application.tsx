@@ -206,6 +206,13 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     pressedBack.current = false;
   }, [step, emailKey]);
 
+  /* Submit is at the foot of a long form, and the page keeps its scroll as the shorter code's step takes the form's place: the step opens at its top, before it is painted. */
+  const submitted = useRef(false);
+  useLayoutEffect(() => {
+    if (step === 'code' && submitted.current) window.scrollTo(0, 0);
+    submitted.current = false;
+  }, [step]);
+
   const refuse = (text: string, field: string | null) => setRefusal({ text, field });
   /* The form's own field for the one a refusal of the server's names; null where the form holds none. */
   const fieldOf = (field: string | null | undefined): string | null =>
@@ -251,6 +258,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
         return;
       }
       setSent(r.value);
+      submitted.current = true;
       setStep('code');
     } catch {
       refuse(NO_ANSWER, null);
