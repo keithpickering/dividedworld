@@ -1,16 +1,24 @@
 /**
  * The welcome page, drawn as stories against the boards `docs/research/2026-11-02-onboarding/01-welcome.html` (1440 wide) and `04-phone.html`
  * (the welcome stacked on the Phone board's layout, 390 by 844). The page is the screen itself (`WelcomeScreen`) in the glass's page shell,
- * as the route /welcome puts it (web/src/App.tsx), signed in. The letter, the persona's name, tagline and picture are the instance's own
- * (the preview builds the backend and the words from the instance); the side column and the settings rows are the engine's.
+ * as the route /welcome puts it (web/src/App.tsx), signed in. The letter and the picture it names are the instance's own (the preview builds
+ * the backend and the words from the instance); the side column and the settings rows are the engine's. The boards draw the player with no
+ * character; the two `WithCharacter` stories are the same page for one who has one.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Page } from '../glass/Page.tsx';
 import type { World } from '../story.tsx';
 import { WelcomeScreen } from './Welcome.tsx';
 
-/** A signed-in player with no character yet: who the welcome is for. */
+/** A signed-in player with no character yet. */
 const newcomer: World = (fake) => { fake.signInAs(fake.seed.account('newcomer')); };
+
+/** A signed-in player with a character: what the page shows once their first sign-in has made it. */
+const applied: World = (fake) => {
+  const me = fake.seed.account('newcomer');
+  fake.seed.character(me, 'Gloomba', 'heel');
+  fake.signInAs(me);
+};
 
 function WelcomeStory() {
   return <Page surface="settings"><WelcomeScreen /></Page>;
@@ -30,5 +38,13 @@ export const Welcome: Story = {};
 /** The same page on the Phone board's layout, at 390 by 844. */
 export const WelcomePhone: Story = {
   name: 'Welcome, phone 390 × 844',
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+/** A player with a character, on the Main board's layout. */
+export const WithCharacter: Story = { parameters: { world: applied } };
+/** The same on the Phone board's layout. */
+export const WithCharacterPhone: Story = {
+  name: 'With character, phone 390 × 844',
+  parameters: { world: applied },
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };

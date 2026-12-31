@@ -11,6 +11,7 @@ import type { Fake } from '../data/fake.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
+import { TOUR_KEYS } from './keys.ts';
 import { TipsProvider } from './Tips.tsx';
 import { LoadedThread } from '../loaded.tsx';
 
@@ -57,7 +58,7 @@ describe('the grid tip', () => {
     expect(tipDialog('grid')).toBeNull();
     expect(p).toContainElement(document.activeElement as HTMLElement);
     expect(p.closest('[inert]'), 'the picker answers again').toBeNull();
-    expect((await w.fake.preferences()).tipsSeen).toEqual(['grid']);
+    expect((await w.fake.preferences()).tipsSeen).toEqual([...TOUR_KEYS, 'grid']);
   });
 
   test('does not show the second time: not on a second open this load, nor on a later load', async () => {
@@ -124,7 +125,7 @@ describe('the ghost tip', () => {
     expect([ring.style.left, ring.style.top, ring.style.width, ring.style.height], 'the ring is on the orbs').toEqual(['394px', '294px', '132px', '52px']);
     await gotIt(tip);
     await settle();
-    expect((await fake.preferences()).tipsSeen).toEqual(['ghost']);
+    expect((await fake.preferences()).tipsSeen).toEqual([...TOUR_KEYS, 'ghost']);
   });
 
   test('does not show with no estimate on the orbs', async () => {

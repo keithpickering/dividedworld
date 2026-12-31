@@ -40,8 +40,12 @@ test('a new player headed for a board page goes to the welcome', () => {
   assert.equal(to('/sign-in', boot(0, null)), '/welcome');
   assert.equal(to('/b/general', boot(0, null)), '/welcome');
 });
-test('not with a character, a welcome seen, or a glass page', () => {
-  assert.equal(to('/sign-in', boot(1, null)), '/');
+test('a new player with a character goes to the welcome too', () => {
+  assert.equal(to('/sign-in', boot(1, null)), '/welcome');
+  assert.equal(to('/b/general', boot(1, null)), '/welcome');
+});
+test('not with a welcome seen, or a glass page', () => {
   assert.equal(to('/sign-in', boot(0, '2026-01-01T00:00:00Z')), '/');
+  assert.equal(to('/sign-in', boot(1, '2026-01-01T00:00:00Z')), '/');
   assert.equal(to('/sign-in?next=%2Fsettings', boot(0, null)), '/settings');
 });

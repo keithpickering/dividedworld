@@ -76,7 +76,7 @@ import type {
 /** The tour's tips, which `replayTour` forgets alone: the engine's one list, which the SQL's replay_tour is held to (engine/ui/tips/keys.test.ts). */
 const TOUR_TIPS: readonly string[] = TOUR_KEYS;
 
-/** When a seasoned account (`Seed.account`) saw the welcome: fixed, so nothing about it moves with a scene's clock. */
+/** When a seasoned account (`Seed.account`, `Seed.character`) saw the welcome: fixed, so nothing about it moves with a scene's clock. */
 const SEASONED_WELCOME = '2026-10-01T00:00:00.000Z';
 
 /** The code `verifyCode` accepts for any address. */
@@ -7634,6 +7634,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     character(account, name, cls, o) {
       if (!accounts.has(account)) throw new Error(`no such account ${account}`);
+      /* An account that has a character is one from before the welcome, as 0940 leaves it: the welcome seen and the tour's tips seen. */
+      const a = accounts.get(account)!;
+      a.prefs = { ...a.prefs, welcomedAt: a.prefs.welcomedAt ?? SEASONED_WELCOME, tipsSeen: [...a.prefs.tipsSeen, ...TOUR_TIPS.filter((k) => !a.prefs.tipsSeen.includes(k))] };
       return addCharacter(account, name, cls, { debuted: o?.debuted ?? true, retired: o?.retired, at: o?.at, ...(o?.pronouns === undefined ? {} : { pronouns: o.pronouns }) }).id;
     },
     /** Copies of gear the account holds (`gear_ledger`): the state a seed starts from, past the Random Events and grants that would have made it. */
