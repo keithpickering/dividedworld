@@ -35,6 +35,11 @@
  *    width) as the next is flipped; once all are turned, a swipe sends the last card off the same way and closes the reveal as Done does, and the exit flies the cards (the turned card on top and the backs under it) toward the hand link, or the window's top edge where the link is out of view.
  *  - With `hit` false (a fixed pack, the Starter Pack's six) no card is the hit: no gold back, beat, halo, sparks or tag, and the count is the pack's own length.
  *  - `from` is where the pack rises from (the sealed pack it was opened from); with none it rises from `returnFocusTo`'s element, the slot.
+ *  - Sounds (issue #3071), the glass's own cues, each asked for on the beat it belongs to: `dialog.open` as the reveal mounts and `dialog.close` as it starts to
+ *    leave (`useDialogCues`), `pane.strip` as the top tears, `card.arm` in the card's flavor as its face comes toward the reader (never before: a flavor heard
+ *    early would say what the back hides), and `menu.open`, the deepest landing the glass has, as the hit's halo and tag land. A beat an input finishes makes no
+ *    sound, so none plays late. The buttons whose press causes one of these make no click of their own. All but the tear and the close share the hand voice, so
+ *    each turn of Turn all takes over from the one before it. Under Off a press sounds at once, once: the hit's landing where it shows the hit, else the turn.
  *  - Under Off nothing moves: no wrapper, no rotation, no second piece of the pack. Each beat's end state is drawn at once.
  *
  * The modal is the glass's layer (`useModalLayer`): focus moves inside when it opens and is held there, Esc closes it, and focus goes back to where
@@ -51,6 +56,8 @@ import { withArticle } from '../copy-words.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { beat, deal, eased, landing, lift, pulse, stagger, staggerItem, tilt, toHand, turn, useFeel, type ActiveFeel, type MotionProps, type Rect } from '../glass/motion.ts';
 import { useLayer } from '../glass/layer.tsx';
+import { useDialogCues } from '../glass/useDialogCues.ts';
+import { useCue, useWarmCues } from '../glass/useCue.ts';
 import { useModalLayer } from '../modal.tsx';
 import { PackArt } from './PackArt.tsx';
 import { countWord } from './machine-words.ts';
@@ -100,6 +107,14 @@ const isPhone = () => document.documentElement.getAttribute('data-kb-layout') ==
 /** The pack's width in the middle of the screen, px: the hero size the pack grows to before it tears. */
 const HERO_W = 180;
 
+/**
+ * Has the reveal's sounds ready while `when`: a screen that can open a pack calls this, since the opening sounds as the reveal mounts and a sound whose file is
+ * still on its way by then is dropped as late.
+ */
+export function useWarmOpening(when = true): void {
+  useWarmCues(when ? ['dialog.open', 'dialog.close', 'pane.strip', 'card.arm', 'menu.open', 'btn.primary'] : []);
+}
+
 export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, handLink, hit: hasHit, riseFrom }: PackOpeningProps) {
   const { ui } = useKayfa();
   const feel = useFeel(ui.glass.motion);
@@ -113,6 +128,8 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
   const [headIn, setHeadIn] = useState(feel === null);
   const [hitDone, setHitDone] = useState(false);
   const [present, safeToRemove] = usePresence();
+  const cue = useCue();
+  useDialogCues(present);
   const { overlay, box } = useModalLayer({ onClose, returnFocusTo, smoke: 'full' });
   const lifted = useLayer({ box, kind: 'modal', overrides: ui.glass.motion });
   const instantly = useInstantTransition();
@@ -199,13 +216,35 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
   function sendOff(r: Run, f: NonNullable<ActiveFeel>, i: number, dir: -1 | 1): Promise<void> {
     return go(r, cardNode(i), { x: dir * window.innerWidth, rotate: dir * 14, opacity: 0 }, eased(f, f.exit) as Beat);
   }
+  /** What a card sounds as its face shows: its flavor, or a plain press for a face that shows none (`unknown`: its alignment is a placeholder). */
+  function soundFace(i: number) {
+    const face = cards[i]!;
+    if (face.unknown) cue('btn.primary'); else cue('card.arm', { flavor: face.alignment });
+  }
+  /** What a turn under Off sounds, whose last card is `i`: everything it shows is there at once, so it is one sound. */
+  function soundAtOnce(i: number) {
+    if (hasHit && i === count - 1) cue('menu.open'); else soundFace(i);
+  }
+  /** Turns card `i` over, sounding it on the frame its face comes toward the reader (past its edge). A turn an input has finished has no such frame. */
+  function flipOver(r: Run, f: NonNullable<ActiveFeel>, i: number, delay = 0): Promise<void> {
+    const t = split(turn(f));
+    let faced = false;
+    const onUpdate = (angle: number) => {
+      if (faced || r.cancelled || angle < 90) return;
+      faced = true;
+      soundFace(i);
+    };
+    return go(r, flipNode(i), t.target, { ...t.transition, delay: delay + Number(t.transition.delay ?? 0), onUpdate });
+  }
   /** The turn of card `i`, from the moment it stands in the spotlight: the hit pulses first; the card turns; the hit's halo, sparks and tag follow. */
   async function turnOver(r: Run, f: NonNullable<ActiveFeel>, i: number) {
     if (hasHit && i === count - 1) await go(r, cardNode(i), split(beat(f)).target, split(beat(f)).transition);
     flipped.current.add(i);
-    const t = split(turn(f));
-    await go(r, flipNode(i), t.target, t.transition);
-    if (i === count - 1) { setHitDone(true); }
+    await flipOver(r, f, i);
+    if (i === count - 1) {
+      if (hasHit) cue('menu.open');
+      setHitDone(true);
+    }
   }
   /** What a turn that is finished by an input leaves: the card turned and in the spotlight. */
   const turnedFor = (i: number) => (quiet: boolean) => {
@@ -219,7 +258,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
   function turnNext(dir: -1 | 1 = -1) {
     const i = turnedAt.current;
     if (i >= count) return;
-    if (!feel) { turnedAt.current = i + 1; setTurned(i + 1); return; }
+    if (!feel) { turnedAt.current = i + 1; setTurned(i + 1); soundAtOnce(i); return; }
     const f = feel;
     finishRun();
     const at = Math.min(count, turnedAt.current + 1) - 1;
@@ -247,7 +286,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
   function turnAll() {
     const from = turnedAt.current;
     if (from >= count) return;
-    if (!feel) { turnedAt.current = count; setTurned(count); return; }
+    if (!feel) { turnedAt.current = count; setTurned(count); soundAtOnce(count - 1); return; }
     const f = feel;
     finishRun();
     const first = turnedAt.current;
@@ -260,7 +299,6 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
       turnedFor(last)(quiet);
     });
     play(r, async () => {
-      const t = split(turn(f));
       if (isPhone()) {
         for (const i of rest) flipped.current.add(i);
       } else {
@@ -268,7 +306,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
         if (spotAt.current >= 0 && spotAt.current !== last) { putInSpot(-1); await wait(r, f.enter); }
         const d = stagger(f, rest.length);
         for (const i of rest) flipped.current.add(i);
-        await Promise.all(rest.map((i, n) => go(r, flipNode(i), t.target, { ...t.transition, delay: (d[n] ?? 0) * 3 + Number(t.transition.delay ?? 0) })));
+        await Promise.all(rest.map((i, n) => flipOver(r, f, i, (d[n] ?? 0) * 3)));
       }
       /* The hit lifts last, with its beat. */
       if (spotAt.current !== last) {
@@ -345,6 +383,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
       ]);
       /* E3: the crimped top rips away along the tear, up and to the side, and is gone for good. The cards wait inside. */
       cardNodes.forEach((c) => { if (c) animate(c, { opacity: 1 }, NOW); });
+      cue('pane.strip', { feel: f.name, side: 'right' });
       await go(r, top, { x: [0, 40, 180], y: [0, -60, -340], rotate: [0, 18, 40], opacity: [1, 1, 0] }, { ...eased(f, f.enter * 1.5), times: [0, 0.4, 1] } as Beat);
       /* E4: the backs rise out of the opening, fanning, the hit last; once clear of the pack they pass in front of it. */
       const d = stagger(f, count);
@@ -649,9 +688,9 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
         </ol>
 
         <motion.div className="kb-opening-actions" {...item(2)}>
-          <GlassButton ref={primary} kind="primary" tone="ready" className="kb-opening-gold" onClick={all ? onClose : () => turnNext()}>{all ? 'Done' : 'Turn the next card'}</GlassButton>
-          {!all && <GlassButton onClick={turnAll}>Turn all</GlassButton>}
-          <GlassButton onClick={onClose}>
+          <GlassButton ref={primary} kind="primary" tone="ready" cue={null} className="kb-opening-gold" onClick={all ? onClose : () => turnNext()}>{all ? 'Done' : 'Turn the next card'}</GlassButton>
+          {!all && <GlassButton cue={null} onClick={turnAll}>Turn all</GlassButton>}
+          <GlassButton cue={null} onClick={onClose}>
             <span className="kb-opening-key" aria-hidden="true" data-kb-key="ESC" />
             {all ? 'Back to the machine' : 'Close'}
           </GlassButton>

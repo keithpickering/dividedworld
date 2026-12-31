@@ -76,7 +76,7 @@ import { Layers } from '../glass/layer.tsx';
 import { deliveryMs, landing, pulse, toHand, useFeel, type ActiveFeel, type Rect } from '../glass/motion.ts';
 import { PackArt } from './PackArt.tsx';
 import { PackContents, PackOdds } from './PackOdds.tsx';
-import { PackOpening } from './PackOpening.tsx';
+import { PackOpening, useWarmOpening } from './PackOpening.tsx';
 import { fixedNames, oddsGroups, packCards, packLine, packSize, moveWords, priceNote, soldWhy, unsoldOnTheirOwn } from './machine-words.ts';
 import { PageTitle } from '../title.ts';
 
@@ -376,6 +376,7 @@ function Machine({ items, askable, status, picked, onPick, onAbout, onBuy, busy,
 
 export function Vending() {
   const { api, instance, settings, ui, chance } = useKayfa();
+  useWarmOpening();
   const names = useRefusalNames();
   const player = usePlayer();
   const location = useLocation();
