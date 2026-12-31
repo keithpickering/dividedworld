@@ -163,9 +163,11 @@ page gives everyone an earlier post in a thread the film never opens.
 
 The run of posts at the end is a pile-up, made up for it and not the board's record (the owner, 2026-12-28: "Variety is more
 important than accuracy for the final rapid fire shots"). `run.mjs` lists its 36 posts, each with its poster, look, words and
-cards: one kind of card on most posts in the first bar, and three to eight cards in the last. Six posts are in Cut to Pieces, and the picture cuts to each
-as it bursts. Heads Will Roll is on four, each with its own crowd of emoji. No face is seen twice in any six in a row, and the order
-keeps bright posts by bright ones, so that the cutting is not a flashing. The stage is built with that list in it, so it is
+cards: one kind of card on most posts in the first bar, and three to eight cards in the last. Three posts are in Cut to Pieces, and the picture cuts to each
+as it bursts. Between them come two glimpses of Tune It Out's static, two consoles typing under Console Slog, two flocks of
+AdFlock's windows, THIS on three posts, two presents and a Whodunnit?. Heads Will Roll is on four, each with its own crowd of
+emoji. No face is seen twice in any six in a row, and the order keeps bright posts by bright ones, so that the cutting is not a
+flashing. The stage is built with that list in it, so it is
 built again when the list changes.
 
 ## What it says about the game, checked on 2026-12-27

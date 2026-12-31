@@ -81,6 +81,8 @@ let made: Omit<Ad, 'fake' | 'show' | 'look' | 'react' | 'play' | 'warn' | 'ban'>
 let rested: Promise<void> | null = null;
 /** The run's walls, drawn once the page is up: each by a player who is signed in for it. */
 let walls: readonly { readonly play: string; readonly by: string; readonly marks: readonly Mark[] }[] = [];
+/** The run's plays that are made as a player makes them, once the page is up. */
+let hidden: readonly { readonly by: string; readonly act: string; readonly card: string }[] = [];
 let file: Ad['warn'] = () => { throw new Error('the stage is not set yet'); };
 let bar: Ad['ban'] = () => { throw new Error('the stage is not set yet'); };
 
@@ -174,9 +176,12 @@ const world: World = (fake, instance) => {
       const kinds = ['laughing', 'fire', 'x-1f480', 'heart', 'hundred-points', 'thumbs-down', 'facepalm', 'light-bulb'];
       seed.tally(opened.act, p.crowd ?? Object.fromEntries(Array.from({ length: 3 }, (_, k) => [kinds[(n * 3 + k) % 8]!, 1 + ((n + k * 5) % 7)])));
       const layers: Record<string, number> = {};
-      return p.cards.flatMap(([card, config = {}, marks], k) => {
+      return p.cards.flatMap(([card, config = {}, marks, kept], k) => {
         const by = casters[(n + k) % casters.length]!, layer = (layers[card] = (layers[card] ?? 0) + 1), id = `00000000-0000-4000-8ad0-${String(++nth).padStart(12, '0')}`;
+        /* A card that hides who posted does it as it is played, which a seeded play is not. */
+        if (card === 'whodunnit') { hidden = [...hidden, { by, act: opened.act, card }]; seed.cards(cast[by]!.account, { [card]: 1 }); return []; }
         const play = seed.card(cast[by]!.character, opened.act, card, { id, layer, config: { ...config, ...(card === 'whoops' ? { seed: 100 + nth } : {}) }, message: '', at: at + (k + 1) * HOUR });
+        if (kept) try { globalThis.localStorage?.setItem(`kb-reader:${id}`, JSON.stringify(kept)); } catch { /* the card starts afresh */ }
         return marks ? [{ play, by, marks: marks as readonly Mark[] }] : [];
       });
     });
@@ -303,6 +308,11 @@ function Staged() {
     const fake = api as Fake;
     void storyWork((async () => {
       await rested;
+      for (const { by, act, card } of hidden) {
+        fake.signInAs(made!.cast[by]!.account);
+        const played = await fake.playCard(card, made!.cast[by]!.character, act, {}, '', 'post');
+        if (!played.ok) throw new Error(`${by}'s ${card} on the run was refused: ${played.error}`);
+      }
       for (const { play, by, marks } of walls) {
         fake.signInAs(made!.cast[by]!.account);
         const drawn = await fake.draw(play, made!.cast[by]!.character, drawnOn(marks));

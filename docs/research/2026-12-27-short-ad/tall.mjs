@@ -9,7 +9,7 @@ import { glide } from '../../../tools/hype/pointer.mjs';
 import { wallOf } from '../../../tools/deck/segments/22-graffiti.mjs';
 import {
   BAR, BEAT, BUY, FLOOD, GONE, HIT, LANDING, SLOT, TURN, Q, along, button, foiled, grown, play, post, pressAt, runOf, said, thrown, warned,
-  SHOTS,
+  SHOTS, onScreen,
 } from './shots.mjs';
 
 /** The window: a phone 360 px wide, drawn at three times its size, and a wider one for the shots that need the room. */
@@ -67,11 +67,13 @@ const chair = (n) => ({
   },
 });
 /** The run of posts: a post's head over its words, or a face alone. */
-const storm = (name) => runOf(name, async ({ cam, box }, seq, { near }) => {
+const storm = (name) => runOf(name, async ({ box }, seq, p) => {
+  const { near } = p;
+  if (near === 'screen') { return onScreen({ box }, seq, p, PHONE.width, PHONE.height, 1.5); }
   const who = await box(face(seq));
   if (near === 'face') return { x: who.x + 26, y: who.y + 40, zoom: 3 };
   const all = await box(post(seq));
-  return { x: all.left - 4 + PHONE.width / 2.5, y: all.top + 252, zoom: 1.14 };
+  return { x: all.left - 4 + PHONE.width / 2.5, y: Math.max(all.top + 252, PHONE.height / 2 / 1.14), zoom: 1.14 };
 });
 
 const END = `

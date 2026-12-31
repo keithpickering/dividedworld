@@ -9,7 +9,7 @@ import { glide } from '../../../tools/hype/pointer.mjs';
 import { wallOf } from '../../../tools/deck/segments/22-graffiti.mjs';
 import { thrownObject } from '../../../tools/deck/thrown.mjs';
 import { CARDS } from './cards.mjs';
-import { RUN } from './run.mjs';
+import { ORDER, RUN } from './run.mjs';
 
 export const BAR = 1.5, BEAT = 0.375;
 export const post = (seq) => `document.getElementById('post-${seq}')`;
@@ -48,8 +48,17 @@ const line = (at, length, open, seq, { near = 0.74, ease = 'late' } = {}) => ({
  * The board at a run (run.mjs): a bar of the song cut into `count` posts, each on another of the board's looks, faces and words by turns, under more and more cards. The picture starts to shake a third of
  * the way through the four bars and is quaking by the last.
  */
+/** The screen a card has put over a post: the middle of a set, or a console from its first line, no more than `most` times its size. */
+export async function onScreen({ box }, seq, p, wide, high, most) {
+  const set = has(p, 'tune-it-out') ? await box(`${post(seq)}.querySelector('.dw-tune-screen')`) : null;
+  if (set) return { x: set.x, y: set.y, zoom: Math.max(high / set.h, Math.min(most, wide / set.w)) };
+  const term = await box(`${post(seq)}.querySelector('.dw-slog-term')`);
+  return { x: term.left - 44 + wide / 2 / most, y: term.top - 40 + high / 2 / most, zoom: most };
+}
 /** A post of the run in a wide picture, as near as it asks. */
-const wideOf = async ({ cam, box }, seq, { near }) => {
+const wideOf = async ({ cam, box }, seq, p) => {
+  const { near } = p;
+  if (near === 'screen') { return onScreen({ box }, seq, p, 1440, 810, 2.3); }
   const face = await box(`${post(seq)}.querySelector('.kb-postbit-avatar')`);
   if (near === 'face') return { x: face.x + 90, y: face.y, zoom: 4.4 };
   const all = await box(post(seq));
@@ -60,10 +69,17 @@ const wideOf = async ({ cam, box }, seq, { near }) => {
 };
 /** How many frames after a post is opened its first, second and third steel chairs hit it. */
 const HITS = [84, 109, 134];
-const inPieces = ({ cards }) => cards.some(([card]) => card === 'cut-to-pieces');
+const has = ({ cards }, key) => cards.some(([card]) => card === key);
+const inPieces = (p) => has(p, 'cut-to-pieces');
+/** The pop-ups that are never on film (tools/deck/segments/15-adflock.mjs says why): a load that deals one is dealt again. */
+const NO_ADS = ['AuraGen_v1.3_cracked.exe', 'PUNCH THE MOD BOT & WIN!!!', 'Catch the Duck!', 'Your AI companion', 'aura.pyramid'];
+/** What a reader is doing to a post as the picture is on it, at each frame: turning the set's dial, or typing. */
+const pressing = (find, key) => `${find}?.dispatchEvent(new KeyboardEvent('keydown', { key: ${Q(key)}, bubbles: true, cancelable: true }))`;
+const busy = (p) => (has(p, 'tune-it-out') ? pressing(`${post(1)}.querySelector('.dw-tune [role=slider][aria-label="Fine tuning"]')`, 'PageUp')
+  : has(p, 'console-slog') ? pressing(`${post(1)}.querySelector('.dw-slog-bar')`, 'k') : null);
 let ran = 0;
 const storm = (at, count) => {
-  const posts = RUN.slice(ran, ran + count).map((p, n) => ({ ...p, view: `run:${ran + n}` }));
+  const posts = ORDER.slice(ran, ran + count).map((n) => ({ ...RUN[n], view: `run:${n}` }));
   ran += count;
   return {
     /* It opens on a later post, so that the first is cut to like the rest: one that is in no pieces, since a puzzle is seen cut only the first time it is opened. */
@@ -77,7 +93,7 @@ async function running(page, { at, posts }, frame, top, quake = 1) {
   const { cam, scrollTo, roll, tick, wait } = page, count = posts.length;
   await cam.move(1439, 809);
   const each = BAR / count;
-  let from = null, n = -1;
+  let from = null, n = -1, since = 0;
   await roll((t) => {
     const song = at + t, u = (t - n * each) / each, force = Math.max(0, (song - 80) / 4) ** 1.6 * 15 * quake;
     const shake = (a, b) => force * (Math.sin(song * a) + 0.6 * Math.sin(song * b + 1.3));
@@ -85,20 +101,33 @@ async function running(page, { at, posts }, frame, top, quake = 1) {
     return { x: from.x + shake(97, 151) / zoom, y: from.y + shake(113, 173) / zoom, zoom };
   }, async (t) => {
     const now = Math.min(count - 1, Math.floor((t + 1e-6) / each));
-    if (now === n) return;
-    n = now;
+    if (now === n) {
+      if (busy(posts[n]) && ++since % 2 === 0) await cam.evaluate(busy(posts[n]));
+      return;
+    }
+    n = now; since = 0;
     const { view, look, mode, cards, by } = posts[n], chairs = cards.filter(([card]) => card === 'steel-chair').length;
     await cam.evaluate(`(async () => { const page = window.__adStage; await page.look(${Q(look)}${mode ? `, ${Q(mode)}` : ''}); page.show(${Q(view)}); window.__shown = performance.now(); })()`);
-    await tick(4);
-    await wait(`${post(1)}?.querySelector('.kb-bb') != null`, `the post of ${view}`); await tick(10);
+    const drawn = async () => { await tick(4); await wait(`${post(1)}?.querySelector('.kb-bb, .dw-slog-bar') != null`, `the post of ${view}`); await tick(10); };
+    await drawn();
     /* The page was built with a run of its own: one built before the run last changed has other posts here. */
-    if (!await cam.evaluate(`${post(1)}.textContent.includes(${Q(by)})`)) throw new Error(`${view} is not ${by}'s post: build the stage again (build.mjs)`);
+    if (!has(posts[n], 'whodunnit') && !await cam.evaluate(`${post(1)}.textContent.includes(${Q(by)})`)) throw new Error(`${view} is not ${by}'s post: build the stage again (build.mjs)`);
     await scrollTo(1, top);
     /* The last chair hits as the picture cuts to the post. */
-    const since = Math.round(await cam.evaluate('(performance.now() - window.__shown) * 0.06'));
-    await tick(Math.max(0, (chairs > 0 ? HITS[chairs - 1] - 2 : 54) - since));
+    const gone = Math.round(await cam.evaluate('(performance.now() - window.__shown) * 0.06'));
+    await tick(Math.max(0, (chairs > 0 ? HITS[chairs - 1] - 2 : 54) - gone));
     /* A post in pieces is cut to as they burst apart. */
     if (inPieces(posts[n])) await wait(`${post(1)}.querySelector('.dw-cut')?.dataset.phase === 'burst'`, `the pieces of ${view}`);
+    /* A flock is cut to as its windows still arrive. It comes once the whole of the post's words stand clear of the HUD, so on a phone the page is run up to them. */
+    if (has(posts[n], 'adflock')) for (let deal = 0; ; deal++) {
+      await scrollTo(1, top - Math.max(0, await cam.evaluate(`${post(1)}.querySelector('[data-kb-content-area]').getBoundingClientRect().bottom - innerHeight + 130`)));
+      await wait(`${post(1)}.querySelectorAll('.dw-ad').length > 0`, `the ads of ${view}`); await tick(70);
+      if (await cam.evaluate(`![...document.querySelectorAll('.dw-ad-title')].some((e) => ${JSON.stringify(NO_ADS)}.includes(e.textContent))`)) break;
+      if (deal > 12) throw new Error(`${view} deals an ad that is never filmed, every time`);
+      /* A new hand is dealt to a page that opens anew: to another post and back. */
+      await cam.evaluate(`window.__adStage.show(${Q(posts[n - 1].view)})`); await drawn();
+      await cam.evaluate(`window.__adStage.show(${Q(view)})`); await drawn(); await scrollTo(1, top);
+    }
     from = await frame(page, 1, posts[n], n);
   });
 }
