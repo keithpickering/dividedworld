@@ -268,6 +268,23 @@ describe('who gets Register\'s own screen', () => {
     expect(field).toBeInTheDocument();
   }, LIMIT);
 
+  test('a code that opened no account, then an invite that does: no empty form on the way out', async () => {
+    const fake = buildWorld({ registrationMode: 'invite' });
+    const host = fake.seed.account('host', { email: 'host@example.test' });
+    fake.signInAs(host);
+    const made = await fake.createInvite();
+    if (!made.ok) throw new Error(made.error);
+    await fake.signOut();
+    open('invite', { fake, path: '/register?next=%2Fguide' });
+    await waitFor(() => expect(application()).not.toBeNull());
+    await fake.requestCode('new@example.test', null, null);
+    await act(async () => { await fake.verifyCode('new@example.test', TEST_CODE); });
+    await screen.findByRole('button', { name: 'Open the account' });
+    await act(async () => { const r = await fake.openAccount(made.value.code); expect(r).toMatchObject({ ok: true }); });
+    await waitFor(() => expect(window.location.pathname).toBe('/guide'));
+    expect(application()).toBeNull();
+  });
+
   test('a signed-in account goes on to `next`, and no form is drawn', async () => {
     const fake = buildWorld({ registrationMode: 'open' });
     fake.seed.account('known', { email: 'known@example.test' });

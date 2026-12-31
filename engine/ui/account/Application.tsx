@@ -63,7 +63,10 @@ export function Application() {
   useEffect(() => { if (open) navigate(next, { replace: true }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- once: the address moved to carries no `next`
   if (session === null || (open && !drawn.current)) return <div className="kb-acct" aria-busy="true" />;
   /* A sign-in with no account to open, and an emailed link, are Register's own business. */
-  if (linked || (session.signedIn && !open)) return <SignInScreen mode="register" />;
+  if (linked || (session.signedIn && !open)) {
+    drawn.current = false;
+    return <SignInScreen mode="register" />;
+  }
   drawn.current = true;
   return <ApplicationSheet form={ui.application} />;
 }
