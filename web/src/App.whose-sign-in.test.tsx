@@ -34,6 +34,8 @@ async function world(kind: Kind, asked: string): Promise<Fake> {
   if (kind !== 'no account') {
     const id = fake.seed.account('linked', { email: LINKED, seasoned: true });
     if (kind === 'not agreed') fake.seed.unaccepted(id);
+  } else {
+    fake.seed.login(LINKED);
   }
   await fake.requestCode(LINKED, null, null);
   noteAsked(localStorage, asked, fake.now());

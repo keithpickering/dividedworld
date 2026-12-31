@@ -85,8 +85,9 @@ export const TEST_CODE = '123456';
 /** The link hash `verifyLink` accepts, for the address of the last code asked for: the shape the server takes (16 to 256 of A-Z, a-z, 0-9, `_` and `-`). */
 export const TEST_LINK = 'test-link-hash-0123456789_ABCDEF';
 
-const CODE_MESSAGE = 'If this address can sign in here, a code and a link to sign in are on their way to it. A new login needs an invite where this instance asks for one. If nothing comes in a few minutes, ask again.';
-const CODE_MESSAGE_OPEN = 'If this address can sign in here, a code and a link to sign in are on their way to it. If nothing comes in a few minutes, ask again.';
+/** The account function's two answers (core.ts): to an application, and to Sign in, which makes no login. The same for every address. */
+const RECEIVED = 'Your application has been received. A code is on its way to the address you gave. Enter it here to open your account.';
+const SIGN_IN = 'If this address has an account, a code is on its way. If not, the email says how to apply.';
 const ALREADY_PUBLIC = 'that character\'s class is already public; after a Turn, the new class can be revealed';
 const SYSTEM_BOARD = 'only the staff post here; spin a thread from what they said';
 const MINUTE = 60_000;
@@ -107,6 +108,8 @@ export interface Seed {
    * move with the clock) and every onboarding tip seen, so no spotlight or tour waits on the board. Tips stay 'on'.
    */
   account(name: string, options?: { email?: string; admin?: boolean; joinedAt?: number; seasoned?: boolean }): Id;
+  /** A login with no account behind it: what an application leaves once it lapses or its invite is spent. Its code signs in. */
+  login(address: string): void;
   admin(account: Id, on?: boolean): void;
   /** Bars an account (`until` in epoch ms, null for a ban) or, with no `until`, lifts the bar; the account's session then carries it. */
   bar(account: Id, until?: number | null): void;
@@ -733,7 +736,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const postKinds = new Map<string, { readonly post: Id; readonly key: string; readonly emoji: string; readonly quadrant: Quadrant; readonly play: Id }>();
   const postKindKey = (post: Id, key: string) => `${post} ${key}`;
   const invites: InviteRec[] = [];
-  const pendingInvite = new Map<string, string | null>();
+  /** The logins Auth holds beside the seeded accounts' own, each with the invite it was made with (Auth keeps the first request's), by address. Only an application, or the seed, makes one. */
+  const logins = new Map<string, string | null>();
   /** `applications` (0930), by address. `account` is set where the account opened and its character was refused. */
   const applications = new Map<string, { name: string; class: string; pronouns: PronounSet; invite: string | null; conduct: number | null; expiresAt: number; account: Id | null }>();
   /** The address the last code was asked for, which `TEST_LINK` signs in. */
@@ -4772,8 +4776,6 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /** The account function's checks of a form, in its order; then the row, held over a waiting one (`save_application`). */
   function saveApplication(address: string, invite: string | null, conduct: number | null, form: { readonly name: string; readonly class: string; readonly pronouns: PronounSet }): Refusal | null {
-    if (settings.registrationMode === 'closed') return refuse('registration is closed, so no applications are taken', 'registration');
-    if (settings.registrationMode === 'invite' && !liveInvite(invite)) return refuse('that invite opens nothing', 'invite');
     /* createCharacter's own parse of the name, asked with a class that holds so that only the name can fail. */
     const parsed = decide({ action: 'createCharacter', name: form.name, class: instance.classes[0]!.key }, instance);
     if (!parsed.ok) return refuse(parsed.why, parsed.field);
@@ -4783,6 +4785,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const problems = pronounProblems(lowered);
     if (problems.length) return refuse(problems.join('; '), 'pronouns');
     if ([...characters.values()].some((c) => sameName(c.name, name))) return refuse('that name is taken', 'name');
+    if (settings.registrationMode === 'closed') return refuse('registration is closed, so no applications are taken', 'registration');
+    if (settings.registrationMode === 'invite' && !liveInvite(invite)) return refuse('that invite opens nothing', 'invite');
     for (const [held, row] of applications) if (row.expiresAt <= now()) applications.delete(held);
     if ((applications.get(address)?.account ?? null) === null) {
       applications.set(address, { name, class: form.class, pronouns: normalizePronouns(form.pronouns), invite, conduct, expiresAt: now() + 7 * 86_400_000, account: null });
@@ -5469,7 +5473,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const held = known ? bars.get(known) : undefined;
     if (known && held && (held.until === null || held.until > now())) return ok({ account: false, barred: { until: held.until === null ? null : iso(held.until) } });
     if (known) { dropWaiting(address); setSession({ email: address, account: known }); return ok({ account: true }); }
-    const opened = openFor(address, pendingInvite.get(address) ?? null);
+    const opened = openFor(address, logins.get(address) ?? null);
     if ('account' in opened) return ok({ account: true });
     setSession({ email: address, account: null });
     return ok({ account: false, why: `${opened.why}; ${opened.way}` });
@@ -5610,28 +5614,23 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const refusal = saveApplication(address, invite, conduct ?? null, application);
         if (refusal) return refusal;
       }
-      pendingInvite.set(address, invite);
+      if (application && !byEmail.has(address) && !logins.has(address)) logins.set(address, invite);
       lastAsked = address;
       lastNextAsked = next;
       if (door !== undefined) lastDoorAsked = door;
-      if (application) return ok({ message: 'Your application has been received. A code is on its way to the address you gave. Enter it here to open your account.' });
-      // Said of the invite alone, never of the address: an answer that differs would say whether it has an account.
-      const valid = liveInvite(invite);
-      if (settings.registrationMode === 'open') return ok({ message: CODE_MESSAGE_OPEN });
-      if (invite === null || valid) return ok({ message: CODE_MESSAGE });
-      return ok({
-        message: CODE_MESSAGE,
-        invite: settings.registrationMode === 'closed' ? 'registration is closed, so no new login is made' : 'that invite opens nothing, so no new login is made with it',
-      });
+      // Said of nothing but what was sent: an answer that differs would say whether the address has an account.
+      return ok({ message: application ? RECEIVED : SIGN_IN });
     },
     verifyCode(email, code) {
       const digits = code.replace(/\s/g, '');
       if (!/^\d{6,10}$/.test(digits)) return refuse('is the digits from the email', 'code');
-      if (digits !== TEST_CODE) return refuse('that code does not match, or it has expired: ask for a new one', 'code');
-      return signInVerified(email.trim().toLowerCase());
+      const address = email.trim().toLowerCase();
+      /* An address with no login was sent no code: any is wrong for it, in the words a wrong one is. */
+      if (digits !== TEST_CODE || !(byEmail.has(address) || logins.has(address))) return refuse('that code does not match, or it has expired: ask for a new one', 'code');
+      return signInVerified(address);
     },
     verifyLink(tokenHash) {
-      if (tokenHash !== TEST_LINK || lastAsked === null) return refuse('that link does not work, or it has expired: ask for a new code', 'link');
+      if (tokenHash !== TEST_LINK || lastAsked === null || !(byEmail.has(lastAsked) || logins.has(lastAsked))) return refuse('that link does not work, or it has expired: ask for a new code', 'link');
       return signInVerified(lastAsked);
     },
     openAccount(invite) {
@@ -7607,6 +7606,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (o?.seasoned === true) a.prefs = { ...a.prefs, welcomedAt: SEASONED_WELCOME, tipsSeen: [...TIP_KEYS] };
       return a.id;
     },
+    login(address) { logins.set(address.toLowerCase(), null); },
     admin(account, on = true) { accounts.get(account)!.admin = on; },
     bar(account, until) { if (until === undefined) bars.delete(account); else bars.set(account, { until }); },
     unaccepted(account) { unaccepted.add(account); },

@@ -6,10 +6,7 @@ import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { useTakenName } from './takenName.ts';
 
-const where = vi.hoisted(() => ({ value: 'dev' as 'dev' | 'deployed' }));
-vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
-
-beforeEach(() => { localStorage.clear(); where.value = 'dev'; });
+beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 100)));
@@ -116,14 +113,4 @@ test('the last account\'s answer is not shown while the next one\'s is read, and
   await act(async () => { land(form); });
   await act(async () => { fail(new Error('down')); });
   expect(shown()).toBe('Gloomba');
-});
-
-test('dark, it asks nothing', async () => {
-  where.value = 'deployed';
-  const { fake } = await taken();
-  const read = vi.spyOn(fake, 'myApplication');
-  renderIn(fake, <Probe />);
-  await settle();
-  expect(read).not.toHaveBeenCalled();
-  expect(shown()).toBe('none');
 });

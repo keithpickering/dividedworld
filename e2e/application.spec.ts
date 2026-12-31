@@ -56,3 +56,21 @@ for (const [label, viewport, size] of [
     await expect(dialog).toHaveCount(0);
   });
 }
+
+/* The form is long and Submit is at its foot, so the shorter code's step would open where the form was left: part way down, its title under the bar. */
+test('on a phone, the code\'s step opens at its top, with the keyboard in the code', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/?fixture=boards&story=boards-00-application--form');
+  await page.getByRole('textbox', { name: /Email/u }).fill('fighter@example.test');
+  await page.getByRole('textbox', { name: /Character Name/u }).fill('Gloomba');
+  const questions = page.getByRole('radiogroup');
+  for (let i = 0; i < await questions.count(); i += 1) await questions.nth(i).getByRole('radio').nth(1).check();
+  await page.getByRole('dialog', { name: 'Your placement' }).getByRole('button', { name: /^Keep /u }).click();
+  for (const box of [/I hereby certify/u, /18 or older/u, /code of conduct/u]) await page.getByRole('checkbox', { name: box }).check();
+  await page.getByRole('button', { name: 'Submit application' }).click();
+  await expect(page.getByLabel('Code from the email')).toBeFocused({ timeout: 10_000 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page.getByRole('heading', { name: 'Register' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('Your application has been received.')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel('Code from the email')).toBeInViewport({ ratio: 1 });
+});

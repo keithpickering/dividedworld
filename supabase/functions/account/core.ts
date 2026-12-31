@@ -15,23 +15,22 @@
  * key directly: whether those can tell an address apart (its /otp asked to make no login, its
  * password sign-in's timing) is the owner's to measure on a test project, on #3.
  *
- * A code asked for with an invite may make a login; the invite is checked before the answer,
- * since whether a code opens anything is a fact about the code, not the address, and goes with
- * the login as its metadata. It is spent only when the login opens its account, at its first
- * sign-in (supabase/migrations/0009_registration.sql). Where that fails (the invite was spent
- * meanwhile), the sign-in still succeeds and says the way out: another invite, opened with the
- * act function's openAccount action (engine/rules/actions.ts). The email's link does not go to Auth: it opens the
- * instance's own page with the token's hash in the fragment, and that page calls verifyLink, which checks the hash
- * with Auth and then opens the account exactly as a code does, with the same answers held to the same floor.
+ * A code is asked for in one of two ways, and only an application (the Register form's `application`) may make a
+ * login. Its invite, where one is needed, is checked before the answer, since whether a code opens anything is a fact
+ * about the code, not the address, and goes with the login as its metadata. It is spent only when the login opens its
+ * account, at its first sign-in (supabase/migrations/0009_registration.sql). Where that fails (the invite was spent
+ * meanwhile), the sign-in still succeeds and says the way out: another invite, opened with the act function's
+ * openAccount action (engine/rules/actions.ts). Sign in, a request with no application, never makes a login: an address
+ * with no account is told by email how to apply (docs/plans/2026-12-30-short-application-design.md, section 3).
+ * The email's link does not go to Auth: it opens the instance's own page with the token's hash in the fragment, and that
+ * page calls verifyLink, which checks the hash with Auth and then opens the account exactly as a code does, with the same
+ * answers held to the same floor.
  *
  * The page the link opens, and the `next` it carries back to the thread the player came from, are built
  * from the caller's `next` and the invite alone, never the address: `next` is kept only where the one rule
  * for it (engine/rules/next.ts) passes it for the instance's own site, and one that fails, or is the index,
  * is dropped without a word, so the answer, its status and its floor are the same for every address and
  * every `next`. It is never logged.
- *
- * With `applies` (docs/plans/2026-12-30-short-application-design.md), only an application may make a login: see `apply`
- * and `signIn` below for what differs from the steps here.
  *
  * The door (docs/plans/2026-12-18-one-account-design.md, sections 3, 8 and 9; plan Task 5). Asking for a code goes through
  * these steps in this order, each before the answer, and every answer, the refusals included, still waits for the floor:
@@ -41,16 +40,20 @@
  *      the throwaway check, so a bot is not told which of its addresses are refused.
  *   3. A throwaway address (400, when the instance refuses them): before anything is counted, so a refusal costs no one a
  *      try, and the same words for every such address.
- *   4. The count, `register_attempt(ip_key, address)`: the IP only as an HMAC (`ip:` and hex), never raw, and the address as
+ *   4. An application only: the character it asks for (400), and whether its name is open (`name_open`). Before the count,
+ *      so choosing between taken names does not use up an hour's asks; a character's name is public.
+ *   5. The count, `register_attempt(ip_key, address)`: the IP only as an HMAC (`ip:` and hex), never raw, and the address as
  *      given. The address is counted only for one IP (#2275): with no IP key nothing is counted and the edge logs the miss,
  *      naming neither. Before the invite and the time on the page, so every ask that gets this far is counted whatever else is
  *      wrong with it; false is 429. A 429 is the same for every address.
- *   5. The invite, as before, deciding whether a login may be made.
- *   6. The time on the page (`shownFor`), judged only where a login may be made: too little is the ordinary 202 with no
- *      `later`, so a script that submits at once is answered like anyone and sends nothing.
+ *   6. An application only: the invite (400 where it opens nothing, or registration is closed), then the time on the page
+ *      (`shownFor`): too little is the ordinary 202 with nothing saved and no `later`, so a script that submits at once is
+ *      answered like anyone and sends nothing. Otherwise `save_application` holds the application.
  *   7. The answer. Its `later` asks `door_check(address)`: a 'variant' (the address differs from an account's only by
- *      dots, capitals or a +tag) gets the variant email and no code, anything else asks Auth as before. That check runs
- *      after the answer, so what the database knows about the address never reaches the answer or its timing.
+ *      dots, capitals or a +tag) gets the variant email and no code. Otherwise an application asks Auth for a code that may
+ *      make a login; Sign in sends the no-account email for 'none', and asks Auth for a code that makes none for anything
+ *      else. That check runs after the answer, so what the database knows about the address never reaches the answer or
+ *      its timing.
  * A sign-in that has a session notes the network it came from (`note_network(login, key)`, the same key the count used),
  * whether or not its account opened; that is best effort, so its failure is logged and the sign-in answers as it would.
  */
@@ -96,14 +99,10 @@ export interface AccountAnswer {
   readonly later?: () => Promise<void>;
 }
 
-const SENT_CODE = 'If this address can sign in here, a code and a link to sign in are on their way to it. A new login needs an invite where this instance asks for one. If nothing comes in a few minutes, ask again.';
-/** The same while anyone may register: nobody needs an invite then. */
-const SENT_CODE_OPEN = 'If this address can sign in here, a code and a link to sign in are on their way to it. If nothing comes in a few minutes, ask again.';
-/** The two answers where applications are taken: to a form, and to Sign in, which never makes a login. */
+/** The two answers to a code request: to an application, and to Sign in, which never makes a login. */
 const RECEIVED = 'Your application has been received. A code is on its way to the address you gave. Enter it here to open your account.';
 const SIGN_IN = 'If this address has an account, a code is on its way. If not, the email says how to apply.';
 const NOT_AN_APPLICATION = 'is not an application';
-const NOT_TAKING = 'applications are not taken here';
 const NAME_TAKEN = 'that name is taken';
 const APPLICATIONS_CLOSED = 'registration is closed, so no applications are taken';
 const BAD_INVITE = 'that invite opens nothing';
@@ -149,7 +148,7 @@ async function opened(deps: { player: (token: string) => Db }, session: Session)
   }
 }
 
-/** The page the email's link opens: sign-in, or register where a login may be made, with `next` kept where it is a path on the site. */
+/** The page the email's link opens: sign-in, or register for an application, with `next` kept where it is a path on the site. */
 function redirect(site: string, create: boolean, next: unknown): string {
   const url = new URL(create ? '/register' : '/sign-in', site);
   const kept = sameSitePath(next, url.origin);
@@ -200,7 +199,7 @@ async function inviteOf(deps: Deps, r: Fields) {
   const given = r.invite !== undefined && r.invite !== null && r.invite !== '';
   const asked = typeof r.invite === 'string' && r.invite.trim().length > 0 && r.invite.length <= 64 ? r.invite.trim() : null;
   const opens = await deps.service.rpc<'opens' | 'closed' | 'nothing'>('invite_open', { code: given && asked === null ? '' : asked });
-  return { given, asked, opens };
+  return { asked, opens };
 }
 
 /**
@@ -229,28 +228,6 @@ async function mailed(which: string, address: string, send: ((address: string) =
   }
 }
 
-/** A code asked for where no application is taken: the steps at the head of this file. */
-async function askForCode(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
-  // The words go by the instance's registration mode alone, never the address or what is sent; with the mode unread, those true in any mode.
-  const message = deps.mode === 'open' ? SENT_CODE_OPEN : SENT_CODE;
-  const stop = stopped(deps, r, address, message) ?? await overLimit(deps, address);
-  if (stop) return stop;
-  // An invite that opens may make a login; one that does not makes none, but the code is still sent, so a returning player
-  // whose form kept an old invite signs in, and the answer says what became of the invite, alike for every address.
-  const { given, asked, opens } = await inviteOf(deps, r);
-  const create = opens === 'opens';
-  const invite = create ? asked : null;
-  const note = !given || create ? {} : { invite: opens === 'closed' ? 'registration is closed, so no new login is made' : 'that invite opens nothing, so no new login is made with it' };
-  const conduct = agreedConduct(r);
-  const ordinary = { status: 202, body: { message, ...note } };
-  // Too quick for a person: the ordinary answer, and nothing is sent.
-  if (create && tooQuick(deps, r)) return ordinary;
-  return {
-    ...ordinary,
-    later: afterDoorCheck(deps, address, () => deps.auth.requestCode(address, { create, invite, redirect: redirect(deps.site, create, r.next), ...(conduct === undefined ? {} : { conduct }) })),
-  };
-}
-
 /** What a form says of the character it asks for; throws Refused. */
 function applicant(deps: Deps, application: unknown) {
   if (typeof application !== 'object' || application === null || Array.isArray(application)) throw new Refused('application', NOT_AN_APPLICATION);
@@ -258,11 +235,7 @@ function applicant(deps: Deps, application: unknown) {
   return { name: characterName(a.name), class: characterClass(a.class, deps.classes ?? []), pronouns: characterPronouns(a.pronouns) };
 }
 
-/**
- * An application: held by `save_application` before the answer, and the one thing that may make a login. The form and the
- * name are judged before the count, so choosing between taken names does not use up an hour's asks; a character's name is
- * public. Every call before the answer is the same for every address.
- */
+/** An application: held by `save_application` before the answer, and the one thing that may make a login. Every call before the answer is the same for every address. */
 async function apply(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
   const stop = stopped(deps, r, address, RECEIVED);
   if (stop) return stop;
@@ -289,7 +262,7 @@ async function apply(deps: Deps, r: Fields, address: string): Promise<AccountAns
   };
 }
 
-/** Sign in where applications are taken: it makes no login, and an address with no account is told by email how to apply. */
+/** Sign in: it makes no login, and an address with no account is told by email how to apply. */
 async function signIn(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
   const stop = stopped(deps, r, address, SIGN_IN) ?? await overLimit(deps, address);
   if (stop) return stop;
@@ -309,7 +282,6 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
     case 'requestCode': {
       const address = email(r);
       if (typeof address !== 'string') return address;
-      if (!deps.applies) return r.application === undefined ? askForCode(deps, r, address) : refused('application', NOT_TAKING);
       return r.application === undefined ? signIn(deps, r, address) : apply(deps, r, address);
     }
     case 'verifyCode': {
@@ -352,7 +324,7 @@ const RATE_LIMITED = 'too many requests from here or for this address; try again
 export interface DoorDeps {
   /** Where absent, DEFAULT_DOOR. */
   readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
-  /** The registration mode in force; absent where the settings could not be read. Only the answer's words go by it: whether a login may be made is invite_open's. */
+  /** The registration mode in force; absent where the settings could not be read. runAccount does not read it (whether a login may be made is invite_open's to say): noAccountSender takes it, for the words of its email. */
   readonly mode?: 'open' | 'invite' | 'closed';
   /** The trusted header's value; null or absent: none. */
   readonly ip?: string | null;
@@ -360,8 +332,6 @@ export interface DoorDeps {
   readonly secret?: string;
   /** Sends renderDoorMail('variantAddress') to the address. */
   readonly sendVariant?: (address: string) => Promise<void>;
-  /** True where an application is taken. */
-  readonly applies?: boolean;
   /** The instance's class keys. */
   readonly classes?: readonly string[];
   /** Sends noAccountMail to the address. */

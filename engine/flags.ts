@@ -49,6 +49,6 @@ export function flags<N extends string>(defs: Record<N, { plan: string }>): { na
 }
 
 export const engineFlags = flags({
-  'application-form': { plan: 'docs/plans/2026-12-30-short-application-plan.md' },
   'glass-loading': { plan: 'docs/plans/2026-12-30-glass-loading-plan.md' },
+  'landscape-phone': { plan: 'docs/plans/2026-12-30-landscape-phone-plan.md' },
 });

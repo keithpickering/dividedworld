@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LOST_ANSWER } from '../data/api.ts';
 import { TEST_CODE, TEST_LINK } from '../data/fake.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
+import { deviceStorage, noteAsked } from './asked.ts';
+import { AccountDoor } from './Application.tsx';
 import { LinkHandProvider } from './LinkHand.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { useSession } from './session.ts';
@@ -22,12 +24,6 @@ function world(mode: 'open' | 'invite' | 'closed' = 'invite') {
 }
 const open = (w: ReturnType<typeof world>, mode: 'sign-in' | 'register', path = mode === 'register' ? '/register' : '/sign-in', registrationMode?: 'open' | 'invite' | 'closed') =>
   renderIn(w.fake, <SignInScreen mode={mode} />, { path, settings: registrationMode ? { registrationMode } : undefined });
-
-/** Checks both boxes Register asks for: that the player is 18 or older, and that they agree to the code of conduct. */
-const agree = async () => {
-  await userEvent.click(await screen.findByRole('checkbox', { name: /18 or older/u }));
-  await userEvent.click(screen.getByRole('checkbox', { name: /agree to the code of conduct/u }));
-};
 
 const ask = async (email: string) => {
   await userEvent.type(await screen.findByLabelText('Email address'), email);
@@ -63,12 +59,6 @@ describe('Sign in', () => {
   test('offers a way to reach a person, to a player who cannot sign in', async () => {
     open(world(), 'sign-in');
     expect(await screen.findByRole('link', { name: 'Reach a person' })).toHaveAttribute('href', '/contact');
-    cleanup();
-    open(world(), 'register');
-    expect(await screen.findByRole('link', { name: 'Reach a person' })).toHaveAttribute('href', '/contact');
-    cleanup();
-    open(world('closed'), 'register');
-    expect(await screen.findByRole('link', { name: 'Reach a person' })).toHaveAttribute('href', '/contact');
   });
 
   test('says honestly how a new player gets in: one plain lead, and the aside says Register takes an invite', async () => {
@@ -78,14 +68,14 @@ describe('Sign in', () => {
     expect(within(aside).getByText('Registering takes an invite from someone who plays. The same email code signs you in after.')).toBeInTheDocument();
   });
 
-  test('the other ways in are an aside with its headings: New here? and Stuck? on Sign in, Already playing? and Stuck? on Register', async () => {
+  test('the other ways in are an aside with its headings: New here? and Stuck? on Sign in, Already playing? and Stuck? on Register\'s link', async () => {
     open(world(), 'sign-in');
     const aside = await screen.findByRole('complementary', { name: 'Other ways in' });
     expect(within(aside).getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['New here?', 'Stuck?']);
     expect(within(aside).getByText('No code arrived, or the link has expired. The admins can help.')).toBeInTheDocument();
     expect(within(aside).getByRole('link', { name: 'Reach a person' })).toHaveAttribute('href', '/contact');
     cleanup();
-    open(world(), 'register');
+    open(world(), 'register', `/register#token_hash=${TEST_LINK}`);
     const other = await screen.findByRole('complementary', { name: 'Other ways in' });
     expect(within(other).getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Already playing?', 'Stuck?']);
     expect(within(other).getByText('Sign in with the email you registered.')).toBeInTheDocument();
@@ -98,35 +88,11 @@ describe('Sign in', () => {
     expect(register[0]).toHaveAttribute('data-kb-kind', 'secondary');
     expect(register[0]!.closest('aside')).not.toBeNull();
     cleanup();
-    open(world(), 'register');
+    open(world(), 'register', `/register#token_hash=${TEST_LINK}`);
     const signIn = await screen.findAllByRole('link', { name: 'Sign in' });
     expect(signIn).toHaveLength(1);
     expect(signIn[0]).toHaveAttribute('data-kb-kind', 'secondary');
     expect(signIn[0]!.closest('aside')).not.toBeNull();
-  });
-
-  test('Register says its lead, the invite note under the filled invite, and the 18+ line as a regular check with nothing under it', async () => {
-    open(world(), 'register', '/register?invite=ab12cd34');
-    expect(await screen.findByText('No password. We email you a code and a link; either one makes your account.')).toBeInTheDocument();
-    expect(screen.getByText('Registration is by invite for now. Your invite link filled this in.')).toBeInTheDocument();
-    const box = screen.getByRole('checkbox', { name: 'I am 18 or older.' });
-    expect(box.closest('label')).toHaveTextContent(/^I am 18 or older\.$/u);
-    expect(box).not.toHaveAccessibleDescription();
-    expect(screen.queryByText(/legally binding/u)).toBeNull();
-  });
-
-  test('the invite note says the link filled it in only when one did; open and closed Register have none', async () => {
-    open(world(), 'register', '/register');
-    expect(await screen.findByText('Registration is by invite for now. A player gives you a link; its code is filled in for you.')).toBeInTheDocument();
-    expect(screen.queryByText(/Your invite link filled this in/u)).toBeNull();
-    cleanup();
-    open(world('open'), 'register', '/register', 'open');
-    await screen.findByLabelText('Email address');
-    expect(screen.queryByText(/Registration is by invite/u)).toBeNull();
-    cleanup();
-    open(world('closed'), 'register', '/register', 'closed');
-    await screen.findByLabelText('Email address');
-    expect(screen.queryByText(/Registration is by invite/u)).toBeNull();
   });
 
   test('a code signs a known address in, by keyboard alone', async () => {
@@ -263,42 +229,18 @@ describe('Sign in', () => {
     expect(field.getAttribute('aria-describedby')).toBe(alert.id);
   });
 
-  test('a refusal of the invite is tied to the invite field beside its help line, both ids', async () => {
-    const w = world();
-    w.fake.requestCode = async () => ({ ok: false, error: 'is too long', field: 'invite' });
-    open(w, 'register', '/register?invite=x');
-    await agree();
-    await ask('new@example.test');
-    const alert = await screen.findByRole('alert');
-    const invite = screen.getByLabelText('Invite');
-    expect(invite).toHaveAttribute('aria-invalid', 'true');
-    const ids = (invite.getAttribute('aria-describedby') ?? '').split(' ');
-    expect(ids).toContain(alert.id);
-    expect(ids).toContain('kb-invite-help');
-  });
-
-  test('registering asks for a code with the address less the spaces around it, even where the field hands the screen the spaces', async () => {
+  test('asks for a code with the address less the spaces around it, even where the field hands the screen the spaces', async () => {
     const w = world();
     const asked = vi.spyOn(w.fake, 'requestCode');
-    open(w, 'register');
-    await agree();
+    open(w, 'sign-in');
     /* An email field normally strips them itself; a browser or a paste path that does not must still not reach the backend with them. */
     const field = await screen.findByLabelText('Email address');
-    Object.defineProperty(field, 'value', { configurable: true, get: () => '  new@example.test  ' });
+    Object.defineProperty(field, 'value', { configurable: true, get: () => '  known@example.test  ' });
     fireEvent.input(field);
     await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
     await screen.findByLabelText('Code from the email');
     expect(asked).toHaveBeenCalledTimes(1);
-    expect(asked.mock.calls[0]![0]).toBe('new@example.test');
-  });
-
-  test('the missing acknowledgement is tied to its checkbox', async () => {
-    open(world(), 'register');
-    await ask('new@example.test');
-    const alert = await screen.findByRole('alert');
-    const box = screen.getByRole('checkbox', { name: /18 or older/u });
-    expect(box).toHaveAttribute('aria-invalid', 'true');
-    expect(box).toHaveAttribute('aria-describedby', alert.id);
+    expect(asked.mock.calls[0]![0]).toBe('known@example.test');
   });
 
   /* Every address the screen goes to is recorded. The test renders the screen at any path, so once it reaches the page it
@@ -362,41 +304,22 @@ describe('Sign in', () => {
   });
 });
 
-describe('Register, the same for every address', () => {
-  test('says exactly the same words for an address with an account and one without, through the code step', async () => {
-    const run = async (email: string) => {
-      const w = world();
-      const r = open(w, 'register', '/register?invite=wrong');
-      await agree();
-      await ask(email);
-      await userEvent.type(await screen.findByLabelText('Code from the email'), '000000{Enter}');
-      await screen.findByRole('alert');
-      const html = r.container.innerHTML;
-      cleanup();
-      localStorage.clear();
-      return html;
-    };
-    expect(await run('stranger@example.test')).toBe(await run('known@example.test'));
-  });
-});
-
 describe('coming back while a code is awaited', () => {
   const EMAIL = 'Email address';
   const CODE = 'Code from the email';
   /** Asks on one page, then closes it: what the browser keeps stays. */
-  const askAndLeave = async (w: ReturnType<typeof world>, mode: 'sign-in' | 'register' = 'sign-in', address = 'known@example.test') => {
-    open(w, mode);
-    if (mode === 'register') await agree();
+  const askAndLeave = async (w: ReturnType<typeof world>, address = 'known@example.test') => {
+    open(w, 'sign-in');
     await ask(address);
     await screen.findByLabelText(CODE);
     cleanup();
   };
 
-  test.each(['sign-in', 'register'] as const)('%s opens again at the code, for the address asked for, and the code signs in', async (mode) => {
+  test('opens again at the code, for the address asked for, and the code signs in', async () => {
     const w = world();
-    await askAndLeave(w, mode);
+    await askAndLeave(w);
     const verify = vi.spyOn(w.fake, 'verifyCode');
-    const view = open(w, mode);
+    const view = open(w, 'sign-in');
     const field = await screen.findByLabelText(CODE);
     expect(screen.queryByLabelText(EMAIL)).toBeNull();
     expect(view.container.innerHTML).not.toContain('known@example.test');
@@ -422,7 +345,7 @@ describe('coming back while a code is awaited', () => {
     const w = world();
     open(w, 'sign-in');
     await ask('known@example.test');
-    expect(await screen.findByText(/^If this address can sign in here, a code and a link to sign in are on their way to it\./u)).toBeInTheDocument();
+    expect(await screen.findByText('If this address has an account, a code is on its way. If not, the email says how to apply.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Use another address' }));
     expect(screen.getByLabelText(EMAIL)).toHaveValue('known@example.test');
     cleanup();
@@ -430,19 +353,21 @@ describe('coming back while a code is awaited', () => {
     expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
   });
 
-  test('past the hour, and on the other of the two pages, the form asks for an address', async () => {
+  test('past the hour, or where the code was asked for on Register, the form asks for an address', async () => {
     const w = world();
-    await askAndLeave(w);
-    open(w, 'register');
+    noteAsked(deviceStorage(), 'known@example.test', w.fake.now(), 'register');
+    open(w, 'sign-in');
     expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
     cleanup();
+    localStorage.clear();
+    await askAndLeave(w);
     const later = w.fake.now() + 60 * 60_000 + 1;
     vi.spyOn(w.fake, 'now').mockReturnValue(later);
     open(w, 'sign-in');
     expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
   });
 
-  test('a new code on Sign in is asked for at once; on Register, whose boxes are unchecked again, the form comes back for them, empty', async () => {
+  test('a new code is asked for at once', async () => {
     const w = world();
     await askAndLeave(w);
     open(w, 'sign-in');
@@ -451,33 +376,6 @@ describe('coming back while a code is awaited', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
     expect(await screen.findByText('Another code was asked for.')).toBeInTheDocument();
     expect(asked.mock.calls[0]![0]).toBe('known@example.test');
-    cleanup();
-    localStorage.clear();
-    await askAndLeave(w, 'register');
-    open(w, 'register');
-    await screen.findByLabelText(CODE);
-    asked.mockClear();
-    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to say you are 18 or older; then ask for a code.');
-    expect(screen.getByLabelText(EMAIL)).toHaveValue('');
-    expect(asked).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('checkbox', { name: /18 or older/u }));
-    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to agree to the code of conduct; then ask for a code.');
-  });
-
-  test('going on to Register from Sign in come back to shows its form, empty', async () => {
-    const w = world();
-    await askAndLeave(w);
-    /* The routes keep one screen across the two pages. */
-    const Both = () => <SignInScreen mode={useLocation().path === '/register' ? 'register' : 'sign-in'} />;
-    renderIn(w.fake, <Both />, { path: '/sign-in' });
-    await screen.findByLabelText(CODE);
-    await userEvent.click(screen.getByRole('link', { name: 'Register' }));
-    expect(await screen.findByLabelText(EMAIL)).toHaveValue('');
-    expect(screen.queryByLabelText(CODE)).toBeNull();
-    /* A page gone on to starts at its own top, not in its field. */
-    expect(screen.getByLabelText(EMAIL)).not.toHaveFocus();
   });
 
   test('Use another address, pressed while a new code is being asked for, gives that ask up', async () => {
@@ -525,20 +423,14 @@ describe('coming back while a code is awaited', () => {
     }
   });
 
-  test('once another address is asked for, it is this visit\'s own: Use another address keeps it to correct, and its code stands on going on to Register', async () => {
+  test('once another address is asked for, it is this visit\'s own: Use another address keeps it to correct', async () => {
     const w = world();
     await askAndLeave(w);
-    const Both = () => <SignInScreen mode={useLocation().path === '/register' ? 'register' : 'sign-in'} />;
-    renderIn(w.fake, <Both />, { path: '/sign-in' });
+    open(w, 'sign-in');
     await userEvent.click(await screen.findByRole('button', { name: 'Use another address' }));
     await ask('other@example.test');
     await userEvent.click(await screen.findByRole('button', { name: 'Use another address' }));
     expect(screen.getByLabelText(EMAIL)).toHaveValue('other@example.test');
-    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
-    await screen.findByLabelText(CODE);
-    await userEvent.click(screen.getByRole('link', { name: 'Register' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Register' })).toBeInTheDocument();
-    expect(screen.getByLabelText(CODE)).toBeInTheDocument();
   });
 
   test('a refused code\'s words go with the code: the form Use another address opens says nothing of it', async () => {
@@ -577,16 +469,11 @@ describe('coming back while a code is awaited', () => {
 
   test('the keyboard is put in the code field on coming back, and in the address field on going back to the form', async () => {
     const w = world();
-    await askAndLeave(w, 'register');
-    open(w, 'register');
+    await askAndLeave(w);
+    open(w, 'sign-in');
     expect(await screen.findByLabelText(CODE)).toHaveFocus();
-    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
-    expect(await screen.findByLabelText(EMAIL)).toHaveFocus();
-    cleanup();
-    open(w, 'register');
-    await screen.findByLabelText(CODE);
     await userEvent.click(screen.getByRole('button', { name: 'Use another address' }));
-    expect(screen.getByLabelText(EMAIL)).toHaveFocus();
+    expect(await screen.findByLabelText(EMAIL)).toHaveFocus();
   });
 
   test('an address whose login is barred is not come back to once its screen is left', async () => {
@@ -611,108 +498,16 @@ describe('coming back while a code is awaited', () => {
   });
 });
 
-describe('Register', () => {
-  test('asks for an invite while the instance is invite-only, prefilled from the link, and for the 18+ acknowledgement', async () => {
+describe('Sign in and registering', () => {
+  test('sends no invite and no version of the code, whatever the address bar holds', async () => {
     const w = world();
-    open(w, 'register', '/register?invite=abc123');
-    expect(await screen.findByLabelText('Invite')).toHaveValue('abc123');
-    const box = screen.getByRole('checkbox', { name: /18 or older/u });
-    expect(box).not.toBeChecked();
-    await userEvent.type(screen.getByLabelText('Email address'), 'new@example.test');
-    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/18 or older/u);
-    expect(screen.queryByLabelText('Code from the email')).toBeNull();
-    await userEvent.click(box);
-    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to agree to the code of conduct; then ask for a code.');
-    expect(screen.queryByLabelText('Code from the email')).toBeNull();
-    await userEvent.click(screen.getByRole('checkbox', { name: /agree to the code of conduct/u }));
-    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
-    expect(await screen.findByLabelText('Code from the email')).toBeInTheDocument();
-  });
-
-  test('the code of conduct is a box of its own, linked to /conduct, and its refusal is tied to it', async () => {
-    const w = world();
-    const requested = vi.spyOn(w.fake, 'requestCode');
-    open(w, 'register', '/register?invite=abc123');
-    const box = await screen.findByRole('checkbox', { name: "I've read and agree to the code of conduct." });
-    expect(box).not.toBeChecked();
-    const link = screen.getByRole('link', { name: 'code of conduct' });
-    expect(link).toHaveAttribute('href', '/conduct');
-    expect(box.closest('label')).toContainElement(link);
-    /* With the 18+ box checked and this one not, the account cannot be asked for. */
-    await userEvent.click(screen.getByRole('checkbox', { name: /18 or older/u }));
-    await ask('new@example.test');
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Check the box to agree to the code of conduct; then ask for a code.');
-    expect(box).toHaveAttribute('aria-invalid', 'true');
-    expect(box.getAttribute('aria-describedby')).toBe(alert.id);
-    expect(requested).not.toHaveBeenCalled();
-    /* With it checked, it can. */
-    await userEvent.click(box);
-    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
-    expect(await screen.findByLabelText('Code from the email')).toBeInTheDocument();
-    expect(requested).toHaveBeenCalledTimes(1);
-  });
-
-  test('registering sends the version of the code the box agreed to; signing in sends none', async () => {
-    const w = world();
-    const requested = vi.spyOn(w.fake, 'requestCode');
-    open(w, 'register', '/register?invite=abc123');
-    await agree();
-    await ask('new@example.test');
-    await screen.findByLabelText('Code from the email');
-    expect(requested).toHaveBeenCalledTimes(1);
-    expect(requested.mock.calls[0]![3]).toBeGreaterThanOrEqual(1);
-    cleanup();
-    const w2 = world();
-    const signing = vi.spyOn(w2.fake, 'requestCode');
-    open(w2, 'sign-in');
+    const asked = vi.spyOn(w.fake, 'requestCode');
+    open(w, 'sign-in', '/sign-in?invite=ab12cd34');
     await ask('someone@example.test');
     await screen.findByLabelText('Code from the email');
-    expect(signing.mock.calls[0]![3] ?? null).toBeNull();
-  });
-
-  test('Sign in asks for no agreement: the code of conduct box is Register\'s alone', async () => {
-    open(world(), 'sign-in', '/sign-in');
-    await screen.findByLabelText('Email address');
-    expect(screen.queryByRole('checkbox', { name: /code of conduct/u })).toBeNull();
-  });
-
-  test('has no invite field while registration is open', async () => {
-    open(world('open'), 'register', '/register', 'open');
-    await screen.findByLabelText('Email address');
+    expect(asked.mock.calls[0]!.slice(0, 4)).toEqual(['someone@example.test', null, null, null]);
+    expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByLabelText('Invite')).toBeNull();
-  });
-
-  test('a valid invite opens an account on the first code; the screen then leaves for the index', async () => {
-    const w = world();
-    const code = (await (async () => { w.fake.signInAs(w.known); const r = await w.fake.createInvite(); w.fake.signInAs(null); return r; })());
-    if (!code.ok) throw new Error('seed');
-    open(w, 'register', `/register?invite=${code.value.code}`);
-    await agree();
-    await ask('new@example.test');
-    await userEvent.type(await screen.findByLabelText('Code from the email'), `${TEST_CODE}{Enter}`);
-    await waitFor(async () => expect((await w.fake.session()).account).not.toBeNull());
-    expect(window.location.pathname).toBe('/');
-  });
-
-  test('an invite that opens nothing is said plainly, and the way on is another invite after the code', async () => {
-    const w = world();
-    open(w, 'register', '/register?invite=wrong');
-    await agree();
-    await ask('new@example.test');
-    expect(await screen.findByText("that invite opens nothing, so no new login is made with it")).toBeInTheDocument();
-    await userEvent.type(await screen.findByLabelText('Code from the email'), `${TEST_CODE}{Enter}`);
-    expect(await screen.findByText(/that invite opens nothing; open the account with another invite/u)).toBeInTheDocument();
-    expect(screen.getByLabelText('Invite')).toBeInTheDocument();
-  });
-
-  test('registration closed is said plainly and once, with the way on: the account opens once an admin opens registration', async () => {
-    const w = world('closed');
-    open(w, 'register', '/register', 'closed');
-    expect(await screen.findByText('No password. We email you a code and a link. Registration is closed, so your account opens once an admin opens it.')).toBeInTheDocument();
-    expect(screen.getAllByText(/Registration is closed/u)).toHaveLength(1);
   });
 
   test('New here? says how registration works in each mode: invite, open and closed', async () => {
@@ -723,22 +518,16 @@ describe('Register', () => {
     expect(await within(await screen.findByRole('complementary', { name: 'Other ways in' })).findByText('Anyone can register. The same email code signs you in after.')).toBeInTheDocument();
     cleanup();
     open(world('closed'), 'sign-in', '/sign-in', 'closed');
-    expect(await within(await screen.findByRole('complementary', { name: 'Other ways in' })).findByText('Registration is closed right now. You can still leave your email; when an admin opens registration, your next sign-in opens your account.')).toBeInTheDocument();
-  });
-
-  test('the register lead says the closed words only while registration is closed', async () => {
-    open(world('closed'), 'register', '/register', 'closed');
-    expect(await screen.findByText('No password. We email you a code and a link. Registration is closed, so your account opens once an admin opens it.')).toBeInTheDocument();
-    cleanup();
-    open(world('open'), 'register', '/register', 'open');
-    expect(await screen.findByText('No password. We email you a code and a link; either one makes your account.')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('complementary', { name: 'Other ways in' })).findByText('Registration is closed right now.')).toBeInTheDocument();
   });
 
   test('a session with no account (the emailed link landed) is offered an invite to open it', async () => {
     const w = world();
-    const made = await (async () => { w.fake.signInAs(w.known); const r = await w.fake.createInvite(); w.fake.signInAs(null); return r; })();
+    w.fake.seed.login('linked@example.test');
+    w.fake.signInAs(w.known);
+    const made = await w.fake.createInvite();
+    w.fake.signInAs(null);
     if (!made.ok) throw new Error('seed');
-    await w.fake.requestCode('linked@example.test', null, null);
     await w.fake.verifyCode('linked@example.test', TEST_CODE);
     expect((await w.fake.session()).account).toBeNull();
     const opening = vi.spyOn(w.fake, 'openAccount');
@@ -975,7 +764,9 @@ describe('The emailed link', () => {
   });
 
   test('a login with no open account shows the way on with its reason', async () => {
-    const w = await linked('new@example.test');
+    const w = world();
+    w.fake.seed.login('new@example.test');
+    await w.fake.requestCode('new@example.test', null, null);
     open(w, 'sign-in', `/sign-in${FRAGMENT}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText(/that invite opens nothing; open the account with another invite/u)).toBeInTheDocument();
@@ -1031,7 +822,7 @@ describe('The emailed link', () => {
     function Moves() {
       const navigate = useNavigate();
       const { path } = useLocation();
-      return <><button type="button" onClick={() => navigate('/register')}>Go to register</button><SignInScreen mode={path === '/register' ? 'register' : 'sign-in'} /></>;
+      return <><button type="button" onClick={() => navigate('/register')}>Go to register</button><AccountDoor mode={path === '/register' ? 'register' : 'sign-in'} /></>;
     }
     const openHeld = (w: ReturnType<typeof world>, path: string) => renderIn(w.fake, <LinkHandProvider><Remountable /></LinkHandProvider>, { path });
 
@@ -1062,7 +853,7 @@ describe('The emailed link', () => {
       renderIn(w.fake, <LinkHandProvider><Moves /></LinkHandProvider>, { path: `/sign-in${FRAGMENT}` });
       await screen.findByText('This link signs you in. It works once.');
       await userEvent.click(screen.getByRole('button', { name: 'Go to register' }));
-      expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Submit application' })).toBeInTheDocument();
       expect(screen.queryByText(/This link/u)).toBeNull();
       expect(verify).not.toHaveBeenCalled();
     });
@@ -1078,13 +869,14 @@ describe('The emailed link', () => {
     });
 
     test('a link that opens no account shows the way on, and a screen started afresh brings no panel back', async () => {
-      const w = world('closed');
+      const w = world();
+      w.fake.seed.login('new@example.test');
       await w.fake.requestCode('new@example.test', null, null);
-      renderIn(w.fake, <LinkHandProvider><Remountable mode="register" /></LinkHandProvider>, { path: `/register${FRAGMENT}`, settings: { registrationMode: 'closed' } });
+      renderIn(w.fake, <LinkHandProvider><Remountable mode="register" /></LinkHandProvider>, { path: `/register${FRAGMENT}` });
       await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
-      await waitFor(() => expect(screen.queryByText('This link signs you in, and finishes signing you up if you are new. It works once.')).toBeNull());
+      expect(await screen.findByRole('button', { name: 'Open the account' })).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: 'Start afresh' }));
-      await waitFor(() => expect(screen.queryByText('This link signs you in, and finishes signing you up if you are new. It works once.')).toBeNull());
+      expect(await screen.findByRole('button', { name: 'Open the account' })).toBeInTheDocument();
       expect(screen.queryByText('This link signs you in, and finishes signing you up if you are new. It works once.')).toBeNull();
       expect(screen.queryByLabelText('Email address')).toBeNull();
     });
@@ -1184,142 +976,24 @@ describe('the hidden website field and the time on the page', () => {
     } finally { vi.useRealTimers(); }
   };
 
-  test.each(['known@example.test', 'stranger@example.test'])('where anyone may register, a code asked for at once waits out what is left of the two seconds, busy, and is then sent once (%s)', async (address) => {
-    await stilled(async (press, pass) => {
-      const w = world('open');
-      open(w, 'sign-in', '/sign-in', 'open');
-      await pass(500);
-      const asked = vi.spyOn(w.fake, 'requestCode');
-      await press(address);
-      expect(screen.getByRole('button', { name: 'Send a code' })).toHaveAttribute('aria-busy', 'true');
-      fireEvent.click(screen.getByRole('button', { name: 'Send a code' }));
-      await pass(1499);
-      expect(asked).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Code from the email')).toBeNull();
-      await pass(1);
-      expect(asked).toHaveBeenCalledTimes(1);
-      expect(w.fake.lastDoor!.shownFor).toBe(2000);
-      expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
-    });
-  });
-
-  test('a form open for two seconds sends at once', async () => {
-    await stilled(async (press, pass) => {
-      const w = world('open');
-      open(w, 'sign-in', '/sign-in', 'open');
-      await pass(2000);
-      await press('known@example.test');
-      expect(w.fake.lastDoor!.shownFor).toBe(2000);
-      expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
-    });
-  });
-
-  test('where registering takes an invite, a sign-in asked for at once is sent at once: the door drops no such ask', async () => {
-    await stilled(async (press, pass) => {
-      const w = world();
-      open(w, 'sign-in');
-      await pass(500);
+  test.each(['invite', 'open', 'closed'] as const)('a code asked for at once is sent at once, %s: a sign-in makes no login, so the door drops none', async (mode) => {
+    await stilled(async (press) => {
+      const w = world(mode);
+      open(w, 'sign-in', '/sign-in', mode);
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
       await press('known@example.test');
       expect(w.fake.lastDoor!.shownFor).toBe(500);
-    });
-  });
-
-  test('a registration with an invite waits as an open one does', async () => {
-    await stilled(async (press, pass) => {
-      const w = world();
-      open(w, 'register', '/register?invite=abc');
-      await pass(500);
-      for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
-      const asked = vi.spyOn(w.fake, 'requestCode');
-      await press('new@example.test');
-      expect(screen.getByLabelText('Invite')).toHaveAttribute('readonly');
-      expect(asked).not.toHaveBeenCalled();
-      await pass(1500);
-      expect(asked).toHaveBeenCalledTimes(1);
-      expect(w.fake.lastDoor!.shownFor).toBe(2000);
+      expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
     });
   });
 
   test('the address cannot be changed while a code is being asked for, so the code is checked against the address it went to', async () => {
-    await stilled(async (press, pass) => {
-      const w = world('open');
-      open(w, 'sign-in', '/sign-in', 'open');
-      await pass(500);
-      expect(screen.getByLabelText('Email address')).not.toHaveAttribute('readonly');
-      await press('known@example.test');
-      expect(screen.getByLabelText('Email address')).toHaveAttribute('readonly');
-      await pass(1500);
-      fireEvent.click(screen.getByRole('button', { name: 'Use another address' }));
-      expect(screen.getByLabelText('Email address')).not.toHaveAttribute('readonly');
-    });
-  });
-
-  test('going on to Register during a sign-in\'s wait sends nothing, and Register shows its own form', async () => {
-    await stilled(async (press, pass) => {
-      const w = world('open');
-      function Door() {
-        const path = useLocation().path;
-        return <SignInScreen mode={path === '/register' ? 'register' : 'sign-in'} />;
-      }
-      renderIn(w.fake, <Door />, { path: '/sign-in', settings: { registrationMode: 'open' } });
-      await pass(500);
-      const asked = vi.spyOn(w.fake, 'requestCode');
-      await press('known@example.test');
-      fireEvent.click(screen.getByRole('link', { name: 'Register' }));
-      await pass(5000);
-      expect(screen.getByRole('heading', { level: 1, name: 'Register' })).toBeInTheDocument();
-      expect(asked).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Send a code' })).not.toHaveAttribute('aria-busy');
-    });
-  });
-
-  test('where registration is closed, an ask is sent at once', async () => {
-    await stilled(async (press, pass) => {
-      const w = world('closed');
-      open(w, 'sign-in', '/sign-in', 'closed');
-      await pass(500);
-      await press('known@example.test');
-      expect(w.fake.lastDoor!.shownFor).toBe(500);
-    });
-  });
-
-  test('a waited ask is still sent where React runs each effect twice', async () => {
-    configure({ reactStrictMode: true });
-    try {
-      await stilled(async (press, pass) => {
-        const w = world('open');
-        open(w, 'sign-in', '/sign-in', 'open');
-        await pass(500);
-        await press('known@example.test');
-        await pass(1500);
-        expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
-      });
-    } finally { configure({ reactStrictMode: false }); }
-  });
-
-  test('leaving the page during the wait sends nothing', async () => {
-    await stilled(async (press, pass) => {
-      const w = world('open');
-      const view = open(w, 'sign-in', '/sign-in', 'open');
-      await pass(500);
-      const asked = vi.spyOn(w.fake, 'requestCode');
-      await press('known@example.test');
-      view.unmount();
-      await pass(5000);
-      expect(asked).not.toHaveBeenCalled();
-    });
-  });
-
-  test('a device clock set back while the form is open still drops no one: the form waits the two seconds and says so', async () => {
-    await stilled(async (press, pass) => {
-      const w = world('open');
-      open(w, 'sign-in', '/sign-in', 'open');
-      await pass(500);
-      vi.setSystemTime(Date.now() - 60_000);
-      await press('known@example.test');
-      await pass(2000);
-      expect(w.fake.lastDoor!.shownFor).toBe(2000);
-    });
+    const w = world();
+    vi.spyOn(w.fake, 'requestCode').mockImplementation(() => new Promise<never>(() => {}));
+    open(w, 'sign-in');
+    await ask('known@example.test');
+    expect(screen.getByLabelText('Email address')).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: 'Send a code' })).toHaveAttribute('aria-busy', 'true');
   });
 
   test('a clock that runs backward gives shownFor 0, and a fractional clock gives a whole number', async () => {

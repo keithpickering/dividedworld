@@ -9,10 +9,6 @@
  * board draws it (`UP`); and the buttons are GlassButtons, 48px tall where the board's are 54 (so what follows a button stands 6px higher still),
  * at the glass's own width, so a button is compared by its y and height and its type, not its width. Back, in a bar that holds it alone, is the
  * glass's own width, so it is compared by its y and height too.
- *
- * Register's second check, "I've read and agree to the code of conduct" (the conduct plan, Task 5), is a row the board does not draw, and the build has no
- * note under the 18+ check where the board draws one: Send a code is moved for the two, on the desktop (15-register.ts) and on the phone (the
- * Register screen of board 18, below).
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
 import { TEXT_HI, withMoves, type Moves, themedBack, NEON_INK } from '../../board-moves.ts';
@@ -97,7 +93,9 @@ export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
 /*
  * Board 18, the door on a phone (docs/research/2026-11-05-backfill/18-door-phone.html): four phone screens at 390 by 844 side by side on one page,
  * Sign in, Register, Reach a person and the front door's HUD. A phone board has one parent and is compared at 390 by 844 (e2e/boards.spec.ts), so
- * this export is the whole board: Sign in is its own side, and the other three are further sides (`also`), each its own story against the same page.
+ * this export is all of it that is compared: Sign in is its own side, and Reach a person and the front door are further sides (`also`), each its own
+ * story against the same page. The Register screen it draws is not compared: Register is the application now
+ * (docs/plans/2026-12-30-short-application-plan.md).
  * The board page is opened at 390 wide, with its four screens at x = 20, 430, 840 and 1250; each landmark of a screen is found as that screen's
  * nth (`nth`, where the build has one of each) and measured from that screen's menu bar (or, for the HUD, from its own corner: `origin`), so a
  * screen's place on the page is never compared.
@@ -107,10 +105,8 @@ export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
  *    in the glass's phone tokens (17px, 20px and 20px, the HUD's prompt 20px: engine/ui/glass/tokens.css), which the glass polish (design section 7)
  *    and the owner's phone sizes fixed. So no type on this board is compared (`type: false`), and a part's box is compared by its place, its x and y,
  *    with the shift the smaller type and the build's fuller words make (`buildShift`, in px, from what the first run measured).
- *  - The board's words are shorter on the phone (Register's aside is the one sentence "Registering takes an invite from someone who plays."; the
- *    invite note is "Your invite link filled this in."), and its Register screen has no "Stuck?" and no Reach a person, only a "Sign in" link
- *    under the form. The build says the 1440 board's words on both and gives Register the same aside, so the parts it adds stand lower than the
- *    board's: the aside's Reach a person link is 138px lower, the check and Send a code on Register 80 and 120.
+ *  - The board's words are shorter on the phone ("Registering takes an invite from someone who plays."). The build says the 1440 board's words,
+ *    so the parts it adds stand lower than the board's.
  *  - The board's Reach a person labels are `div`s, not headings, and its Sign in field's label is not tied to the field, so a label is found by its
  *    words and the field is not found by its name.
  * What is held: that each screen's parts are there, in the board's order, in the board's column (x and the 358px width, `across`), at the shifts above.
@@ -150,26 +146,11 @@ const phoneDrawn: BoardManifest = withMoves({
     at('new-heading', 'heading', 'NEW HERE?', { y: -10 }),
     at('new-text', 'text', 'Registering takes an invite from someone who plays.', { y: -14 }, { buildName: 'Registering takes an invite from someone who plays. The same email code signs you in after.' }),
     at('register', 'link', 'REGISTER', { y: -27 }),
-    /* The board has no "Stuck?" block on this screen; the build's last paragraph before Reach a person stands in the board's last (Register's lead), so that Reach a person is held from where the paragraph ends. */
+    /* The board has no "Stuck?" block on this screen; the build's last paragraph before Reach a person stands in the board's last paragraph of this text (on its Register screen), so that Reach a person is held from where the paragraph ends. */
     at('stuck-end', 'text', 'Registering takes an invite from someone who plays.', {}, { buildName: 'No code arrived, or the link has expired. The admins can help.', box: 'none' }),
     at('reach', 'link', 'Reach a person', { y: -73 }, { nth: 0, origin: 'stuck-end', originEdge: 'bottom' }),
   ],
   also: [
-    {
-      name: 'Register',
-      build: { story: 'boards-00-sign-in--register-phone' },
-      landmarks: [
-        ...bar(1),
-        at('title', 'heading', 'Register'),
-        at('lead', 'text', 'No password. We email you a code and a link; either one makes your account.', { y: 9 }),
-        at('email-label', 'text', 'EMAIL ADDRESS', { y: 4 }, { nth: 1, buildNth: 0 }),
-        at('invite-label', 'text', 'INVITE', { y: -8 }),
-        /* The invite's note is one line on one machine and two on another (its words fill the 358px column), so what follows it is held from where it ends. */
-        at('invite-note', 'text', 'Your invite link filled this in.', {}, { buildName: 'Registration is by invite for now. Your invite link filled this in.', box: 'none' }),
-        at('ack', 'text', 'I am 18 or older.', { y: 12 }, { origin: 'invite-note', originEdge: 'bottom' }),
-        at('send', 'button', 'SEND A CODE', { y: 100 }, { nth: 1, buildNth: 0, origin: 'invite-note', originEdge: 'bottom' }),
-      ],
-    },
     {
       name: 'Reach a person',
       build: { story: 'boards-00-reach-a-person--contact-phone' },
@@ -215,13 +196,6 @@ const PHONE_LOCKUP: Moves = {
   register: { y: 12.22 },
 };
 
-const PHONE_LOCKUP_REGISTER: Moves = {
-  title: { y: 0 },
-  lead: { y: 6 },
-  'email-label': { y: 6 },
-  'invite-label': { y: 7.61 },
-};
-
 const PHONE_LOCKUP_REACH_A_PERSON: Moves = {
   title: { y: 0 },
   'discord-label': { y: 9.5 },
@@ -230,4 +204,4 @@ const PHONE_LOCKUP_REACH_A_PERSON: Moves = {
   email: { y: 5.72 },
 };
 
-export const phone: BoardManifest = withMoves(phoneDrawn, PHONE_LOCKUP, {'Register': PHONE_LOCKUP_REGISTER, 'Reach a person': PHONE_LOCKUP_REACH_A_PERSON});
+export const phone: BoardManifest = withMoves(phoneDrawn, PHONE_LOCKUP, {'Reach a person': PHONE_LOCKUP_REACH_A_PERSON});
