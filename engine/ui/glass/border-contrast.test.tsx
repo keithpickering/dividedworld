@@ -296,8 +296,8 @@ describe('the lists name what they say', () => {
   test('the primary has three tones, each its own rule, in the neon, gold and Salty pink', () => {
     expect(PRIMARY_RULES.map(([tone]) => tone)).toEqual(['neon', 'ready', 'salty']);
     const parts = `.kb-glass-button[data-kb-kind='primary'] { border-color: var(--kb-glass-neon); }
-.kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'])) { border-color: #ffffff; }
-.kb-glass-button[data-kb-kind='primary'][data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'])) { border-color: #000000; }`;
+.kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true']), [data-kb-wait-held]) { border-color: #ffffff; }
+.kb-glass-button[data-kb-kind='primary'][data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true']), [data-kb-wait-held]) { border-color: #000000; }`;
     const read = PRIMARY_RULES.map(([, sel]) => borderContrast(parts, sel, VARS, 0));
     expect(read[0]).toBeCloseTo(21, 5);
     expect(read[1]).toBeCloseTo(21, 5);

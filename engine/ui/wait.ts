@@ -41,3 +41,8 @@ export function useShown(on: boolean, { after = WAIT_SHOW_MS, keep = 0 }: { read
   }, [phase, keep]);
   return phase === 'kept' || (phase === 'free' && on);
 }
+
+/** Whether a control that swaps its label for the meter shows it: `useShown`, but from the first render while the flag is dark, since that swap is older than the flag. */
+export function useSwapShown(on: boolean): boolean {
+  return useShown(on, { after: waitsLit() ? WAIT_SHOW_MS : 0 });
+}

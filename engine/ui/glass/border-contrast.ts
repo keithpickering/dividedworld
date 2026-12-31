@@ -149,8 +149,8 @@ export const BORDER_RULES = [
 /** The primary's border in each tone: the stylesheet's rule (parts.css) whose `border-color` is the tone's own color. */
 export const PRIMARY_RULES = [
   ['neon', /\.kb-glass-button\[data-kb-kind='primary'\]/],
-  ['ready', /\.kb-glass-button\[data-kb-kind='primary'\]\[data-kb-tone='ready'\]:where\(:not\(:disabled, \[aria-disabled='true'\]\)\)/],
-  ['salty', /\.kb-glass-button\[data-kb-kind='primary'\]\[data-kb-tone='salty'\]:where\(:not\(:disabled, \[aria-disabled='true'\]\)\)/],
+  ['ready', /\.kb-glass-button\[data-kb-kind='primary'\]\[data-kb-tone='ready'\]:where\(:not\(:disabled, \[aria-disabled='true'\]\), \[data-kb-wait-held\]\)/],
+  ['salty', /\.kb-glass-button\[data-kb-kind='primary'\]\[data-kb-tone='salty'\]:where\(:not\(:disabled, \[aria-disabled='true'\]\), \[data-kb-wait-held\]\)/],
 ] as const;
 
 /** The stylesheets that draw the engine's text fields, each field's rule and what it is: held to 3:1 by the callers. A path is under the repository. */

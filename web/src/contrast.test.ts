@@ -163,7 +163,7 @@ function declsOf(css: string, selector: string): Record<string, string> {
   }
   return out;
 }
-const OFF = ":not(:disabled, [aria-disabled='true'], [aria-busy='true']";
+const OFF = ":not(:disabled, [aria-disabled='true'], [data-kb-waiting]";
 const KEYS = ':is(:focus-visible, :active)';
 const LIT_NP = `.kb-glass-lit${KEYS}`;
 const LIT_PRESS = '.kb-glass-lit:active';
@@ -236,7 +236,7 @@ for (const name of instances) {
  * 3:1 against that face (WCAG 1.4.11, non-text), with the tokens' defaults and in each instance's keys, for the neon primary and for each tone.
  */
 const FACE_TONES = [['neon', null], ['ready', 'ready'], ['salty', 'salty']] as const;
-const OFF_PRIMARY = ":where(:not(:disabled, [aria-disabled='true'], [aria-busy='true']))";
+const OFF_PRIMARY = ":where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting]))";
 /** The ratio of a primary's disc over its pressed face: the disc's own color (the ink at its strength, over the face) against the face. */
 function discOnFace(vars: Record<string, string>, tone: 'ready' | 'salty' | null): number {
   const scoped = tone ? { ...vars, '--kb-tone-hi': vars[`--kb-glass-lit-${tone}-hi`]!, '--kb-tone-ink': vars[`--kb-glass-ink-${tone}`]! } : vars;
