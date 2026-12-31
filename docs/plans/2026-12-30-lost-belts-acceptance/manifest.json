@@ -2,7 +2,7 @@
   "plan": "docs/plans/2026-12-30-lost-belts-plan.md",
   "boundary": {
     "1": [
-      "supabase/migrations/0880_past_reigns.sql",
+      "supabase/migrations/0900_past_reigns.sql",
       "engine/ui/data/fake.ts",
       "engine/ui/data/api.ts",
       "web/src/data/supabase.ts"
@@ -19,7 +19,7 @@
   "files": [
     {
       "source": "files/supabase/migrations/0880_past_reigns.sql",
-      "target": "supabase/migrations/0880_past_reigns.sql",
+      "target": "supabase/migrations/0900_past_reigns.sql",
       "task": "1",
       "kind": "stub"
     },
@@ -43,13 +43,13 @@
     },
     {
       "source": "files/supabase/tests/0880-past-reigns.acceptance.sql",
-      "target": "supabase/tests/0880-past-reigns.acceptance.sql",
+      "target": "supabase/tests/0900-past-reigns.acceptance.sql",
       "task": "1",
       "kind": "test"
     },
     {
       "source": "files/supabase/tests/0880-past-reigns.holds.acceptance.sql",
-      "target": "supabase/tests/0880-past-reigns.holds.acceptance.sql",
+      "target": "supabase/tests/0900-past-reigns.holds.acceptance.sql",
       "task": "1",
       "kind": "test"
     },

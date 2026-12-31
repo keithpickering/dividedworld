@@ -4,7 +4,8 @@
  * the Boss's name) and when. Never which account: the server's `by` is already the plain phrase. A reversed award is absent, since the server
  * does not send it. Older awards come by "More trophies", from the cursor the last row gives. Under the case, each belt in it has its lineage
  * (`beltLineage`): its holders newest first, a page at a time ("Earlier holders"), each reign's span and how it began, a holder a link to its profile. An award links to its
- * move or its season; the last column says which the mask shows on posts, and a held belt says since when.
+ * move or its season; the last column says which the mask shows on posts, and a held belt says since when. A belt's past reign is marked
+ * `data-kb-past` (the stylesheet fades its picture) and says the days it ran.
  *
  * The profile's document carries only the shown few, so the case is read once the page stands. A failed read says so and offers the read again.
  * Out of character and plain.
@@ -14,7 +15,7 @@ import { useKayfa } from '../context.tsx';
 import type { BeltReign, Id, TrophyItem } from '../data/api.ts';
 import { seasonAt } from '../season/address.ts';
 import { TrophyBadge } from '../postbit/Trophy.tsx';
-import { shortDate } from '../postbit/dates.ts';
+import { daySpan, shortDate } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
 
 /** A belt's reigns read so far (newest first), whether earlier ones remain, whether a read of them is under way, and whether the last such read failed; or that the first read failed. */
@@ -124,10 +125,10 @@ export function TrophyCase({ character, name }: { readonly character: Id; readon
         <thead role="rowgroup"><tr role="row"><td role="cell" className="kb-bar" colSpan={3}><h2>Trophy case</h2></td></tr></thead>
         <tbody role="rowgroup">
           {items.map((t) => (
-            <tr key={t.award} role="row">
+            <tr key={t.award} role="row" data-kb-past={t.ended === null ? undefined : true}>
               <td role="cell" className="kb-trophy-badge"><TrophyBadge trophy={t} /></td>
               <td role="cell" className="kb-trophy-what">
-                <b className="kb-trophy-name">{t.name}</b>{t.line && <> · “{t.line}”</>}{t.belt && t.held && <> · champion since {shortDate(t.at)}</>}
+                <b className="kb-trophy-name">{t.name}</b>{t.line && <> · “{t.line}”</>}{t.belt && t.held && <> · champion since {shortDate(t.at)}</>}{t.ended !== null && <> · champion {daySpan(t.at, t.ended, api.now())}</>}
                 <br />
                 <span className="kb-trophy-by kb-small kb-muted">Given by {t.by}, {shortDate(t.at)}{source(t)}</span>
               </td>

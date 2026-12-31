@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { shortTime } from './dates.ts';
+import { daySpan, shortTime } from './dates.ts';
 
 /** Local-time instants, so the reader's zone (whatever the machine's is) decides the day, as it does on a page. */
 const local = (y: number, mo: number, d: number, h: number, mi: number): Date => new Date(y, mo - 1, d, h, mi);
@@ -26,5 +26,15 @@ describe('shortTime', () => {
   test('New Year\'s Eve is another year the next morning', () => {
     const jan = local(2027, 1, 1, 0, 5).getTime();
     expect(shortTime(local(2026, 12, 31, 23, 58).toISOString(), jan)).toBe('Dec 31, 2026, 11:58 PM');
+  });
+});
+
+describe('daySpan', () => {
+  const now = (y: number) => local(y, 1, 1, 0, 5).getTime();
+  test('a reign over New Year\'s night, read the next morning, says the year of the old day only', () => {
+    expect(daySpan(local(2026, 12, 31, 23, 0).toISOString(), local(2027, 1, 1, 0, 1).toISOString(), now(2027))).toBe('Dec 31, 2026 – Jan 1');
+  });
+  test('two unreadable times are nothing', () => {
+    expect(daySpan('no', 'nor', now(2027))).toBe('');
   });
 });

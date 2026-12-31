@@ -891,16 +891,18 @@ export interface ShownTrophy {
 
 /** An award on a character's trophies page: what its postbit shows, and the words it was given with (`trophies_of`). Never which admin. */
 export interface TrophyItem extends ShownTrophy {
-  /** The words it carries: the award's own, else the kind's; null for none. */
+  /** The words it carries: the award's own, else the kind's while the reign has no end; null for none, as for a past reign given with no words of its own. */
   readonly line: string | null;
   readonly at: string;
+  /** When the reign ended: the instant of the next standing award of the same belt; null for a belt held now and for a trophy that is no belt. */
+  readonly ended: string | null;
   /** Who gave it, in plain words ("the season", "a met demand", "an admin", or the Boss's name). */
   readonly by: string;
   /** The season's number for a season's place; null for any other award. */
   readonly season: number | null;
   /** The move that gave it, for the Boss's award and a met demand's: its Act, its thread and its number there (the address of a post); null for any other award. */
   readonly move: TrophyMove | null;
-  /** Whether the character's posts show this award (its own choice, which a post makes public). */
+  /** Whether the character's posts show this award (its own choice, which a post makes public); false for a past reign, which no post shows even where it was chosen. */
   readonly shown: boolean;
 }
 

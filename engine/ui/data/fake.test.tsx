@@ -4990,6 +4990,26 @@ describe('gear, trophies and Random Events', () => {
     expect((await fake.trophies(a1)).awards.map((t) => t.name)).toEqual(['The Belt', 'First']);
   });
 
+  test('a belt given again to its holder ends the first reign as the second begins', async () => {
+    const { fake, a1 } = dressing();
+    const t0 = Date.parse('2026-10-01T00:00:00Z');
+    const first = fake.seed.award(a1, 'belt', { at: t0 });
+    const second = fake.seed.award(a1, 'belt', { at: t0 + 1000 });
+    expect((await fake.trophies(a1)).awards.map((t) => [t.award, t.held, t.ended])).toEqual([[second, true, null], [first, false, new Date(t0 + 1000).toISOString()]]);
+  });
+
+  test('two awards of a belt at one instant are ordered by their ids, as the lineage orders them, whoever they went to', async () => {
+    for (const flip of [false, true]) {
+      const { fake, a1, b1 } = dressing();
+      const at = Date.parse('2026-10-01T00:00:00Z');
+      for (const to of flip ? [b1, a1] : [a1, b1]) fake.seed.award(to, 'belt', { at });
+      const [newest, oldest] = must(await fake.beltLineage('belt')).reigns;
+      const item = async (character: string) => (await fake.trophies(character)).awards[0]!;
+      expect(await item(newest!.character)).toMatchObject({ award: newest!.award, held: true, ended: null });
+      expect(await item(oldest!.character)).toMatchObject({ award: oldest!.award, held: false, ended: new Date(at).toISOString() });
+    }
+  });
+
   test('an award names its move and says whether it is shown; a belt\'s reigns page newest first from a cursor', async () => {
     const { fake, a1, b1 } = dressing();
     fake.seed.staff('s-boss', 'Boss Staff', 'boss');

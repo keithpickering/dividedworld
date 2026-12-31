@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GEAR_VIEWS, beltHolder, eventRarity, inSquare, outfitOverhang, outfitProblems, pieceExtent, pieceHolds, pieceProblem, pieceShape, shownView } from './cosmetics.ts';
+import { GEAR_VIEWS, eventRarity, inSquare, outfitOverhang, outfitProblems, pieceExtent, pieceHolds, pieceProblem, pieceShape, shownView } from './cosmetics.ts';
 import type { CosmeticsSettings, GearShape, Piece } from './cosmetics.ts';
 
 const settings: CosmeticsSettings = {
@@ -50,34 +50,6 @@ test('a piece at the portrait\'s top-left quarter lands in the square cut there,
   assert.deepEqual([moved.x, moved.y, moved.w], [0.5, 0.5, 0.5]);
   const whole = inSquare(piece(), { x: 0, y: 0, w: 1, h: 1 });
   assert.deepEqual([whole.x, whole.y, whole.w], [0.5, 0.5, 0.5]);
-});
-
-test('a belt is held by the latest standing award, and the one before it again once that is reversed', () => {
-  assert.equal(beltHolder([]), null);
-  const first = { character: 'ann', at: '2026-01-01T00:00:00Z' };
-  const second = { character: 'bo', at: '2026-02-01T00:00:00Z' };
-  assert.equal(beltHolder([first, second]), 'bo');
-  assert.equal(beltHolder([second, first]), 'bo');
-  assert.equal(beltHolder([first, { ...second, reversed: true }]), 'ann');
-  assert.equal(beltHolder([{ ...first, reversed: true }, { ...second, reversed: true }]), null);
-});
-
-test('a belt is held by the truly latest award, whatever form its time is written in, and a tie never depends on array order', () => {
-  const whole = { character: 'ann', at: '2026-01-01T00:00:00Z' };
-  const half = { character: 'bo', at: '2026-01-01T00:00:00.500Z' };
-  assert.equal(beltHolder([whole, half]), 'bo');
-  assert.equal(beltHolder([half, whole]), 'bo');
-  const offset = { character: 'cy', at: '2026-01-01T01:00:00+00:00' };
-  const zulu = { character: 'di', at: '2026-01-01T00:30:00Z' };
-  assert.equal(beltHolder([zulu, offset]), 'cy');
-  const west = { character: 'ed', at: '2026-01-01T00:00:00-05:00' };
-  assert.equal(beltHolder([west, offset]), 'ed');
-  assert.equal(beltHolder([{ character: 'zz', at: 'not a time' }, whole]), 'ann');
-  assert.equal(beltHolder([{ character: 'zz', at: 'not a time' }]), null);
-  const a = { character: 'ann', at: '2026-03-01T00:00:00Z' };
-  const b = { character: 'bo', at: '2026-03-01T00:00:00+00:00' };
-  assert.equal(beltHolder([a, b]), 'bo');
-  assert.equal(beltHolder([b, a]), 'bo');
 });
 
 test('outfitOverhang: how far the highest piece stands above the slot, in slot widths, never below 0', () => {
