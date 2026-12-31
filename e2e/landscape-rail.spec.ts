@@ -116,9 +116,9 @@ for (const size of [100, 200]) {
 for (const [name, window] of [['A', A], ['B', { width: 667, height: 375 }]] as const) {
   test(`at 200% text the avatar keeps its 44px, so the Aura figure is whole above the pinned part without scrolling, at ${name}`, async ({ page }) => {
     await open(page, WITHIN, 200, window);
-    const [avatar, letter, figure, pinned] = [await box(page, '.kb-hud-avatar'), await box(page, '.kb-hud-avatar .kb-avatar-none'), await box(page, '.kb-hud .kb-orbs-figure'), await box(page, '.kb-hud-side')];
+    const [avatar, figure, pinned] = [await box(page, '.kb-hud-avatar'), await box(page, '.kb-hud .kb-orbs-figure'), await box(page, '.kb-hud-side')];
     expect([avatar.width, avatar.height]).toEqual([44, 44]);
-    expect(letter.bottom, 'the placeholder stays in its frame').toBeLessThanOrEqual(avatar.bottom + 1);
+    expect(await page.locator('.kb-hud-avatar .kb-avatar-none').evaluate((e) => parseFloat(getComputedStyle(e).fontSize)), 'the placeholder\'s letter leaves a margin in its frame').toBeLessThanOrEqual(30);
     expect(figure.bottom, 'the figure').toBeLessThanOrEqual(pinned.top + 1);
   });
 }

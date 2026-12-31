@@ -3212,6 +3212,12 @@ button.kb-hud-secret:hover {
   width: var(--kb-rail-avatar);
   height: var(--kb-rail-avatar);
   margin: 0;
+  container-type: inline-size;
+}
+
+/* The placeholder's letter grows with the text only as far as the frame around it leaves it a margin. */
+:where(:root[data-kb-hud='side']) .kb-hud.kb-hud .kb-hud-avatar .kb-avatar-none {
+  font-size: min(var(--kb-glass-type-subhead-size), 65cqw);
 }
 
 :where(:root[data-kb-layout='phone']):where([data-kb-hud='side']) .kb-hud.kb-hud.kb-hud .kb-hud-swap {
