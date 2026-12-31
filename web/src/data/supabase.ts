@@ -1431,7 +1431,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   };
   /** An award as `trophy_item` has it; `held` is a belt's alone, null otherwise. */
   const toShownTrophy = (t: Row): ShownTrophy => ({ award: t['award'], trophy: t['trophy'], name: t['name'], art: trophyArtUrl(str(t['art'])), belt: t['belt'] === true, held: t['held'] === true, sprite: spriteOf(t['sprite']) });
-  const toTrophyItem = (t: Row): TrophyItem => ({ ...toShownTrophy(t), line: str(t['line']), at: t['at'], by: t['by'], season: typeof t['season'] === 'number' ? t['season'] : null,
+  const toTrophyItem = (t: Row): TrophyItem => ({ ...toShownTrophy(t), line: str(t['line']), at: t['at'], ended: str(t['ended']), by: t['by'], season: typeof t['season'] === 'number' ? t['season'] : null,
     move: ((m: Row | null) => (m ? { act: m['act'], thread: m['thread'], seq: m['seq'] } : null))(typeof t['move'] === 'object' ? (t['move'] as Row | null) : null), shown: t['shown'] === true });
 
   /* A character from its row and its profile row. Where a profile row came without a set (a select or a projection dropped the column: the column is not null), the

@@ -11,7 +11,7 @@
  *   The wardrobe   the carousel of the account's gear: art, rarity in words and a gem, name, copies held and where each is worn. A piece is placed
  *                  by dragging its card onto the stage, by Enter on it, or by the panel's button, at the center on the next layer, and only while a
  *                  copy is free (held, less those worn on the other masks and those already on this stage).
- *   Shown on posts the mask's awards, up to `Settings.cosmetics.trophies.shownMost` checked; the held belts show regardless and are not choices.
+ *   Shown on posts the mask's awards, up to `Settings.cosmetics.trophies.shownMost` checked; no belt is a choice, and a held one shows regardless.
  *   Save           sends the whole outfit in layer order; a refusal shows the server's words and keeps the arrangement.
  *
  * Plain, out-of-character words throughout. Where its copies came from is not in the wardrobe's data, so the panel says what the gear is and what
@@ -556,12 +556,12 @@ const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gea
   );
 });
 
-/** The awards a mask can show on its posts: up to the most checked, saved with the awards' own button; a belt held shows without being chosen. */
+/** The awards a mask can show on its posts: up to the most checked, saved with the awards' own button; no belt is a choice, and a held one shows without being chosen. */
 const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id; readonly face: Character | null; readonly reload: () => Promise<void> }) {
   const { api, instance } = useKayfa();
   const most = instance.settings.cosmetics.trophies.shownMost;
   const [page, setPage] = useState<{ readonly awards: readonly TrophyItem[]; readonly more: boolean } | null>(null);
-  const [chosen, setChosen] = useState<readonly Id[]>(() => (face?.trophies ?? []).filter((t: ShownTrophy) => !(t.belt && t.held)).map((t) => t.award));
+  const [chosen, setChosen] = useState<readonly Id[]>(() => (face?.trophies ?? []).filter((t: ShownTrophy) => !t.belt).map((t) => t.award));
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
@@ -573,7 +573,7 @@ const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id;
     void api.trophies(id).then((p) => {
       if (!live) return;
       setPage(p);
-      if (!touched.current) setChosen((was) => [...was, ...p.awards.filter((a) => a.shown && !(a.belt && a.held) && !was.includes(a.award)).map((a) => a.award)].slice(0, most));
+      if (!touched.current) setChosen((was) => [...was, ...p.awards.filter((a) => a.shown && !a.belt && !was.includes(a.award)).map((a) => a.award)].slice(0, most));
     }, () => { if (live) setPage({ awards: [], more: false }); });
     return () => { live = false; };
   }, [api, id, most]);
@@ -599,14 +599,14 @@ const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id;
     }
   };
 
-  const choices = (page?.awards ?? []).filter((a) => !(a.belt && a.held));
+  const choices = (page?.awards ?? []).filter((a) => !a.belt);
   const belts = (page?.awards ?? []).filter((a) => a.belt && a.held);
   return (
     <Pane as="section" className="kb-wardrobe-panel" aria-label="Trophies on posts">
       <h2 className="kb-wardrobe-label">Shown on posts</h2>
       {page === null ? <p className="kb-wardrobe-note" aria-busy="true">Loading the trophies.</p> : page.awards.length === 0 ? <p className="kb-wardrobe-note">No trophies yet.</p> : (
         <>
-          <p className="kb-wardrobe-note">{chosen.length} of {most} checked. A belt held shows on its own, and is not a choice.</p>
+          <p className="kb-wardrobe-note">{chosen.length} of {most} checked. A belt shows on its own while it is held, and is not a choice.</p>
           <fieldset className="kb-wardrobe-trophies" aria-label="Shown on posts">
             {choices.map((a) => (
               <label key={a.award} className="kb-wardrobe-trophy">

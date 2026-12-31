@@ -27,7 +27,7 @@ import { pollHeard, type LogBallot, type LogPlace, type LogPollClose, type Settl
 import { decide, ONCE } from '../../rules/actions.ts';
 import { countedBallots, lastsHours, pickRefusal, pollCounts, pollDraftProblems, type PollDraft } from '../../rules/polls.ts';
 import { isFixed, rollPack } from '../../rules/packs.ts';
-import { beltHolder, eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
+import { eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
 import { fallsOn, inPrint, instant, RARITIES, type Rarity } from '../../rules/cards.ts';
 import { atOrBelow, gearNotFreeWords, giftNotHeldWords, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type Gift, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
 import { sameName } from '../../rules/names.ts';
@@ -4752,19 +4752,23 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return made ? { key: made.key, name: made.name, line: made.line, belt: made.belt, art: made.art === null ? null : `https://trophies.fake.test/${made.art}`, sprite: made.size !== null && [made.size.width, made.size.height].every((n) => Number.isInteger(n) && n >= 1 && n <= 16) ? { ...made.size } : null } : undefined;
   };
   const standing = (trophy: string) => awards.filter((a) => a.trophy === trophy && !a.reversed);
-  /** Whether an award of a belt is the one held now: the latest standing award of its kind (`beltHolder`), its holder's latest. */
-  const heldNow = (a: (typeof awards)[number]): boolean => {
-    if (beltHolder(standing(a.trophy).map((x) => ({ character: x.character, at: iso(x.at) }))) !== a.character) return false;
-    return standing(a.trophy).filter((x) => x.character === a.character).every((x) => x.at <= a.at);
+  /** The order of two awards in time, by (`at`, `id`), as every read of a belt's reigns orders them. */
+  const byReign = (x: (typeof awards)[number], y: (typeof awards)[number]): number => x.at - y.at || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+  /** `reign_end` (0900): the instant of the next standing award of the same belt; null where there is none, or where the trophy is no belt. */
+  const reignEnd = (a: (typeof awards)[number]): number | null => {
+    if (!kindOf(a.trophy)?.belt) return null;
+    return standing(a.trophy).sort(byReign).find((x) => byReign(x, a) > 0)?.at ?? null;
   };
+  /** Whether a standing award of a belt is held now: its reign has no end. */
+  const heldNow = (a: (typeof awards)[number]): boolean => reignEnd(a) === null;
   const shownOf = (a: (typeof awards)[number]): ShownTrophy => {
     const k = kindOf(a.trophy)!;
     return { award: a.id, trophy: a.trophy, name: k.name, art: k.art, belt: k.belt, held: k.belt && heldNow(a), sprite: k.sprite };
   };
-  /** `trophy_shelf`: the awards a character shows in its order, then every belt it holds that is not among them. */
+  /** `trophy_shelf`: the awards a character shows in its order, then every belt it holds that is not among them; a belt whose reign has ended is neither. */
   function shelf(character: Id): ShownTrophy[] {
     const c = charOf(character)!;
-    const shown = c.shown.map((id) => awards.find((a) => a.id === id)).filter((a): a is (typeof awards)[number] => a !== undefined && !a.reversed).map(shownOf);
+    const shown = c.shown.map((id) => awards.find((a) => a.id === id)).filter((a): a is (typeof awards)[number] => a !== undefined && !a.reversed && heldNow(a)).map(shownOf);
     const belts = awards.filter((a) => a.character === character && !a.reversed && kindOf(a.trophy)?.belt && !c.shown.includes(a.id) && heldNow(a)).sort((x, y) => y.at - x.at).map(shownOf);
     return [...shown, ...belts];
   }
@@ -4837,7 +4841,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const all = awards.filter((a) => a.character === character && !a.reversed && (before === null || a.at < before || (a.at === before && a.id < cursor!.beforeId)))
       .sort((x, y) => y.at - x.at || (x.id < y.id ? 1 : x.id > y.id ? -1 : 0));
     return {
-      awards: all.slice(0, PAGE).map((a): TrophyItem => ({ ...shownOf(a), line: a.line ?? kindOf(a.trophy)!.line, at: iso(a.at), by: givenBy(a.by), season: a.season, move: moveOf(a), shown: characters.get(a.character)?.shown.includes(a.id) === true })),
+      awards: all.slice(0, PAGE).map((a): TrophyItem => {
+        const end = reignEnd(a);
+        return { ...shownOf(a), line: a.line ?? (end === null ? kindOf(a.trophy)!.line : null), at: iso(a.at), ended: end === null ? null : iso(end), by: givenBy(a.by), season: a.season, move: moveOf(a), shown: end === null && characters.get(a.character)?.shown.includes(a.id) === true };
+      }),
       more: all.length > PAGE,
     };
   }
@@ -4847,9 +4854,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const k = kindOf(trophy);
     if (!k) return refuse(`there is no trophy "${trophy}"`);
     if (!k.belt) return refuse(`"${trophy}" is not a belt`);
-    const line = standing(trophy).sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1));
+    const line = standing(trophy).sort(byReign);
     const before = cursor ? Date.parse(cursor.before) : null;
-    const newest = line.map((a, i) => ({ a, ended: line[i + 1] ? iso(line[i + 1]!.at) : null })).reverse()
+    const newest = line.map((a) => { const end = reignEnd(a); return { a, ended: end === null ? null : iso(end) }; }).reverse()
       .filter(({ a }) => before === null || a.at < before || (a.at === before && a.id < cursor!.beforeId));
     return ok({
       reigns: newest.slice(0, REIGNS_PAGE).map(({ a, ended }): BeltReign => ({ award: a.id, character: a.character, name: characters.get(a.character)?.name ?? '', began: iso(a.at), ended, by: givenBy(a.by) })),
@@ -4869,6 +4876,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const a = awards.find((x) => x.id === id);
       if (!a || a.character !== character) return refuse('that trophy is not this character\'s');
       if (a.reversed) return refuse('that trophy has been taken back');
+      if (!heldNow(a)) return refuse('a belt is shown only while it is held');
     }
     c.shown = [...chosen];
     return ok({ shown: chosen.length });

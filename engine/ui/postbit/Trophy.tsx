@@ -27,12 +27,13 @@ export function TrophyBadge({ trophy, className }: { readonly trophy: Pick<Shown
 
 /**
  * The trophies a postbit shows: the chosen ones in their order, at most `shownMost` of them (the server caps too), and every belt held now,
- * which stands apart from the count. A held belt that was also chosen is one belt, not a trophy that uses a place.
+ * which stands apart from the count. A held belt that was also chosen is one belt, not a trophy that uses a place. A belt no longer held is
+ * left out and uses no place.
  */
 export function postbitTrophies(list: readonly ShownTrophy[], shownMost: number): readonly ShownTrophy[] {
   let places = 0;
   return list.filter((t) => {
-    if (t.belt && t.held) return true;
+    if (t.belt) return t.held;
     places += 1;
     return places <= shownMost;
   });

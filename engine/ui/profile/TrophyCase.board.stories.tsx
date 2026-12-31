@@ -4,6 +4,8 @@
  * first, each with who gave it and when, three shown on posts and the held belt) and the Hardcore Belt's lineage (three reigns). The pieces and badges are the
  * instance's own placeholders, and the portrait is a plain picture of the board's shape. The page is the profile screen as the route /c/:id draws it. Held by
  * e2e/boards/2026-11-04-cosmetics/03-trophy-case.ts.
+ *
+ * A second story, held to no board, is a case with a held belt and two past reigns, one given with its own words (docs/plans/2026-12-30-lost-belts-design.md, section 2).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useMemo, useState } from 'react';
@@ -58,6 +60,22 @@ const world: World = (fake, instance) => {
   fake.signInAs(reader);
 };
 
+/** Pipewrench held the belt twice and lost it, the second time an award with words of its own, and holds it now. */
+const pastReigns: World = (fake, instance) => {
+  const cls = instance.classes[0]!.key;
+  const wrench = fake.seed.account('story-wrench');
+  const pipewrench = fake.seed.character(wrench, 'Pipewrench', cls, { at: OCT(1) });
+  const sock = fake.seed.character(fake.seed.account('story-sock'), 'Sock Puppet', cls, { at: OCT(1) });
+  fake.seed.settle({ at: NOV(3), standings: { [pipewrench]: 650 } });
+  fake.seed.avatar(pipewrench, { square, portrait: tall });
+  fake.seed.award(pipewrench, 'hardcore-belt', { at: OCT(4), by: 'boss' });
+  fake.seed.award(sock, 'hardcore-belt', { at: OCT(9), by: 'boss' });
+  fake.seed.award(pipewrench, 'hardcore-belt', { at: OCT(18), by: 'admin', line: 'For the longest feud.' });
+  fake.seed.award(sock, 'hardcore-belt', { at: OCT(24), by: 'admin' });
+  fake.seed.award(pipewrench, 'hardcore-belt', { at: NOV(2), by: 'boss' });
+  fake.signInAs(fake.seed.account('story-reader'));
+};
+
 /** The case with one award drawn as a sprite: a neutral 14 by 16 cup in place of that award's picture, so the story shows a sprite at the case's scale. */
 function PipewrenchProfile() {
   const kayfa = useKayfa();
@@ -85,3 +103,6 @@ type Story = StoryObj<typeof PipewrenchProfile>;
 
 /** Pipewrench's profile on the Main board's layout, wearing gear and holding the belt. */
 export const TrophyCase: Story = {};
+
+/** A held belt above two past reigns: faded pictures, the days each ran, and the words one was given with. */
+export const PastReigns: Story = { parameters: { world: pastReigns } };

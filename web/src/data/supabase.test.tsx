@@ -673,8 +673,8 @@ describe('reads and their rows', () => {
     });
     expect(await h.api.wardrobe()).toEqual({ ok: true, value: [{ gear: 'hat', rarity: 'rare', held: 2, wornBy: [B] }] });
     expect(await h.api.trophies(B, { before: '2026-10-02T00:00:00+00:00', beforeId: T })).toEqual({
-      awards: [{ award: A, trophy: 'p1', name: 'First', art: null, belt: false, held: false, sprite: null, line: null, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true },
-        { award: T, trophy: 'pet', name: 'Pet', art: null, belt: false, held: false, sprite: { width: 3, height: 5 }, line: null, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false }], more: true,
+      awards: [{ award: A, trophy: 'p1', name: 'First', art: null, belt: false, held: false, sprite: null, line: null, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true, ended: null },
+        { award: T, trophy: 'pet', name: 'Pet', art: null, belt: false, held: false, sprite: { width: 3, height: 5 }, line: null, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false, ended: null }], more: true,
     });
     expect(h.to('rpc/trophies_of')[0]?.body).toEqual({ of_character: B, before: '2026-10-02T00:00:00+00:00', before_id: T, most: 50 });
     expect(await h.api.beltLineage('belt')).toEqual({ ok: true, value: { reigns: [{ award: A, character: B, name: 'Bea', began: '2026-10-01T00:00:00+00:00', ended: null, by: 'an admin' }], more: true } });
@@ -790,6 +790,12 @@ describe('reads and their rows', () => {
     const cases: [unknown, unknown][] = [[{ width: 16, height: 1 }, { width: 16, height: 1 }], [{ width: 0, height: 5 }, null], [{ width: 20, height: 5 }, null], [{ width: 5, height: 17 }, null], [{ width: 2.5, height: 5 }, null], [{ width: 5 }, null], [null, null]];
     const h = harness((r) => (r.url.pathname.endsWith('/rpc/trophies_of') ? json({ awards: cases.map(([s]) => row(s)), more: false }) : undefined));
     expect((await h.api.trophies(B)).awards.map((a) => a.sprite)).toEqual(cases.map(([, want]) => want));
+  });
+
+  it('reads an award\'s season only where it is a number', async () => {
+    const row = (season: unknown) => ({ award: A, trophy: 'p1', name: 'N', line: null, art: null, sprite: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'the season', season, move: null, shown: false, held: null });
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/trophies_of') ? json({ awards: [row(3), row(null), row('3')], more: false }) : undefined));
+    expect((await h.api.trophies(B)).awards.map((a) => a.season)).toEqual([3, null, null]);
   });
 
   it('marks a set as unread only where a profile row came without one: a row with a set, and a character with no row, carry no marker', async () => {
