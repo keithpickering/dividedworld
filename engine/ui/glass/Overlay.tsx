@@ -297,12 +297,11 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     const marked = typeof MutationObserver === 'function' ? new MutationObserver(soon) : null;
     marked?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-hud'] });
     const covered = () => { if (railed()) soon(); };
-    window.visualViewport?.addEventListener('resize', covered);
-    window.visualViewport?.addEventListener('scroll', covered);
+    const closed = new AbortController();
+    for (const moved of ['resize', 'scroll']) window.visualViewport?.addEventListener(moved, covered, { signal: closed.signal });
     return () => {
       marked?.disconnect();
-      window.visualViewport?.removeEventListener('resize', covered);
-      window.visualViewport?.removeEventListener('scroll', covered);
+      closed.abort();
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', onScroll, true);
       grown?.disconnect();

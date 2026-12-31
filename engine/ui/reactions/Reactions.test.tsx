@@ -1611,6 +1611,16 @@ describe('a post-local reaction and a blind post', () => {
       expect(tea).toHaveFocus();
     });
 
+    test('a sheet in a narrow window guesses its own width before it is measured: three card kinds are rows there', async () => {
+      vi.stubGlobal('innerWidth', 400);
+      const w = world();
+      const three = ['\u{1F480}', '\u{1F389}', '\u{1F921}'].map((e) => play(w.theirs, 'overreaction', w.spritey, { config: { emoji: e, quadrant: 'calmPositive' } }));
+      row(w, w.theirs, w.spritey, three);
+      await open();
+      expect(picker()).toHaveAttribute('data-kb-place', 'sheet');
+      expect(picker().querySelector('[data-kb-quadrant="calmPositive"]')).toHaveAttribute('data-kb-layout', 'rows');
+    });
+
     test('five card kinds in one quadrant lay it as rows, the card kinds after the instance\'s in the page', async () => {
       const w = world();
       const five = ['\u{1F480}', '\u{1F389}', '\u{1F921}', '\u{1F47B}', '\u{1F438}'].map((e) => play(w.theirs, 'overreaction', w.spritey, { config: { emoji: e, quadrant: 'calmPositive' } }));

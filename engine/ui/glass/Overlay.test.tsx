@@ -293,14 +293,14 @@ describe('placing a popover overlay', () => {
   const observed: Element[][] = [];
   let anchorReads = 0;
 
-  function Placed() {
+  function Placed({ onPlace }: { readonly onPlace?: (at: 'below' | 'above' | 'sheet') => void }) {
     const [open, setOpen] = useState(false);
     const row = useRef<HTMLDivElement>(null);
     return (
       <>
         <div ref={row} data-testid="row"><button type="button" onClick={() => setOpen(true)}>React</button></div>
         <div className="kb-hud" />
-        {open && <Overlay title="React" label="React to Alex's post" surface="react" anchor={row} sheetBelow={572} onClose={() => setOpen(false)}><button type="button">Fire</button></Overlay>}
+        {open && <Overlay title="React" label="React to Alex's post" surface="react" anchor={row} sheetBelow={572} onPlace={onPlace} onClose={() => setOpen(false)}><button type="button">Fire</button></Overlay>}
       </>
     );
   }
@@ -503,6 +503,29 @@ describe('placing a popover overlay', () => {
       view.dispatchEvent(new Event(moved));
       await frame();
       expect([d.style.bottom, d.style.maxHeight]).toEqual(['200px', '496px']);
+    });
+
+    test('tells what it holds that it is a sheet', async () => {
+      mark();
+      const told = vi.fn();
+      renderInWorld(<Placed onPlace={told} />, { path: '/t/1', seed: signedIn });
+      await userEvent.click(screen.getByRole('button', { name: 'React' }));
+      expect(told.mock.calls[0]).toEqual(['sheet']);
+    });
+    test('hears nothing of the visual viewport once it is closed', async () => {
+      const view = new EventTarget();
+      vi.stubGlobal('visualViewport', view);
+      mark();
+      await openIt();
+      await userEvent.keyboard('{Escape}');
+      await settle();
+      const placed = vi.fn();
+      window.addEventListener('kb-field-placed', placed);
+      view.dispatchEvent(new Event('resize'));
+      view.dispatchEvent(new Event('scroll'));
+      await frame();
+      window.removeEventListener('kb-field-placed', placed);
+      expect(placed).not.toHaveBeenCalled();
     });
 
     describe('with a foot', () => {
