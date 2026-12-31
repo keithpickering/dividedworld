@@ -1,0 +1,15 @@
+{
+  "plan": "docs/plans/2026-12-30-multiple-pronouns-plan.md",
+  "boundary": {
+    "1": ["engine/rules/pronouns.ts", "engine/rules/actions.ts", "engine/rules/test-instance.ts"],
+    "2": ["supabase/migrations/0960_multiple_pronouns.sql", "supabase/tests/setup/fixtures.sql"],
+    "3": ["web/src/App.tsx", "web/src/demo.ts", "web/src/data/settings.ts", "engine/ui/data/fake.ts", "engine/ui/data/api.ts", "engine/rules/pronouns.ts", "instances/divided-world/index.ts", "instances/divided-world/ui/index.ts"]
+  },
+  "files": [
+    {"source": "files/engine/rules/pronouns.ts.patch", "target": "engine/rules/pronouns.ts", "task": "1", "kind": "stub-patch"},
+    {"source": "files/engine/rules/pronouns-many.acceptance.test.ts", "target": "engine/rules/pronouns-many.acceptance.test.ts", "task": "1", "kind": "test"},
+    {"source": "files/supabase/migrations/0960_multiple_pronouns.sql", "target": "supabase/migrations/0960_multiple_pronouns.sql", "task": "2", "kind": "stub"},
+    {"source": "files/supabase/tests/0960-multiple-pronouns.acceptance.sql", "target": "supabase/tests/0960-multiple-pronouns.acceptance.sql", "task": "2", "kind": "test"},
+    {"source": "files/web/src/App.pronouns.acceptance.test.tsx", "target": "web/src/App.pronouns.acceptance.test.tsx", "task": "3", "kind": "test"}
+  ]
+}
