@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderDoorMail } from './door.ts';
+import { noAccountMail, renderDoorMail } from './door.ts';
 
 test('the variant email is a heading, three paragraphs and the note, with no button, facts or address', () => {
   const m = renderDoorMail('variantAddress');
@@ -25,4 +25,10 @@ test('the two wordings differ only in the third paragraph', () => {
 });
 test('an unknown door template throws', () => {
   assert.throws(() => renderDoorMail('nope' as never), /no door mail template/);
+});
+test('the no-account email links to the site\'s register page whether or not the site ends in a slash', () => {
+  for (const site of ['https://test.example', 'https://test.example/']) {
+    const button = noAccountMail({ name: 'T', site } as never, false).blocks.find((b) => b.type === 'button');
+    assert.equal(button?.type === 'button' && button.href, 'https://test.example/register');
+  }
 });

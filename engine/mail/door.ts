@@ -1,9 +1,10 @@
 /**
- * The email the door sends (docs/plans/2026-12-18-one-account-plan.md, Task 4): the variant-address mail, sent when
- * an address that differs from an account's only by dots, capitals or a +tag asks to sign in or up. It has no
- * slots, and carries no address, so it proves nothing about whose account it is ("A response never proves a
- * private fact"). Plain words, out of character. Rendered by the conduct mail's own renderer, which refuses any
- * fact a template has no slot for.
+ * The emails the door sends. The variant-address mail (docs/plans/2026-12-18-one-account-plan.md, Task 4) goes when
+ * an address that differs from an account's only by dots, capitals or a +tag asks to sign in or up; it is rendered by
+ * the conduct mail's own renderer, which refuses any fact a template has no slot for. The no-account mail
+ * (docs/plans/2026-12-30-short-application-plan.md, Task 3) goes when Sign in is asked for an address with no account.
+ * Neither carries an address, so neither proves anything about whose account one is ("A response never proves a private
+ * fact"). Plain words, out of character.
  */
 import { renderSlotless, type ConductWords } from './conduct.ts';
 import type { Mail, MailTheme } from './types.ts';
@@ -41,5 +42,16 @@ export function renderDoorMail(template: DoorTemplate, facts: Readonly<Record<st
 
 /** The email to an address with no account: the way to apply, or, where registration is closed, that it is. */
 export function noAccountMail(theme: MailTheme, closed: boolean): Mail {
-  throw new Error('not built');
+  const asked = `Someone asked to sign in to ${theme.name} with this address, and it has no account here.`;
+  return {
+    subject: `Signing in to ${theme.name}`,
+    preheader: 'No account uses this address.',
+    blocks: [
+      { type: 'heading', text: 'No account uses this address' },
+      { type: 'paragraph', text: `${asked} ${closed ? 'Registration is closed right now.' : 'To join, complete an application.'}` },
+      ...(closed ? [] : [{ type: 'button', label: `Apply to ${theme.name}`, href: new URL('/register', theme.site).toString() } as const]),
+      { type: 'paragraph', text: 'If you already play, sign in with the address you registered.' },
+      { type: 'note', text: 'If you did not ask to sign in, you can ignore this email.' },
+    ],
+  };
 }
