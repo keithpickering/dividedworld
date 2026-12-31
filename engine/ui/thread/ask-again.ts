@@ -33,17 +33,17 @@ export function askAgain(ask: () => Promise<boolean>, wait = 0, onLeft?: () => v
   let left = false;
   let tries = 0;
   let refused = 0;
-  /* When the ask after the last failure is due. */
+  /* When the ask after the last failure is due, on the page's own timer (`performance.now()`). */
   let due = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const failed = () => {
-    due = Date.now() + Math.min(GAP_FILL_MS * 2 ** tries, GAP_RETRY_MAX_MS);
+    due = performance.now() + Math.min(GAP_FILL_MS * 2 ** tries, GAP_RETRY_MAX_MS);
     tries += 1;
     left = refused >= REFUSED_MOST;
     if (left) onLeft?.();
     else later();
   };
-  const later = () => { timer = setTimeout(attempt, Math.max(0, due - Date.now())); };
+  const later = () => { timer = setTimeout(attempt, Math.max(0, due - performance.now())); };
   const attempt = () => {
     ask().then((done) => {
       if (!live || done) return;
