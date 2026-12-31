@@ -148,6 +148,7 @@ describe('the pronoun picker, board look', () => {
     expect(screen.queryByText(/posted\./u)).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     expect(container.querySelector('.kb-choice, .kb-choice-option')).toBeNull();
+    expect(screen.getByRole('radio', { name: 'it/its' }).closest('fieldset')).toHaveClass('kb-pronoun-cards', { exact: true });
   });
 
   test('takes the form\'s label when given one, and draws no legend of its own', () => {
