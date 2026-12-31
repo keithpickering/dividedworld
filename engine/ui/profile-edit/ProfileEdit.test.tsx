@@ -129,6 +129,20 @@ describe('profile edit', () => {
     await waitFor(() => expect(setProfile).toHaveBeenCalledWith(w.pipe, '', '', 'default', { ...PRONOUN_PRESETS.she, also: [PRONOUN_PRESETS.it] }));
   });
 
+  test('choosing another character starts the picker on that one\'s pronouns', async () => {
+    const w = world();
+    w.fake.seed.character(w.me, 'Wrench Two', 'heel', { pronouns: { ...PRONOUN_PRESETS.she, also: [PRONOUN_PRESETS.they] } });
+    const setProfile = vi.spyOn(w.fake, 'setProfile');
+    await open(w);
+    await screen.findByLabelText('Title');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'he/him' }));
+    await userEvent.selectOptions(screen.getByLabelText('Character'), 'Wrench Two');
+    const checked = within(screen.getByRole('group', { name: 'Pronouns' })).getAllByRole<HTMLInputElement>('checkbox').filter((b) => b.checked);
+    expect(checked.map((b) => b.closest('label')?.textContent)).toEqual(['they/them', 'she/her']);
+    await userEvent.click(screen.getByRole('button', { name: 'Save the profile' }));
+    await waitFor(() => expect(setProfile).toHaveBeenCalledWith(expect.any(String), '', '', 'default', { ...PRONOUN_PRESETS.she, also: [PRONOUN_PRESETS.they] }));
+  });
+
   test('a face whose read carried no set shows no picker, says so, disables Save, and a submit sends nothing', async () => {
     const w = world();
     const real = w.fake.myCharactersPage.bind(w.fake);
