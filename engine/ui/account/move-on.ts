@@ -1,0 +1,43 @@
+/**
+ * A sign-in screen moves an open account on to the page it came for. Where a session's arrival was not held (a sign-in over another account,
+ * docs/plans/2026-12-29-one-move-in-design.md, section 3; a page of these opened while signed in) nothing has said yet whether the account
+ * has seen the welcome, so a move to a board page asks first: a new account goes straight to the welcome and no board is drawn on the way
+ * (#3070). The answer is boot's where it is in hand, else the preferences', whichever comes first; the page is read ahead meanwhile. Where
+ * neither can be read, or LOAD_LIMIT_MS passes, the move is made as asked, and the board page decides (welcome/Welcome.tsx, SendToWelcome).
+ */
+import { createContext, useContext, useEffect, useRef } from 'react';
+import { LOAD_LIMIT_MS } from '../ahead.ts';
+import { useBoot } from '../boot.tsx';
+import { useKayfa } from '../context.tsx';
+import type { Id } from '../data/api.ts';
+import { welcomeFirst } from '../data/arrive.ts';
+import { useNavigate, usePrefetch } from '../router.tsx';
+
+/** Which paths are board pages: the app's word (engine code names no glass list). With none given no page is, and every move is made at once. */
+export const BoardPaths = createContext<(path: string) => boolean>(() => false);
+
+/** Moves to `next` once, for each `account` given; none moves nowhere. */
+export function useMoveOn(account: Id | null, next: string): void {
+  const { api } = useKayfa();
+  const isBoard = useContext(BoardPaths);
+  const boot = useBoot();
+  const navigate = useNavigate();
+  const prefetch = usePrefetch();
+  /* The move made, so boot landing while its page loads does not make it again. */
+  const moved = useRef<string | null>(null);
+  useEffect(() => {
+    if (account === null) { moved.current = null; return; }
+    const move = `${account} ${next}`;
+    if (moved.current === move) return;
+    const go = (to: string) => { moved.current = move; navigate(to, { replace: true }); };
+    if (boot) { go(welcomeFirst(next, boot.preferences, isBoard)); return; }
+    /* No answer could send this move elsewhere. */
+    if (welcomeFirst(next, { welcomedAt: null }, isBoard) === next) { go(next); return; }
+    let live = true;
+    const once = (to: string) => { if (live) { live = false; clearTimeout(limit); go(to); } };
+    const limit = setTimeout(() => once(next), LOAD_LIMIT_MS);
+    prefetch(next, { now: true });
+    api.preferences().then((p) => once(welcomeFirst(next, p, isBoard)), () => once(next));
+    return () => { live = false; clearTimeout(limit); };
+  }, [api, account, next, boot, isBoard, navigate, prefetch]);
+}

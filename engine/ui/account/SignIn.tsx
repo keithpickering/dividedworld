@@ -29,6 +29,7 @@ import { addressOf, useLocation, useNavigate } from '../router.tsx';
 import { Honeypot } from './Honeypot.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
+import { useMoveOn } from './move-on.ts';
 import { LinkPanel } from './LinkPanel.tsx';
 import { useLinkHand } from './LinkHand.tsx';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
@@ -129,7 +130,7 @@ export function SignInScreen({ mode, onLinkLeft }: {
     navigate(toOther('/sign-in'), { replace: true });
   }, [left, session, refusal]); // eslint-disable-line react-hooks/exhaustive-deps -- the link's end and who is signed in decide it
   /* While a link is held the screen stays: the link's panel says who is signed in, and its Continue is what moves on. */
-  useEffect(() => { if (session?.account && link === null && !held) navigate(next, { replace: true }); }, [session?.account, link, held, navigate, next]);
+  useMoveOn(link === null && !held ? session?.account ?? null : null, next);
   /* The session's first answer draws the form, so the address is only there to focus once it has come. */
   const waiting = session === null;
   useEffect(() => {
