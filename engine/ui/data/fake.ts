@@ -488,6 +488,8 @@ interface SeedAct {
 }
 
 export interface Fake extends KayfaApi {
+  /** Stub: Task 6 declares this on KayfaApi and answers it from the marked row. */
+  myApplication(): Promise<{ readonly name: string; readonly class: string; readonly pronouns: PronounSet } | null>;
   signInAs(account: Id | null): void;
   /** Rules on the file open on a character, as the agency would; `writer` is the account whose letter is chosen. A test's control: it rules at any time, though the server waits for the file's close. */
   closeFile(character: Id, verdict: 'placed' | 'nobody' | 'failed', writer?: Id, line?: string): void;
@@ -8363,6 +8365,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     seed,
     marker: FAKE_BACKEND_MARKER,
+    myApplication: async (): Promise<never> => { throw new Error('not built'); },
   });
   /* A getter, which Object.assign would have read once and frozen. */
   Object.defineProperty(built, 'lastDoor', { get: () => lastDoorAsked, enumerable: true });
