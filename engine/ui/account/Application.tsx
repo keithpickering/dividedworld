@@ -57,12 +57,17 @@ export function Application() {
   /* Decided as the page opens: Register's own screen takes the fragment out of the address. */
   const [linked] = useState(() => (hand ? hand.read(hash, path).tokenHash : tokenHashOf(hash)) !== null);
   const next = safeNext(query.get('next'));
-  /* A code that signed in moves on from here, so no form is drawn between the code and the board. */
+  /* An open account moves on: one that arrives sees no form, and one a code just opened keeps the step until the page has gone. */
   const open = !linked && !!session?.account;
+  const drawn = useRef(false);
   useEffect(() => { if (open) navigate(next, { replace: true }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- once: the address moved to carries no `next`
-  if (session === null || open) return <div className="kb-acct" aria-busy="true" />;
+  if (session === null || (open && !drawn.current)) return <div className="kb-acct" aria-busy="true" />;
   /* A sign-in with no account to open, and an emailed link, are Register's own business. */
-  if (linked || session.signedIn) return <SignInScreen mode="register" />;
+  if (linked || (session.signedIn && !open)) {
+    drawn.current = false;
+    return <SignInScreen mode="register" />;
+  }
+  drawn.current = true;
   return <ApplicationSheet form={ui.application} />;
 }
 

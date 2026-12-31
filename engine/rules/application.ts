@@ -89,7 +89,7 @@ export function applicationProblems(form: ApplicationForm, classes: readonly str
     unknown.add(cls);
     out.push(`${where} the class "${cls}", which the instance does not have`);
   };
-  for (const q of choices) q.options.forEach((o, i) => Object.keys(o.weights).forEach((cls) => known(cls, `the question "${q.key}" option ${i + 1} weighs`)));
+  for (const q of questions) if (q.kind === 'choice') q.options.forEach((o, i) => Object.keys(o.weights).forEach((cls) => known(cls, `the question "${q.key}" option ${i + 1} weighs`)));
   const split = form.placement.splitRoom;
   if (split !== undefined) for (const cls of [...split.between, split.goesTo]) known(cls, 'the split room names');
 
