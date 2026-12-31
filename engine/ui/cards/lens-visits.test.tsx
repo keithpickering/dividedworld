@@ -38,6 +38,7 @@ import { lensHooks, width, instance, cards, world, open, article, markOf, lens, 
 /* The waits' flag is read from where the build runs: lit here, dark in the one case that says so. */
 const where = vi.hoisted(() => ({ value: 'dev' as 'dev' | 'deployed' }));
 vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
+beforeEach(() => { where.value = 'dev'; });
 
 lensHooks();
 
@@ -313,7 +314,6 @@ describe('a visit\'s tab', () => {
     expect(tab.querySelector('.kb-spinner')).not.toBeNull();
     await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
     expect(tab.querySelector('.kb-wait-line')).toBeNull();
-    where.value = 'dev';
   });
 
   /** The Lens opened on the card's tab, the visit's tab among the others. */

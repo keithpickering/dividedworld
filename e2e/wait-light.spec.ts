@@ -26,7 +26,12 @@ test('the New character card, placed absolutely, keeps its box and has the line 
   const card = page.locator('.kb-roster-new-link');
   await expect(card).toBeVisible({ timeout: 20_000 });
   await card.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(1500);
+  /* At rest: two reads half a second apart agree, so what moves next is the press's doing. */
+  await expect.poll(async () => {
+    const first = JSON.stringify(await card.evaluate(boxOf));
+    await page.waitForTimeout(500);
+    return JSON.stringify(await card.evaluate(boxOf)) === first;
+  }, { timeout: 15_000 }).toBe(true);
   const before = await card.evaluate(boxOf);
   await pressHeld(page, card);
   const line = card.locator('.kb-wait-line');

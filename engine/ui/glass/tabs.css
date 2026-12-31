@@ -226,7 +226,7 @@
  * there. Where it has a spinner (the glass-loading flag dark, Tabs.tsx), the label gives way to it at the tab's own width, as a button's
  * does (parts.css).
  */
-.kb-glass-tab-bar + .kb-wait-line { bottom: 3px; }
+.kb-glass-tab-bar + .kb-wait-line { bottom: var(--kb-glass-line-mark); }
 .kb-tabs[data-kb-direction='down'] .kb-glass-tab-bar + .kb-wait-line { bottom: 0; }
 .kb-glass-tab > .kb-glass-upright { display: inline-grid; align-items: center; justify-items: center; }
 .kb-glass-tab .kb-glass-label { grid-area: 1 / 1; opacity: 1; transition: opacity 180ms ease-in-out; }

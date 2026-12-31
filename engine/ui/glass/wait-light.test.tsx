@@ -68,7 +68,7 @@ test('lit, a tab row holds no spinner at all, and a waiting link tab says its wa
 });
 
 describe('the sheets', () => {
-  const sheet = (name: string) => readFileSync(resolve(process.cwd(), 'engine/ui/glass', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const sheet = (name: string) => readFileSync(resolve(process.cwd(), 'engine/ui', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   /** The declarations of the rules whose selector list contains exactly `selector`, whitespace squashed. */
   function declsOf(css: string, selector: string): Record<string, string> {
     const squash = (x: string) => x.replace(/\s+/g, ' ').trim();
@@ -82,7 +82,7 @@ describe('the sheets', () => {
     }
     return out;
   }
-  const css = sheet('wait.css');
+  const css = sheet('glass/wait.css');
   const TEXT = "[data-kb-waiting='text'][data-kb-pending][href]";
 
   test('a box link places its line at no weight; the line is at its foot, inside it, and takes no pointer', () => {
@@ -112,9 +112,29 @@ describe('the sheets', () => {
   });
 
   test('a tab keeps its words while busy unless a spinner takes their place, and its line stands above its bar', () => {
-    const tabs = sheet('tabs.css');
+    const tabs = sheet('glass/tabs.css');
     expect(declsOf(tabs, ".kb-glass-tab[aria-busy='true'] .kb-glass-label:not(:only-child)")['opacity']).toBe('0');
     expect(declsOf(tabs, ".kb-glass-tab[aria-busy='true'] .kb-glass-label")['opacity']).toBeUndefined();
-    expect(declsOf(tabs, '.kb-glass-tab-bar + .kb-wait-line')['bottom']).toBe('3px');
+    expect(declsOf(tabs, '.kb-glass-tab-bar + .kb-wait-line')['bottom']).toBe('var(--kb-glass-line-mark)');
+  });
+
+  test('where the current tab\'s bar is down its side the line is at the foot, and on the phone, where Settings\' bar is at the foot again, above it', () => {
+    expect(declsOf(sheet('glass/tabs.css'), ".kb-tabs[data-kb-direction='down'] .kb-glass-tab-bar + .kb-wait-line")['bottom']).toBe('0');
+    const nav = ":where(:root[data-kb-layout='phone']) .kb-tabs.kb-settings-nav[data-kb-direction='down']";
+    const account = sheet('account/account.css');
+    expect(declsOf(account, `${nav} > .kb-tabs-list > li > .kb-glass-tab > .kb-glass-tab-bar`)['inset-block']).toBe('auto 0');
+    expect(declsOf(account, `${nav} .kb-glass-tab-bar + .kb-wait-line`)['bottom']).toBe('var(--kb-glass-line-mark)');
+  });
+
+  test('the line stands above the bar of the menu\'s current tab and of its strip\'s current link', () => {
+    for (const link of ['.kb-glass-menu-tab', '.kb-glass-menu-strip-link']) {
+      expect(declsOf(sheet('glass/shell.css'), `${link}[aria-current='page'] > .kb-wait-line`)['bottom']).toBe('var(--kb-glass-line-mark)');
+    }
+  });
+
+  test('the archive\'s dates are dressed without dressing the line, which is a span in the same link', () => {
+    const updates = sheet('updates/updates.css');
+    expect(declsOf(updates, '.kb-updates-archive a span:not(.kb-wait-line)')['color']).toBe('var(--kb-glass-text-2)');
+    expect(declsOf(updates, '.kb-updates-archive a span')).toEqual({});
   });
 });

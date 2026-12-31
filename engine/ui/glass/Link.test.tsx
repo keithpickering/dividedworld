@@ -4,7 +4,7 @@
  */
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { Routes, type Route } from '../routes.tsx';
@@ -12,6 +12,7 @@ import { GlassLink } from './Link.tsx';
 
 const where = vi.hoisted(() => ({ value: 'deployed' as 'dev' | 'deployed' }));
 vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
+beforeEach(() => { where.value = 'deployed'; });
 
 const kayfa = { ui: { copy: { siteName: 'Test Board' } } } as unknown as Kayfa;
 
@@ -55,7 +56,6 @@ describe('GlassLink', () => {
     const link = screen.getByRole('link', { name: 'First' });
     expect(link.querySelector('.kb-spinner')).toBeNull();
     expect(link).toHaveAttribute('data-kb-pending');
-    where.value = 'deployed';
   });
 
   test('keeps its accessible name while spinning', async () => {
