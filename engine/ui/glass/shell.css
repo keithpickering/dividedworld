@@ -258,8 +258,9 @@
 /*
  * A tab or Back waiting on its load does not change shape: the bar draws one Signal spinner in its upper right corner (MenuBar.tsx), which
  * fades in and out. The same corner shows a load no control on the page claims (claims.tsx). Under Off or reduced motion it appears and goes at once.
+ * This is the corner while the `glass-loading` flag is dark (`data-kb-old`); lit, it is the plate below.
  */
-.kb-glass-menu-corner {
+.kb-glass-menu-corner[data-kb-old] {
   position: absolute;
   top: 14px;
   right: 16px;
@@ -270,11 +271,11 @@
   animation: kb-glass-menu-corner-out 180ms ease both;
 }
 
-.kb-glass-menu-corner[data-kb-on] {
+.kb-glass-menu-corner[data-kb-old][data-kb-on] {
   animation-name: kb-glass-menu-corner-in;
 }
 
-.kb-glass-menu-corner > .kb-spinner {
+.kb-glass-menu-corner[data-kb-old] > .kb-spinner {
   /* Four 4px bars and three 2px gaps. */
   gap: var(--kb-glass-space-3xs);
   height: 14px;
@@ -291,17 +292,140 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-kb-motion='full']) .kb-glass-menu-corner { animation: none; }
+  :root:not([data-kb-motion='full']) .kb-glass-menu-corner[data-kb-old] { animation: none; }
 }
 
-:root[data-kb-motion='reduce'] .kb-glass-menu-corner {
+:root[data-kb-motion='reduce'] .kb-glass-menu-corner[data-kb-old] {
   animation: none;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-glass-menu-corner {
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-corner[data-kb-old] {
   top: 10px;
   right: 12px;
 }
+
+/*
+ * The corner plate (CornerMeter.tsx): the outer box stands still at the bar's upper right corner and clips, and the plate inside slides into it,
+ * so nothing ever scrolls sideways. It is as tall as the tab row's box; on the Phone board's layout, as Back's own row (`.kb-glass-menu-head`,
+ * which is no box elsewhere). It lies over whatever stands at the bar's end and takes no press. A page with no bar has it at the window's corner.
+ */
+.kb-glass-menu-top { position: relative; }
+
+.kb-glass-menu-head { display: contents; }
+
+.kb-glass-menu-corner:not([data-kb-old]) {
+  --kb-plate-lead: var(--kb-glass-space-m);
+  /* The blue between the glass's two lights. */
+  --kb-plate-blue: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), var(--kb-glass-violet));
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 190px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.kb-glass-menu-corner[data-kb-fixed] {
+  position: fixed;
+  bottom: auto;
+  z-index: 6;
+  height: var(--kb-glass-measure-bar);
+  zoom: var(--kb-board-scale, 1);
+}
+
+.kb-glass-menu-plate {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: var(--kb-plate-lead);
+  color: var(--kb-glass-text-hi);
+  translate: 100% 0;
+  transition: translate 180ms ease-in;
+}
+
+/* The plate's ground, opaque: its left edge leans by the glass's skew, lined in neon. It runs on past the box, which clips it. */
+.kb-glass-menu-plate::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: calc(-1 * var(--kb-plate-lead) * 2);
+  border-left: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--kb-plate-blue) var(--kb-glass-strength-soft), var(--kb-glass-ground)),
+    color-mix(in srgb, var(--kb-plate-blue) var(--kb-glass-strength-strong), var(--kb-glass-ground)));
+  /* It leans from its foot, so the edge is whole however tall the row is. */
+  transform-origin: bottom left;
+  transform: skewX(var(--kb-glass-skew));
+}
+
+.kb-glass-menu-corner[data-kb-on] > .kb-glass-menu-plate {
+  translate: 0 0;
+  transition: translate 220ms ease-out;
+}
+
+@starting-style {
+  .kb-glass-menu-corner[data-kb-on]:not([data-kb-kept]) > .kb-glass-menu-plate { translate: 100% 0; }
+  /* One that changes place as it goes slides out from where it stood. */
+  .kb-glass-menu-corner[data-kb-kept]:not([data-kb-on]) > .kb-glass-menu-plate { translate: 0 0; }
+}
+
+/* The meter, about three times the spinner's own size. */
+.kb-glass-menu-plate > .kb-spinner {
+  gap: var(--kb-glass-space-xs);
+  height: 40px;
+}
+
+.kb-glass-menu-plate > .kb-spinner > i { width: 9px; }
+
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-corner:not([data-kb-old]) {
+  --kb-plate-lead: var(--kb-glass-space-s);
+  width: 92px;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-corner[data-kb-fixed] { height: 64px; }
+
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-plate > .kb-spinner {
+  gap: var(--kb-glass-space-2xs);
+  height: 24px;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-plate > .kb-spinner > i { width: 5px; }
+
+/* Back's row, above the tabs: the plate runs from the bar's top to Back's foot. Held sideways, Back and the tabs share the row, which is the tab row's box. */
+:where(:root[data-kb-layout='phone']:not([data-kb-hud='side'])) .kb-glass-menu-head {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+:where(:root[data-kb-layout='phone']:not([data-kb-hud='side'])) .kb-glass-menu-head > .kb-glass-menu-corner {
+  top: calc(-1 * var(--kb-glass-space-s));
+  /* To the bar's own edge: at large text the row stops at the content measure, short of a wide window's. */
+  right: calc(50% - 50cqi - var(--kb-glass-measure-gutter));
+}
+
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-top:has(> .kb-glass-menu-row > .kb-glass-menu-head) { container-type: inline-size; }
+
+:root[data-kb-contrast='high'] .kb-glass-menu-plate::before { background: var(--kb-glass-ground); }
+
+@media (forced-colors: active) {
+  .kb-glass-menu-plate::before { background: Canvas; border: var(--kb-glass-line-frame) solid CanvasText; }
+  .kb-glass-menu-plate > .kb-spinner > i { forced-color-adjust: none; background: CanvasText; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) .kb-glass-menu-corner > .kb-glass-menu-plate { transition: none; }
+}
+
+:root[data-kb-motion='reduce'] .kb-glass-menu-corner > .kb-glass-menu-plate { transition: none; }
 
 /* A load is out (Page.tsx): the page shows the progress cursor over everything on it. */
 .kb-glass-page[data-kb-pending],
