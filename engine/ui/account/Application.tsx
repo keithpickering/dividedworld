@@ -60,7 +60,10 @@ export function AccountDoor({ mode }: { readonly mode: 'sign-in' | 'register' })
   const asked = safeNext(query.get('next'));
   /* Register itself is nowhere to go on to: an open account would stand on this page for good. */
   const next = match('/register', asked.split(/[?#]/u)[0]!) ? '/' : asked;
-  useMoveOn(open ? session.account : null, next);
+  /* The first `next` is the one gone to: the address moved to carries none. */
+  const goingTo = useRef<string | null>(null);
+  goingTo.current = open ? goingTo.current ?? next : null;
+  useMoveOn(open ? session.account : null, goingTo.current ?? next);
   if (mode === 'register' && (session === null || (open && !drawn.current))) return <div className="kb-acct" aria-busy="true" />;
   drawn.current = forms && (open || !session!.signedIn);
   if (drawn.current) return <Application />;

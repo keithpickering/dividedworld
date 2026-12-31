@@ -16,7 +16,7 @@ import { useNavigate, usePrefetch } from '../router.tsx';
 /** Which paths are board pages: the app's word (engine code names no glass list). With none given no page is, and every move is made at once. */
 export const BoardPaths = createContext<(path: string) => boolean>(() => false);
 
-/** Moves to `next` once, for each `account` given; none moves nowhere. */
+/** Moves to `next`, once for each `account` and `next` given; no account moves nowhere. */
 export function useMoveOn(account: Id | null, next: string): void {
   const { api } = useKayfa();
   const isBoard = useContext(BoardPaths);
