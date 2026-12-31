@@ -3,8 +3,8 @@
  * is core.ts, which holds every answer to the same words and the same time whatever the
  * address; this is the edge: the publishable key Supabase Auth checks a code or a link with, the
  * secret key that asks Auth for a code (its CAPTCHA skips that key alone, _shared/gotrue.ts) and
- * asks the database to count the ask, whether an invite opens anything and what the door makes of
- * the address, a player's session for opening their
+ * asks the database to count the ask, whether an invite opens anything, whether a name is open, to
+ * hold an application and what the door makes of the address, a player's session for opening their
  * account, the clock, and the work handed on to run after the answer. It also says whether
  * applications are taken here (the application-form flag), with which classes. With either key missing,
  * environment() throws before any of it, so every posted request fails alike.

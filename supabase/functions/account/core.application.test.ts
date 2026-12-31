@@ -13,7 +13,7 @@ const application = { name: 'Gloomba', class: 'alpha', pronouns: HE };
 const form = (more: Record<string, unknown> = {}) => ({ action: 'requestCode', email: ADDRESS, conduct: 3, shownFor: 60_000, application, ...more });
 const signIn = (more: Record<string, unknown> = {}) => ({ action: 'requestCode', email: ADDRESS, ...more });
 
-function world(o: { applies?: boolean; mode?: 'open' | 'invite' | 'closed'; found?: string; attempt?: boolean; fails?: { fn: string; error: Error } } = {}) {
+function world(o: { applies?: boolean; mode?: 'open' | 'invite' | 'closed'; found?: string; attempt?: boolean; fails?: { fn: string; error: Error }; mail?: (address: string) => Promise<void> } = {}) {
   let now = 0;
   const log: string[] = [];
   const rpcs: { fn: string; args: Record<string, unknown> }[] = [];
@@ -36,7 +36,7 @@ function world(o: { applies?: boolean; mode?: 'open' | 'invite' | 'closed'; foun
     clock: { now: () => now, sleep: async (ms: number) => { now += ms; } },
     ...(applies === undefined ? {} : { applies }),
     classes: ['alpha', 'beta'],
-    sendNoAccount: async (a: string) => { noAccounts.push(a); },
+    sendNoAccount: o.mail ?? (async (a: string) => { noAccounts.push(a); }),
   };
   return { answer: (request: unknown) => runAccount(deps, request), log, rpcs, asked, noAccounts, saved: () => rpcs.filter((r) => r.fn === 'save_application').map((r) => r.args.payload as Record<string, unknown>) };
 }
@@ -149,6 +149,17 @@ test('a failed save is logged by the function and its words, never the row, the 
     for (const secret of [ADDRESS, 'Gloomba', 'alpha', 'Failing row']) assert.ok(!printed.includes(secret), `${secret} was logged: ${printed}`);
     assert.ok(!JSON.stringify(out.body).includes('Failing'));
   }
+});
+
+test('an email the provider refuses is logged in its words, without the address', async () => {
+  const seen: unknown[][] = [];
+  const real = console.error;
+  console.error = (...a: unknown[]) => { seen.push(a); };
+  try {
+    const out = await world({ found: 'none', mail: async (to) => { throw new Error(`HTTP 422 the recipient ${to.toLowerCase()} is not valid`); } }).answer(signIn({ email: 'Gloomba@Test.invalid' }));
+    await out.later!();
+  } finally { console.error = real; }
+  assert.deepEqual(seen, [['the no-account email failed', 'HTTP 422 the recipient (the address) is not valid']]);
 });
 
 const theme: MailTheme = {

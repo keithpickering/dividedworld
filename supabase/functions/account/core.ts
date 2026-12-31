@@ -92,7 +92,7 @@ export interface Clock {
 export interface AccountAnswer {
   readonly status: number;
   readonly body: unknown;
-  /** Work for after the answer has gone: Auth asked to send a code. */
+  /** Work for after the answer has gone: the door check, then Auth asked for a code or one of the door's own emails sent. */
   readonly later?: () => Promise<void>;
 }
 
@@ -222,9 +222,11 @@ const afterDoorCheck = (deps: Deps, address: string, then: (found: string) => Pr
   await then(found);
 };
 
-/** Sends one of the door's own emails; a failure is logged and goes no further. */
+/** Sends one of the door's own emails; a failure is logged, without the address a provider's words may quote, and goes no further. */
 async function mailed(which: string, address: string, send: ((address: string) => Promise<void>) | undefined): Promise<void> {
-  try { await send?.(address); } catch (e) { console.error(`the ${which} email failed`, e instanceof Error ? e.message : 'unknown'); }
+  try { await send?.(address); } catch (e) {
+    console.error(`the ${which} email failed`, e instanceof Error ? e.message.replace(new RegExp(address.replace(/[^\w@]/g, '\\$&'), 'gi'), '(the address)') : 'unknown');
+  }
 }
 
 /** A code asked for where no application is taken: the steps at the head of this file. */
@@ -346,7 +348,7 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
 const NO_THROWAWAY = 'use an address you keep: this site does not take throwaway addresses';
 const RATE_LIMITED = 'too many requests from here or for this address; try again within the hour';
 
-/** What the door reads, handed in by the edge: the instance's door setting, the trusted header's IP, the HMAC key, and the variant email's sender. */
+/** What the door reads and sends with, handed in by the edge. */
 export interface DoorDeps {
   /** Where absent, DEFAULT_DOOR. */
   readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
