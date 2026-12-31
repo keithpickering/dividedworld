@@ -26,6 +26,7 @@ import { usePreferenceSaves } from '../account/preferences.ts';
 import { useBoot } from '../boot.tsx';
 import { WELCOME_PATH } from '../data/arrive.ts';
 import { useKayfa } from '../context.tsx';
+import { backHref, boardPlace, returnState } from '../glass/back.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
@@ -65,6 +66,8 @@ export function Welcome() {
   /* The preferences are boot's (the page's start); none is read for them while boot has them. */
   const { prefs, refusal, saved, change } = usePreferenceSaves(session.account, boot ? boot.preferences : undefined);
   const setup = useId();
+  /* The page the player came for, where the menu's Back to the board goes too, or the index. */
+  const place = boardPlace();
 
   /* It shows once whatever the player does next: seen when it opens. A refusal changes nothing; the page is still a way on. */
   const marked = useRef<string | null>(null);
@@ -122,7 +125,7 @@ export function Welcome() {
 
           <div className="kb-welcome-go">
             <ButtonRow>
-              {character === CHARACTER.ready && <GlassButton to="/" kind="primary">Go to the board</GlassButton>}
+              {character === CHARACTER.ready && <GlassButton to={backHref(place)} state={place?.thread ? returnState(place.thread) : undefined} kind="primary">Go to the board</GlassButton>}
               {character === CHARACTER.none && <GlassButton to="/characters/new" kind="primary">Make your first character</GlassButton>}
               {character === CHARACTER.taken && <GlassButton to="/characters/new" kind="primary">Choose another name</GlassButton>}
               <GlassButton to="/guide">Read the Strategy Guide first</GlassButton>

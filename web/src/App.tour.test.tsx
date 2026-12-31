@@ -24,17 +24,18 @@ beforeEach(() => { localStorage.clear(); pagePreferences.clear(); sessionStorage
 afterEach(() => { vi.restoreAllMocks(); });
 
 /** An application for Gloomba asked for and its code used; `taken` seeds the name to another player between the two. */
-async function applied(taken: boolean): Promise<Fake> {
+async function world(taken: boolean): Promise<{ fake: Fake; demo: ReturnType<typeof seedDemo> }> {
   const fake = createFake({ instance, settings: { ...fallbackSettings, registrationMode: 'open' } });
-  seedDemo(fake);
+  const demo = seedDemo(fake);
   await fake.signOut();
   const asked = await fake.requestCode(EMAIL, null, null, instanceUi.conduct.version, { shownFor: 60_000, website: '' }, { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
   if (!asked.ok) throw new Error(asked.error);
   if (taken) fake.seed.character(fake.seed.account('rival'), 'Gloomba', 'face');
   const verified = await fake.verifyCode(EMAIL, TEST_CODE);
   if (!verified.ok) throw new Error(verified.error);
-  return fake;
+  return { fake, demo };
 }
+const applied = async (taken: boolean): Promise<Fake> => (await world(taken)).fake;
 const settle = (ms = 500) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const step = (n: number) => screen.findByRole('dialog', { name: titles[n]! }, WAIT);
 const backToBoard = async () => userEvent.click(within(await screen.findByRole('navigation', { name: 'Menu' }, WAIT)).getByRole('link', { name: /Back to the board/u }));
@@ -49,6 +50,7 @@ test('with a character: Go to the board starts the tour, and once walked it does
   await fake.setPreferences({ motion: 'reduce' });
   render(<App api={fake} />);
   await userEvent.click(await screen.findByRole('link', { name: 'Go to the board' }, WAIT));
+  await waitFor(() => expect(window.location.pathname).toBe('/'), WAIT);
   await walk();
   await act(async () => { window.history.pushState(null, '', '/settings'); window.dispatchEvent(new PopStateEvent('popstate')); });
   await backToBoard();
@@ -74,6 +76,19 @@ test.each([['Got it', 1], ['Skip all tips', null]] as const)('%s, pressed with n
   else await settle();
   expect(screen.queryByRole('dialog', { name: titles[0]! })).toBeNull();
   if (next === null) expect(screen.queryByRole('dialog')).toBeNull();
+}, LIMIT);
+
+test('sent from a thread: Go to the board opens that thread, where the welcome\'s own Back to the board goes, and the tour starts there (#3020)', async () => {
+  const { fake, demo } = await world(false);
+  window.history.pushState(null, '', `/t/${demo.thread}?page=1`);
+  render(<App api={fake} />);
+  const go = await screen.findByRole('link', { name: 'Go to the board' }, WAIT);
+  expect(window.location.pathname).toBe('/welcome');
+  expect(go).toHaveAttribute('href', `/t/${demo.thread}?page=1`);
+  expect(screen.getByRole('link', { name: /Back to the board/u })).toHaveAttribute('href', `/t/${demo.thread}?page=1`);
+  await userEvent.click(go);
+  await waitFor(() => expect(window.location.pathname).toBe(`/t/${demo.thread}`), WAIT);
+  expect(await step(0)).toBeInTheDocument();
 }, LIMIT);
 
 test('with none, its name taken: another name, a character made, and the board starts the tour', async () => {

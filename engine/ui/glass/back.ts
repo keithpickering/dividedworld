@@ -21,12 +21,13 @@
  * was reached by a reload or the browser's back or forward: a glass page opened afresh by its
  * address, in a tab that once kept a place, has not come from that board, so its Back goes to the
  * index rather than to a board from before, and a document opened on a board forgets it. Back
- * forgets the place it used. A stored place that is not a path on this app (another origin, a
- * scheme), whose post is not a post id, or whose thread is not two seqs, is ignored, so a planted
+ * forgets the place it used. A stored place that a browser would not read as a path on this app (sameSitePath, the
+ * rule for a sign-in's `next`), whose post is not a post id, or whose thread is not two seqs, is ignored, so a planted
  * value cannot send Back elsewhere or carry markup into an address.
  */
 import { useCallback } from 'react';
 import { addressOf, useNavigate, type Location } from '../router.tsx';
+import { sameSitePath } from '../../rules/next.ts';
 import { toolbarHeight } from './place.ts';
 
 /** What a thread showed and knew of when the reader left it: the last seq on screen, and the last the thread had heard of. */
@@ -91,10 +92,13 @@ export function threadInView(doc: Document = document): ThreadReturn | null {
   return { shown, known: Math.max(known, shown) };
 }
 
-/** Keeps the board's route (its fragment dropped), the post in view and a thread's seqs, as the glass is entered. */
+/** The rule for a sign-in's `next`, with no limit on its length: this one never leaves the tab. */
+const onThisSite = (href: unknown): string | null => sameSitePath(href, globalThis.location.origin, Infinity);
+
+/** Keeps the board's route (its fragment dropped), the post in view and a thread's seqs, as the glass is entered. An address whose path a link would read as another site keeps the index. */
 export function rememberBoard(href: string, doc: Document = document): void {
-  const route = href.split('#')[0] ?? '';
-  kept = { href: route, post: postInView(doc), scrollY: doc.defaultView?.scrollY ?? 0, thread: threadInView(doc) };
+  const route = onThisSite(href.split('#')[0]);
+  kept = { href: route ?? '/', post: route === null ? null : postInView(doc), scrollY: doc.defaultView?.scrollY ?? 0, thread: threadInView(doc) };
   try { sessionStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* storage refused: the module copy still serves this load */ }
 }
 
@@ -103,12 +107,12 @@ function placeOf(v: unknown): BoardPlace | null {
   if (typeof v !== 'object' || v === null) return null;
   const p = v as Record<string, unknown>;
   const thread = p.thread ?? null;
-  const ok = typeof p.href === 'string' && p.href.startsWith('/') && !p.href.startsWith('//')
-    && (p.post === null || (typeof p.post === 'string' && /^post-\d+$/.test(p.post)))
+  const href = onThisSite(p.href);
+  const ok = (p.post === null || (typeof p.post === 'string' && /^post-\d+$/.test(p.post)))
     && typeof p.scrollY === 'number'
     && (thread === null || isReturn(thread));
-  if (!ok) return null;
-  return { href: p.href as string, post: p.post as string | null, scrollY: p.scrollY as number, thread: isReturn(thread) ? { shown: thread.shown, known: thread.known } : null };
+  if (!ok || href === null) return null;
+  return { href, post: p.post as string | null, scrollY: p.scrollY as number, thread: isReturn(thread) ? { shown: thread.shown, known: thread.known } : null };
 }
 
 /** Whether this document was reached by a reload or the browser's back or forward, not afresh. */
