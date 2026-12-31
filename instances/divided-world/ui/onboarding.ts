@@ -44,6 +44,8 @@ export const onboarding: OnboardingUi = Object.freeze({
   letter: [
     '## Hi, I\'m Gabe.',
     '',
+    '<!-- kayfabb:aside gabe-beach -->',
+    '',
     'You might know me as the creator of some of your favorite games, such as "Half-Life 1½". But I don\'t do that anymore: now, I live on a boat, and I make forums.',
     '',
     'I\'m so glad you decided to sign up for Divided World. Everyone else here is super lame, but you actually seem really cool.',

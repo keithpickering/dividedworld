@@ -21,7 +21,7 @@ import { Pane } from '../glass/Pane.tsx';
 import { Link, useLocation } from '../router.tsx';
 import { Classes, CardDoor, Letter, ReactionGrid } from './markers.tsx';
 import { parse, sectionsOf, settingText, type MarkerName } from './markdown.ts';
-import { Blocks, DASH, type Fill } from './render.tsx';
+import { asideOf, Blocks, DASH, type Fill } from './render.tsx';
 import './guide.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 
@@ -41,7 +41,7 @@ export function Guide() {
     settings,
     path,
     icon: (name) => ui.proseIcons?.[name],
-    aside: (name) => (ui.guide.asides !== undefined && Object.hasOwn(ui.guide.asides, name) ? ui.guide.asides[name] : undefined),
+    aside: asideOf(ui.guide.asides),
     marker: (name: string): ReactNode => {
       switch (name as MarkerName) {
         case 'letter': return <Letter fill={fill} />;

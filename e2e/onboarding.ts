@@ -1,9 +1,9 @@
 /**
  * The unseasoned account's way in, shared by the specs that need the HUD tour's first spotlight step on screen
- * (e2e/onboarding.spec.ts, and the glass-text spec's spotlight scenes). A new account with no character is sent to
- * /welcome from its first board page; one that already has a character is not, and the tour waits for the welcome to be
- * seen. So the way in is the player's own: sign in with no character, land on the welcome, make a character (seeded on
- * the fake while the page stays open, as another tab would), and go back to the board.
+ * (e2e/onboarding.spec.ts, and the glass-text spec's spotlight scenes). A new account is sent to /welcome from its first
+ * board page, and the tour waits for the welcome to be seen. So the way in is the player's own: sign in with no
+ * character, land on the welcome, make a character (on the fake while the page stays open, as another tab would), and go
+ * back to the board.
  */
 
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -29,9 +29,10 @@ export async function signInUnseasoned(page: Page): Promise<void> {
 
 /** From the welcome: the account gets its one debuted character, and Back to the board leaves the welcome for the board. */
 export async function finishWelcome(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const w = globalThis as E2eWindow;
-    w.__kbFake.seed.character(w.__kbUnseasoned!, 'Newcomer', 'face');
+  /* `createCharacter`, not `seed.character`, which would mark the tour seen. */
+  await page.evaluate(async () => {
+    const made = await (globalThis as E2eWindow).__kbFake.createCharacter('Newcomer', 'face');
+    if (!made.ok) throw new Error(made.error);
   });
   /* The player's rows are read when an account signs in; a character made in another tab shows after the next read, which a sign-out and in is. */
   await flipSession(page, page.getByRole('heading', { level: 1, name: 'Welcome' }));
