@@ -13,15 +13,17 @@
  * each held at what the first run measured so a shift that is wrong fails:
  *  - The letter's headline is 64px where the board draws 60 (the glass's `4rem`), and Before you start is the glass's display-m, 40px where the
  *    board draws 44; the prose is the glass's 22px body where the board draws 21, so its paragraphs run longer and the signature is 33px tall, not
- *    25, and everything under the prose stands 28px lower than the board draws it (`PROSE`). The signature's weight and color are the build's own
+ *    25, and what follows Before you start stands 4px nearer it than the board draws it (`PROSE`). The signature's weight and color are the build's own
  *    (700 and the second text color, where the board draws 800 and the first), so its type is not compared.
  *  - The letter is the owner's new one (docs/plans/2026-11-21-gabes-voice-plan.md, Task 7), longer than the board's, and it wraps with the words, so
  *    what sits under it is measured from the bottom of the last paragraph above it (`p3`, then `p4`), never from the headline, which the
  *    paragraphs between them would move (e2e/boards-wrap.spec.ts). Its heading and paragraphs are named by `buildName`; the build has no separate
  *    signature (the sign-off "Have fun," and "Gabe" is the last paragraph, two short lines with a hard break between them, owner's call in #1146: it
  *    is 33.5px taller than the board's one-line call to action "Go make somebody." and 2px lower than it from the paragraph above, compared by
- *    its place and its height, and its words read "Have fun,Gabe" because the break holds no space), so the board's signature has no counterpart and is not compared. Measured from `p4`'s bottom, the parts
- *    under it stand 56.6px higher than before (`LETTER`) in place of 186.7px lower from the headline.
+ *    its place and its height, and its words read "Have fun,Gabe" because the break holds no space), so the board's signature has no counterpart and is not compared.
+ *  - The letter's Polaroid is as tall as the prose beside it, within a line: words set a little narrower leave the picture the taller, and what
+ *    follows the letter then stands under the picture, not under `p4`. So everything from Before you start down is measured from that heading (as
+ *    board 22's phone is), and the heading is compared by its type and its place across; how far under the letter it stands is not the board's.
  *  - The post's top padding is 36px where the board draws 40, and the headline stands 9px higher. The board's byline (the persona's picture, name and tagline) is not on the page: the
  *    letter's Polaroid stands beside the prose in its place, and the headline starts the post (`BYLINE`).
  *  - The calls to action are GlassButtons, 48px tall where the board's `.btn` is 54 (the same as boards 14 to 17), at the glass's own width, so
@@ -32,7 +34,7 @@
  *    draws three radios and a sentence: the sentence is not on this page (Settings › The board says it, held by board 19 of the board look), and the tile row is
  *    taller than the radios' row by the 79px every row under it stands lower (`TILES`).
  *  - Before you start has a fourth row the board does not draw, Brighter effects after Text size (docs/plans/2026-11-08-brighter-effects-design.md:
- *    the owner wanted a new player to meet the choice here), so the two calls to action under it stand lower again by that row's height (`EFFECTS`).
+ *    the owner wanted a new player to meet the choice here), so the two calls to action under it stand lower again by that row's height, and are compared by their height only.
  *  - Before you start has two more rows the board does not draw, a Sound row for the game's sounds and one for the interface's, after Brighter effects
  *    (docs/plans/2026-11-11-laugh-track-design.md: the owner chose to offer the sound settings in the welcome step, as Brighter effects is, a new
  *    player's first meeting with the choice; Settings gains a Sound section too). Each is the skewed Off/On radios with its sentence, about 162px
@@ -41,14 +43,10 @@
 import type { BoardManifest } from '../../board-match.ts';
 import { TEXT_HI, withMoves, type Moves, NEON_INK } from '../../board-moves.ts';
 
-/** Under the letter: the owner's new letter (docs/plans/2026-11-21-gabes-voice-plan.md, Task 7) runs longer than the board's, so everything under it, measured from the sign-off's bottom, stands this much higher than the board draws it (as the run measured). */
-const LETTER = -56.6;
-/** Under the prose: the glass's 22px body and its longer wrapping put everything below it 28px lower than the board draws it. */
-const PROSE = { y: 28 + LETTER } as const;
+/** Under Before you start: its lede and the theme row stand 4px nearer the heading than the board draws them (as the run measured). */
+const PROSE = { y: -4 } as const;
 /** Under the theme row: the PROSE shift and the tile row's own height over the three radios' (79px as the first run measured, then 154.9px more for the second row of tiles: Minimal Green makes six, two rows of three at 1440). */
-const TILES = { y: 262.1 + LETTER } as const;
-/** Under the Brighter effects row: the TILES shift and that row's own height (178px, as the first run measured). */
-const EFFECTS = { y: 440.1 + LETTER } as const;
+const TILES = { y: 230.1 } as const;
 
 /** The headline starts the post: the byline the board draws over it is gone with its gap (docs/plans/2026-12-30-short-application-design.md, section 2), so it stands this much higher (as the run measured). */
 const BYLINE = -104;
@@ -67,15 +65,15 @@ const manifest: BoardManifest = {
     { id: 'p1', role: 'text', name: '...hopefully it would have been worth the wait.', buildName: 'You might know me as the creator of some of your favorite games, such as "Half-Life 1½". But I don\'t do that anymore: now, I live on a boat, and I make forums.', box: 'position', buildSize: 22, origin: 'headline', originEdge: 'bottom' },
     { id: 'p3', role: 'text', name: 'Everything anyone does here is public. Who\'s doing it isn\'t. Work it out, or don\'t.', buildName: 'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to make your first character.', box: 'none', type: false, origin: 'headline', originEdge: 'bottom' },
     { id: 'p4', role: 'text', name: 'Go make somebody.', buildName: 'Have fun,Gabe', type: false, buildSize: 22, buildShift: { y: 2, height: 33.5 }, origin: 'p3', originEdge: 'bottom' },
-    { id: 'start', role: 'heading', name: 'BEFORE YOU START', buildSize: 40, buildShift: { y: 32 + LETTER }, origin: 'p4', originEdge: 'bottom' },
-    { id: 'start-lede', role: 'text', name: 'How the board and the glass look and move. None of it changes how the game plays.', box: 'position', buildShift: PROSE, origin: 'p4', originEdge: 'bottom' },
-    { id: 'theme', role: 'heading', name: 'THEME', box: 'position', buildShift: PROSE, origin: 'p4', originEdge: 'bottom' },
-    { id: 'motion', role: 'heading', name: 'MOTION', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
-    { id: 'motion-note', role: 'text', name: 'Off stops every animation. A card\'s effect still happens: Stick Around still snaps you back, only instantly. Smooth and Snappy are two speeds of the same animations.', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
-    { id: 'size', role: 'heading', name: 'TEXT SIZE', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
-    { id: 'size-note', role: 'text', name: 'Applies to the board and the glass together. Past 150% the glass folds into one column, and nothing is cut off.', buildName: 'Applies to the board and the glass together, and nothing is cut off at any size.', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
-    { id: 'make', role: 'link', name: 'MAKE YOUR FIRST CHARACTER', box: 'tall', buildShift: { height: -6 }, origin: 'p4', originEdge: 'bottom' },
-    { id: 'read', role: 'link', name: 'READ THE STRATEGY GUIDE FIRST', box: 'tall', buildShift: { height: -6 }, origin: 'p4', originEdge: 'bottom' },
+    { id: 'start', role: 'heading', name: 'BEFORE YOU START', box: 'across', buildSize: 40 },
+    { id: 'start-lede', role: 'text', name: 'How the board and the glass look and move. None of it changes how the game plays.', box: 'position', buildShift: PROSE, origin: 'start' },
+    { id: 'theme', role: 'heading', name: 'THEME', box: 'position', buildShift: PROSE, origin: 'start' },
+    { id: 'motion', role: 'heading', name: 'MOTION', box: 'position', buildShift: TILES, origin: 'start' },
+    { id: 'motion-note', role: 'text', name: 'Off stops every animation. A card\'s effect still happens: Stick Around still snaps you back, only instantly. Smooth and Snappy are two speeds of the same animations.', box: 'position', buildShift: TILES, origin: 'start' },
+    { id: 'size', role: 'heading', name: 'TEXT SIZE', box: 'position', buildShift: TILES, origin: 'start' },
+    { id: 'size-note', role: 'text', name: 'Applies to the board and the glass together. Past 150% the glass folds into one column, and nothing is cut off.', buildName: 'Applies to the board and the glass together, and nothing is cut off at any size.', box: 'position', buildShift: TILES, origin: 'start' },
+    { id: 'make', role: 'link', name: 'MAKE YOUR FIRST CHARACTER', box: 'tall', buildShift: { height: -6 }, origin: 'start' },
+    { id: 'read', role: 'link', name: 'READ THE STRATEGY GUIDE FIRST', box: 'tall', buildShift: { height: -6 }, origin: 'start' },
   ],
 };
 
@@ -88,27 +86,25 @@ const manifest: BoardManifest = {
  *    and the letter's side padding the 2xl step (48px for 44px, 4px each side). The letter's margin above (the l step, 24px for 20px, +4px) and its top padding (the xl step, 32px for 36px, -4px) cancel,
  *    and the headline and the paragraphs stand 2px higher.
  *    Before you start and its lede are 12px narrower by the same gap and padding.
- *    The Before you start rule and its title stand 8px lower and the rows under it 6px lower by the steps they take (the xl step of padding, 32px for 30px, and the 2xl step of margin, 48px for 42px).
+ *    The Before you start rule and its title stand 8px lower and the rows under it 6px lower (2px nearer the title, which they are measured from) by the steps they take (the xl step of padding, 32px for 30px, and the 2xl step of margin, 48px for 42px).
  *  - The glass screens plan's Task 4 moves the rows of choices onto the glass's `Choice` (a fieldset whose legend is the row's label, a tab's face for each choice): Motion's sentence stands 10px nearer the tiles, Text size and its sentence 10px and 16px (the faces stand a step
  *    closer to the label than the skewed segments did), so the three moves above are those less that, and the label column is the label's ten em (240px at 24px, 170px on the board; a legend squeezed under ten of its own em is refused by the layout check), so the options column starts 66px further right and Motion's choices wrap onto a second line (60px), which moves the rows under it; on the phone, where the tiles take a step less padding, Motion and its sentence stand 30px and 34px nearer.
  *  - The rail (What happens next) is 25.7px taller, its width unchanged and only its place across compared: its lede's margin above is the l step (24px for 20px, +4px, so the lede stands 4px lower), the list's margin above the
  *    l step (24px for 26px, -2px), and its three rows' padding is the m step (16px for 14px) with the `open` leading (1.5 for 1.45, +1.05px a line): +7.2px, +8.2px and +8.2px.
  */
 const SCALES: Moves = {
-  motion: { y: 18 },
-  'motion-note': { x: 70, y: 68, width: -16 },
-  size: { y: 99.5 },
-  'size-note': { x: 70, y: 93.5, width: -16 },
+  motion: { y: 10 },
+  'motion-note': { x: 70, y: 60, width: -16 },
+  size: { y: 91.5 },
+  'size-note': { x: 70, y: 85.5, width: -16 },
   rail: { height: 25.7 },
   'rail-lede': { y: 4 },
   headline: { x: 8, y: -2, width: -12, height: -13.3, size: 52 },
   p1: { y: -2 },
   p4: { y: -2 },
-  start: { y: 8, width: -12 },
-  'start-lede': { y: 8, width: -12 },
-  theme: { y: 6 },
-  make: { y: 10 },
-  read: { y: 10 },
+  start: { width: -12 },
+  'start-lede': { width: -12 },
+  theme: { y: -2 },
 };
 
 /** What a primary button at rest is drawn in: the dark ink on the tone's flat fill (docs/plans/2026-12-12-glass-flat-controls-design.md, section 3; e2e/board-moves.ts's NEON_INK). */
