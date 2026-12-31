@@ -1,0 +1,30 @@
+diff --git a/engine/ui/cards/arc.ts b/engine/ui/cards/arc.ts
+index 06bc38c0..e8758121 100644
+--- a/engine/ui/cards/arc.ts
++++ b/engine/ui/cards/arc.ts
+@@ -137,6 +137,25 @@ export function arcSlots(groups: readonly number[]): readonly ArcSlot[] {
+   });
+ }
+ 
++/** The phone row's measures (the hand-swipe plan, Task 2). */
++export interface RowGeometry {
++  readonly card: number;
++  readonly step: number;
++  readonly half: number;
++  readonly lift: number;
++  readonly spread: number;
++  readonly reach: number;
++  readonly foot: number;
++}
++
++export function rowGeometry(_width: number, _height: number): RowGeometry {
++  return { card: -1, step: -1, half: -1, lift: -1, spread: -1, reach: -1, foot: -1 };
++}
++
++export function rowPose(_d: number, _row: RowGeometry): { readonly x: number; readonly y: number; readonly deg: number; readonly scale: number } {
++  return { x: -1, y: -1, deg: -1, scale: -1 };
++}
++
+ /** The swipe step: the distance between two neighbors in the phone's row, and so the unit of a card's place in it. */
+ export const SWIPE_STEP = 66;
+ /** Degrees a card turns for each step it stands from the middle, up to SWIPE_TURN_MAX. */

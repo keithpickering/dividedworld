@@ -21,7 +21,8 @@ event is added.
 
 **Terms, for every `Spec:` below.**
 
-- *The story* is `/?fixture=boards&story=frame-hand-arc--phone-every-kind`, the hand open on every kind the instance has.
+- *The story* is the demo player's hand at `/b/general`, dealt every kind the instance has before the page reads it, and
+  open. (The e2e build serves no `frame-hand-arc` story.)
   *Upright* is a window of 390×844 with touch.
 - *The row* is `ul.kb-hand-cards`, *a card* one of its `li.kb-hand-card`, *the middle* the card with `data-kb-middle`,
   *the line* `.kb-hand-says`, *the sheet* `.kb-hand-drawer`, *the hand button* `.kb-hud-hand`.
@@ -57,9 +58,9 @@ Boundary: engine/ui/cards/Hand.tsx, engine/ui/cards/swipeRow.ts
 Spec: (the story, upright)
 
 - From rest on the sixth card, the row scrolled so that the seventh is the middle: at most 3 cards have an attribute of
-  their own or of anything in them changed.
+  their own or of anything in them changed (one written again with the value it had is no change).
 - At rest on any card, the middle is above every other card (computed `z-index`), and of two cards on one side of it the
-  nearer is above.
+  nearer is above `[holds]`.
 - At rest, cards before the middle have `data-kb-side="left"`, cards after it `"right"`, and the middle none `[holds]`.
 - While the row is scrolled across 12 cards, one card every 30ms, the line's text does not change until the row stops,
   and within 1 second of stopping it names the middle.
@@ -92,7 +93,8 @@ header comments of `arc.ts` and `Hand.tsx` say the new arc.
   is chosen for the width it is drawn at.
 - The geometry is state, read from the row's `clientWidth` and the window's `innerHeight` when the hand opens and when
   the width changes. When it changes, the row is measured, posed and brought back to the card that was the middle, at
-  once. A change of height alone changes nothing.
+  once. It is measured after the cards have rendered at their new width, or the centers are the old ones. A change of
+  height alone changes nothing.
 - A card's distance is still in steps from its own center, so a group's half step works as it does.
 - The view timeline's inset uses `reach` and the card's width. `rowKeyframes` has at least 10 stops a step.
 
@@ -134,7 +136,7 @@ by height, 104 up to 750, 150 from 850, and even between.
 
 With `k` the card over 104: `step` is 66k, `lift` 14k, `spread` 40k, `half` the width over 2, `reach` is
 `(half - spread) / step`, and `foot` is a whole number, no less than how far a card turned 14 degrees at the edge hangs
-below a card at rest, and less than that plus 1. A card is 1.5 times as tall as it is wide.
+below an upright card with no drop (the circle's drop there, and the turned corner), and less than that plus 1. A card is 1.5 times as tall as it is wide.
 
 `rowPose(d, row)`:
 
@@ -157,11 +159,15 @@ In the page:
   more than the one before it, and each on the left less than the one after it. (Today those past the third are alike.)
 - Upright, a card is laid out 104px wide `[holds]`.
 - At 844×390 with the landscape layout, a card is laid out 104px wide `[holds]`.
-- Upright and at 768×1024, at rest on the thirtieth card, no card in view passes the row's bottom by more than 1px.
-- At 768×1024, at rest on the tenth card, the window made 1000 wide: the same card is the middle within 1 second.
-- At 768×1024 with the hand open, the window made 800 tall: a card's `offsetWidth` stays what it was.
-- `/guide/cards` at 768×1024: a card in `.kb-cb-row` is laid out 150px wide, and the next-card button brings the second
-  card to the middle.
+- Upright and at 768×1024, at rest on the thirtieth card, no card in view passes the row's bottom by more than 1px
+  `[holds]`.
+- At 768×1024, at rest on the tenth card, the window made 1000 wide: the same card is the middle within 1 second
+  `[holds]`.
+- At 768×1024 with the hand open, the window made 800 tall: a card's `offsetWidth` stays what it was
+  `[holds]`.
+- `/guide/cards` at 768×1024: a card in `.kb-cb-row` is laid out within 1px of the width the table's rule gives for that
+  row's own `clientWidth` (the row is narrower than the window: 700px gives 141).
+- There, the next-card button brings the second card to the middle `[holds]`.
 
 Acceptance: engine/ui/cards/row-geometry.acceptance.test.ts, e2e/hand-circle.acceptance.spec.ts
 
@@ -187,14 +193,15 @@ PR: 3
   its `rotate` and `scale`. The HUD reads the two from the card's computed style. On the Main board they are none and
   the offset is `v`.
 - On the phone, while `data-kb-dealing` is on, the row has `padding-bottom` larger by, and `margin-bottom` smaller by,
-  `--kb-hand-fall`, the distance from the row's bottom to the sheet's inner foot, which the HUD sets as a run starts and
+  `--kb-hand-fall`, the distance from the row's bottom to the sheet's bottom edge (past its padding), which the HUD sets as a run starts and
   takes off as it ends. The row's own box takes no press then; its cards do.
 - `e2e/hand-exit.spec.ts` and the Main board's deal must not change.
 
 Boundary: engine/ui/cards/arc.ts, engine/ui/cards/Hand.tsx, engine/ui/frame/Hud.tsx
 
 Spec: motion on; the story, upright. A card is *waiting* from the first frame of a run until its
-computed `transform` first changes from what it was in that frame. Every frame is read in an animation frame callback.
+computed `transform` first changes from what it was in that frame. The tests stop the page's clock and step it 16ms at a time, reading
+after each step.
 
 ```ts
 // engine/ui/cards/arc.ts
@@ -229,6 +236,8 @@ PR: 4
 
 - When the row lands (`settle` finds it on its card), and `document.activeElement` is the button of another card of the
   row, the middle's button is focused with `preventScroll`. Its `onFocus` finds the row there and moves nothing.
+  `scrollend` can run `settle` before that frame's `pose` has moved the middle, so `settle` brings the middle up to date
+  first; focusing a stale one would scroll the row back.
 - `onTouchEnd` with a finger still in `e.touches` leaves the row touched, starts the trail again from that finger, and
   gives no flick. The Cards page's row shares it.
 
