@@ -568,8 +568,9 @@ function Booted({ api, known, boot, setBoot, children }: { readonly api: KayfaAp
     if (barred || (boot !== null && boot.account === session.account)) return;
     let live = true;
     /* A boot for another account than the session's (a whoami that failed beside it) is left: held, it would never match, and be asked for again after every answer. The session's next account asks. */
-    void bootFor(api, known, session.account).then((b) => {
-      if (b.account !== session.account) { if (known.boot?.account === session.account) known.boot = null; return; }
+    const read = bootFor(api, known, session.account);
+    void read.then((b) => {
+      if (b.account !== session.account) { if (known.boot?.read === read) known.boot = null; return; }
       if (live) setBoot(b);
     }, () => { /* each piece reads for itself until boot can be read */ });
     return () => { live = false; };

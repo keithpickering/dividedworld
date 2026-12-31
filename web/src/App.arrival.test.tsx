@@ -193,6 +193,35 @@ describe('a boot that is not to be used again', () => {
     expect(preferences).not.toHaveBeenCalled();
   });
 
+  test('one that answered for another account does not drop the newer read of the same account (#2990)', async () => {
+    const { fake, demo } = await world();
+    const listeners: ((s: Session) => void)[] = [];
+    const real = fake.onSession.bind(fake);
+    vi.spyOn(fake, 'onSession').mockImplementation((l) => { listeners.push(l); return real(l); });
+    render(<App api={fake} />);
+    await settle();
+    fake.signInAs(demo.me);
+    await settle();
+    const whole = await fake.boot();
+    await act(async () => { await fake.signOut(); });
+    await settle();
+    const unagreed: Session = { signedIn: true, account: demo.me, bar: null, conductAccepted: false };
+    let late = (_: Boot) => {};
+    const boot = vi.spyOn(fake, 'boot').mockImplementation(() => new Promise<never>(() => {})).mockImplementationOnce(() => new Promise<Boot>((resolve) => { late = resolve; }));
+    const tell = (s: Session) => act(async () => { for (const l of listeners) l(s); });
+    await tell(unagreed);
+    await tell({ ...unagreed, signedIn: false, account: null });
+    await tell(unagreed);
+    expect(boot).toHaveBeenCalledTimes(2);
+    await act(async () => { late({ ...whole, account: 'another' }); });
+    /* The account goes for a moment, which asks for a boot of its own, and comes back: the newer read is still out, and is shared. */
+    await tell({ ...unagreed, account: null });
+    expect(boot).toHaveBeenCalledTimes(3);
+    await tell(unagreed);
+    await settle();
+    expect(boot).toHaveBeenCalledTimes(3);
+  });
+
   test('one read before the session lost its account for a moment is not the arrival\'s', async () => {
     const { fake, demo } = await world();
     fake.signInAs(demo.me);
