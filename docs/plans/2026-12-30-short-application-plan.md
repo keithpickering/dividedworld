@@ -16,9 +16,9 @@ Flags: application-form
 branch to merge. Its bot checks (`trap`, `register_attempts`, the rate limits) are in main already as the door, and are
 not carried. Nothing of profile fields, themes in the form, the scales or the forum checklist is carried.
 
-**Beside it:** #2988 (the sign-in page comes back at the code; the 18 or older box on the conduct page) changes
-`engine/ui/account/SignIn.tsx`, `engine/ui/account/asked.ts` and `engine/ui/conduct/Accept.tsx`; #2970 changes
-`engine/ui/account/OpenAccount.tsx`, `web/src/App.tsx` and the fake. A build that finds them merged keeps both.
+**Beside it:** #2988 is in main (the sign-in page comes back at the code after a reload; the 18 or older box on the
+conduct page), and every task keeps what it does. #2970, open as this is written, changes
+`engine/ui/account/OpenAccount.tsx`, `web/src/App.tsx` and the fake; a build that finds it merged keeps both.
 
 **Migration numbers** 0930, 0940 and 0950 are free as this is written; a build that finds one taken renumbers it.
 
@@ -33,10 +33,11 @@ PR: 1, after none
   its own pixels), losslessly, with nothing resampled or redrawn. The front door, Updates and, until Task 5, the welcome
   draw it.
 - `engine/ui/account/SignIn.tsx`: "An acknowledgement, nothing legally binding." goes, with its `kb-ack-note` and the
-  box's reference to it. The same line goes from `engine/ui/conduct/Accept.tsx` if #2988 has put it there.
-- `engine/ui/account/SignIn.test.tsx` and `e2e/boards/2026-11-05-backfill/15-register.ts` are brought to it.
+  box's reference to it. The same line goes from `engine/ui/conduct/Accept.tsx`.
+- `engine/ui/account/SignIn.test.tsx`, `engine/ui/account/Gate.test.tsx` and
+  `e2e/boards/2026-11-05-backfill/15-register.ts` are brought to it.
 
-Acceptance: by eye: Gabe's picture on the front door and on Updates, desktop and phone, is his whole head, sharp; the 18 or older box on Register has no line under it.
+Acceptance: by eye: Gabe's picture on the front door and on Updates, desktop and phone, is his whole head, sharp; the 18 or older box on Register has no line under it, nor has the one on the conduct page.
 
 ## Task 2. The form's shape and its scoring
 
@@ -213,7 +214,7 @@ PR: 4, after 2
   Turn's frame (`Overlay`, `surface="turn"`). An instance whose class begins with a vowel gets "an". The door's `website`
   field and `shownFor` go as `SignInScreen` sends them, with its wait for the least time.
 - `engine/ui/account/CodeStep.tsx`: the code's step, taken out of `SignInScreen` and used by both, with the asked note,
-  the landing, the bar and (after #2988) coming back after a reload. From a reload the form's answers are gone, so "Send a
+  the landing, the bar and coming back after a reload. From a reload the form's answers are gone, so "Send a
   new code" goes back to an empty form.
 - `engine/ui/characters/PronounPicker.tsx`: `look="board"` and its stylesheet, from #1494's. `engine/ui/characters/ClassCards.tsx`: `placed`, which tags that card "Placed".
 - `engine/ui/glass-routes.tsx` or where `/register` is routed: `Application` while the flag is lit, else today's screen.
@@ -419,8 +420,7 @@ Acceptance: `supabase/functions/account/core.lift.acceptance.test.ts`, `engine/m
 - **The release's own minutes**: an old page against the new functions asks with no application, and gets the email with
   the form's link; a new page against old functions is refused on `application`. Functions deploy before the site.
 - **Email volume**: the no-account email is not counted by Supabase's hourly cap; the door's limits are the only bound.
-- **Back and reload** on the form lose its answers. Say so nowhere; check only that the code's step survives a reload once
-  #2988 is in.
+- **Back and reload** on the form lose its answers. Say so nowhere; check only that the code's step survives a reload.
 - **The dialog on a phone**: the placed card is in view when it opens, and Back closes it.
 - **The welcome for a player who came for a thread**: `next` is not followed from the welcome today; check that "Go to the
   board" is not worse than before for them.
