@@ -4,6 +4,8 @@ import data from './data.js';
 import { snap } from './snap.js';
 import { goop, sheet } from './ink.js';
 import { climb, HOP, LEAP } from './words.js';
+import takes from './sounds.js';
+import { band } from './music.js';
 import { AD, ad, flock, shove } from './ads.js';
 import { tower, pose, body, step, knock, under, chance, STEP, COLUMN, FLOOR } from './sim.js';
 
@@ -69,13 +71,42 @@ function chairModel() {
 }
 const chair = chairModel(); chair.visible = false;
 
-/* Sound. */
-let audio = null; const buffers = {};
+/*
+ * Sound. The noises are ElevenLabs takes (sounds.js) and the game's own; the music is band.js playing song.js. A noise has several takes, and the sound board below the post is where one is chosen.
+ */
+let audio = null, tune = null; const buffers = {};
+/* What each noise is for, and its level. `own` is one the game already has. */
+const NOISES = {
+  jump: ['Jump', 0.42], land: ['Landing', 0.5], step: ['Footstep', 0.22], fall: ['A long fall', 0.3], flop: ['Hitting the ground', 0.7], slip: ['Slipping on goop', 0.75], hose: ['The hose', 0.3], get: ['Taking a reaction', 0.65], send: ['A reaction sends', 0.65], away: ['A reaction gets away', 0.7],
+  bell: ['A chair is called', 0.4], chair: ['The chair in the air', 0.5], squash: ['An ad shuts', 0.6], shove: ['Shoving an ad', 0.35], star: ['Touching the star', 0.6], rise: ['Lifting off', 0.5], gears: ['The tower', 0.12],
+};
+/* The takes it starts with, from their measurements: the fuller ones. */
+const FIRST = { slip: 2, flop: 1, get: 3, send: 2, away: 3, chair: 1, squash: 3 };
+const picks = (() => { try { return JSON.parse(localStorage.getItem('deplatformer-picks')) ?? { ...FIRST }; } catch { return { ...FIRST }; } })();
 async function hear() {
   if (audio) { void audio.resume(); return; }
-  try { audio = new (window.AudioContext ?? window.webkitAudioContext)(); for (const [k, b] of Object.entries(data.sounds)) buffers[k] = await audio.decodeAudioData(bytes(b).buffer); } catch { /* silent */ }
+  try {
+    audio = new (window.AudioContext ?? window.webkitAudioContext)(); tune = band(audio); score();
+    await Promise.all([...Object.entries(data.sounds).map(([k, b]) => [k, b]), ...Object.entries(takes).flatMap(([k, l]) => l.map((b, i) => [`${k}-${i}`, b]))].map(async ([k, b]) => { buffers[k] = await audio.decodeAudioData(bytes(b).buffer); }));
+    for (const k of Object.keys(buffers)) if (/^(hose|gears)-/.test(k)) buffers[k] = seamless(buffers[k]);
+    score();
+  } catch { /* silent */ }
 }
-const play = (name, rate = 1, gain = 0.5) => { if (!audio || !buffers[name] || $('mute').checked) return; const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = buffers[name]; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g).connect(audio.destination); s.start(); };
+/** A loop with no seam: its last quarter second is folded into its first. */
+function seamless(b) { const d = b.getChannelData(0); let a = 0, z = d.length; while (a < z && Math.abs(d[a]) < 0.002) a++; while (z > a && Math.abs(d[z - 1]) < 0.002) z--; const n = Math.round(b.sampleRate * 0.25), len = z - a - n, o = audio.createBuffer(1, len, b.sampleRate), e = o.getChannelData(0); for (let i = 0; i < len; i++) { const k = i / n; e[i] = i < n ? d[a + i] * Math.sin((k * Math.PI) / 2) + d[a + len + i] * Math.cos((k * Math.PI) / 2) : d[a + i]; } return o; }
+const find = (name) => buffers[NOISES[name] ? `${name}-${picks[name] ?? 0}` : name];
+/** One noise. Its level is its own; `gain` scales it. */
+const play = (name, rate = 1, gain = NOISES[name] ? 1 : 0.5) => {
+  const buffer = find(name); if (!audio || !buffer || $('mute').checked) return null; const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = buffer; s.playbackRate.value = rate; g.gain.value = gain * (NOISES[name]?.[1] ?? 1); s.connect(g).connect(audio.destination); s.start();
+  return { stop: (fade = 0.06) => { g.gain.setTargetAtTime(0, audio.currentTime, fade / 3); s.stop(audio.currentTime + fade * 2); } };
+};
+/** The same noise, never quite the same twice. */
+const vary = (name, gain = 1, spread = 0.08) => play(name, 1 + (Math.random() - 0.5) * 2 * spread, gain * (0.85 + Math.random() * 0.3));
+/* Noises that go on: on while they are wanted. */
+const going = {};
+function keep(name, wanted) { const g = going[name]; if (wanted && !g && find(name) && !$('mute').checked) { const s = audio.createBufferSource(), v = audio.createGain(); s.buffer = find(name); s.loop = true; v.gain.setValueAtTime(0, audio.currentTime); v.gain.linearRampToValueAtTime(NOISES[name][1], audio.currentTime + 0.08); s.connect(v).connect(audio.destination); s.start(); going[name] = { s, v }; } else if (!wanted && g) { g.v.gain.setTargetAtTime(0, audio.currentTime, 0.05); g.s.stop(audio.currentTime + 0.3); delete going[name]; } }
+/** The music plays while the 3D is climbed. In words it stays quiet, since a screen reader is talking. */
+function score() { if (!tune) return; const want = running && !won && $('music').checked && !$('mute').checked; if (want && !tune.playing) tune.play(); if (!want && tune.playing) tune.stop(); keep('gears', running && !won); }
 
 /* Ads: windows in the card's own looks. The words are the bench's. */
 const ADS = [
@@ -102,7 +133,7 @@ function open(a, from = 0) {
 }
 /** The board's own way: a press on its X. A few of them open another. */
 function pressX(a) {
-  a.state = 'shut'; a.age = 0; play('jump', 1.7, 0.3);
+  a.state = 'shut'; a.age = 0; vary('squash');
   if (a.n % 3 === 1 && spawns < 3) { spawns++; open(ad(a.p, a.n + 2, -a.lx - 0.15, a.lz), 2.4); say('It opened another one!'); }
 }
 /** The ad whose X is under a press, or null. A thumb is allowed a wide miss, and never an ad behind a platform. */
@@ -117,9 +148,9 @@ function adsTick() {
     if (a.drop > 0) { a.fall = (a.fall ?? 0) + 25 * STEP; a.drop = Math.max(0, a.drop - a.fall * STEP); if (!a.drop) play('bump', 1.3, 0.3); continue; }
     if (a.state === 'up') {
       const q = pose(a.p, t), did = shove(a, b, q); a.lean = Math.max(0, (a.lean ?? 0) - STEP * 3);
-      if (did === 'shove') { a.lean = Math.min(1, a.lean + STEP * 9); a.rub = (a.rub ?? 0) - STEP; if (a.rub <= 0) { a.rub = 0.16; play('bump', 0.7, 0.16); } }
-      if (did === 'shut') { a.age = 0; play('jump', 1.7, 0.35); play('bump', 1.4, 0.3); }
-      if (did === 'off') { a.age = 0; const c = Math.cos(q.yaw), s = Math.sin(q.yaw), nx = a.nx ?? 0, nz = a.nz ?? 1; a.v = [(nx * c + nz * s) * 2.6, 1.5, (-nx * s + nz * c) * 2.6]; a.at = a.m.position.toArray(); play('peel', 0.7, 0.4); }
+      if (did === 'shove') { a.lean = Math.min(1, a.lean + STEP * 9); a.rub = (a.rub ?? 0) - STEP; if (a.rub <= 0) { a.rub = 0.55; vary('shove'); } }
+      if (did === 'shut') { a.age = 0; vary('squash'); }
+      if (did === 'off') { a.age = 0; const c = Math.cos(q.yaw), s = Math.sin(q.yaw), nx = a.nx ?? 0, nz = a.nz ?? 1; a.v = [(nx * c + nz * s) * 2.6, 1.5, (-nx * s + nz * c) * 2.6]; a.at = a.m.position.toArray(); vary('away'); }
       continue;
     }
     a.age += STEP; if (a.state === 'off') { a.v[1] -= 22 * STEP; a.at = a.at.map((v, i) => v + a.v[i] * STEP); }
@@ -129,7 +160,7 @@ function adsTick() {
 
 /* The level. */
 let W = null, seed = Math.floor(Math.random() * 1e6), scene, meshes = [], items = [], tapes = [], loose = [], me, shadow, ring, star, gears = [], picture = null;
-let b, t = 0, clock = 0, running = false, won = false, falls = 0, hits = 0, best = 0, camA = Math.PI / 2, camY = 0, nudge = 0, held = [], sent = [], thrown = null, nextThrow = 6, rnd, acc = 0, last = 0, frames = 0, slow = 0, saidTill = 0, wonAt = 0, goo = null, coats = [], drops, pour = null, slipped = false;
+let b, t = 0, clock = 0, running = false, won = false, falls = 0, hits = 0, best = 0, camA = Math.PI / 2, camY = 0, nudge = 0, held = [], sent = [], thrown = null, nextThrow = 6, rnd, acc = 0, last = 0, frames = 0, slow = 0, saidTill = 0, wonAt = 0, goo = null, coats = [], drops, pour = null, slipped = false, stood = 0, walked = 0, whistle = null, spraying = 0;
 const lit = (color, more = {}) => new T.MeshLambertMaterial({ color, ...more });
 
 function gearShape(r, teeth) {
@@ -246,6 +277,7 @@ async function build() {
   const ss = new T.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + (i / 10) * Math.PI * 2, k = i % 2 ? 0.46 : 1.05; ss[i ? 'lineTo' : 'moveTo'](Math.cos(a) * k, Math.sin(a) * k); }
   star = new T.Mesh(new T.ExtrudeGeometry(ss, { depth: 0.3, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.1, bevelSegments: 2 }).translate(0, 0, -0.15), new T.MeshPhongMaterial({ color: '#ffc400', emissive: '#a65a00', shininess: 90 })); star.position.set(0, W.top + 1.5, 0); scene.add(star); scene.add(chair);
 
+  tune?.stop(0); keep('gears', false); stood = walked = spraying = 0; whistle?.stop(); whistle = null;
   b = body(); t = 0; clock = 0; won = false; falls = hits = best = 0; camA = Math.PI / 2; camY = 0; nudge = 0; held = []; sent = []; thrown = null; nextThrow = 5; chair.visible = false; acc = 0; frames = 0; slow = 0; wonAt = 0; $('say').textContent = '';
   size(); title();
   const gpu = (() => { const e = gl.getContext().getExtension('WEBGL_debug_renderer_info'); return e ? gl.getContext().getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unnamed'; })();
@@ -274,7 +306,7 @@ function want() {
 /** Where a reaction belongs, as its platform stands now. */
 function home(it) { const q = pose(it.p, t), c = Math.cos(q.yaw), s = Math.sin(q.yaw); it.x = q.x + it.lx * c + it.lz * s; it.z = q.z - it.lx * s + it.lz * c; it.y = q.y + 0.95 + Math.sin(t * 2.4 + it.p.id) * 0.1; }
 /** The reader lets one go before it sends. It goes back to its place, and is not taken again until they have stepped away from it. */
-function letGo(it) { if (!it || it.state !== 'held') return; held = held.filter((x) => x !== it); it.state = 'loose'; it.age = 0; it.lock = true; it.v = [(rnd() - 0.5) * 3, 6, (rnd() - 0.5) * 3]; it.at = [b.x, b.y + 1, b.z]; say(`Let go of ${it.kind}`); play('peel', 1.5, 0.4); }
+function letGo(it) { if (!it || it.state !== 'held') return; held = held.filter((x) => x !== it); it.state = 'loose'; it.age = 0; it.lock = true; it.v = [(rnd() - 0.5) * 3, 6, (rnd() - 0.5) * 3]; it.at = [b.x, b.y + 1, b.z]; say(`Let go of ${it.kind}`); vary('away'); }
 function splash(n, from, to, spread, color) { for (let i = 0; i < n; i++) { const j = drops.next = (drops.next + 1) % drops.N, d = drops.v[j]; drops.dg.attributes.position.setXYZ(j, from.x, from.y, from.z); drops.dg.attributes.color.setXYZ(j, ...color.map((c) => c * (0.75 + Math.random() * 0.35))); Object.assign(d, { x: to.x + (Math.random() - 0.5) * spread, y: to.y + (Math.random() - 0.5) * spread, z: to.z + (Math.random() - 0.5) * spread, life: 0.45 + Math.random() * 0.2 }); } drops.dg.attributes.color.needsUpdate = true; }
 /** What part of the post is at a point of a platform's top (its own frame), as it stands now: a belt carries its words along. */
 const beltAt = (p, r) => (p.kind === 'belt' ? r.x - (p.dir * t * 2 * r.w) / p.w : r.x);
@@ -293,14 +325,15 @@ function hose(dt) {
   const mouth = new T.Vector3(b.x, b.y + 0.95, b.z), T1 = 0.24, v = to.clone().sub(mouth).divideScalar(T1); v.y += 0.5 * 20 * T1;
   if (pour) { const want = Math.atan2(to.x - b.x, to.z - b.z); if (Math.hypot(b.vx, b.vz) < 2) b.face = want; }
   splash(5, mouth, v, 1.6, [0.62, 0.88, 1]);
-  pourSound -= dt; if (pourSound <= 0) { pourSound = 0.13; play('peel', 2.4 + Math.random() * 0.5, 0.16); }
+  spraying = 0.12;
   if (!hit || mouth.distanceTo(hit.point) > REACH) return;
   const { p, fr } = hit.object.userData, l = hit.object.worldToLocal(hit.point.clone()), n = hit.face.normal;
   const [x, y] = n.y > 0.5 ? postAt(p, l.x, l.z) : n.z > 0.5 ? [fr.x + (l.x / p.w + 0.5) * fr.w, fr.y + (0.5 - l.y / p.h) * fr.h] : [-1, -1];
   if (y >= 0 && goo.wash(x, y, (HOSE * fr.w) / p.w)) splash(2, hit.point, new T.Vector3(0, 4, 0), 5, [0.12, 0.07, 0.2]);
 }
-let pourSound = 0, pourFace = 0;
+let pourFace = 0;
 function drop(why) {
+  if (held.length) vary('away');
   if (held.length) say(why === 'hit' ? 'Knocked loose!' : 'Dropped it!');
   for (const it of held) { it.state = 'loose'; it.lock = true; it.age = 0; it.v = [(rnd() - 0.5) * 6, 7, (rnd() - 0.5) * 6]; it.at = [b.x, b.y + 1, b.z]; }
   held = [];
@@ -308,13 +341,14 @@ function drop(why) {
 function tick() {
   const did = step(W, b, t, want()); t += STEP; clock += STEP;
   b.slick = false; if (goo && typeof b.on === 'number') { const p = W.platforms[b.on]; if (goo.wet(...postAt(p, ...local(p)))) b.oil = OIL; else b.oil = Math.max(0, (b.oil ?? 0) - STEP); b.slick = b.oil > 0; }
-  if (did.slipped) { play('hit', 1.9, 0.25); splash(14, new T.Vector3(b.x, b.y + 0.1, b.z), new T.Vector3(b.vx * 0.4, 3, b.vz * 0.4), 5, [0.12, 0.07, 0.2]); if (!slipped) say('Whoops!'); slipped = true; }
+  if (did.slipped) { vary('slip'); splash(14, new T.Vector3(b.x, b.y + 0.1, b.z), new T.Vector3(b.vx * 0.4, 3, b.vz * 0.4), 5, [0.12, 0.07, 0.2]); if (!slipped) say('Whoops!'); slipped = true; }
   best = Math.max(best, b.y);
-  if (did.jumped) play('jump', 1, 0.3);
-  if (did.landed > 0.5) play('bump', 1, Math.min(0.5, did.landed * 0.06));
+  if (did.jumped) vary('jump', 1, 0.05);
+  if (b.on !== null) { stood = b.y; if (whistle) { whistle.stop(0.03); whistle = null; } walked += Math.hypot(b.vx, b.vz) * STEP; if (walked > 1.25) { walked = 0; if (!b.slick) vary('step', 1, 0.14); } } else { walked = 0.9; if (!whistle && b.vy < 0 && b.y < stood - 2.4) whistle = play('fall') ?? { stop() {} }; }
+  if (did.landed > 5) vary('flop'); else if (did.landed > 0.5) vary('land', Math.min(1.2, 0.5 + did.landed * 0.2));
   if (did.landed > 5) { falls++; drop('fall'); }
   for (const it of items) {
-    if (it.state === 'held') { it.left -= STEP; if (it.left <= 0) { it.state = 'sent'; sent.push(it.kind); held = held.filter((x) => x !== it); say(`${it.kind} sent`); play('coin', 1.35, 0.4); $('reacts').innerHTML = tally(); } continue; }
+    if (it.state === 'held') { it.left -= STEP; if (it.left <= 0) { it.state = 'sent'; sent.push(it.kind); held = held.filter((x) => x !== it); say(`${it.kind} sent`); play('send'); $('reacts').innerHTML = tally(); } continue; }
     if (it.state === 'loose') {
       /* Thrown clear, and then it flies home, faster the longer it is out; its place may be moving. */
       it.age += STEP; home(it); const to = [it.x, it.y, it.z], k = Math.max(0, it.age - 0.3);
@@ -325,7 +359,7 @@ function tick() {
     }
     if (it.lock && Math.hypot(it.x - b.x, it.z - b.z, it.y - b.y) > 2) it.lock = false;
     if (it.lock || it.state !== 'there' || held.length + sent.length >= CAP || held.some((x) => x.kind === it.kind) || sent.includes(it.kind)) continue;
-    if (Math.hypot(it.x - b.x, it.z - b.z) < 0.78 && Math.abs(it.y - (b.y + 0.75)) < 1.05) { it.state = 'held'; it.left = GRACE; held.push(it); play('coin', 1, 0.45); }
+    if (Math.hypot(it.x - b.x, it.z - b.z) < 0.78 && Math.abs(it.y - (b.y + 0.75)) < 1.05) { it.state = 'held'; it.left = GRACE; held.push(it); play('get', 1 + held.length * 0.06); }
   }
   for (const x of tapes) {
     if (!x.going && b.on === x.p.id) { const [lx, lz] = local(x.p); if (Math.abs(lx - x.lx) < x.tw / 2 + 0.35 && Math.abs(lz - x.lz) < x.th / 2 + 0.4) { x.going = true; play('peel', 1, 0.6); } }
@@ -340,12 +374,12 @@ function chairs() {
   if (!thrown) {
     /* Out of reach, or thrown already: the count begins again, and its ring with it. */
     if (b.y < 2.5 || b.stun > 0 || won) { nextThrow = Math.max(nextThrow, 2.5); ring.visible = false; return; }
-    nextThrow -= STEP; ring.visible = nextThrow < 0.9;
+    if (nextThrow >= 0.9 && nextThrow - STEP < 0.9) play('bell'); nextThrow -= STEP; ring.visible = nextThrow < 0.9;
     if (nextThrow > 0) return;
     ring.visible = false;
     const a = Math.atan2(b.z, b.x) + (rnd() < 0.5 ? -1 : 1) * (0.75 + rnd() * 0.3), from = new T.Vector3(Math.cos(a) * 17, b.y + 5, Math.sin(a) * 17), T1 = 0.95;
     const aim = new T.Vector3(b.x + b.vx * 0.55, b.y + 0.7, b.z + b.vz * 0.55);
-    thrown = { p: from, v: new T.Vector3((aim.x - from.x) / T1, (aim.y - from.y) / T1 + 0.5 * 9 * T1, (aim.z - from.z) / T1), hit: false }; chair.visible = true; play('peel', 0.5, 0.5);
+    thrown = { p: from, v: new T.Vector3((aim.x - from.x) / T1, (aim.y - from.y) / T1 + 0.5 * 9 * T1, (aim.z - from.z) / T1), hit: false }; chair.visible = true; vary('chair');
     return;
   }
   const c = thrown; c.v.y -= 9 * STEP; c.p.addScaledVector(c.v, STEP); chair.position.copy(c.p); chair.rotation.x += 9 * STEP; chair.rotation.z += 6 * STEP;
@@ -436,7 +470,7 @@ function loop(now) {
   }
   acc += dt; while (acc >= STEP) { acc -= STEP; tick(); }
   if (Math.hypot(b.vx, b.vz) > 1 && !b.slick) pourFace = b.face;
-  hose(dt); draw(dt); requestAnimationFrame(loop);
+  spraying = Math.max(0, spraying - Math.max(0, dt)); hose(dt); keep('hose', spraying > 0); draw(dt); requestAnimationFrame(loop);
 }
 /*
  * The climb in words. It reads the same tower, words, reactions, tape, goop and ads the 3D built, and draws no 3D at all.
@@ -451,7 +485,7 @@ let glow = null, was = null;
 function honor() {
   stage.classList.add('won'); $('say').textContent = ''; keys.clear(); leap = false; thrown = null; chair.visible = false; ring.visible = false; was = { cam: cam.position.clone(), turn: cam.quaternion.clone(), star: star.position.clone(), a: camA + nudge, x: b.x, y: b.y, z: b.z };
   glow = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false, map: paint(256, 256, (x) => { const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgb(255 250 220)'); g.addColorStop(0.16, 'rgb(255 225 120/.8)'); g.addColorStop(0.5, 'rgb(255 190 60/.16)'); g.addColorStop(1, 'rgb(255 190 60/0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); x.translate(128, 128); for (let i = 0; i < 12; i++) { x.rotate(Math.PI / 6); const l = i % 2 ? 122 : 84, r = x.createLinearGradient(0, 0, l, 0); r.addColorStop(0, 'rgb(255 245 200/.85)'); r.addColorStop(1, 'rgb(255 245 200/0)'); x.fillStyle = r; x.beginPath(); x.moveTo(0, -7); x.lineTo(l, 0); x.lineTo(0, 7); x.fill(); } }) }));
-  scene.add(glow); glow.scale.setScalar(0.01); chime([[392, 0], [523, 0.09], [659, 0.18], [784, 0.27], [1047, 0.36], [1319, 0.45]], 0.09, 'sine', 0.5);
+  scene.add(glow); glow.scale.setScalar(0.01); score(); play('star');
 }
 const GOLD = [1, 0.86, 0.35];
 function ceremony(dt) {
@@ -472,10 +506,9 @@ function ceremony(dt) {
 /** POST GET! */
 function card() {
   const c = $('card'), w = c.clientWidth || row.clientWidth, h = c.clientHeight, k = Math.min(2, devicePixelRatio); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d'); x.scale(k, k); lettering(x, 'POST GET!', w / 2, h / 2, Math.min(w / 6.8, 100)); c.classList.add('on');
-  chime([[523, 0, 0.1], [523, 0.12, 0.1], [523, 0.24, 0.1], [698, 0.36, 0.3], [659, 0.68, 0.14], [784, 0.84, 0.16], [1047, 1.02, 0.9]], 0.1, 'square', 0.2); chime([[262, 0, 0.3], [349, 0.36, 0.3], [392, 0.68, 0.3], [330, 1.02, 0.9], [392, 1.02, 0.9], [523, 1.02, 0.9]], 0.09, 'triangle', 0.3);
+  if (tune && !$('mute').checked) tune.fanfare();
 }
-const rise = () => chime([523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093].map((f, i) => [f, i * 0.085, 0.3]), 0.05, 'sine', 0.3);
-function chime(notes, gain, type, long) { if (!audio || $('mute').checked) return; for (const [f, at, len = long] of notes) { const o = audio.createOscillator(), g = audio.createGain(), n = audio.currentTime + at; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(gain, n + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, n + len); o.connect(g).connect(audio.destination); o.start(n); o.stop(n + len + 0.05); } }
+const rise = () => play('rise');
 /** Under the white the tower goes and the post comes, and the row draws in to the post's height before the white clears. */
 function open_(then) {
   const veil = $('white'), h0 = row.getBoundingClientRect().height, whole = veil.classList.contains('full'); veil.style.opacity = '1'; $('card').classList.remove('on');
@@ -503,12 +536,12 @@ function tell() {
     const said = []; let row0 = null; for (const o of here) { if (o.tape ? peeled.has(i) : o.under && !peeled.has(i)) continue; const word = wet(o) ? 'goop' : o.text; if (row0 !== null && Math.abs(o.y - row0) > 6 && said.at(-1) !== '…') said.push('…'); row0 = o.y; if (word !== 'goop' || said.at(-1) !== 'goop') said.push(word); }
     const it = items.find((x) => x.p === p && !sent.includes(x.kind)), a = pops.find((x) => x.p === p && !shut.has(i));
     return {
-      said: said.map((x) => (x === 'goop' ? '(goop)' : x)).join(' '), item: it ? { kind: it.kind, near: it.lx < 0 } : null, ad: a ? ADS[a.n % ADS.length].text : null, shut: () => { shut.add(i); play('jump', 1.7, 0.35); },
+      said: said.map((x) => (x === 'goop' ? '(goop)' : x)).join(' '), item: it ? { kind: it.kind, near: it.lx < 0 } : null, ad: a ? ADS[a.n % ADS.length].text : null, shut: () => { shut.add(i); vary('squash'); },
       wet: goo ? [goo.wet(r.x + r.w * 0.28, r.y + r.h / 2), here.some(wet)] : [false, false],
       peel: taped.length && !peeled.has(i) ? () => { peeled.add(i); play('peel', 1, 0.6); return `Tape peels off: it said “${taped.map((o) => o.text).join(' ')}”.`; } : null,
     };
   };
-  game = climb(W, { at, seed, chairs: $('chair').checked, now: () => performance.now(), can: (k) => !sent.includes(k) && sent.length + game.s.held.length < CAP, send: (k) => { sent.push(k); play('coin', 1.35, 0.4); $('reacts').innerHTML = tally(); }, wash: (i) => { const r = meshes[i].userData.r; for (let n = 0; n < 12; n++) for (let x = 0; x <= r.w; x += 24) for (let y = 0; y <= r.h; y += 24) goo.wash(r.x + x, r.y + y, 26); play('peel', 2.4, 0.3); } });
+  game = climb(W, { at, seed, chairs: $('chair').checked, now: () => performance.now(), can: (k) => !sent.includes(k) && sent.length + game.s.held.length < CAP, send: (k) => { sent.push(k); play('send'); $('reacts').innerHTML = tally(); }, wash: (i) => { const r = meshes[i].userData.r; for (let n = 0; n < 12; n++) for (let x = 0; x <= r.w; x += 24) for (let y = 0; y <= r.h; y += 24) goo.wash(r.x + x, r.y + y, 26); play('hose', 1.3, 1.4)?.stop(0.5); } });
   game.began = began; told(game.start()); $('told-keys').querySelector('button').focus({ preventScroll: true });
 }
 function told(line) {
@@ -528,11 +561,11 @@ function map() {
   if (g.chair === 0) out += '<text x="30" y="40" font-size="30">🪑</text>';
   $('told-map').innerHTML = `<g fill="currentColor" font-family="Courier New,monospace" font-size="14">${out}</g>`;
 }
-const SOUND = { hop: ['jump', 1.2], leap: ['jump', 0.9], duck: ['bump', 1.4] };
+const SOUND = { hop: ['jump', 1.1], leap: ['jump', 0.85], duck: ['land', 1.5], wait: ['step', 1] };
 function pressWord(k) {
-  if (!game || game.s.won) return; const falls0 = game.s.falls, hits0 = game.s.hits, line = game.press(k); if (SOUND[k]) play(...SOUND[k], 0.3); if (game.s.falls > falls0) play(game.s.hits > hits0 ? 'hit' : 'bump', 0.8, 0.6);
+  if (!game || game.s.won) return; const falls0 = game.s.falls, hits0 = game.s.hits, held0 = game.s.held.length, line = game.press(k); if (SOUND[k]) play(...SOUND[k]); if (game.s.falls > falls0) { if (game.s.hits > hits0) play('hit', 1, 0.7); const w = play('fall', 1.2); setTimeout(() => { w?.stop(); play('flop'); }, 650); } else if (game.s.landed && !game.s.won) setTimeout(() => play(game.s.slide ? 'slip' : 'land'), 260); if (game.s.held.length > held0) play('get'); if (game.s.chair === 0) play('bell');
   told(line);
-  if (game.s.won) { $('white').classList.remove('full'); $('card').classList.remove('full'); card(); clock = (performance.now() - game.began) / 1000; falls = game.s.falls; hits = game.s.hits; const n = game.s.beats; frames = 1; slow = 0; setTimeout(() => { $('white').classList.add('clears'); $('white').style.opacity = '1'; }, 1700); setTimeout(() => { open_(() => { leave(); finish(); }); runs[0].words = n; try { localStorage.setItem('deplatformer-runs-2', JSON.stringify(runs.slice(0, 40))); } catch { /* this page's only */ } list(); }, 2500); }
+  if (game.s.won) { $('white').classList.remove('full'); $('card').classList.remove('full'); play('star'); card(); clock = (performance.now() - game.began) / 1000; falls = game.s.falls; hits = game.s.hits; const n = game.s.beats; frames = 1; slow = 0; setTimeout(() => { $('white').classList.add('clears'); $('white').style.opacity = '1'; }, 1700); setTimeout(() => { open_(() => { leave(); finish(); }); runs[0].words = n; try { localStorage.setItem('deplatformer-runs-2', JSON.stringify(runs.slice(0, 40))); } catch { /* this page's only */ } list(); }, 2500); }
 }
 function leave() { game = null; row.classList.remove('words-on'); $('told').classList.remove('on'); }
 $('told-keys').onclick = (e) => { const k = e.target.closest('button'); if (k && k.getAttribute('aria-disabled') !== 'true') pressWord(k.dataset.k); };
@@ -541,7 +574,8 @@ $('told-out').onclick = () => { leave(); again(); };
 $('words-go').onclick = () => { if (W && !/Loading/.test($('go').textContent)) tell(); };
 
 function finish() {
-  running = false; stage.classList.remove('on', 'full', 'won'); stage.hidden = true; row.classList.remove('shut'); keys.clear(); leap = false; pour = null;
+  whistle?.stop(); whistle = null; keep('hose', false);
+  running = false; score(); stage.classList.remove('on', 'full', 'won'); stage.hidden = true; row.classList.remove('shut'); keys.clear(); leap = false; pour = null;
   if (goo && goo.left() > 0.02) { const c = goo.picture(); c.id = 'goo'; c.style.cssText = `width:${picture.w}px;height:${picture.h}px`; post.append(c); }
   runs.unshift({ s: +clock.toFixed(1), n: W.platforms.length, falls, hits, got: sent.join(' '), on: ['chair', 'fab', 'fog', 'tape', 'ink', 'ads'].filter((i) => $(i).checked).join(', '), slow: Math.round((slow / Math.max(1, frames)) * 100), seed });
   try { localStorage.setItem('deplatformer-runs-2', JSON.stringify(runs.slice(0, 40))); } catch { /* this page's only */ } list();
@@ -549,8 +583,8 @@ function finish() {
 }
 let runs = []; try { runs = JSON.parse(localStorage.getItem('deplatformer-runs-2')) ?? []; } catch { /* none */ }
 const list = () => { $('runs').innerHTML = runs.length ? runs.map((r) => `<li>${Math.floor(r.s / 60)}:${String(Math.floor(r.s % 60)).padStart(2, '0')} for ${r.n} platforms. Falls ${r.falls}, chairs taken ${r.hits}. ${r.got ? `Left ${r.got}` : 'Left nothing'}. With ${r.on || 'no effects'}. ${r.slow}% of frames slow.${r.words ? ` In words, ${r.words} presses.` : ''}</li>`).join('') : '<li>None yet.</li>'; }; list();
-function start() { void hear(); $('white').classList.toggle('full', stage.classList.contains('coarse') || stage.classList.contains('full')); $('card').classList.toggle('full', $('white').classList.contains('full')); if (stage.classList.contains('coarse') && !stage.classList.contains('full')) { stage.classList.add('full'); $('full').setAttribute('aria-label', 'Back to the post'); size(); } if (stage.classList.contains('title')) { stage.classList.remove('title'); titlePose(stage.clientWidth, stage.clientHeight); swoop = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1; } $('press').hidden = true; stage.classList.add('on'); stage.focus({ preventScroll: true }); running = true; last = performance.now(); requestAnimationFrame(loop); }
-function pause() { if (!running || won) return; if (stage.classList.contains('coarse')) stage.classList.remove('full'); running = false; keys.clear(); leap = false; pour = null;
+function start() { void hear(); $('white').classList.toggle('full', stage.classList.contains('coarse') || stage.classList.contains('full')); $('card').classList.toggle('full', $('white').classList.contains('full')); if (stage.classList.contains('coarse') && !stage.classList.contains('full')) { stage.classList.add('full'); $('full').setAttribute('aria-label', 'Back to the post'); size(); } if (stage.classList.contains('title')) { stage.classList.remove('title'); titlePose(stage.clientWidth, stage.clientHeight); swoop = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1; } $('press').hidden = true; stage.classList.add('on'); stage.focus({ preventScroll: true }); running = true; score(); last = performance.now(); requestAnimationFrame(loop); }
+function pause() { if (!running || won) return; if (stage.classList.contains('coarse')) stage.classList.remove('full'); running = false; keep('hose', false); void audio?.suspend(); keys.clear(); leap = false; pour = null;
   /* A chair on its way, or being aimed, is called off: nobody comes back to one in the face. */
   thrown = null; chair.visible = false; ring.visible = false; nextThrow = Math.max(nextThrow, 3); stick.x = stick.y = 0; stage.classList.remove('on'); $('press').hidden = false; $('words-go').hidden = true; $('go').textContent = 'Keep climbing'; $('how').textContent = 'Paused.'; }
 
@@ -589,6 +623,20 @@ let queue = Promise.resolve(); const again = () => { queue = queue.then(build).c
 for (const id of ['skin', 'long', 'chair', 'fab', 'fog', 'tape', 'ink', 'ads']) $(id).onchange = again;
 $('deal').onclick = () => { seed = Math.floor(Math.random() * 1e6); again(); };
 again();
+/* The sound board. Playing a take uses it from then on. */
+{
+  const board = $('takes'), show = () => { $('picks').textContent = Object.keys(NOISES).map((k) => `${k} ${(picks[k] ?? 0) + 1}`).join(', '); };
+  const hush = () => { if (audio?.state === 'suspended') { tune.stop(0); keep('gears', false); } };
+  for (const [k, [label]] of Object.entries(NOISES)) {
+    const div = document.createElement('div'); div.setAttribute('role', 'group'); div.setAttribute('aria-label', label); div.innerHTML = `<span>${label}</span>`;
+    takes[k].forEach((_, i) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = i + 1; x.setAttribute('aria-label', `${label}, take ${i + 1}`); x.setAttribute('aria-pressed', String((picks[k] ?? 0) === i)); x.onclick = async () => { hush(); await hear(); keep(k, false); picks[k] = i; try { localStorage.setItem('deplatformer-picks', JSON.stringify(picks)); } catch { /* this page's only */ } for (const y of div.querySelectorAll('button')) y.setAttribute('aria-pressed', String(y === x)); show(); play(k)?.stop(/^(hose|gears)$/.test(k) ? 2.5 : 4); }; div.append(x); });
+    board.append(div);
+  }
+  show();
+  $('hear-tune').onclick = async () => { hush(); await hear(); const on = tune.playing; if (on) tune.stop(); else tune.play(); $('hear-tune').textContent = on ? 'Play the tune' : 'Stop the tune'; };
+  $('hear-star').onclick = async () => { hush(); await hear(); tune.stop(); $('hear-tune').textContent = 'Play the tune'; play('star'); tune.fanfare(audio.currentTime + 1.15); setTimeout(() => play('rise'), 2450); };
+  for (const id of ['mute', 'music']) $(id).addEventListener('change', () => { if (!running) { tune?.stop(); $('hear-tune').textContent = 'Play the tune'; } score(); });
+}
 /** The bench's shortcut to the ending: a few steps from the star. */
 $('near').onclick = async () => { if (!stage.hidden && !W) return; again(); await queue; while ($('go').textContent !== 'Start') await new Promise((r) => { setTimeout(r, 50); }); start(); Object.assign(b, { x: Math.cos(camA) * 2.6, z: Math.sin(camA) * 2.6, y: W.top + 0.4, vy: 0 }); };
-window.bench = { get wonAt() { return wonAt; }, set wonAt(v) { wonAt = v; }, card, get game() { return game; }, tell, get s() { return { b, t, W, held, sent, won, hits, falls, items, running, goo, pops, meshes, tapes, ring, thrown, nextThrow, picture, cam }; }, postAt, pause, start, local, set next(v) { nextThrow = v; }, set running(v) { running = v; }, tick, draw, keys, set seed(v) { seed = v; again(); }, ready: () => queue };
+window.bench = { get wonAt() { return wonAt; }, set wonAt(v) { wonAt = v; }, card, get game() { return game; }, get audio() { return audio; }, get tune() { return tune; }, going, buffers, tell, get s() { return { b, t, W, held, sent, won, hits, falls, items, running, goo, pops, meshes, tapes, ring, thrown, nextThrow, picture, cam }; }, postAt, pause, start, local, set next(v) { nextThrow = v; }, set running(v) { running = v; }, tick, draw, keys, set seed(v) { seed = v; again(); }, ready: () => queue };

@@ -1,0 +1,8 @@
+import { SONG, arrange, line, chord, FANFARE, when } from './song.js';
+const N = 'C Db D Eb E F Gb G Ab A Bb B'.split(' '), nm = (m) => N[m % 12] + (Math.floor(m / 12) - 1); let bad = 0;
+SONG.bars.forEach((b, i) => { const cs = b.c.split(' ').map(chord); for (const k of ['lead', 'bone', 'keys']) if (b[k]) { const l = line(b[k]); if (l.steps !== 16) { bad++; console.log(`bar ${i + 1} ${k}: ${l.steps} steps`); } for (const n of l.notes) { const c = cs[cs.length === 1 ? 0 : n.at < 8 ? 0 : 1]; if (!c.tones.includes(n.note % 12) && (n.at % 4 === 0 || n.long > 2)) console.log(`  bar ${i + 1} ${b.c}: ${k} leans on ${nm(n.note)} at step ${n.at} for ${n.long}`); } } });
+const a = arrange(), by = {}; for (const n of a.notes) { const o = by[n.who] ??= { n: 0, lo: 999, hi: 0 }; o.n++; if (n.note) { o.lo = Math.min(o.lo, n.note); o.hi = Math.max(o.hi, n.note); } }
+/* Two pitched voices a half step apart, sounding together: a clash unless it is meant. */
+const p = a.notes.filter((n) => n.note && !['tom', 'bass'].includes(n.who)); let clash = 0; for (const x of p) for (const y of p) if (x.step <= y.step && y.step < x.step + x.long && x !== y && [1, 13].includes(Math.abs(x.note - y.note)) && Math.min(x.step + x.long, y.step + y.long) - y.step >= 2) { clash++; if (clash < 14) console.log(`  bar ${(y.step >> 4) + 1}.${y.step % 16} ${x.who} ${nm(x.note)} rubs ${y.who} ${nm(y.note)}`); }
+for (const [k, o] of Object.entries(by)) console.log(k.padEnd(9), String(o.n).padStart(4), o.hi ? `${nm(o.lo)} to ${nm(o.hi)}` : '');
+console.log(`${SONG.bars.length} bars, ${when(a.steps).toFixed(1)} s round, ${bad} bad bars, ${clash} rubs; fanfare ${FANFARE.long.toFixed(2)} s`);

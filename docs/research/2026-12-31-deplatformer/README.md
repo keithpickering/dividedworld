@@ -62,13 +62,28 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
 ## The ending
 
 The owner asked for more ceremony at the star and a way across to the post, with a still from a game where the star circles the hero, and "maybe the character gets lifted up into the sky as the screen fades to white, then fades back out to
-the normal post." What the bench does, awaiting the owner's word:
+the normal post." What the bench does:
 
 - The star shrinks, lights up and flies round the climber as the camera comes in close (0.3 to 1.45 seconds). "POST GET!" drops in, in the title's lettering, with a fanfare. At 2.75 they rise into the sky trailing gold, and it goes to white by
   4.35. Under the white the tower becomes the post and the row draws in to the post's height; then the white clears.
 - **The post is the reader's from the moment the star is touched**, so the ending can keep nobody out: held reactions send then, Escape, Enter, Space or a tap goes straight to the white, and a page left partway is open on return. The card should send its release at the touch too.
 - With reduced motion there is no flight and no close-up: the card, a fade, the post. In words: the fanfare, the card over the panel and the same white.
-- "POST GET!" is new copy, not yet approved.
+- **The owner: "Ending animation is fantastic."** "POST GET!" and the white on dark skins drew no objection; neither was named.
+
+## Sound and music
+
+The owner asked for noises from ElevenLabs rather than synthesis, chimes on the star with the music apart from them, and a collection song and a looping background tune that are programmed, not generated: "creating sm64-esque soundfonts via elevenlabs (generate a one
+note sample and play it as a midi on our end)", in "4/4 swing with a drum kit, electric piano, trumpets".
+
+- **The band** (`make-band.py`, `takes/`, `band.js`): seventeen voices, each cut from one ElevenLabs Sound Effects v3 take at 22 kHz and 16 bits. The takes chosen are within 7 cents of the note asked for, and the player corrects the rest. Held notes loop a short stretch of
+  the sample, as the hardware of the time did. Half-second drum prompts came back faint or silent; three seconds of slow separate hits, cut to one, worked.
+- **The tune** (`song.js`) is original: 32 bars in F at 104, swung sixteenths, 74 seconds round. Trumpet, then two trumpets, a trombone tune the trumpets answer, and a bridge for electric piano and bells over the tower's own tick and tock. Its figure climbs a
+  step at a time and reaches the top F once. `check-song.mjs` finds every bar whole and no two parts rubbing.
+- **The star's tune** is original too: 3.8 seconds, three trumpets, trombones, strings, bells, timpani and drums, landing as the screen goes white.
+- `music.js` plays both in the page. The climb in words has the noises and the star's tune but no background tune, since a screen reader is talking.
+- **The noises** (`make-sounds.py`, `sounds.js`): seventeen kinds, two to four takes each, brought to one loudness. They start on takes picked by measurement, not by ear. The sound board on the bench is where the owner picks. The chair's hit, its clang and the tape's peel are the game's own.
+- The whole set cost 408 ElevenLabs credits. `takes/ids.json` names each take's generation.
+- The bench carries 1.7 MB of sound because every take is in it. The card's share would be the picked takes and the band, about 0.75 MB of band before any packing: to be brought down in the build.
 
 ## The climb in words
 
