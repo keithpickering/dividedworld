@@ -2,7 +2,7 @@
  * A card effect whose code cannot be loaded (issue #2772): only its post is told of it. An effect that covers the words leaves the post covered, with a plain message and Reload; one that covers
  * nothing is not drawn. The cards here are the engine's own test cards, never an instance's.
  */
-import { lazy, useState } from 'react';
+import { lazy, useEffect, useLayoutEffect, useState } from 'react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -31,6 +31,25 @@ let flip = () => {};
 const Flips = ({ children }: EffectProps) => { const [n, set] = useState(0); flip = () => set(n + 1); return <div key={n}>{children}</div>; };
 const Throws = (): never => { throw new Error('a bug'); };
 
+/* What a test does to the card that covers the words and works until `breaks` is called: a bug that shows in a later draw. */
+let breaks = () => {};
+let says: EffectProps['obscure'] = () => {};
+let letsGo: () => Promise<unknown> = async () => {};
+const own = { at: () => true, version: 1 };
+/** Such a card, which takes its cover back as it goes, `when` React runs that, or leaves it to the engine. */
+const breaking = (when: 'effect' | 'layout effect' | 'never') => function Breaking({ children, obscure, release, plays }: EffectProps) {
+  const [broken, set] = useState(false);
+  breaks = () => set(true);
+  says = obscure;
+  letsGo = () => release(plays[0]!.id);
+  useEffect(() => { obscure(own); return when === 'effect' ? () => obscure(null) : undefined; }, [obscure]);
+  useLayoutEffect(() => (when === 'layout effect' ? () => obscure(null) : undefined), [obscure]);
+  if (broken) throw new Error('a bug');
+  return <div data-testid="breaking">{children}</div>;
+};
+
+const Coverer = ({ children, obscure }: EffectProps) => { useEffect(() => { obscure(own); }, [obscure]); return <div>{children}</div>; };
+
 const flags: Readonly<Record<string, Partial<CardUi>>> = {
   covers: { Effect: Gone, coversWords: true, cue: { words: 'Do it', gesture: 'scrub' } },
   covers2: { Effect: Gone, coversWords: true },
@@ -44,6 +63,10 @@ const flags: Readonly<Record<string, Partial<CardUi>>> = {
   works: { Effect: Works },
   flips: { Effect: Flips },
   throws: { Effect: Throws, coversWords: true },
+  breaks: { Effect: breaking('effect'), coversWords: true },
+  breaksEarly: { Effect: breaking('layout effect'), coversWords: true },
+  breaksHeld: { Effect: breaking('never'), coversWords: true },
+  works2: { Effect: Coverer, coversWords: true },
   holds: { Effect: Gone, drawsReactions: true, cue: { words: 'Do it', gesture: 'scrub' } },
   cued: { Effect: Works, coversWords: true, cue: { words: 'Do it', gesture: 'scrub' } },
 };
@@ -176,6 +199,86 @@ describe('an effect that covers the words and did not load', () => {
     expect(within(second).queryByText(MESSAGE)).toBeNull();
     expect(within(second).getByRole('button', { name: /throws.*Stopped working/u })).toBeInTheDocument();
     expect(covered(area)).toBe(true);
+  });
+});
+
+describe('an effect that covers the words, was drawn, and then broke (issue #3002)', () => {
+  const BROKE = 'A card on this post stopped working. Reloading the page may fix it.';
+
+  /* A cover taken back in a layout effect goes and the engine's comes within one commit, which paints nothing between them, so only what the commit leaves is read of that one. */
+  test.each([['breaks', true], ['breaksEarly', false], ['breaksHeld', true]] as const)('%s: the post stays covered through it, and says a card stopped working', async (card, throughout) => {
+    const { second, area } = await wearing([card]);
+    expect(within(second).getByTestId('breaking')).toBeInTheDocument();
+    expect(covered(area)).toBe(true);
+    const seen: boolean[] = [];
+    const store = coversOfBody(words(area).firstElementChild!)!;
+    const stop = store.subscribe(() => seen.push(coveredAt(store)(5, 5) && coveredAt(store)(900, 900)));
+    await act(async () => { breaks(); });
+    stop();
+    expect(within(second).queryByTestId('breaking')).toBeNull();
+    expect(within(second).getAllByText(BROKE)).toHaveLength(1);
+    expect(covered(area)).toBe(true);
+    expect(seen.length).toBeGreaterThan(0);
+    if (throughout) expect(seen).not.toContain(false);
+    await userEvent.click(within(area).getByRole('button', { name: 'Reload' }));
+    expect(reloadPage).toHaveBeenCalledOnce();
+  });
+
+  test('what the broken card still had to say, a frame or an answer later, takes nothing off the post', async () => {
+    const { second, area } = await wearing(['breaks']);
+    await act(async () => { breaks(); });
+    act(() => { says(own); says(null); });
+    expect(covered(area)).toBe(true);
+    expect(within(second).getByText(BROKE)).toBeInTheDocument();
+  });
+
+  test.each(['breaks', 'breaksHeld'])('%s: once an admin ends its play nothing of the cover is left', async (card) => {
+    const { second, area, fake, plays } = await wearing([card]);
+    await act(async () => { breaks(); });
+    await act(async () => { expect((await fake.reverseCard(plays[0]!)).ok).toBe(true); });
+    await waitFor(() => expect(within(second).queryByText(BROKE)).toBeNull());
+    expect(coversOfBody(words(area).firstElementChild!)!.all()).toEqual([]);
+  });
+
+  test.each(['breaks', 'breaksHeld'])('%s: a reader released from it has the words, and nothing of the cover is left', async (card) => {
+    const { second, area } = await wearing([card]);
+    await act(async () => { breaks(); });
+    await act(async () => { await letsGo(); });
+    await waitFor(() => expect(within(second).queryByText(BROKE)).toBeNull());
+    expect(coversOfBody(words(area).firstElementChild!)!.all()).toEqual([]);
+  });
+
+  test.each(['admin', 'reader'])('a cover the broken card says late goes too, once its play is over for the reader (ended by: %s)', async (by) => {
+    const { second, area, fake, plays } = await wearing(['breaks']);
+    await act(async () => { breaks(); });
+    act(() => { says(own); });
+    await act(async () => { if (by === 'admin') await fake.reverseCard(plays[0]!); else await letsGo(); });
+    await waitFor(() => expect(within(second).queryByText(BROKE)).toBeNull());
+    expect(coversOfBody(words(area).firstElementChild!)!.all()).toEqual([]);
+  });
+
+  test('beside another that broke, the post is covered until both plays have ended', async () => {
+    const { second, area, fake, plays } = await wearing(['breaks', 'throws']);
+    await act(async () => { breaks(); });
+    expect(within(second).getAllByText(BROKE)).toHaveLength(1);
+    for (const play of plays) {
+      expect(covered(area)).toBe(true);
+      expect(within(second).getByText(BROKE)).toBeInTheDocument();
+      await act(async () => { await fake.reverseCard(play); });
+    }
+    await waitFor(() => expect(within(second).queryByText(BROKE)).toBeNull());
+    expect(covered(area)).toBe(false);
+  });
+
+  test('beside another card, that one\'s cover is its own to take back', async () => {
+    const { second, area, fake, plays } = await wearing(['breaks', 'works2']);
+    const store = () => coversOfBody(words(area).firstElementChild!)!;
+    expect(store().keyed().map(([key]) => key).sort()).toEqual(['breaks', 'works2']);
+    await act(async () => { breaks(); });
+    expect(within(second).getAllByText(BROKE)).toHaveLength(1);
+    await act(async () => { await fake.reverseCard(plays[0]!); });
+    await waitFor(() => expect(within(second).queryByText(BROKE)).toBeNull());
+    expect(store().keyed().map(([key]) => key)).toEqual(['works2']);
   });
 });
 

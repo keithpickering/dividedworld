@@ -1,7 +1,7 @@
 /** The covers store (`createCovers`) and `pressCovered`: pure, so no DOM; the engine's press gate marks events here (press-gate.ts). */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCovers, markPressCovered, pressCovered } from './obscure.ts';
+import { createCovers, markPressCovered, PAST_SLOT, pressCovered, UNLOADED_SLOT } from './obscure.ts';
 import type { Obscured } from './types.ts';
 
 const cover = (version = 0): Obscured => ({ at: () => true, version });
@@ -51,6 +51,13 @@ describe('createCovers', () => {
     const again = cover(4);
     covers.set('a', again);
     assert.deepEqual(covers.all(), [again, b, c]);
+  });
+
+  test('keyed() names the card of each cover: its own, a picture\'s, and the engine\'s over one that could not be drawn', () => {
+    const covers = createCovers();
+    for (const slot of ['', PAST_SLOT, UNLOADED_SLOT, `${UNLOADED_SLOT}${PAST_SLOT}`]) covers.set(`${slot}a`, cover());
+    assert.deepEqual(covers.keyed().map(([card]) => card), ['a', 'a', 'a', 'a']);
+    assert.equal(covers.all().length, 4);
   });
 });
 
