@@ -94,6 +94,41 @@ describe('the code\'s step', () => {
     expect(asked.mock.calls[1]![0]).toBe('a@example.test');
   }, LIMIT);
 
+  /* The first code still works, and nothing on the code's step could change the name. */
+  for (const [field, error, said, of] of [
+    ['name', 'that name is taken', 'That name is taken.', () => name()],
+    ['email', 'use an address you keep: this site does not take throwaway addresses', 'Use an address you keep: this site does not take throwaway addresses.', () => email()],
+    ['invite', 'that invite opens nothing', 'That invite opens nothing.', () => screen.getByRole('textbox', { name: 'Invite' })],
+    ['class', 'there is no class "heel"', 'There is no class "heel".', () => screen.getByRole('button', { name: 'Review placement' })],
+  ] as const) {
+    test(`a new code refused on ${field} goes back to the form, with the refusal on it and the answers standing`, async () => {
+      const { fake } = open(field === 'invite' ? 'invite' : 'open');
+      const asked = vi.spyOn(fake, 'requestCode').mockResolvedValueOnce({ ok: true, value: { message: 'Received.' } });
+      await toCode();
+      asked.mockResolvedValueOnce({ ok: false, field, error });
+      await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(said);
+      expect(screen.queryByRole('textbox', { name: 'Code from the email' })).toBeNull();
+      await waitFor(() => expect(of()).toHaveFocus());
+      expect(of()).toHaveAttribute('aria-invalid', 'true');
+      expect(email()).toHaveValue('a@example.test');
+      expect(name()).toHaveValue('Gloomba');
+      expect(screen.getByRole('checkbox', { name: /I agree\./u })).toBeChecked();
+      /* The first code still opens the account, so a reload comes back to it. */
+      expect(askedFor(deviceStorage(), fake.now())).not.toBeNull();
+    }, LIMIT);
+  }
+
+  test('a new code refused on nothing the form holds is said where it was asked', async () => {
+    const { fake } = open();
+    const asked = vi.spyOn(fake, 'requestCode').mockResolvedValueOnce({ ok: true, value: { message: 'Received.' } });
+    await toCode();
+    asked.mockResolvedValueOnce({ ok: false, field: 'registration', error: 'registration is closed, so no applications are taken' });
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Registration is closed, so no applications are taken.');
+    expect(await codeField()).toBeInTheDocument();
+  }, LIMIT);
+
   test('another address goes back to the form with its answers standing', async () => {
     open();
     await toCode();
@@ -171,11 +206,13 @@ describe('a refusal from the server stands on its field', () => {
   const CASES: readonly (readonly [string, string, string, () => HTMLElement, Mode])[] = [
     ['email', 'is not an email address', 'The address is not an email address.', email, 'open'],
     ['name', 'that name is taken', 'That name is taken.', name, 'open'],
+    ['name', 'is longer than 40 characters', 'The name is longer than 40 characters.', name, 'open'],
+    ['name', 'can hold letters, marks, digits, symbols and single spaces, nothing hidden', 'The name can hold letters, marks, digits, symbols and single spaces, nothing hidden.', name, 'open'],
     ['invite', 'that invite opens nothing', 'That invite opens nothing.', () => screen.getByRole('textbox', { name: 'Invite' }), 'invite'],
     ['class', 'that class is closed', 'That class is closed.', () => screen.getByRole('button', { name: 'Review placement' }), 'open'],
   ];
   for (const [field, error, said, of, mode] of CASES) {
-    test(`on ${field}: said, focused, marked, and gone when the field changes`, async () => {
+    test(`on ${field} (${error}): said, focused, marked, and gone when the field changes`, async () => {
       const { fake } = open(mode);
       vi.spyOn(fake, 'requestCode').mockResolvedValue({ ok: false, field, error });
       await fill();

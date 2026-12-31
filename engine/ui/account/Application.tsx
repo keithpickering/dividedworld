@@ -207,6 +207,9 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
   }, [step, emailKey]);
 
   const refuse = (text: string, field: string | null) => setRefusal({ text, field });
+  /* The form's own field for the one a refusal of the server's names; null where the form holds none. */
+  const fieldOf = (field: string | null | undefined): string | null =>
+    field === 'email' ? keyOf('email') : field === 'name' ? keyOf('name') : field === 'invite' || field === 'class' || field === 'pronouns' ? field : null;
 
   /* Null where the player left, or gave the ask up, while it waited for the door. */
   const send = async (payload: Payload) => {
@@ -244,8 +247,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
       });
       if (r === null) return;
       if (!r.ok) {
-        const field = r.field === 'email' ? keyOf('email') : r.field === 'name' ? keyOf('name') : r.field === 'invite' || r.field === 'class' || r.field === 'pronouns' ? r.field : null;
-        refuse(sentence(r.field, r.error), field);
+        refuse(sentence(r.field, r.error), fieldOf(r.field));
         return;
       }
       setSent(r.value);
@@ -267,7 +269,14 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     try {
       const r = await send(payload);
       if (r === null) return null;
-      return r.ok ? r.value : { refusal: sentence(r.field, r.error) };
+      if (r.ok) return r.value;
+      const refused = sentence(r.field, r.error);
+      const field = fieldOf(r.field);
+      if (field === null) return { refusal: refused };
+      /* Only the form can put it right: it comes back with its answers and the refusal on the field. The first code still works, so the note stays. */
+      refuse(refused, field);
+      setStep('sheet');
+      return null;
     } catch {
       return { refusal: NO_ANSWER };
     }

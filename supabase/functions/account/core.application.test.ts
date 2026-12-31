@@ -100,6 +100,8 @@ test('Sign in asks no invite_open and makes the same calls before the answer wha
     assert.deepEqual(w.log, ['register_attempt'], found);
     await out.later!();
     assert.deepEqual(w.asked, found === 'same' ? [{ create: false, invite: null, redirect: `${SITE}/sign-in?next=%2Fthread%2F7` }] : [], found);
+    /* An applicant whose login was never confirmed is 'same' (0950-application-grants.sql): the code, and never "no account". */
+    assert.deepEqual(w.noAccounts, found === 'none' ? [ADDRESS] : [], found);
   }
 });
 

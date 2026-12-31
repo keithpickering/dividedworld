@@ -146,3 +146,25 @@ begin
   delete from auth.users where id = holder;
   perform pg_temp.expect(pg_temp.own('dm.gone+x@gmail.com') = 'none', 'miss 2 has changed: a keyless login stored oddly, its holder gone');
 end $$;
+
+-- ---- An applicant whose login was made and never confirmed, with no account, asks at Sign in. ----
+-- door_check answers 'same', so Auth is asked for a code and the no-account email is not sent (the account function's core.application.test.ts holds that half), and the
+-- sign-in the code makes opens the account with the waiting application's character. auth.users here has no confirmation column, so its being unread is held by the words
+-- of the two functions a confirmation could reach the answer through.
+do $$
+declare
+  login uuid;
+  fn regprocedure;
+begin
+  for fn in select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.prosrc ~ 'login_keys' or p.proname = 'door_check') loop
+    perform pg_temp.expect(pg_get_functiondef(fn) !~* 'confirmed_at|confirmation_sent|last_sign_in', fn || ' reads whether a login is confirmed');
+  end loop;
+  insert into applications (address, name, class, expires_at) values ('dm.applied@example.org', 'Dm Applied', 'beta', now() + interval '7 days');
+  insert into auth.users (email) values ('dm.applied@example.org') returning id into login;
+  perform pg_temp.expect(pg_temp.own('dm.applied@example.org') = 'same', 'an unconfirmed applicant''s login');
+  perform tests.become(login);
+  perform open_account(null);
+  perform tests.unbecome();
+  perform pg_temp.expect((select count(*) from characters where owner = login and name = 'Dm Applied') = 1, 'the waiting application made no character');
+  perform pg_temp.expect(not exists (select 1 from applications where address = 'dm.applied@example.org'), 'the application is left waiting');
+end $$;

@@ -38,10 +38,11 @@ export async function waitForDoor(shownAt: number, timed: boolean): Promise<numb
 
 export const NO_ANSWER = 'No answer came back; ask again in a moment.';
 
-/** A refusal on the address field that continues "The address" ("is not an email address") takes it as its prefix; any other is a sentence of its own, first letter capitalized. */
+/** A refusal on the address or the name that continues "The address" or "The name" ("is longer than 40 characters", "can hold letters ...") takes it as its prefix; any other is a sentence of its own. */
 export function sentence(field: string | null | undefined, error: string): string {
-  if (field !== 'email') return error;
-  return error.startsWith('is ') ? `The address ${error}` : error.charAt(0).toUpperCase() + error.slice(1);
+  const what = field === 'email' ? 'The address' : field === 'name' ? 'The name' : null;
+  if (what === null) return error;
+  return /^(?:is|can) /u.test(error) ? `${what} ${error}` : error.charAt(0).toUpperCase() + error.slice(1);
 }
 
 /** A person for the player who cannot get a code, in the aside of both pages. */

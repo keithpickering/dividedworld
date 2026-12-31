@@ -1040,6 +1040,24 @@ describe('the application', () => {
     const { fake } = out({ registrationMode: 'invite' });
     for (const invite of [null, 'wrong']) expect(await apply(fake, form, invite)).toEqual(refused('that invite opens nothing', 'invite'));
   });
+  test('a form with two faults is refused on the one the account function meets first', async () => {
+    const { reflexive: _, ...missing } = PRONOUN_PRESETS.he;
+    const pronouns = missing as typeof form.pronouns;
+    for (const mode of ['closed', 'invite'] as const) {
+      const { fake } = out({ registrationMode: mode });
+      expect(await apply(fake, { ...form, name: '', class: 'gamma' }, 'wrong')).toEqual(refused('is empty', 'name'));
+      expect(await apply(fake, { ...form, class: 'gamma', pronouns }, 'wrong')).toEqual(refused('there is no class "gamma"', 'class'));
+      expect(await apply(fake, { ...form, name: 'Ana Face', pronouns }, 'wrong')).toEqual(refused('the pronouns have no reflexive', 'pronouns'));
+      expect(await apply(fake, { ...form, name: 'Ana Face' }, 'wrong')).toEqual(refused('that name is taken', 'name'));
+    }
+  });
+  test('an applicant who never used their code asks at Sign in, and that code opens the account with the character', async () => {
+    const { fake } = out();
+    await apply(fake);
+    expect((await fake.requestCode(NEW, null, null)).ok).toBe(true);
+    expect(await enter(fake)).toEqual({ ok: true, value: { account: true } });
+    expect(await mine(fake)).toEqual([['Gloomba', 'heel']]);
+  });
   test('what is refused, each on its field, and nothing held', async () => {
     const { fake } = out();
     expect(await apply(fake, { ...form, name: '   ' })).toEqual(refused('is empty', 'name'));

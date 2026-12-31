@@ -4776,8 +4776,6 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /** The account function's checks of a form, in its order; then the row, held over a waiting one (`save_application`). */
   function saveApplication(address: string, invite: string | null, conduct: number | null, form: { readonly name: string; readonly class: string; readonly pronouns: PronounSet }): Refusal | null {
-    if (settings.registrationMode === 'closed') return refuse('registration is closed, so no applications are taken', 'registration');
-    if (settings.registrationMode === 'invite' && !liveInvite(invite)) return refuse('that invite opens nothing', 'invite');
     /* createCharacter's own parse of the name, asked with a class that holds so that only the name can fail. */
     const parsed = decide({ action: 'createCharacter', name: form.name, class: instance.classes[0]!.key }, instance);
     if (!parsed.ok) return refuse(parsed.why, parsed.field);
@@ -4787,6 +4785,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const problems = pronounProblems(lowered);
     if (problems.length) return refuse(problems.join('; '), 'pronouns');
     if ([...characters.values()].some((c) => sameName(c.name, name))) return refuse('that name is taken', 'name');
+    if (settings.registrationMode === 'closed') return refuse('registration is closed, so no applications are taken', 'registration');
+    if (settings.registrationMode === 'invite' && !liveInvite(invite)) return refuse('that invite opens nothing', 'invite');
     for (const [held, row] of applications) if (row.expiresAt <= now()) applications.delete(held);
     if ((applications.get(address)?.account ?? null) === null) {
       applications.set(address, { name, class: form.class, pronouns: normalizePronouns(form.pronouns), invite, conduct, expiresAt: now() + 7 * 86_400_000, account: null });
