@@ -641,7 +641,7 @@ describe('an address that moves in the last moment', () => {
     const setBoot = vi.fn();
     const setLanded = vi.fn();
     const known = { session: null, live: null as Session | null, settings: null, unread: null, boot: null };
-    const booted = { account: 'a', characters: [{}], preferences: { welcomedAt: null } } as unknown as Boot;
+    const booted = { account: 'a', characters: [{}], preferences: { welcomedAt: '2026-10-01T00:00:00Z' } } as unknown as Boot;
     const api = { estimate: async () => null, boot: async () => booted } as never;
     const router = { target: () => shown, landAs, prepare: async (to: string) => ({ to, route: null, key: null, doc: 'd', failure: null }) };
     const session = { signedIn: true, account: 'a', bar: null, conductAccepted: true } as Session;

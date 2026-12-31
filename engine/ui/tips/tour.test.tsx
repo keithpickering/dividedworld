@@ -35,8 +35,16 @@ async function world(options: { welcomed?: boolean; character?: boolean; debuted
   const { welcomed = true, character = true, debuted = true, retired = false } = options;
   const fake = buildWorld();
   const me = fake.seed.account('me');
-  if (character) fake.seed.character(me, 'Pipewrench', 'face', { debuted, retired });
   fake.signInAs(me);
+  /* The new player's character is made as they make it (`createCharacter`), which marks nothing; one that never debuted only a seed can make, and it marks the welcome and the tour seen, so the tour is replayed. */
+  if (character && debuted) {
+    const made = await fake.createCharacter('Pipewrench', 'face');
+    if (!made.ok) throw new Error(made.error);
+    if (retired) fake.seed.retire(made.value.id);
+  } else if (character) {
+    fake.seed.character(me, 'Pipewrench', 'face', { debuted: false });
+    await fake.replayTour();
+  }
   if (welcomed) await fake.seeWelcome();
   return fake;
 }
@@ -99,9 +107,13 @@ describe('the HUD tour', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  test('an account that had a character before the welcome shipped (no welcomedAt) sees no tour', async () => {
-    const fake = await world({ welcomed: false });
-    expect((await fake.preferences()).welcomedAt).toBeFalsy();
+  test('an account that had a character before the welcome shipped is marked welcomed and toured, and sees no tour', async () => {
+    const fake = buildWorld();
+    const me = fake.seed.account('me');
+    fake.seed.character(me, 'Pipewrench', 'face');
+    fake.signInAs(me);
+    expect((await fake.preferences()).welcomedAt).not.toBeNull();
+    expect((await fake.preferences()).tipsSeen).toEqual(['tour-plate', 'tour-orbs', 'tour-hand']);
     board(fake);
     await settle();
     expect(screen.queryByRole('dialog')).toBeNull();
