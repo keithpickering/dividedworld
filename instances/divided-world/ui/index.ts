@@ -63,6 +63,7 @@ import strategyGuide from '../guide/strategy-guide.md?raw';
 import { hints } from '../guide/hints.ts';
 import { guideAsides, preloadGuide } from './polaroid/asides.tsx';
 import { conduct } from './conduct.ts';
+import { application } from './application.ts';
 import { defaults } from '../settings.ts';
 import { credits } from './credits.ts';
 import { secretEmojiUi } from './secret-emoji/index.ts';
@@ -375,6 +376,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,
+  /* The application form (application.ts): its questions, weights and words are the instance's. */
+  application,
   /* The pictures the note and the guide name with {{icon:<name>}}; instanceUiProblems refuses a name missing here. */
   proseIcons,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
