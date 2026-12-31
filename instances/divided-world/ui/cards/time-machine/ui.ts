@@ -1,6 +1,7 @@
 /** Time Machine's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { timeMachine } from '../../../cards/time-machine.ts';
 import timeMachineCanvas from './art.webp?url';
 import timeMachineCanvas324 from './art-324.webp?url';
@@ -11,7 +12,7 @@ import { spanWords } from '../words.ts';
 import { dayAndTime } from '../../../../../engine/ui/characters/format.ts';
 
 /* Loaded the first time a post wears it, as every card's effect is (engine/ui/cards/Effects.tsx draws it inside a Suspense). */
-const TimeMachineEffect = lazy(() => import('../../time-machine/Effect.tsx').then((m) => ({ default: m.TimeMachineEffect })));
+const TimeMachineEffect = lazy(() => loadTwice(() => import('../../time-machine/Effect.tsx').then((m) => ({ default: m.TimeMachineEffect }))));
 
 /*
  * Time Machine (docs/plans/2026-12-22-time-machine-moments-design.md): Pepperoni's color. The post shows as it was at an earlier moment its player

@@ -445,6 +445,29 @@ describe('a history version whose card code is still loading', () => {
   });
 });
 
+describe('a history version whose card code did not load (issue #2772)', () => {
+  const Gone = lazy<(p: EffectProps) => null>(() => Promise.reject(new TypeError('Failed to fetch dynamically imported module: https://x.test/a.js')));
+  const said = (of: string) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const kayfa = kayfaOf([ui('covers', { Effect: Gone, coversWords: true }), ui('plain', { Effect: Gone })]);
+    const plays = [playOf(play(of, 1))!];
+    const written = new Map<string, Written>(plays.map((p) => [p.id, { text: 'x' }]));
+    return render(<KayfaProvider value={kayfa}><div data-kb-content-area><VersionEffects post={words} version="v1" plays={plays} written={written}><span data-kb-words>hi</span></VersionEffects></div></KayfaProvider>);
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  test('a card that covers the words covers the version, by its own entry and no other card\'s', async () => {
+    expect(await said('covers').findByText("A card on this post didn't load. Reload the page to see the post.")).toBeInTheDocument();
+  });
+
+  test('a card that covers nothing leaves the version\'s words', async () => {
+    const view = said('plain');
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
+    expect(view.getByText('hi')).toBeInTheDocument();
+    expect(view.queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+});
+
 describe('a moment whose card code is still loading', () => {
   test('says its content area is loading (not merely busy) until the effect lands, then clears it', async () => {
     let open!: () => void;

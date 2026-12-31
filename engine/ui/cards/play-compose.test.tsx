@@ -1,7 +1,7 @@
 /** Playing a card that is played on the post (CardUi.Compose). Its world is test-play.tsx's; play.test.tsx's header says where a later play.tsx test goes. */
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Profiler, useState } from 'react';
+import { lazy, Profiler, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
@@ -60,10 +60,10 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
   const sprayRules: CardRules = { ...taggerRules, key: 'spray', name: 'Spray', reaches: ['post', 'character'], canApply: (target, effects, _c, now) => landsOn({ key: 'spray', reaches: ['post', 'character'] }, target, effects, now) };
   const spray: CardUi = { ...tagger, key: 'spray' };
   const withTagger: Instance = { ...instance, cards: [...instance.cards, taggerRules, sprayRules] };
-  async function onPost(sounds: Partial<typeof CUE_WORLD> = {}) {
+  async function onPost(sounds: Partial<typeof CUE_WORLD> = {}, played: CardUi = tagger) {
     const w = world(withTagger);
     w.fake.seed.cards(w.me, { whoops: 2, 'stick-around': 1, tagger: 2, spray: 1 });
-    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: withTagger, cards: [...fx, tagger, spray], settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy }, ...sounds });
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: withTagger, cards: [...fx, played, spray], settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy }, ...sounds });
     await screen.findByRole('article', { name: /^Post 4 /u });
     await screen.findByRole('button', { name: /^Hand, \d postcards?/u });
     return w;
@@ -84,6 +84,24 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
     expect(seen!.post.id).toBe(w.ids[1]);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('compose')).toBe(compose);
+  });
+
+  /* Issue #2772: the code of the card's own playing screen is gone, or its load failed. */
+  test('a Compose whose code did not load leaves the page and the post, says so, and Cancel ends the play with nothing spent', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Gone = lazy<(p: ComposeProps) => null>(() => Promise.reject(new TypeError('Failed to fetch dynamically imported module: https://x.test/assets/Compose-abc.js')));
+    const user = userEvent.setup();
+    const w = await onPost({}, { ...tagger, Compose: Gone });
+    const played = vi.spyOn(w.fake, 'playCard');
+    await armTagger(user);
+    await user.click(within(post(2)).getByRole('button', { name: 'Play Tagger on post 2' }));
+    expect(await within(post(2)).findByText("This card didn't load. Reload the page to play it.")).toBeInTheDocument();
+    expect(within(post(2)).getByText('x'.repeat(812))).toBeInTheDocument();
+    expect(post(4)).toBeInTheDocument();
+    await user.click(within(post(2)).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByText("This card didn't load. Reload the page to play it.")).toBeNull());
+    expect(within(post(2)).getByText('x'.repeat(812))).toBeInTheDocument();
+    expect(played).not.toHaveBeenCalled();
   });
 
   test('submit plays through playCard with the first draw, says it in the status, and closes the compose', async () => {

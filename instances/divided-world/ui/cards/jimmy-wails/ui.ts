@@ -1,6 +1,7 @@
 /** Jimmy Wails's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { jimmyWails } from '../../../cards/jimmy-wails.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import jimmyWailsCanvas from './art.webp?url';
@@ -15,7 +16,7 @@ import { fractionWords, upperFirst } from '../../../../../engine/ui/copy-words.t
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const JimmyWailsEffect = lazy(() => import('../../../cards/jimmy-wails/Effect.tsx').then((m) => ({ default: m.JimmyWailsEffect })));
+const JimmyWailsEffect = lazy(() => loadTwice(() => import('../../../cards/jimmy-wails/Effect.tsx').then((m) => ({ default: m.JimmyWailsEffect }))));
 const giftOverhead = (settings: Settings) => (settings.economy as Readonly<Record<string, unknown>>)[jimmyWails.drive!.overhead];
 
 export const ui: CardUi = {
