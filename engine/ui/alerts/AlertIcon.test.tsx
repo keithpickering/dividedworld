@@ -57,6 +57,11 @@ describe('AlertIcon', () => {
     expect(frame.querySelector('img')?.getAttribute('src') ?? null).toBeNull();
   });
 
+  test('a card\'s frame has its own class, and the caller\'s beside it only where one is given', () => {
+    const { container } = renderIn(buildWorld(undefined, instance), <><AlertIcon look={{ ink: 'salty', card: 'brine', over: false }} /><AlertIcon look={{ ink: 'salty', card: 'brine', over: false }} className="probe" /></>, world);
+    expect([...container.querySelectorAll('[data-kb-card]')].map((el) => el.className)).toEqual(['kb-alert-card', 'kb-alert-card probe']);
+  });
+
   test('a glyph takes the caller\'s class, is not focusable, and is drawn in the text\'s color', () => {
     const { container } = renderIn(buildWorld(undefined, instance), <AlertIcon look={{ ink: 'neon', glyph: 'chats' }} className="probe" />, world);
     const svg = container.querySelector('svg')!;
