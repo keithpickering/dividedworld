@@ -257,6 +257,19 @@ describe('an effect that covers the words, was drawn, and then broke (issue #300
     expect(coversOfBody(words(area).firstElementChild!)!.all()).toEqual([]);
   });
 
+  test('beside another that broke, the post is covered until both plays have ended', async () => {
+    const { second, area, fake, plays } = await wearing(['breaks', 'throws']);
+    await act(async () => { breaks(); });
+    expect(within(second).getAllByText(BROKE)).toHaveLength(1);
+    for (const play of plays) {
+      expect(covered(area)).toBe(true);
+      expect(within(second).getByText(BROKE)).toBeInTheDocument();
+      await act(async () => { await fake.reverseCard(play); });
+    }
+    await waitFor(() => expect(within(second).queryByText(BROKE)).toBeNull());
+    expect(covered(area)).toBe(false);
+  });
+
   test('beside another card, that one\'s cover is its own to take back', async () => {
     const { second, area, fake, plays } = await wearing(['breaks', 'works2']);
     const store = () => coversOfBody(words(area).firstElementChild!)!;
