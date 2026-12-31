@@ -118,7 +118,7 @@ describe('the corner', () => {
     let gone = false;
     const watch = new MutationObserver(() => { if (!corner()) gone = true; });
     watch.observe(document.body, { subtree: true, childList: true, attributes: true });
-    await press(tab('Log'));
+    await press(tab('My log'));
     expect(at.loads()).toBe(2);
     expect(corner()).not.toBeNull();
     await tick(149);
