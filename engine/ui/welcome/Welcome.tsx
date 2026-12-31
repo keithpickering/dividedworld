@@ -21,6 +21,7 @@ import { useEffect, useId, useMemo, useRef } from 'react';
 import { EffectsRow, MotionRow, SoundRow, TextSizeRow } from '../account/appearanceRows.tsx';
 import { ThemeRow } from '../account/ThemePicker.tsx';
 import { useTakenName } from '../characters/takenName.ts';
+import { pagePreferences } from '../account/pagePreferences.ts';
 import { usePreferenceSaves } from '../account/preferences.ts';
 import { useBoot } from '../boot.tsx';
 import { WELCOME_PATH } from '../data/arrive.ts';
@@ -66,12 +67,19 @@ export function Welcome() {
   const setup = useId();
 
   /* It shows once whatever the player does next: seen when it opens. A refusal changes nothing; the page is still a way on. */
-  const marked = useRef(false);
+  const marked = useRef<string | null>(null);
+  const reader = useRef(session.account);
+  reader.current = session.account;
   useEffect(() => {
-    if (marked.current) return;
-    marked.current = true;
-    void api.seeWelcome().catch(() => { /* the next board page decides again from the account */ });
-  }, [api]);
+    const account = session.account;
+    if (account === null || marked.current === account) return;
+    marked.current = account;
+    /* The board the player goes to next reads its tips from what the page holds, so the tour starts there with no reload. */
+    api.seeWelcome().then(
+      (a) => { if (a.ok && reader.current === account) pagePreferences.setTips(account, a.value); },
+      () => { /* the next board page decides again from the account */ },
+    );
+  }, [api, session.account]);
 
   /* The letter's first heading is the post's headline; the rest is its prose. A marker has no place in a letter, nor has a conditional passage: a letter is the same for every state of the switch. */
   const letter = useMemo(() => {

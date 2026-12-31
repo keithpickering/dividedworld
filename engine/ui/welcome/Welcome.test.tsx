@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
 import { buildWorld, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
+import { pagePreferences } from '../account/pagePreferences.ts';
 import { Welcome, WelcomeScreen } from './Welcome.tsx';
 import { TEST_CODE } from '../data/fake.ts';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
@@ -17,7 +18,7 @@ import { resetSound } from '../audio/sound.ts';
 import { captions } from '../audio/captions.ts';
 import type { SoundsUi } from '../audio/types.ts';
 
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); pagePreferences.clear(); });
 afterEach(() => { resetSound(); captions.reset(); });
 
 const instance: Instance = { ...testInstance, developer: { name: 'Gabe', tagline: 'Made this. Sorry.', avatar: 'gabe' } };
@@ -255,6 +256,42 @@ describe('the welcome page', () => {
     const first = within(screen.getByRole('complementary')).getAllByRole('listitem')[0]!;
     expect(first).toHaveTextContent('Your main characterIts name was taken. Choose another, and it can post.');
     expect(screen.queryByText('Your first character')).toBeNull();
+  });
+
+  test('the page is told the welcome is seen, and what is chosen on it meanwhile stays', async () => {
+    const fake = buildWorld(undefined, instance);
+    const me = fake.seed.account('me');
+    fake.signInAs(me);
+    const boot = await fake.boot();
+    let answer!: () => void;
+    const see = fake.seeWelcome.bind(fake);
+    vi.spyOn(fake, 'seeWelcome').mockImplementation(() => new Promise((r) => { answer = () => { void see().then(r); }; }));
+    renderIn(fake, <WelcomeScreen />, { path: '/welcome', boot });
+    await waitFor(() => expect(pagePreferences.get(me)?.welcomedAt).toBeNull());
+    const seen = { ...pagePreferences.get(me)!, textSize: 150 as const };
+    act(() => { pagePreferences.set(me, seen); });
+    await act(async () => { answer(); });
+    expect(pagePreferences.get(me)?.welcomedAt).toEqual(expect.any(String));
+    expect(pagePreferences.get(me)?.textSize).toBe(150);
+  });
+
+  test('a second account signed in under the open welcome has seen it too, and the first one\'s answer is not given to it', async () => {
+    const fake = buildWorld(undefined, instance);
+    const [one, two] = [fake.seed.account('one'), fake.seed.account('two')];
+    fake.signInAs(one);
+    let answer!: () => void;
+    const see = fake.seeWelcome.bind(fake);
+    const held = vi.spyOn(fake, 'seeWelcome').mockImplementationOnce(async () => {
+      const a = await see();
+      return new Promise((r) => { answer = () => { r(a); }; });
+    }).mockImplementationOnce(() => new Promise(() => {}));
+    renderIn(fake, <WelcomeScreen />, { path: '/welcome' });
+    await waitFor(() => expect(held).toHaveBeenCalledTimes(1));
+    act(() => fake.signInAs(two));
+    await waitFor(() => expect(held).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(pagePreferences.get(two)?.welcomedAt).toBeNull());
+    await act(async () => { answer(); });
+    expect(pagePreferences.get(two)?.welcomedAt).toBeNull();
   });
 
   test('until the application is read, neither way on is offered and nothing is said of the character', async () => {
