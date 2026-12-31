@@ -49,7 +49,8 @@ let pageHolds = 0;
 let onResize: (() => void) | null = null;
 /**
  * The page's own box, watched: it narrows with no resize event when a vertical scrollbar shows up (a page grown taller), and the page's
- * tiles must narrow with it or the last column stands past the edge.
+ * tiles must narrow with it or the last column stands past the edge; and it gets shorter when the reader moves to a shorter page of the
+ * thread, whose foot the taller page's tiles must not stand past.
  */
 let pageBox: ResizeObserver | null = null;
 /** Whether an element's point is the page's ground, per element, for the frame being run. */
@@ -100,13 +101,15 @@ function groundOf(el: Element, x: number): boolean {
 
 /* ------------------------------------------------------------- the tiles ---- */
 
-/** A surface's size in its own px: a cell's box, the document's. */
+/** A surface's size in its own px: a cell's box, the page's own (never less than the window). */
 function sizeOf(s: Surface): { w: number; h: number } {
   const fin = (n: number): number => (Number.isFinite(n) ? n : 0);
   if (s.el) { const r = s.el.getBoundingClientRect(); return { w: fin(r.width), h: fin(r.height) }; }
   const de = document.documentElement;
-  /* The client width, not the window's: a tile past the scrollbar's edge would make the page scroll sideways. */
-  return { w: fin(de.clientWidth || innerWidth), h: fin(Math.max(de.scrollHeight, innerHeight, window.scrollY + innerHeight)) };
+  /* The client width, not the window's: a tile past the scrollbar's edge would make the page scroll sideways. The page's own box for its
+     height, not the scroll height or how far it is scrolled: both count the tiles already standing, so a tile left from a taller page of
+     the thread would hold the document at that page's height and be fitted to it again (#3048). Down to a whole px, for `fit` rounds up. */
+  return { w: fin(de.clientWidth || innerWidth), h: Math.floor(fin(Math.max(de.getBoundingClientRect().height, innerHeight))) };
 }
 
 /** The tiles of a surface's grid a flake's square touches. */

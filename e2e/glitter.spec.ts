@@ -370,6 +370,75 @@ for (const width of [1280, 1920]) {
   });
 }
 
+/**
+ * A page is as tall as what it draws, whatever glitter lies on it (#3048). A thread's pages are one screen, so glitter that landed near the
+ * foot of a tall page is still kept when the reader moves to a shorter one; its tiles held the document at the tall page's height. The
+ * bomb is on page 3, the short one, so a mouse picks glitter up there and carries it (the move is by the keyboard, so the hand stays
+ * still) to page 1, where it drops down the page's own gutter, below where page 3 ends.
+ */
+const heights = (page: Page) => page.evaluate(() => ({
+  doc: document.documentElement.scrollHeight,
+  drawn: Math.max(innerHeight, Math.round(document.querySelector('.kb-frame')!.getBoundingClientRect().bottom + scrollY)),
+}));
+async function exact(page: Page, where: string): Promise<number> {
+  await expect.poll(async () => { const h = await heights(page); return h.doc - h.drawn; }, { message: `${where}: the document's height past what the page draws` }).toBe(0);
+  return (await heights(page)).doc;
+}
+async function toPage(page: Page, n: number): Promise<void> {
+  await page.locator('.kb-pager').getByRole('link', { name: `Page ${n}`, exact: true }).first().press('Enter');
+  await expect(page.locator('.kb-pager [aria-current="page"]').first()).toHaveText(String(n));
+}
+/** Page tiles that take room below `y`, in document px. */
+const tilesBelow = (page: Page, y: number) => page.evaluate((from) =>
+  [...document.querySelectorAll('canvas[data-kb-landing="page"]')].filter((c) => { const r = c.getBoundingClientRect(); return r.height > 0 && r.bottom + scrollY > from; }).length, y);
+
+for (const [name, width, height] of [['a desktop', 1280, 800], ['a phone', 390, 844]] as const) {
+  test(`on ${name}, a shorter page keeps none of a taller page's height, though glitter lies near the taller one's foot`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width, height });
+    await page.goto(STORY('light'));
+    await effectsLoaded(page, HOST);
+    await readPost(page);
+    const short = await exact(page, 'page 3, before any glitter');
+    const host = page.locator(HOST).first();
+    for (let i = 0; i < FLINGS; i++) {
+      await frameArea(page.locator('.kb-act-main', { has: page.locator(HOST) }).first());
+      const box = (await host.boundingBox())!;
+      const y = Math.min(height - 200, Math.max(150, box.y + box.height / 2));
+      for (let k = 0; k < 3; k++) {
+        await page.mouse.move(box.x + 10, y);
+        await page.mouse.move(box.x + box.width - 10, y, { steps: 30 });
+      }
+      await toPage(page, 1);
+      await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight - innerHeight - 300); });
+      const gutter = await page.evaluate(() => (document.querySelector('.kb-frame')!.getBoundingClientRect().left + document.querySelector('.kb-page')!.getBoundingClientRect().left) / 2);
+      await page.mouse.move(gutter, 150);
+      await page.mouse.move(gutter, height - 150, { steps: 15 });
+      const end = Date.now() + 1500;
+      while (Date.now() < end && (await tilesBelow(page, short)) === 0) await page.waitForTimeout(100);
+      if ((await tilesBelow(page, short)) > 0) break;
+      await toPage(page, 3);
+    }
+    expect(await tilesBelow(page, short), 'glitter on page 1, below where page 3 ends').toBeGreaterThan(0);
+    expect(await exact(page, 'page 1')).toBeGreaterThan(short + height);
+
+    await toPage(page, 3);
+    await exact(page, 'page 3');
+    await toPage(page, 2);
+    await exact(page, 'page 2');
+    /* The glitter is kept while the reader is in the thread: back on its page, it shows. */
+    await page.goBack();
+    await exact(page, 'page 3, by the browser\'s Back');
+    await toPage(page, 1);
+    await exact(page, 'page 1 again');
+    await expect.poll(() => tilesBelow(page, short)).toBeGreaterThan(0);
+    /* And out of the thread, from the tall page to a short board. */
+    await page.locator('.kb-frame a[href*="/b/"]:visible').first().press('Enter');
+    await expect(page).toHaveURL(/\/b\//u);
+    await exact(page, 'the board');
+  });
+}
+
 test('under reduced motion a fling lands nothing', async ({ page }) => {
   await seeded(page, 'still');
   await fling(page);
