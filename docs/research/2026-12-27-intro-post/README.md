@@ -49,8 +49,9 @@ to a character for a while; patrols, changing rules and the warn bar; talking a 
 `gif-warned` was cut again on 2026-12-30, once the warn bar was a thermometer that bursts, from the `burst` shot of
 `docs/research/2026-12-29-social-thread/film.mjs`. Its name is the same, so the post is too.
 
-The rant about Mario fangames that ends the post was GPT-2's own output in the draft. The owner wrote the one that stands there now, on
-2026-12-31.
+The rant about Mario fangames that ends the post was GPT-2's own output in the draft. The owner wrote the one that stands
+there now, on 2026-12-31. Each word tips FanGaME into another memory: a keyboard is a phone's 12 keys, "when pressed" is an
+automated queue, and "booth" is Abraham Lincoln's assassination.
 
 ## What the links need first
 
