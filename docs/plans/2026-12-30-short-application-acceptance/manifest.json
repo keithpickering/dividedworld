@@ -1,0 +1,32 @@
+{
+  "plan": "docs/plans/2026-12-30-short-application-plan.md",
+  "boundary": {
+    "2": ["engine/rules/application.ts", "instances/divided-world/ui/application.ts"],
+    "3": ["supabase/functions/account/core.ts", "engine/mail/door.ts", "engine/mail/types.ts"],
+    "4": ["web/src/App.tsx", "web/src/demo.ts", "web/src/data/settings.ts", "engine/ui/data/fake.ts", "engine/ui/data/api.ts", "instances/divided-world/index.ts", "instances/divided-world/ui/index.ts"],
+    "5": ["web/src/App.tsx", "web/src/demo.ts", "web/src/data/settings.ts", "engine/ui/data/fake.ts", "engine/ui/data/api.ts", "instances/divided-world/index.ts", "instances/divided-world/ui/index.ts", "engine/ui/tips/problems.ts"],
+    "6": ["web/src/App.tsx", "web/src/demo.ts", "web/src/data/settings.ts", "engine/ui/data/fake.ts", "engine/ui/data/api.ts", "instances/divided-world/index.ts", "instances/divided-world/ui/index.ts"],
+    "7": ["engine/flags.ts", "supabase/functions/account/core.ts", "engine/mail/auth.ts", "engine/mail/types.ts", "web/src/App.tsx", "web/src/demo.ts", "web/src/data/settings.ts", "engine/ui/data/fake.ts", "engine/ui/data/api.ts", "instances/divided-world/index.ts", "instances/divided-world/ui/index.ts"]
+  },
+  "files": [
+    {"source": "files/engine/rules/application.ts", "target": "engine/rules/application.ts", "task": "2", "kind": "stub"},
+    {"source": "files/instances/divided-world/ui/application.ts", "target": "instances/divided-world/ui/application.ts", "task": "2", "kind": "stub"},
+    {"source": "files/engine/rules/application.acceptance.test.ts", "target": "engine/rules/application.acceptance.test.ts", "task": "2", "kind": "test"},
+    {"source": "files/instances/divided-world/ui/application-form.acceptance.test.ts", "target": "instances/divided-world/ui/application-form.acceptance.test.ts", "task": "2", "kind": "test"},
+    {"source": "files/supabase/functions/account/core.ts.patch", "target": "supabase/functions/account/core.ts", "task": "3", "kind": "stub-patch"},
+    {"source": "files/engine/mail/door.ts.patch", "target": "engine/mail/door.ts", "task": "3", "kind": "stub-patch"},
+    {"source": "files/supabase/migrations/0930_applications.sql", "target": "supabase/migrations/0930_applications.sql", "task": "3", "kind": "stub"},
+    {"source": "files/supabase/functions/account/core.application.acceptance.test.ts", "target": "supabase/functions/account/core.application.acceptance.test.ts", "task": "3", "kind": "test"},
+    {"source": "files/engine/mail/no-account.acceptance.test.ts", "target": "engine/mail/no-account.acceptance.test.ts", "task": "3", "kind": "test"},
+    {"source": "files/supabase/tests/0930-applications.acceptance.sql", "target": "supabase/tests/0930-applications.acceptance.sql", "task": "3", "kind": "test"},
+    {"source": "files/engine/ui/data/api.ts.patch", "target": "engine/ui/data/api.ts", "task": "4", "kind": "stub-patch"},
+    {"source": "files/web/src/App.application.acceptance.test.tsx", "target": "web/src/App.application.acceptance.test.tsx", "task": "4", "kind": "test"},
+    {"source": "files/web/src/App.welcome.acceptance.test.tsx", "target": "web/src/App.welcome.acceptance.test.tsx", "task": "5", "kind": "test"},
+    {"source": "files/engine/ui/data/fake.ts.patch", "target": "engine/ui/data/fake.ts", "task": "6", "kind": "stub-patch"},
+    {"source": "files/web/src/App.name-taken.acceptance.test.tsx", "target": "web/src/App.name-taken.acceptance.test.tsx", "task": "6", "kind": "test"},
+    {"source": "files/supabase/functions/account/core.lift.acceptance.test.ts", "target": "supabase/functions/account/core.lift.acceptance.test.ts", "task": "7", "kind": "test"},
+    {"source": "files/engine/mail/accepted.acceptance.test.ts", "target": "engine/mail/accepted.acceptance.test.ts", "task": "7", "kind": "test"},
+    {"source": "files/supabase/tests/0950-application-grants.acceptance.sql", "target": "supabase/tests/0950-application-grants.acceptance.sql", "task": "7", "kind": "test"},
+    {"source": "files/web/src/App.first-hour.acceptance.test.tsx", "target": "web/src/App.first-hour.acceptance.test.tsx", "task": "7", "kind": "test"}
+  ]
+}

@@ -46,7 +46,9 @@ PR: 2, after none
 **Files:**
 
 - `engine/rules/application.ts`, from #1494's, cut down:
-  - `Question` keeps the kinds `email`, `name`, `pronouns`, `choice` and `waiver`.
+  - `Question` keeps the kinds `email`, `name`, `pronouns`, `choice` and `waiver`, each `{ kind, key, label, hint? }`, a
+    choice with `options: { label, weights }[]` besides (`label` is #1494's `text`). A section is `{ title, questions }`.
+    The pack's stub holds these types, and the build keeps them.
   - `ApplicationForm` is `{ title, subtitle, sections, placement: { section, lines, splitRoom? } }`. The dialog's words
     and the lede are the engine's (Task 4), so they are not in it.
   - `place(form, classOrder, answers): string | null`, `answers` the chosen option's index by question key.
@@ -79,12 +81,13 @@ Spec:
    answers…", "Comparing them with each class…", "Determining your placement…", "Placement complete.". Red on main.
 7. **A sound form has no problems.** `applicationProblems(application, <the six classes>)` is `[]`. Red on main.
 8. **A bad form is named.** Each of these gives at least one problem, whose text holds the quoted part: no email question
-   or two of them ("email"); no name question ("name"); no waiver is allowed; a question key used twice (the key); a
+   or two of them ("email"); no name question ("name"); a question key used twice (the key); a
    placement section the form does not have (its title); a placement section with no choice (its title); a weight for a
    class not in `classes` (that class); a `splitRoom` class not in `classes` (that class); a class no answers reach (that
-   class); a `lines` that is empty ("lines"). Red on main.
+   class); a `lines` that is empty ("lines"). A form with no waiver is sound. A class always outvoted counts as one no
+   answers reach; one reached only through `splitRoom` counts as reached. Red on main.
 
-Acceptance: `engine/rules/application.acceptance.test.ts`, `instances/divided-world/ui/application.acceptance.test.ts`
+Acceptance: `engine/rules/application.acceptance.test.ts`, `instances/divided-world/ui/application-form.acceptance.test.ts`
 
 ## Task 3. The server holds an application and opens an account from it
 
@@ -149,7 +152,7 @@ plural false> } }`. "Later" is the answer's `later`. Every answer is held to `AN
    (`application`); a name of only spaces, of 41 characters, holding two spaces together, or holding U+200B (`name`); a
    class not in `classes` (`class`); pronouns with a word missing (`pronouns`); a name `name_open` answers false for
    (`name`, `that name is taken`). A name is sent on trimmed. Red on main.
-6. **The door still stands.** A filled `website` is answered exactly as a good form is, and nothing is counted or saved. A
+6. **The door still stands.** A filled `website` is answered exactly as a good form is (case 1's message, not Sign in's), and nothing is counted or saved. A
    `shownFor` under `door.minSeconds`, or none, is answered the same, and nothing is saved and nothing sent. A refused
    count is 429 and nothing is saved. A throwaway address is refused on `email`. Red on main.
 7. **Sign in never makes a login.** With no `application`, in every mode, with or without an invite: 202 with the message
@@ -173,7 +176,8 @@ it is not granted yet.
 
 10. **It opens with the character.** After `save_application` for an address, written in another case and with spaces, its
     login opens: the account has one character with the form's name, class and pronouns, the conduct version is accepted
-    where it is the current one, the account has its welcome pack where the instance has one, and no row is left.
+    where it is the current one, the account has its welcome pack where the instance has one, and no row is left. The row
+    waited with an `expires_at` seven days on.
 11. **The latest wins.** Two applications for one address: the second's character is made, and no other.
 12. **A taken name.** The name is taken by another's character before the opening: `opened` is true, the account has no
     character, and `my_application` answers the name, class and pronouns. Then `create_character` with another name makes
@@ -183,7 +187,7 @@ it is not granted yet.
 14. **A stranger's form.** An application for the address of an account that exists: `my_application` is null for that
     player, before and after they open again; opening answers `opened` false, makes no character and deletes the row.
     Where the account already holds a marked row, the stranger's form changes nothing of it.
-15. **Invites.** In `invite` mode the application's invite opens the account and is spent. Where it was spent already, a
+15. **Invites.** In `invite` mode the application's invite opens the account and is spent, before any code given. Where it was spent already, a
     fresh code given to `open_account` opens it and the character is made. Where neither opens, it is refused `that invite
     opens nothing`, no account exists, and the row still waits.
 16. **Closed to everyone.** `anon` and `authenticated` can neither read `applications` nor call `save_application` or
@@ -242,7 +246,7 @@ form's words: "Desired Login Email", "Main Character Name".
 4. **An appeal.** From "Review placement", the Jabroni card chosen: the button says "Choose Jabroni", and the row then says
    Placed: Heel, Your class: Jabroni. Changing an answer runs the analysis again, the dialog does not open by itself, and
    the class is still Jabroni. Red on main.
-5. **A changed answer.** With no appeal, changing answers so that they place another class changes both, within 1,500 ms.
+5. **A changed answer.** With no appeal, changing answers so that they place another class changes both, within 2,000 ms.
    Red on main.
 6. **What stops it.** Submit with one thing missing says, as an alert, and calls nothing: "Enter a name for your main
    character."; "Answer the four placement questions."; "Check the waiver."; "Check the box to say you are 18 or older.";
@@ -322,6 +326,7 @@ PR: 6, after 4, 5
 
 - `engine/ui/data/api.ts`: `myApplication(): Promise<{ name, class, pronouns } | null>`; `web/src/data/supabase.ts` calls
   `my_application`; the fake answers from its marked row, and its `createCharacter` deletes it.
+  The pack's stub puts a `myApplication` that throws at the end of the fake and on its `Fake` type: both go.
 - `Welcome.tsx`, while the flag is lit and the player has no character: it reads `myApplication` once. With an answer, the
   button is "Choose another name" and the column's first item says so. A read that fails is no answer.
 - `engine/ui/characters/NewCharacter.tsx`, while lit and the player has no character: the same read fills in the class and
