@@ -52,8 +52,8 @@ export function pronounProblems(v: unknown): string[] {
   const out = formProblems(first);
   if (also === undefined) return out;
   if (!Array.isArray(also)) return [...out, 'the other sets are not a list'];
-  if (also.length >= PRONOUN_SETS_MAX) out.push(`there are ${also.length} other sets; at most ${PRONOUN_SETS_MAX - 1}`);
-  for (const entry of also) out.push(...formProblems(entry).map((p) => `another set: ${p}`));
+  if (also.length >= PRONOUN_SETS_MAX) return [...out, `there are ${also.length} other sets; at most ${PRONOUN_SETS_MAX - 1}`];
+  for (const entry of also) for (const p of formProblems(entry)) out.push(`another set: ${p}`);
   // Only good sets are compared: a bad one has its own problem already.
   const good = [first, ...also].filter((s) => formProblems(s).length === 0).map((s) => JSON.stringify(formsOf(s as PronounForms)));
   if (new Set(good).size < good.length) out.push('the same set is listed twice');
