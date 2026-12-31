@@ -321,6 +321,20 @@ begin
   got := pg_temp.as_val(ann, format('select spin_places(%L, %L)', pg_temp.f('pgen'), e))::jsonb;
   one := (select x from jsonb_array_elements(got -> 'boards') x where x ->> 'slug' = 'general');
   perform pg_temp.expect((one ->> 'barred')::boolean and one -> 'until' = 'null'::jsonb, 'a bar with no end is barred, until null: ' || one::text);
+  -- Beside a bar that ends, one with no end still holds after it, so no end is named, in the list or in the refusal (#1136); two that end name the later.
+  perform pg_temp.bar(e, pg_temp.board('general'), date_trunc('minute', now()) + interval '2 days');
+  got := pg_temp.as_val(ann, format('select spin_places(%L, %L)', pg_temp.f('pgen'), e))::jsonb;
+  one := (select x from jsonb_array_elements(got -> 'boards') x where x ->> 'slug' = 'general');
+  perform pg_temp.expect((one ->> 'barred')::boolean and one -> 'until' = 'null'::jsonb, 'a bar with no end beside one that ends is barred, until null: ' || one::text);
+  r := pg_temp.as_val(ann, format('select start_thread(%L, %L, %L, %L)', 'general', e, 'T', 'b'));
+  perform pg_temp.expect(r like '%Sb Endless is barred from posting on General until a time not yet set', 'the refusal names no end while a bar has none: ' || r);
+  perform pg_temp.bar(e, pg_temp.board('sb-games'), date_trunc('minute', now()) + interval '2 days');
+  perform pg_temp.bar(e, pg_temp.board('sb-games'), date_trunc('minute', now()) + interval '1 day');
+  got := pg_temp.as_val(ann, format('select spin_places(%L, %L)', pg_temp.f('pgen'), e))::jsonb;
+  one := (select x from jsonb_array_elements(got -> 'boards') x where x ->> 'slug' = 'sb-games');
+  perform pg_temp.expect((one ->> 'until')::timestamptz = date_trunc('minute', now()) + interval '2 days', 'of two bars that end, the later is named: ' || one::text);
+  r := pg_temp.as_val(ann, format('select start_thread(%L, %L, %L, %L)', 'sb-games', e, 'T', 'b'));
+  perform pg_temp.expect(r like '%Sb Endless is barred from posting on Sb Games until ' || pg_temp.words(date_trunc('minute', now()) + interval '2 days'), 'the refusal names the later of two ends: ' || r);
   -- A rename in force shows (the name is boards_now's): not set up here, boards_now.name is read, not boards.name.
   perform pg_temp.expect((select x ->> 'name' from jsonb_array_elements(got -> 'boards') x where x ->> 'slug' = 'sb-chat') = (select name from boards_now where slug = 'sb-chat'), 'the name is boards_now''s');
   -- An origin that is no Act: default null, the list as it is.

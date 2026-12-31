@@ -27,7 +27,7 @@ import { pollHeard, type LogBallot, type LogPlace, type LogPollClose, type Settl
 import { decide, ONCE } from '../../rules/actions.ts';
 import { countedBallots, lastsHours, pickRefusal, pollCounts, pollDraftProblems, type PollDraft } from '../../rules/polls.ts';
 import { isFixed, rollPack } from '../../rules/packs.ts';
-import { beltHolder, eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
+import { eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
 import { fallsOn, inPrint, instant, RARITIES, type Rarity } from '../../rules/cards.ts';
 import { atOrBelow, gearNotFreeWords, giftNotHeldWords, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type Gift, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
 import { sameName } from '../../rules/names.ts';
@@ -2548,14 +2548,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return board;
   }
 
-  /** not_barred (0138): the character's words for a bar on the board, with the time it ends rounded up to the minute; null for no bar. */
+  /** When a board's bars end, as not_barred and spin_places read it (0880): the latest end, or null while any of them has none. */
+  function barsEnd(here: readonly { readonly expiresAt: string | null }[]): string | null {
+    return here.reduce<string | null>((latest, { expiresAt }, i) => (i === 0 ? expiresAt : latest === null || expiresAt === null ? null : Date.parse(expiresAt) > Date.parse(latest) ? expiresAt : latest), null);
+  }
+
+  /** not_barred (0880): the character's words for a bar on the board, with the time it ends rounded up to the minute; null for no bar. */
   function barRefusal(character: Id, board: Board): Refusal | null {
     const here = barsOf(character).filter((b) => b.board === board.id);
     if (here.length === 0) return null;
-    /* max(expires_at) ignores a bar with no end: null only when every bar is open. */
-    const ends = here.flatMap((b) => (b.expiresAt === null ? [] : [Date.parse(b.expiresAt)]));
-    const until = ends.length === 0 ? null : Math.max(...ends);
-    const shown = until === null ? 'a time not yet set' : `${iso(Math.ceil(until / 60_000) * 60_000).slice(0, 16).replace('T', ' ')} UTC`;
+    const until = barsEnd(here);
+    const shown = until === null ? 'a time not yet set' : `${iso(Math.ceil(Date.parse(until) / 60_000) * 60_000).slice(0, 16).replace('T', ' ')} UTC`;
     return refuse(`${characters.get(character)!.name} is barred from posting on ${boardNow(board).name} until ${shown}`);
   }
 
@@ -4610,11 +4613,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (lockedOut) return lockedOut;
     const closed = closedRefusal(found.board);
     if (closed) return closed;
-    /* not_barred (0138): the latest end over every bar on the board (max(expires_at)), and "a time not yet set" only when none of them has one. */
+    /* not_barred (0880): the latest end over every bar on the board, and "a time not yet set" while any of them has none. */
     const bars = barsOf(c.id).filter((b) => b.board === found.board.id);
     if (bars.length > 0) {
-      const ends = bars.flatMap((b) => (b.expiresAt === null ? [] : [Date.parse(b.expiresAt)]));
-      return refuse(`${c.name} is barred from posting on ${boardNow(found.board).name} until ${ends.length === 0 ? 'a time not yet set' : refusalTime(iso(Math.ceil(Math.max(...ends) / 60_000) * 60_000))}`);
+      const until = barsEnd(bars);
+      return refuse(`${c.name} is barred from posting on ${boardNow(found.board).name} until ${until === null ? 'a time not yet set' : refusalTime(iso(Math.ceil(Date.parse(until) / 60_000) * 60_000))}`);
     }
     return null;
   }
@@ -4749,19 +4752,23 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return made ? { key: made.key, name: made.name, line: made.line, belt: made.belt, art: made.art === null ? null : `https://trophies.fake.test/${made.art}`, sprite: made.size !== null && [made.size.width, made.size.height].every((n) => Number.isInteger(n) && n >= 1 && n <= 16) ? { ...made.size } : null } : undefined;
   };
   const standing = (trophy: string) => awards.filter((a) => a.trophy === trophy && !a.reversed);
-  /** Whether an award of a belt is the one held now: the latest standing award of its kind (`beltHolder`), its holder's latest. */
-  const heldNow = (a: (typeof awards)[number]): boolean => {
-    if (beltHolder(standing(a.trophy).map((x) => ({ character: x.character, at: iso(x.at) }))) !== a.character) return false;
-    return standing(a.trophy).filter((x) => x.character === a.character).every((x) => x.at <= a.at);
+  /** The order of two awards in time, by (`at`, `id`), as every read of a belt's reigns orders them. */
+  const byReign = (x: (typeof awards)[number], y: (typeof awards)[number]): number => x.at - y.at || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+  /** `reign_end` (0900): the instant of the next standing award of the same belt; null where there is none, or where the trophy is no belt. */
+  const reignEnd = (a: (typeof awards)[number]): number | null => {
+    if (!kindOf(a.trophy)?.belt) return null;
+    return standing(a.trophy).sort(byReign).find((x) => byReign(x, a) > 0)?.at ?? null;
   };
+  /** Whether a standing award of a belt is held now: its reign has no end. */
+  const heldNow = (a: (typeof awards)[number]): boolean => reignEnd(a) === null;
   const shownOf = (a: (typeof awards)[number]): ShownTrophy => {
     const k = kindOf(a.trophy)!;
     return { award: a.id, trophy: a.trophy, name: k.name, art: k.art, belt: k.belt, held: k.belt && heldNow(a), sprite: k.sprite };
   };
-  /** `trophy_shelf`: the awards a character shows in its order, then every belt it holds that is not among them. */
+  /** `trophy_shelf`: the awards a character shows in its order, then every belt it holds that is not among them; a belt whose reign has ended is neither. */
   function shelf(character: Id): ShownTrophy[] {
     const c = charOf(character)!;
-    const shown = c.shown.map((id) => awards.find((a) => a.id === id)).filter((a): a is (typeof awards)[number] => a !== undefined && !a.reversed).map(shownOf);
+    const shown = c.shown.map((id) => awards.find((a) => a.id === id)).filter((a): a is (typeof awards)[number] => a !== undefined && !a.reversed && heldNow(a)).map(shownOf);
     const belts = awards.filter((a) => a.character === character && !a.reversed && kindOf(a.trophy)?.belt && !c.shown.includes(a.id) && heldNow(a)).sort((x, y) => y.at - x.at).map(shownOf);
     return [...shown, ...belts];
   }
@@ -4834,7 +4841,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const all = awards.filter((a) => a.character === character && !a.reversed && (before === null || a.at < before || (a.at === before && a.id < cursor!.beforeId)))
       .sort((x, y) => y.at - x.at || (x.id < y.id ? 1 : x.id > y.id ? -1 : 0));
     return {
-      awards: all.slice(0, PAGE).map((a): TrophyItem => ({ ...shownOf(a), line: a.line ?? kindOf(a.trophy)!.line, at: iso(a.at), by: givenBy(a.by), season: a.season, move: moveOf(a), shown: characters.get(a.character)?.shown.includes(a.id) === true })),
+      awards: all.slice(0, PAGE).map((a): TrophyItem => {
+        const end = reignEnd(a);
+        return { ...shownOf(a), line: a.line ?? (end === null ? kindOf(a.trophy)!.line : null), at: iso(a.at), ended: end === null ? null : iso(end), by: givenBy(a.by), season: a.season, move: moveOf(a), shown: end === null && characters.get(a.character)?.shown.includes(a.id) === true };
+      }),
       more: all.length > PAGE,
     };
   }
@@ -4844,9 +4854,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const k = kindOf(trophy);
     if (!k) return refuse(`there is no trophy "${trophy}"`);
     if (!k.belt) return refuse(`"${trophy}" is not a belt`);
-    const line = standing(trophy).sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1));
+    const line = standing(trophy).sort(byReign);
     const before = cursor ? Date.parse(cursor.before) : null;
-    const newest = line.map((a, i) => ({ a, ended: line[i + 1] ? iso(line[i + 1]!.at) : null })).reverse()
+    const newest = line.map((a) => { const end = reignEnd(a); return { a, ended: end === null ? null : iso(end) }; }).reverse()
       .filter(({ a }) => before === null || a.at < before || (a.at === before && a.id < cursor!.beforeId));
     return ok({
       reigns: newest.slice(0, REIGNS_PAGE).map(({ a, ended }): BeltReign => ({ award: a.id, character: a.character, name: characters.get(a.character)?.name ?? '', began: iso(a.at), ended, by: givenBy(a.by) })),
@@ -4866,6 +4876,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const a = awards.find((x) => x.id === id);
       if (!a || a.character !== character) return refuse('that trophy is not this character\'s');
       if (a.reversed) return refuse('that trophy has been taken back');
+      if (!heldNow(a)) return refuse('a belt is shown only while it is held');
     }
     c.shown = [...chosen];
     return ok({ shown: chosen.length });
@@ -5693,10 +5704,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return {
         default: today === null ? null : boardNow(today).slug,
         boards: boards.filter((b) => !b.isSystem && !closedBoards.has(b.id)).map((b) => {
-          const here = bars.filter((x) => x.board === b.id).map((x) => x.expiresAt);
-          const ends = here.flatMap((e) => (e === null ? [] : [e]));
-          const until = ends.length === 0 ? null : ends.reduce((a, e) => (Date.parse(e) > Date.parse(a) ? e : a));
-          return { slug: b.slug, name: boardNow(b).name, barred: here.length > 0, until };
+          const here = bars.filter((x) => x.board === b.id);
+          return { slug: b.slug, name: boardNow(b).name, barred: here.length > 0, until: barsEnd(here) };
         }),
       };
     },
@@ -7499,7 +7508,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     for (const w of seededAlerts) if (w.account === account.id) out.push(line({ kind: w.kind, sub: w.sub, act: w.act, character: w.character, at: w.at }));
     for (const f of followedFor(account)) out.push(line({ kind: 'followed', sub: null, act: null, character: null, at: Date.parse(f.newestAt), thread: f.thread, title: f.title, count: f.newPosts }));
     /* Every player's news, the same for each (alerts_news, 0062): one line per update, and nothing of the player's in it. Season news joins here. */
-    for (const n of newsItems()) out.push(line({ kind: 'seasonNews', sub: n.kind === 'roster' ? 'tally' : n.kind, act: n.act, character: null, at: Date.parse(n.at), thread: n.thread, title: null, name: n.name, count: n.count }));
+    for (const n of newsItems()) out.push(line({ kind: 'seasonNews', sub: n.kind, act: n.act, character: null, at: Date.parse(n.at), thread: n.thread, title: null, name: n.name, count: n.count }));
     for (const u of updateActs()) out.push(line({ kind: 'update', sub: null, act: u.id, character: null, at: u.at, thread: u.thread, title: String(u.payload['title']), name: characters.get(u.character!)?.name ?? null }));
     for (const x of settlements) {
       const mine = x.lines.filter((l) => l.account === account.id);

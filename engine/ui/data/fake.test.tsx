@@ -315,14 +315,18 @@ describe('a spin picks its board (0444_spin_board.sql)', () => {
     fake.seed.closeBoard('attic', { fallback: 'general' });
     expect((await fake.spinPlaces(opener, anaFace)).boards.map((b) => b.slug)).toEqual(['general', 'side']);
   });
-  test('two bars on one board, one that ends and one with no end: the refusal and spinPlaces read the latest end, as max(expires_at) does, and null only when every bar is open', async () => {
+  test('two bars on one board, one that ends and one with no end: the refusal and spinPlaces name no end while one of them has none (#1136)', async () => {
     const { fake, anaFace, opener, bar } = pickWorld();
     const end = Math.ceil((Date.now() + 86_400_000) / 60_000) * 60_000;
     bar('general', end);
     bar('general', null);
     const said = (await fake.spin(opener, anaFace, 'T', 'b')) as { ok: false; error: string };
-    expect(said.error).toBe(`Ana Face is barred from posting on General until ${new Date(end).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
-    expect((await fake.spinPlaces(opener, anaFace)).boards[0]).toEqual({ slug: 'general', name: 'General', barred: true, until: new Date(end).toISOString() });
+    expect(said.error).toBe('Ana Face is barred from posting on General until a time not yet set');
+    expect((await fake.spinPlaces(opener, anaFace)).boards[0]).toEqual({ slug: 'general', name: 'General', barred: true, until: null });
+    bar('attic', end);
+    bar('attic', end - 3_600_000);
+    expect((await fake.spinPlaces(opener, anaFace)).boards[2]).toEqual({ slug: 'attic', name: 'Attic', barred: true, until: new Date(end).toISOString() });
+    expect(((await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'attic')) as { error: string }).error).toBe(`Ana Face is barred from posting on Attic until ${new Date(end).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
     bar('side', null);
     expect((await fake.spinPlaces(opener, anaFace)).boards[1]).toEqual({ slug: 'side', name: 'Side', barred: true, until: null });
     expect(((await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'side')) as { error: string }).error).toBe('Ana Face is barred from posting on Side until a time not yet set');
@@ -506,7 +510,7 @@ describe('Turns', () => {
     expect(banned.ok).toBe(false);
     expect(banned.ok === false && banned.error).toMatch(/^this character is banned until \d{4}-\d\d-\d\d \d\d:\d\d UTC; the ban ends by itself then, and it holds only this character, not your other characters$/u);
   });
-  test('an announced Turn is refused a bar in the SQL\'s words: not_barred names the latest end over every bar on the board, and "a time not yet set" only when none has one', async () => {
+  test('an announced Turn is refused a bar in the SQL\'s words: not_barred names the latest end over every bar on the board, and "a time not yet set" while any has none', async () => {
     const { fake, anaFace, thread } = world();
     const name = (await fake.boards()).find((b) => b.slug === 'general')!.name;
     const minute = (t: number) => refusalTime(new Date(Math.ceil(t / MINUTE) * MINUTE).toISOString());
@@ -516,6 +520,8 @@ describe('Turns', () => {
     fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: late });
     fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: soon });
     expect(await fake.turn(anaFace, 'lurker', 'announced', false, true, thread)).toEqual(refused(`Ana Face is barred from posting on ${name} until ${minute(late)}`));
+    fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: null });
+    expect(await fake.turn(anaFace, 'lurker', 'announced', false, true, thread)).toEqual(refused(`Ana Face is barred from posting on ${name} until a time not yet set`));
     const open = world();
     open.fake.seed.staff('mod', 'Mod Bot', 'mod');
     open.fake.seed.groupMove('mod', { character: open.anaFace, group: 'trialMembers', board: 'general', expiresAt: null });
@@ -2419,6 +2425,9 @@ describe('a finished season\'s results and its announcements', () => {
     const items = await fake.seasonNews();
     expect(items.find((n) => n.kind === 'roster')?.turns.map((t) => [t.character, t.face])).toEqual([[anaFace, 'ana.webp'], [boFace, null]]);
     expect(items.filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => [t.character, t.face])).toEqual([[anaHeel, null]]);
+    /* Its alert is a roster row with its count, as my_alerts gives it (supabase/tests/0440-roster.sql, section 8). */
+    fake.signInAs(fake.seed.account('reader'));
+    expect((await fake.alerts()).filter((a) => a.kind === 'seasonNews' && a.act === post).map((a) => [a.sub, a.count])).toEqual([['roster', 2]]);
     /* An avatar given after the news was last read is the face the next read gives. */
     fake.seed.avatar(anaHeel, { square: 'heel.webp' });
     expect((await fake.seasonNews()).filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => t.face)).toEqual(['heel.webp']);
@@ -4979,6 +4988,26 @@ describe('gear, trophies and Random Events', () => {
     expect((await fake.characters([a1]))[0]!.trophies.map((t) => t.name)).toEqual(['First']);
     expect(await fake.showTrophies(a1, [pet])).toEqual(refused('that trophy has been taken back'));
     expect((await fake.trophies(a1)).awards.map((t) => t.name)).toEqual(['The Belt', 'First']);
+  });
+
+  test('a belt given again to its holder ends the first reign as the second begins', async () => {
+    const { fake, a1 } = dressing();
+    const t0 = Date.parse('2026-10-01T00:00:00Z');
+    const first = fake.seed.award(a1, 'belt', { at: t0 });
+    const second = fake.seed.award(a1, 'belt', { at: t0 + 1000 });
+    expect((await fake.trophies(a1)).awards.map((t) => [t.award, t.held, t.ended])).toEqual([[second, true, null], [first, false, new Date(t0 + 1000).toISOString()]]);
+  });
+
+  test('two awards of a belt at one instant are ordered by their ids, as the lineage orders them, whoever they went to', async () => {
+    for (const flip of [false, true]) {
+      const { fake, a1, b1 } = dressing();
+      const at = Date.parse('2026-10-01T00:00:00Z');
+      for (const to of flip ? [b1, a1] : [a1, b1]) fake.seed.award(to, 'belt', { at });
+      const [newest, oldest] = must(await fake.beltLineage('belt')).reigns;
+      const item = async (character: string) => (await fake.trophies(character)).awards[0]!;
+      expect(await item(newest!.character)).toMatchObject({ award: newest!.award, held: true, ended: null });
+      expect(await item(oldest!.character)).toMatchObject({ award: oldest!.award, held: false, ended: new Date(at).toISOString() });
+    }
   });
 
   test('an award names its move and says whether it is shown; a belt\'s reigns page newest first from a cursor', async () => {

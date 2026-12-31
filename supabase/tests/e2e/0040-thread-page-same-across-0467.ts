@@ -190,12 +190,12 @@ test('thread_page answers the same document after 0467 as before it, for the pla
       end $c$;`).join('\n');
     const script = `
       begin;
-      -- sprite on each trophy item is 0492's (docs/plans/2026-12-16-sprite-trophies-plan.md, Task 1), and this file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the key 0492 added is left out of both sides, wherever a trophy item sits (an object that has a trophy key).
+      -- sprite on each trophy item is 0492's (docs/plans/2026-12-16-sprite-trophies-plan.md, Task 1), and this file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the key 0492 added is left out of both sides, wherever a trophy item sits (an object that has a trophy key), and so is 0900's ended (docs/plans/2026-12-30-lost-belts-plan.md, Task 1).
       -- bar_full_until in each head's character is 0850's (the warn thermometer plan, Task 1): left out for the same reason, wherever a head sits (an object that has banned_until).
       create function pg_temp.no_later_keys(j jsonb) returns jsonb language plpgsql as $s$
       begin
         if jsonb_typeof(j) = 'object' then
-          return (select coalesce(jsonb_object_agg(e.key, pg_temp.no_later_keys(e.value)), '{}'::jsonb) from jsonb_each(case when j ? 'trophy' then j - 'sprite' when j ? 'banned_until' then j - 'bar_full_until' else j end) e);
+          return (select coalesce(jsonb_object_agg(e.key, pg_temp.no_later_keys(e.value)), '{}'::jsonb) from jsonb_each(case when j ? 'trophy' then j - 'sprite' - 'ended' when j ? 'banned_until' then j - 'bar_full_until' else j end) e);
         elsif jsonb_typeof(j) = 'array' then
           return (select coalesce(jsonb_agg(pg_temp.no_later_keys(e.value) order by e.ord), '[]'::jsonb) from jsonb_array_elements(j) with ordinality e(value, ord));
         end if;

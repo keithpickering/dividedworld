@@ -2066,7 +2066,7 @@ describe('the spin form\'s Board field', () => {
     await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.pipe, 'Here', '', undefined, undefined, 'general'));
   });
 
-  test('a barred board is a disabled option with the end rounded up to the minute, or "a time not yet set"', async () => {
+  test('a barred board is a disabled option with the end rounded up to the minute, or "a time not yet set" once a bar with no end stands beside it (#1136)', async () => {
     const w = boardsWorld();
     const ends = Math.floor((w.fake.clock.now() + DAY) / 60_000) * 60_000 + 30_000;
     w.bar('off-topic', ends);
@@ -2080,7 +2080,7 @@ describe('the spin form\'s Board field', () => {
     document.body.innerHTML = '';
     openThread(w);
     const again = await boardSelect(await openForm());
-    expect(optionTexts(again)[1]).toBe(`Off Topic (barred until ${stamp} UTC)`);
+    expect(optionTexts(again)[1]).toBe('Off Topic (barred until a time not yet set)');
   });
 
   test('a bar with no end reads "a time not yet set"', async () => {

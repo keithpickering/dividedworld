@@ -206,7 +206,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, placeme
             no other player sees here. Anyone else's class shows only once its player has revealed it.</>}
       </CalmRegion>
       {rows.length === 0
-        ? <CalmRegion as="p" className="kb-rankings-empty">{count === 0 ? 'No character has debuted yet. The first settlement puts them here.' : 'Nothing on this page.'}</CalmRegion>
+        ? <CalmRegion as="p" className="kb-rankings-empty">{count === 0 && done === null ? 'No characters yet. A new character shows here as soon as it is made.' : 'Nothing on this page.'}</CalmRegion>
         : (
           <>
           {done?.absent && <CalmRegion as="p" className="kb-rankings-empty">{`That character has no row in Season ${done.season.number}'s final standings.`}</CalmRegion>}

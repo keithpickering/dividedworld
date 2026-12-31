@@ -308,6 +308,11 @@ begin
   perform pg_temp.expect((select (e ->> 'character')::uuid from jsonb_array_elements(items.detail -> 'turns') e where e ->> 'name' = 'Rr Turns Out') = a, 'a Turn names its character');
   perform pg_temp.expect((select e ->> 'class' from jsonb_array_elements(items.detail -> 'turns') e where e ->> 'name' = 'Rr Turns Out') = 'beta', 'and the class the announcement named');
   perform pg_temp.expect(not exists (select 1 from jsonb_array_elements(items.detail -> 'turns') e where e ->> 'name' = 'Rr Turns Quietly' and e ? 'class'), 'and none where it named none');
+  -- What a player's Alerts page receives for it is the same kind and count, `roster` and never the old `tally`: the glass's words for new Turns are read by it (#2973).
+  perform tests.become((select c.owner from characters c where c.id = a));
+  select jsonb_agg(jsonb_build_object('sub', x.sub, 'count', x.count)) into r from my_alerts(null, 100) x where x.kind = 'seasonNews' and x.act = first_post;
+  perform tests.unbecome();
+  perform pg_temp.expect(r is not distinct from '[{"sub": "roster", "count": 2}]'::jsonb, 'the alert is a roster row with its count: ' || coalesce(r::text, 'none'));
   -- An entry with nothing taking effect lands no item.
   perform pg_temp.expect((select count(*) from news_landed n where n.kind = 'roster') = 1, 'only the entry that names Turns taking effect is news');
 end $$;

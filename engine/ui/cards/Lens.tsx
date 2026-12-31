@@ -1263,14 +1263,15 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const tabs = useRef(new Map<string, HTMLButtonElement>());
   /*
    * The anchor is live: the mark that opened the Lens can leave the page (a strip that narrows folds it into "+N", one that widens
-   * unfolds "+N" into it), so it is the opener while that is on the page, else the strip's mark for this kind, else its "+N".
+   * unfolds "+N" into it), and Report can be hidden with its post's row when the reader folds it. So it is the opener while that is on the page
+   * and shown, else the strip's mark for this kind, else its "+N", else its first mark.
    */
   const live = useRef({ open, strip });
   live.current = { open, strip };
   const anchor = useMemo(() => ({
     get current(): HTMLElement | null {
       const { open: o, strip: s } = live.current;
-      if (o.opener.isConnected) return o.opener;
+      if (o.opener.isConnected && o.opener.closest('[hidden]') === null) return o.opener;
       const root = s?.() ?? null;
       const marks = [...(root?.querySelectorAll<HTMLElement>('.kb-mark') ?? [])];
       return marks.find((m) => m.getAttribute('data-kb-card') === o.card) ?? marks.find((m) => m.classList.contains('kb-mark-more')) ?? marks[0] ?? null;

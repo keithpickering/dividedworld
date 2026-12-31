@@ -235,18 +235,59 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     expect(screen.queryByRole('dialog', { name: 'Report this post' })).toBeNull();
   });
 
-  /* A folded post, once opened, shows its Report link, but its marks hang from the fold bar and not the date row, so no strip can open the form: the press is silent, as nothing opens. */
-  test('Report on an opened folded post, whose strip is on the fold bar, sounds nothing and opens nothing', async () => {
-    const w = world();
-    w.fake.seed.card(w.spritey, w.second, 'k1');
+  /* Post 2 folded by Card 1, with the reader's press on its bar made: its strip hangs from the fold bar and not the date row (#1728). */
+  const unfolded = async (w: ReturnType<typeof world>, seq: number, on: Id) => {
+    w.fake.seed.card(w.spritey, on, 'k1');
     const folding: CardUi[] = cards.map((c) => (c.key === 'k1' ? { ...c, Effect: ({ children }) => <>{children}</>, foldsRow: true } : c));
-    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards: folding, ...CUE_WORLD });
-    const article = await screen.findByRole('article', { name: /^Post 2 /u });
-    await userEvent.click(within(article).getByRole('button', { name: /^Show post #2/u }));
-    expect(article.querySelector('header.kb-act-meta .kb-marks-anchor')).toBeNull();
-    await userEvent.click(within(article).getByRole('button', { name: 'Report' }));
-    expect(await sounded()).toEqual([]);
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards: folding, copy: { modRole: 'A Moderator' }, ...CUE_WORLD });
+    const article = await screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') });
+    await userEvent.click(within(article).getByRole('button', { name: new RegExp(`^Show post #${seq}`, 'u') }));
+    expect(article.querySelector('.kb-fold-bar .kb-marks-anchor')).not.toBeNull();
+    heard();
+    return article;
+  };
+
+  test('Report on an opened folded post, whose strip is on the fold bar, opens the form and closes it, each with its own sound', async () => {
+    const w = world();
+    const article = await unfolded(w, 2, w.second);
+    const report = within(article).getByRole('button', { name: 'Report' });
+    await userEvent.click(report);
+    expect(await sounded()).toEqual(open);
+    expect(screen.getAllByRole('dialog', { name: 'Report this post' })).toHaveLength(1);
+    await userEvent.click(report);
+    expect(await sounded()).toEqual(close);
     expect(screen.queryByRole('dialog', { name: 'Report this post' })).toBeNull();
+  });
+
+  test('a Report form whose post is folded again gives focus to a mark on the bar as it closes, not to the hidden Report', async () => {
+    const w = world();
+    const article = await unfolded(w, 2, w.second);
+    await userEvent.click(within(article).getByRole('button', { name: 'Report' }));
+    await screen.findByRole('dialog', { name: 'Report this post' });
+    await userEvent.click(within(article).getByRole('button', { name: /^Hide post #2/u }));
+    await waitFor(() => expect(article.querySelector('.kb-act-grid')).toHaveAttribute('hidden'));
+    within(screen.getByRole('dialog', { name: 'Report this post' })).getByRole('button', { name: 'Close' }).focus();
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(screen.queryByRole('dialog', { name: 'Report this post' })).toBeNull();
+    expect(document.activeElement).toBe(article.querySelector('.kb-fold-bar .kb-mark'));
+  });
+
+  test('Appeal, in the visit\'s tab of an opened folded post, opens the form with picker.open once', async () => {
+    const w = world();
+    const clerk = w.fake.seed.staff('clerk', 'The Clerk', 'mod', { pronouns: PRONOUN_PRESETS.they });
+    const post = w.fake.seed.post(w.thread, w.pipe, 'post 4');
+    const visit = w.fake.seed.visit(clerk, post, { at: w.fake.clock.now(), endsInMs: 161 * 60_000, line: 'Routine inspection.' });
+    w.fake.seed.visitEnd(visit, { outcome: 'filed', line: 'Stamped, initialed, and filed under D.' });
+    w.fake.seed.infraction(visit, { points: 2 });
+    const article = await unfolded(w, 4, post);
+    await userEvent.click(await within(article).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
+    const lens = screen.getByRole('dialog', { name: /^Visit/u });
+    await waitFor(() => expect(lens.querySelector('.kb-visit')).not.toHaveAttribute('aria-busy'));
+    expect(await sounded()).toEqual(open);
+    await userEvent.click(await within(lens).findByRole('button', { name: 'Appeal \u00b7 0.50 Aura' }));
+    expect(await screen.findByRole('dialog', { name: 'Appeal on this post' })).toBeInTheDocument();
+    expect(await sounded()).toEqual(open);
   });
 
   test('Report on a second post while the first post\'s Report form is open sounds picker.open once, and no close', async () => {

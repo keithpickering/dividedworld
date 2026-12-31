@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { CardUi } from '../cards/types.ts';
-import type { Act, Id, ThreadListener } from '../data/api.ts';
+import { ReadFailure, type Act, type FailureKind, type Id, type ThreadListener } from '../data/api.ts';
 import type { Instance } from '../../rules/types.ts';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld, holdReads, renderIn, tapThread, testCutter, testInstance } from '../test-world.tsx';
@@ -1685,6 +1685,8 @@ describe('the tally store', () => {
 
 /* ------------------------------------------------------- from the Task 5 quality review ---- */
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+/* A step at a time, so what each step renders runs before the next. */
+const longWait = async () => { for (let i = 0; i < 20; i++) await advance(GAP_RETRY_MAX_MS / 2); };
 const UNKNOWN = '00000000-0000-4000-8000-00000000ffff';
 
 describe('a gap in the live Acts', () => {
@@ -1756,6 +1758,67 @@ describe('a gap in the live Acts', () => {
     await advance(GAP_FILL_MS * 4);
     await screen.findByRole('article', { name: /^Post 6 /u });
     expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  test('a gap read that comes back short is asked again, until it fills', async () => {
+    const w = world(5);
+    const tapped = tapThread(w.fake);
+    clock();
+    open(w);
+    await screen.findByRole('article', { name: /^Post 5 /u });
+    see(sentinel(), true);
+    await advance(50);
+    w.fake.seed.post(w.thread, w.pipe, 'post 6');
+    w.fake.seed.post(w.thread, w.spritey, 'post 7');
+    const seven = (await w.fake.acts(w.thread, 7, 7))[0]!;
+    const real = w.fake.threadPage.bind(w.fake);
+    const short = async (...args: Parameters<typeof real>) => { const page = (await real(...args))!; return { ...page, acts: page.acts.filter((a) => a.seq !== 6) }; };
+    const read = vi.spyOn(w.fake, 'threadPage').mockImplementationOnce(short).mockImplementation(real);
+    deliver(() => tapped().onAct?.(seven));
+    await advance(50);
+    await advance(GAP_FILL_MS + 50);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('post-6')).toBeNull();
+    await advance(GAP_FILL_MS + 50);
+    expect(read).toHaveBeenCalledTimes(2);
+    await screen.findByRole('article', { name: /^Post 6 /u });
+  });
+
+  /** Post 7 heard with post 6 missing, and every read of the page failing as `kind`. */
+  async function gapThatFails(kind: FailureKind) {
+    const w = world(5);
+    const tapped = tapThread(w.fake);
+    clock();
+    open(w);
+    await screen.findByRole('article', { name: /^Post 5 /u });
+    see(sentinel(), true);
+    await advance(50);
+    w.fake.seed.post(w.thread, w.pipe, 'post 6');
+    w.fake.seed.post(w.thread, w.spritey, 'post 7');
+    const seven = (await w.fake.acts(w.thread, 7, 7))[0]!;
+    const read = vi.spyOn(w.fake, 'threadPage').mockRejectedValue(new ReadFailure(kind));
+    deliver(() => tapped().onAct?.(seven));
+    await advance(50);
+    return read;
+  }
+
+  test('a gap the server refuses is asked for three times and no more, and pressing the bar reads it and shows the posts', async () => {
+    const read = await gapThatFails('server');
+    await longWait();
+    expect(read).toHaveBeenCalledTimes(3);
+    read.mockRestore();
+    await userEvent.click(await screen.findByRole('button', { name: '1 new post' }));
+    await screen.findByRole('article', { name: /^Post 6 /u });
+    await screen.findByRole('article', { name: /^Post 7 /u });
+  });
+
+  test.each(['silent', 'offline'] as const)('a gap whose read never reached the server (%s) is asked for until it does', async (kind) => {
+    const read = await gapThatFails(kind);
+    await longWait();
+    expect(read.mock.calls.length).toBeGreaterThan(8);
+    read.mockRestore();
+    await advance(GAP_RETRY_MAX_MS + 50);
+    await screen.findByRole('article', { name: /^Post 6 /u });
   });
 });
 
@@ -4487,6 +4550,30 @@ describe('the move band, the rest of its live path', () => {
     expect(moveBands()[0]!.querySelector('.kb-event-line a')).toBeNull();
     await waitFor(() => expect(moveBands()[0]!.querySelector('.kb-event-line a')).not.toBeNull(), { timeout: 4000 });
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  test('the boards\' names the server refuses are asked for three times and no more, and the sentence shows no id', async () => {
+    const w = moved();
+    const [board] = (await w.fake.boardNames()).filter((b) => b.slug === 'general');
+    const read = vi.spyOn(w.fake, 'boardNames').mockRejectedValue(new ReadFailure('server'));
+    clock();
+    await start(w);
+    await longWait();
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(moveBands()[0]!.textContent).toContain('Renamed a board to Pointless Toast Palace');
+    expect(moveBands()[0]!.textContent).not.toContain(board!.id);
+  });
+
+  test.each(['silent', 'offline'] as const)('the boards\' names whose read never reached the server (%s) are asked for until it does', async (kind) => {
+    const w = moved();
+    const read = vi.spyOn(w.fake, 'boardNames').mockRejectedValue(new ReadFailure(kind));
+    clock();
+    await start(w);
+    await longWait();
+    expect(read.mock.calls.length).toBeGreaterThan(8);
+    read.mockRestore();
+    await advance(GAP_RETRY_MAX_MS + 50);
+    expect(moveBands()[0]!.querySelector('.kb-event-line a')).not.toBeNull();
   });
 
   test('the links to the move and from it name the move, and the arrow is not read', async () => {
