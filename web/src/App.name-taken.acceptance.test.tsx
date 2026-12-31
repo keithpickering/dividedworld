@@ -69,7 +69,7 @@ test('2. New character is filled in from the application, but for the name', asy
   draw(fake, '/characters/new');
   await waitFor(() => expect(words(document.body)).toContain(TAKEN), WAIT);
   await waitFor(() => expect(screen.getByRole('radio', { name: 'Heel' })).toBeChecked(), WAIT);
-  expect(screen.getByRole('radio', { name: 'he/him' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'he/him' })).toBeChecked();
   expect(newName()).toHaveValue('');
 }, LIMIT);
 

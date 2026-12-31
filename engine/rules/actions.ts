@@ -289,9 +289,12 @@ export const characterClass = (v: unknown, classes: readonly string[]): string =
 
 /** A pronoun set, lowered as every writer stores them, or refused in pronounProblems' words. */
 export const characterPronouns = (v: unknown): PronounSet => {
-  const lowered = typeof v === 'object' && v !== null && !Array.isArray(v)
-    ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? x.trim().toLowerCase() : x]))
-    : v;
+  // Lowered here and not by normalizePronouns, which would leave a repeat out before it could be refused.
+  const lower = (set: unknown, also: (x: unknown) => unknown): unknown => (typeof set === 'object' && set !== null && !Array.isArray(set)
+    ? Object.fromEntries(Object.entries(set).map(([k, x]) => [k, typeof x === 'string' ? x.trim().toLowerCase() : k === 'also' ? also(x) : x]))
+    : set);
+  // One level down and no further: another set has no others of its own.
+  const lowered = lower(v, (others) => (Array.isArray(others) ? others.map((o) => lower(o, (x) => x)) : others));
   const problems = pronounProblems(lowered);
   if (problems.length) throw new Refused('pronouns', problems.join('; '));
   return normalizePronouns(lowered as unknown as PronounSet);

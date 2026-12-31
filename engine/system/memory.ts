@@ -94,8 +94,8 @@ export const MEMORY_MOST = { hobbyName: 80, mark: 120 } as const;
 /** What a profile holds, and so the most a profile answer's lists and strings are cut to. Here, beside the rule, so the recap's rule needs no load-time import of the meeting (which reads the recap's renderers). */
 export const PROFILE_MOST = { interests: 8, interest: 40, favorites: 6, mood: 80, signature: 500 } as const;
 
-/** The longest a recap's answer may name a character, in characters: a name with its pronouns and, for one already held, the id beside it, all of which its prompt shows (recap.ts, `withCharacters` makes it the id). */
-export const CHARACTER_MOST = 160;
+/** The longest a recap's answer may name a character, in characters: a name with its pronouns (five sets in full) and, for one already held, the id beside it, all of which its prompt shows (recap.ts, `withCharacters` makes it the id). */
+export const CHARACTER_MOST = 260;
 
 /** The profile a persona's recap answers (interests, favorites, a mood and a signature), as the provider's schema is cut from it. */
 export const PROFILE_RULE: Rule = {

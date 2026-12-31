@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { personaPrompt } from './prompt.ts';
 import { systemSettings, testSystem, testTailCard } from '../rules/test-system.ts';
-import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
+import { PRONOUN_PRESETS, taggedName, type PronounForms, type PronounSet } from '../rules/pronouns.ts';
 import type { ReadPlay } from './extras.ts';
-import { noteMost, type Memory } from './memory.ts';
+import { CHARACTER_MOST, noteMost, type Memory } from './memory.ts';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { DUTY_SPECS } from './duties.ts';
 import { schemaProblems } from './schema.ts';
@@ -665,4 +665,10 @@ test('recapPrompt holds the never-amplify list at the end of the persona part, o
   assert.ok(system.includes(personaPrompt({ offices: testSystem.offices, realWorld }, persona, 'boss')));
   for (const needle of [NEVER, ...realWorld]) assert.equal(system.split(needle).length - 1, 1, needle);
   assert.ok(!recapPrompt(input()).system.includes(NEVER));
+});
+
+test('the longest name, with five sets of the longest words and its id beside it, is within what a recap may name a character by', () => {
+  const set = (c: string): PronounForms => ({ subject: c.repeat(12), object: 'o'.repeat(12), determiner: 'd'.repeat(12), possessive: 'p'.repeat(12), reflexive: 'r'.repeat(12), plural: false });
+  const most: PronounSet = { ...set('a'), also: ['b', 'c', 'e', 'f'].map(set) };
+  assert.ok(`${taggedName('n'.repeat(60), most)} [${id(7)}]`.length <= CHARACTER_MOST);
 });
