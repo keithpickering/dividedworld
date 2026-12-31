@@ -258,6 +258,16 @@ describe('who gets Register\'s own screen', () => {
     expect(application()).toBeNull();
   });
 
+  test('a good code moves on with the step still drawn, never an empty page', async () => {
+    open('open', { path: '/register?next=/guide' });
+    await toCode();
+    vi.restoreAllMocks();
+    const field = await codeField();
+    await userEvent.type(field, `${TEST_CODE}{Enter}`);
+    await waitFor(() => expect(window.location.pathname).toBe('/guide'), WAIT);
+    expect(field).toBeInTheDocument();
+  }, LIMIT);
+
   test('a signed-in account goes on to `next`, and no form is drawn', async () => {
     const fake = buildWorld({ registrationMode: 'open' });
     fake.seed.account('known', { email: 'known@example.test' });
