@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Fake } from '../engine/ui/data/fake.ts';
+import { signInUnseasoned } from './onboarding.ts';
 import { screenAtRest, settled } from './settled.ts';
 
 /** Tab forward until `target` has focus (a keyboard reaching a control the way a player would). */
@@ -551,6 +552,25 @@ test('on a phone, choosing the Tweener on New character counts 5–5 of 6 and fa
   // The glide has landed; the fade at the row's start is none, since the Technician lies wholly out of the column.
   await expect.poll(async () => row.evaluate((el) => (el.hasAttribute('data-kb-peek-before') ? parseFloat(getComputedStyle(el).getPropertyValue('--kb-class-peek-before')) : 0))).toBe(0);
   await expect(group.getByText('5–5 of 6')).toBeVisible();
+});
+
+test('on a phone, a class filled in from an application after New character is drawn is brought into view, and the page stays where it is', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInUnseasoned(page);
+  await page.evaluate(() => {
+    const w = globalThis as typeof globalThis & { readonly __kbFake: Fake; __kbAnswer?: () => void };
+    const answer = { name: 'Gloomba', class: 'lurker', pronouns: { subject: 'he', object: 'him', determiner: 'his', possessive: 'his', reflexive: 'himself', plural: false } };
+    /* The welcome's own read finds nothing; New character's is held until the form is drawn. */
+    w.__kbFake.myApplication = async () => new Promise((r) => { w.__kbAnswer = () => { r(answer); }; });
+  });
+  await page.getByRole('link', { name: 'Make your first character' }).click();
+  const group = page.getByRole('group', { name: 'Class' });
+  await expect.poll(async () => (await inView(group, group)).whole).toEqual(['face']);
+  await page.evaluate(() => { (globalThis as typeof globalThis & { __kbAnswer?: () => void }).__kbAnswer!(); });
+  await expect(group.getByRole('radio', { name: 'Lurker' })).toBeChecked();
+  await expect.poll(async () => (await inView(group, group)).whole).toEqual(['lurker']);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.getByText('Gloomba was taken.')).toBeInViewport();
 });
 
 /*

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
@@ -9,7 +9,9 @@ import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { NewCharacter } from './NewCharacter.tsx';
 import { LoadedCharacters } from '../loaded.tsx';
 import type { ClassLook } from '../types.ts';
-import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
+import { PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
+import { TEST_CODE } from '../data/fake.ts';
+import type { MyApplication } from '../data/api.ts';
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -228,5 +230,135 @@ describe('New character\'s head, name and foot', () => {
     expect(within(foot).getByRole('button', { name: 'Make the character' })).toBeDisabled();
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
     expect(within(foot).getByRole('button', { name: 'Make the character' })).toBeEnabled();
+  });
+});
+
+describe('New character after the applied name was taken', () => {
+  const TAKEN = 'Gloomba was taken. Choose another name; the rest is filled in from your application.';
+  const XE: PronounSet = { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false };
+  const applied = (pronouns: PronounSet = PRONOUN_PRESETS.he): MyApplication => ({ name: 'Gloomba', class: 'heel', pronouns });
+  /** Signed in to the account an application opened after its name was taken. */
+  async function taken(pronouns?: PronounSet) {
+    const fake = buildWorld({ registrationMode: 'open' });
+    await fake.requestCode('new@example.test', null, null, 3, undefined, applied(pronouns));
+    fake.seed.character(fake.seed.account('rival'), 'Gloomba', 'face');
+    await fake.verifyCode('new@example.test', TEST_CODE);
+    return fake;
+  }
+  const draw = (fake: Awaited<ReturnType<typeof taken>>) => renderIn(fake, <NewCharacter />, { path: '/characters/new' });
+  const radio = (f: HTMLElement, name: RegExp) => within(f).getByRole('radio', { name });
+
+  test('says which name, fills the class and the pronouns, leaves the name empty, and sends them', async () => {
+    const fake = await taken();
+    const create = vi.spyOn(fake, 'createCharacter');
+    draw(fake);
+    const f = await form();
+    expect(await within(f).findByText(TAKEN)).toHaveClass('kb-notice');
+    expect(radio(f, /^Heel/u)).toBeChecked();
+    expect(radio(f, /^he\/him/u)).toBeChecked();
+    const name = within(f).getByLabelText('Name');
+    expect(name).toHaveValue('');
+    expect(name).toHaveAccessibleDescription(`${TAKEN} Letters, marks, digits and single spaces. Names are unique, look-alikes included. 0 of 40`);
+    await userEvent.type(name, 'Gloomier');
+    await userEvent.click(within(f).getByRole('button', { name: 'Make the character' }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith('Gloomier', 'heel', PRONOUN_PRESETS.he));
+  });
+
+  test.each([
+    ['a class', /^Face/u, /^he\/him/u],
+    ['pronouns', /^she\/her/u, /^Heel/u],
+  ])('%s chosen before the answer lands is kept, and the other is filled', async (_, chosen, filled) => {
+    const fake = await taken();
+    let land!: (a: MyApplication) => void;
+    const read = vi.spyOn(fake, 'myApplication').mockImplementation(() => new Promise((r) => { land = r; }));
+    draw(fake);
+    const f = await form();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await userEvent.click(radio(f, chosen));
+    await act(async () => { land(applied()); });
+    expect(within(f).getByText(TAKEN)).toBeInTheDocument();
+    expect(radio(f, chosen)).toBeChecked();
+    expect(radio(f, filled)).toBeChecked();
+  });
+
+  test('custom pronouns being edited before the answer lands are kept', async () => {
+    const fake = await taken();
+    let land!: (a: MyApplication) => void;
+    const read = vi.spyOn(fake, 'myApplication').mockImplementation(() => new Promise((r) => { land = r; }));
+    draw(fake);
+    const f = await form();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await userEvent.click(radio(f, /^Custom/u));
+    await act(async () => { land(applied()); });
+    expect(within(f).getByLabelText('Subject')).toHaveValue('it');
+  });
+
+  test('custom pronouns from the application show in their fields', async () => {
+    draw(await taken(XE));
+    const f = await form();
+    await within(f).findByText(TAKEN);
+    expect(radio(f, /^Custom/u)).toBeChecked();
+    expect(within(f).getByLabelText('Subject')).toHaveValue('xe');
+    expect(within(f).getByLabelText('Reflexive')).toHaveValue('xemself');
+  });
+
+  /** The class row laid out as on a phone: each card 300 wide in a column of 320, and where the row was last sent. */
+  const phoneRow = () => {
+    const sent = vi.fn();
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900);
+    const was = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = sent as unknown as typeof was;
+    return { sent, undo: () => { Element.prototype.scrollTo = was; } };
+  };
+
+  test('a class that arrives after the first draw is brought into the row\'s view, once', async () => {
+    const fake = await taken();
+    let land!: (a: MyApplication) => void;
+    const read = vi.spyOn(fake, 'myApplication').mockImplementation(() => new Promise((r) => { land = r; }));
+    const row = phoneRow();
+    try {
+      draw(fake);
+      const f = await form();
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      await act(async () => { land(applied()); });
+      expect(radio(f, /^Heel/u)).toBeChecked();
+      const at = testInstance.classes.findIndex((c) => c.key === 'heel');
+      expect(at).toBeGreaterThan(0);
+      expect(row.sent.mock.calls).toEqual([[{ left: at * 300 }]]);
+    } finally { row.undo(); }
+  });
+
+  test('a class the player picks is left to the pick\'s own glide', async () => {
+    const row = phoneRow();
+    try {
+      open(world());
+      await userEvent.click(within(await form()).getByRole('radio', { name: 'Heel' }));
+      expect(row.sent).not.toHaveBeenCalled();
+    } finally { row.undo(); }
+  });
+
+  test('a pick that takes no focus, as Safari\'s takes none, is left to its own glide too', async () => {
+    const row = phoneRow();
+    try {
+      open(world());
+      const heel = within(await form()).getByRole('radio', { name: /^Heel/u });
+      fireEvent.click(heel);
+      expect(heel).toBeChecked();
+      expect(heel).not.toHaveFocus();
+      expect(row.sent).not.toHaveBeenCalled();
+    } finally { row.undo(); }
+  });
+
+  test('a failed read leaves the plain form', async () => {
+    const fake = await taken();
+    const read = vi.spyOn(fake, 'myApplication').mockRejectedValue(new Error('down'));
+    draw(fake);
+    const f = await form();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    expect(f).not.toHaveTextContent('was taken');
+    expect(radio(f, /^Heel/u)).not.toBeChecked();
+    expect(radio(f, /^it\/its/u)).toBeChecked();
   });
 });

@@ -1,7 +1,8 @@
 /**
  * AdFlock's effect (docs/plans/2026-11-27-season-two-cards-plan.md, Task 11; design sections 1.1 and 5; bench: docs/research/2026-11-28-adflock/01-bench.html): every load of the
  * post deals a fresh hand of pop-up windows over its row, enough to cover the words, and a reader drags them aside or closes them. The deal is deal.ts's; the ads are ads.ts's. Nothing is
- * saved, sent or counted: the flock is dealt in the reader's browser, and a window closed stays closed until the page loads again.
+ * saved, sent or counted: the flock is dealt in the reader's browser, and a window closed stays closed until the page loads again. A post under a shut fold has no size
+ * to deal over, so its flock is dealt when the reader first opens it, over the row at its full size, and shut and opened again the windows are where they were.
  *
  * Where. In a thread's post the card fills the row (`CardUi.fillsRow`): the engine draws this effect in a `div.kb-row-layer` inside the post's row (`[data-kb-post-row]`: a thread's `div.kb-act-grid`, the ORIGIN box's `div.kb-origin-row`, the front door's and a moment's, found with the engine's `rowOf` and `areaOfRow`) and gives it no words. The
  * flock layer is the row plus `adFlock.overhang` px, clipped there (`overflow: hidden`), so a window may hang a little over the row's border and never reaches another post, the HUD or
@@ -24,7 +25,7 @@
  */
 import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
-import { areaOfRow, bodyBox, bodyOf, placeLayer, rowOf, underBand, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
+import { areaOfRow, bodyBox, bodyOf, placeLayer, rowOf, underBand, unturned, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useSound, useWarmSounds } from '../../../../engine/ui/audio/sound.ts';
 import { watchFramed } from '../../../../engine/ui/cards/framed.ts';
@@ -141,6 +142,18 @@ const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 /** A box's size from `getBoundingClientRect`, kept finite. */
 const rect = (el: Element): DOMRect => el.getBoundingClientRect();
 
+/**
+ * What `read` answers with every post row around `el` at its full size, as it lies once a fold has finished opening it. The fold swings a row by an inline turn, which `unturned` lays flat, and an inline height
+ * (engine/ui/thread/fold.tsx `useFoldMotion`), which is taken off here for the read: a flock dealt over the row at its first frames would stand in a strip at its top, and one clamped to the row as it closes would be
+ * swept up to it (#3023, #2463). Both are given back before this returns, so nothing is painted so; a row at rest is not written to.
+ */
+function atFullSize<T>(el: Element, read: () => T): T {
+  const rows: { readonly row: HTMLElement; readonly height: string }[] = [];
+  for (let row = el.closest<HTMLElement>('[data-kb-post-row]'); row; row = row.parentElement?.closest<HTMLElement>('[data-kb-post-row]') ?? null) if (row.style.height) rows.push({ row, height: row.style.height });
+  for (const { row } of rows) row.style.height = '';
+  try { return unturned(el, read); } finally { for (const { row, height } of rows) row.style.height = height; }
+}
+
 /** The effect the engine draws: the flock of the pool the build deals (`dealt`: the fourteen), fixed for the load. */
 export function AdFlockEffect(props: EffectProps) {
   const [ads] = useState(() => dealt(WHERE));
@@ -187,53 +200,53 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     cover: cards['adFlock.cover'] ?? DEFAULTS.cover, most: cards['adFlock.most'] ?? DEFAULTS.most, overhang: cards['adFlock.overhang'] ?? DEFAULTS.overhang, spawns: cards['adFlock.spawns'] ?? DEFAULTS.spawns,
   }), [cards]);
 
-  /* Measure the layer and the words, and place the layer: the row plus the overhang in a row, the content area elsewhere. Returns null while there is nothing to measure. */
+  /* Measure the layer and the words, and place the layer: the row plus the overhang in a row, the content area elsewhere, each at its full size (`atFullSize`). Returns null, and places nothing, while there is nothing to measure: a row a fold has shut has no size. */
   const measure = useCallback((): Geometry | null => {
     const el = root.current, flockEl = layer.current;
     if (!el || !flockEl) return null;
-    /* The air layer is placed as the flock layer is, so a flight's box is the row's. */
-    const mirror = (): void => { const a = air.current; if (a) for (const k of ['left', 'top', 'width', 'height'] as const) a.style[k] = flockEl.style[k]; };
-    const grid = rowOf(el);
-    el.toggleAttribute('data-dw-in-row', grid !== null);
-    if (grid) {
-      const g = rect(grid), hang = flock.overhang;
-      /* The overhang on each side is the smaller of the setting and the room there is: the gap to the neighboring post above or below, the column's edge at the sides, so another post is never covered. A side with no neighbor post (the first post's top, the last post's bottom) has the thread's header, pagination, reply controls or the HUD past it, so it gets none at all.
-       The room is measured when the flock is dealt and whenever the row or the area is resized: a neighbor that changes later is not measured again (the next load measures anew). */
-      const post = grid.closest('article');
-      const above = post?.previousElementSibling, below = post?.nextElementSibling, column = post?.parentElement;
-      const room = (gap: number | null): number => (gap === null ? 0 : Math.max(0, Math.min(hang, gap)));
-      let ht = room(above ? g.top - rect(above).bottom : null), hb = room(below ? rect(below).top - g.bottom : null);
-      let hl = room(column ? g.left - rect(column).left : null), hr = room(column ? rect(column).right - g.right : null);
-      if (post && underBand(grid)) {
-        /* The ORIGIN box's row sits under its band, which stays in view: no overhang above. The box is inside the opening post, so the other sides are bounded by that post, not by the posts around it. */
-        const p = rect(post);
-        ht = 0;
-        hb = room(p.bottom - g.bottom);
-        hl = room(g.left - p.left);
-        hr = room(p.right - g.right);
+    return atFullSize(el, () => {
+      /* The air layer is placed as the flock layer is, so a flight's box is the row's. */
+      const mirror = (): void => { const a = air.current; if (a) for (const k of ['left', 'top', 'width', 'height'] as const) a.style[k] = flockEl.style[k]; };
+      const grid = rowOf(el);
+      el.toggleAttribute('data-dw-in-row', grid !== null);
+      if (grid) {
+        const g = rect(grid), hang = flock.overhang;
+        if (g.width * g.height <= 0) return null;
+        /* The overhang on each side is the smaller of the setting and the room there is: the gap to the neighboring post above or below, the column's edge at the sides, so another post is never covered. A side with no neighbor post (the first post's top, the last post's bottom) has the thread's header, pagination, reply controls or the HUD past it, so it gets none at all.
+         The room is measured when the flock is dealt and whenever the row or the area is resized: a neighbor that changes later is not measured again (the next load measures anew). */
+        const post = grid.closest('article');
+        const above = post?.previousElementSibling, below = post?.nextElementSibling, column = post?.parentElement;
+        const room = (gap: number | null): number => (gap === null ? 0 : Math.max(0, Math.min(hang, gap)));
+        let ht = room(above ? g.top - rect(above).bottom : null), hb = room(below ? rect(below).top - g.bottom : null);
+        let hl = room(column ? g.left - rect(column).left : null), hr = room(column ? rect(column).right - g.right : null);
+        if (post && underBand(grid)) {
+          /* The ORIGIN box's row sits under its band, which stays in view: no overhang above. The box is inside the opening post, so the other sides are bounded by that post, not by the posts around it. */
+          const p = rect(post);
+          ht = 0;
+          hb = room(p.bottom - g.bottom);
+          hl = room(g.left - p.left);
+          hr = room(p.right - g.right);
+        }
+        flockEl.style.left = px(-hl);
+        flockEl.style.top = px(-ht);
+        flockEl.style.width = px(g.width + hl + hr);
+        flockEl.style.height = px(g.height + ht + hb);
+        mirror();
+        const area = areaOfRow(grid);
+        const words = area ? wordsBoxOf(area) ?? area : null;
+        const w = words ? rect(words) : g;
+        return { layer: { width: g.width + hl + hr, height: g.height + ht + hb }, words: { left: w.left - g.left + hl, top: w.top - g.top + ht, width: w.width, height: w.height } };
       }
-      flockEl.style.left = px(-hl);
-      flockEl.style.top = px(-ht);
-      flockEl.style.width = px(g.width + hl + hr);
-      flockEl.style.height = px(g.height + ht + hb);
+      const box = bodyBox(el, bodyOf(el));
+      if (box.w * box.h <= 0) return null;
+      placeLayer(flockEl, box);
       mirror();
-      const area = areaOfRow(grid);
-      const words = area ? wordsBoxOf(area) ?? area : null;
-      const w = words ? rect(words) : g;
-      return { layer: { width: g.width + hl + hr, height: g.height + ht + hb }, words: { left: w.left - g.left + hl, top: w.top - g.top + ht, width: w.width, height: w.height } };
-    }
-    const box = bodyBox(el, bodyOf(el));
-    placeLayer(flockEl, box);
-    mirror();
-    return { layer: { width: box.w, height: box.h }, words: { left: 0, top: 0, width: box.w, height: box.h } };
+      return { layer: { width: box.w, height: box.h }, words: { left: 0, top: 0, width: box.w, height: box.h } };
+    });
   }, [flock.overhang]);
 
-  /* The first time the post is uncovered: the deal. Never while covered, never in a version's still, never twice. */
-  useLayoutEffect(() => {
-    /* A version's still draws no flock (a load's deal is no part of the post as it was), but places the layer all the same, so its markup is the live one's. */
-    const g = still || !covered ? measure() : null;
-    if (still || covered || !g) return;
-    geo.current = g;
+  /* The load's one deal, over the post as `g` has it. A second call deals nothing. */
+  const dealOnce = useCallback((g: Geometry): void => {
     if (isDealt.current) return;
     isDealt.current = true;
     const dealt_ = deal(ads, g.words, g.layer, flock, randomRef.current);
@@ -246,9 +259,18 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
       queue.current = hand.map((w, i) => ({ id: w.id, ad: w.ad, alert: w.alert, gap: times[i]! - (times[i - 1] ?? 0) }));
       setWaiting(hand.map((w) => w.id));
     }
-  }, [still, covered, measure, flock, ads, music]);
+  }, [flock, ads, music]);
 
-  /* The row or the area changes size: the layer follows and every window is kept inside it. */
+  /* The first time the post is uncovered and has a size: the deal. Never while covered, never in a version's still, never twice. A row under a shut fold has no size, so its deal is not spent: it waits for the row to open (below). */
+  useLayoutEffect(() => {
+    /* A version's still draws no flock (a load's deal is no part of the post as it was), but places the layer all the same where the post has a size, so its markup is the live one's. */
+    const g = still || !covered ? measure() : null;
+    if (still || covered || !g) return;
+    geo.current = g;
+    dealOnce(g);
+  }, [still, covered, measure, dealOnce]);
+
+  /* The row or the area changes size: the layer follows and every window is kept inside it, and a row that had no size until now is dealt its flock. A row a fold has shut measures nothing and moves nothing, so the windows are where they were when it opens again. */
   useEffect(() => {
     const el = root.current;
     if (still || covered || !el || typeof ResizeObserver !== 'function') return;
@@ -257,11 +279,12 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
       const g = measure();
       if (!g) return;
       geo.current = g;
+      dealOnce(g);
       setWins((was) => (was ? was.map((w) => ({ ...w, ...clampTo(g.layer, w) })) : was));
     });
     watch.observe(target ?? el);
     return () => watch.disconnect();
-  }, [still, covered, measure]);
+  }, [still, covered, measure, dealOnce]);
 
   /* Windows are first placed by estimates of their size (deal.ts); once drawn they are measured, and any whose real size or place overruns the layer is placed again by it, so no window, and no control in it, stands past the layer's borders. */
   useLayoutEffect(() => {

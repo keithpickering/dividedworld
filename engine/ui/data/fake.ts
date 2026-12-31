@@ -734,6 +734,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const postKindKey = (post: Id, key: string) => `${post} ${key}`;
   const invites: InviteRec[] = [];
   const pendingInvite = new Map<string, string | null>();
+  /** `applications` (0930), by address. `account` is set where the account opened and its character was refused. */
+  const applications = new Map<string, { name: string; class: string; pronouns: PronounSet; invite: string | null; conduct: number | null; expiresAt: number; account: Id | null }>();
   /** The address the last code was asked for, which `TEST_LINK` signs in. */
   let lastAsked: string | null = null;
   let lastNextAsked: string | null = null;
@@ -4698,6 +4700,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     // Active at once, and no Act (0436): nothing announces a new character.
     const c = addCharacter(account.id, named, cls, { debuted: true, ...(pronouns === undefined ? {} : { pronouns: normalizePronouns(pronouns) }) });
     grantWelcomePack(account);
+    for (const [address, row] of applications) if (row.account === account.id) applications.delete(address);
     return ok({ id: c.id, name: c.name, class: cls });
   }
 
@@ -4737,14 +4740,54 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return ok({ invite, code: found.code });
   }
 
+  const liveInvite = (code: string | null) => (code === null ? undefined : invites.find((i) => i.code === code && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime)));
+
   /** What opening an account with `code` for `email` does: the account, or why not and the way on. */
   function tryOpen(email: string, code: string | null): { account: Id } | { why: string; way: string } {
     if (settings.registrationMode === 'closed') return { why: 'registration is closed', way: 'when an admin opens it again, your next sign-in opens your account' };
-    const valid = code === null ? undefined : invites.find((i) => i.code === code && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime));
+    const valid = liveInvite(code);
     if (settings.registrationMode === 'invite' && !valid) return { why: 'that invite opens nothing', way: 'open the account with another invite' };
     const account = addAccount(email);
     if (valid) valid.usedBy = account.id;
     return { account: account.id };
+  }
+
+  /** `open_account` for an address signing in: a waiting application's invite before `code`, then its character, as that session. */
+  function openFor(email: string, code: string | null): ReturnType<typeof tryOpen> {
+    const found = applications.get(email);
+    const waiting = found && found.account === null && now() < found.expiresAt ? found : undefined;
+    const opened = tryOpen(email, waiting && liveInvite(waiting.invite) ? waiting.invite : code);
+    if (!('account' in opened)) return opened;
+    /* Listeners hear a session a microtask later, so the character is there when they do. */
+    setSession({ email, account: opened.account });
+    if (waiting) {
+      if (createCharacter(waiting.name, waiting.class, waiting.pronouns).ok) applications.delete(email);
+      else waiting.account = opened.account;
+    }
+    return opened;
+  }
+
+  /** An address whose account exists opens nothing, so a waiting application for it is dropped; a marked one stays. */
+  const dropWaiting = (email: string) => { if (applications.get(email)?.account === null) applications.delete(email); };
+
+  /** The account function's checks of a form, in its order; then the row, held over a waiting one (`save_application`). */
+  function saveApplication(address: string, invite: string | null, conduct: number | null, form: { readonly name: string; readonly class: string; readonly pronouns: PronounSet }): Refusal | null {
+    if (settings.registrationMode === 'closed') return refuse('registration is closed, so no applications are taken', 'registration');
+    if (settings.registrationMode === 'invite' && !liveInvite(invite)) return refuse('that invite opens nothing', 'invite');
+    /* createCharacter's own parse of the name, asked with a class that holds so that only the name can fail. */
+    const parsed = decide({ action: 'createCharacter', name: form.name, class: instance.classes[0]!.key }, instance);
+    if (!parsed.ok) return refuse(parsed.why, parsed.field);
+    const name = String(parsed.args.name);
+    if (!instance.classes.some((c) => c.key === form.class)) return refuse(`there is no class ${JSON.stringify(form.class)}`, 'class');
+    const lowered = Object.fromEntries(Object.entries(form.pronouns).map(([k, x]) => [k, typeof x === 'string' ? x.trim().toLowerCase() : x]));
+    const problems = pronounProblems(lowered);
+    if (problems.length) return refuse(problems.join('; '), 'pronouns');
+    if ([...characters.values()].some((c) => sameName(c.name, name))) return refuse('that name is taken', 'name');
+    for (const [held, row] of applications) if (row.expiresAt <= now()) applications.delete(held);
+    if ((applications.get(address)?.account ?? null) === null) {
+      applications.set(address, { name, class: form.class, pronouns: normalizePronouns(form.pronouns), invite, conduct, expiresAt: now() + 7 * 86_400_000, account: null });
+    }
+    return null;
   }
 
   /* ------------------------------------------------------- gear, trophies, events ---- */
@@ -5425,9 +5468,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* Auth refuses a barred login after a correct code or link (mail/core.ts sets its ban), and nothing is signed in. */
     const held = known ? bars.get(known) : undefined;
     if (known && held && (held.until === null || held.until > now())) return ok({ account: false, barred: { until: held.until === null ? null : iso(held.until) } });
-    if (known) { setSession({ email: address, account: known }); return ok({ account: true }); }
-    const opened = tryOpen(address, pendingInvite.get(address) ?? null);
-    if ('account' in opened) { setSession({ email: address, account: opened.account }); return ok({ account: true }); }
+    if (known) { dropWaiting(address); setSession({ email: address, account: known }); return ok({ account: true }); }
+    const opened = openFor(address, pendingInvite.get(address) ?? null);
+    if ('account' in opened) return ok({ account: true });
     setSession({ email: address, account: null });
     return ok({ account: false, why: `${opened.why}; ${opened.way}` });
   }
@@ -5560,15 +5603,20 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     now: () => now(),
     session: () => sessionNow(),
     onSession(listener) { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; },
-    requestCode(email, invite, next, _conduct, door) {
+    requestCode(email, invite, next, conduct, door, application) {
       const address = email.trim().toLowerCase();
       if (address.length < 3 || address.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(address)) return refuse('is not an email address', 'email');
+      if (application) {
+        const refusal = saveApplication(address, invite, conduct ?? null, application);
+        if (refusal) return refusal;
+      }
       pendingInvite.set(address, invite);
       lastAsked = address;
       lastNextAsked = next;
       if (door !== undefined) lastDoorAsked = door;
+      if (application) return ok({ message: 'Your application has been received. A code is on its way to the address you gave. Enter it here to open your account.' });
       // Said of the invite alone, never of the address: an answer that differs would say whether it has an account.
-      const valid = invite !== null && invites.some((i) => i.code === invite && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime));
+      const valid = liveInvite(invite);
       if (settings.registrationMode === 'open') return ok({ message: CODE_MESSAGE_OPEN });
       if (invite === null || valid) return ok({ message: CODE_MESSAGE });
       return ok({
@@ -5588,9 +5636,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     openAccount(invite) {
       if (session.email === null) return refuse('sign in first');
-      if (session.account !== null) return ok({ opened: false });
-      const opened = tryOpen(session.email, invite);
-      if ('account' in opened) { setSession({ email: session.email, account: opened.account }); return ok({ opened: true }); }
+      if (session.account !== null) { dropWaiting(session.email); return ok({ opened: false }); }
+      const opened = openFor(session.email, invite);
+      if ('account' in opened) return ok({ opened: true });
       return refuse(opened.why);
     },
     signOut() { setSession({ email: null, account: null }); },
@@ -6422,6 +6470,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return out.sort((x, y) => x.at - y.at || x.order - y.order).map((x) => x.turn);
     },
     nextSettlementAt: () => takesEffectAt(),
+
+    myApplication() {
+      const account = me();
+      const row = account && [...applications.values()].find((r) => r.account === account.id && now() < r.expiresAt);
+      return row ? { name: row.name, class: row.class, pronouns: { ...row.pronouns } } : null;
+    },
 
     myCharacters() {
       const account = me();

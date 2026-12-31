@@ -95,6 +95,29 @@ describe('the board place', () => {
     sessionStorage.setItem('kb-glass-back', JSON.stringify({ href: 'https://elsewhere.example/', post: null, scrollY: 0 }));
     expect(boardPlace()).toBeNull();
   });
+  it.each(['//elsewhere.example/', '/\\elsewhere.example/', '/\t/elsewhere.example/', '/.//elsewhere.example/'])('ignores a stored place a browser would read as another site: %j', (href) => {
+    arrivedBy('reload');
+    sessionStorage.setItem('kb-glass-back', JSON.stringify({ href, post: null, scrollY: 0 }));
+    expect(boardPlace()).toBeNull();
+  });
+  it('goes to the index from an address of this site whose path names another one', () => {
+    posts([[0, 300]]);
+    rememberBoard('//elsewhere.example/?page=2');
+    expect(backHref(boardPlace())).toBe('/');
+  });
+  it('keeps the address of a document with no window, at its top', () => {
+    rememberBoard('/t/abc', document.implementation.createHTMLDocument());
+    expect(boardPlace()).toEqual({ href: '/t/abc', post: null, scrollY: 0, thread: null });
+  });
+  it('keeps a long address of this site', () => {
+    const href = `/search?q=${'a'.repeat(900)}`;
+    rememberBoard(href);
+    expect(backHref(boardPlace())).toBe(href);
+    forgetBoard();
+    arrivedBy('reload');
+    sessionStorage.setItem('kb-glass-back', JSON.stringify({ href, post: null, scrollY: 0 }));
+    expect(backHref(boardPlace())).toBe(href);
+  });
   it('ignores a stored place whose post is not a post id, so Back never carries it into an address', () => {
     arrivedBy('reload');
     sessionStorage.setItem('kb-glass-back', JSON.stringify({ href: '/t/abc', post: 'post-1"><img src=x>', scrollY: 0 }));

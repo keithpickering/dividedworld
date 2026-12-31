@@ -840,6 +840,14 @@ describe('reads and their rows', () => {
     expect(mine[0]?.pendingTurn).toBeNull();
   });
 
+  it('reads the caller\'s own taken-name application from my_application, and none as null', async () => {
+    const h = harness(() => json({ name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he }));
+    expect(await h.api.myApplication()).toEqual({ name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
+    expect(h.rest().map((r) => r.url.pathname)).toEqual(['/rest/v1/rpc/my_application']);
+    expect(await harness(() => json(null)).api.myApplication()).toBeNull();
+    for (const bad of [() => json([]), () => json('Gloomba'), () => json({ message: 'no' }, 500)]) await expect(harness(bad).api.myApplication()).rejects.toMatchObject({ kind: 'server' });
+  });
+
   it('reads the wallet from my_wallet and the cap from settings when there is no row', async () => {
     expect(await harness(() => rows([{ balance: 250, cap: 500 }])).api.wallet()).toEqual({ balance: 250, cap: 500 });
     const h = harness((r) => (r.url.pathname.endsWith('/screen_settings') ? rows([{ settings: { walletCap: 700 } }]) : rows([])));
@@ -1800,6 +1808,16 @@ describe('signing in goes through the account function', () => {
     const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
     expect(bodies[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, website: '' });
     expect('shownFor' in bodies[1]! || 'website' in bodies[1]!).toBe(false);
+  });
+
+  it('posts an application with a code request, and none without one', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
+    const application = { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he };
+    await h.api.requestCode('a@b.c', null, null, 3, undefined, application);
+    await h.api.requestCode('a@b.c', null, null);
+    const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
+    expect(bodies[0]).toEqual({ action: 'requestCode', email: 'a@b.c', invite: null, next: null, conduct: 3, application });
+    expect('application' in bodies[1]!).toBe(false);
   });
 
   it('answers a sign-in Auth refused as barred with the barred answer, signed out, never "try again"', async () => {

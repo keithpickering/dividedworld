@@ -71,7 +71,7 @@ vi.mock('../../../../engine/ui/cards/framed.ts', () => ({
     return () => { framing.stops++; framing.says = framing.says.filter((x) => x !== say); };
   },
 }));
-import { AdFlockEffect, ToyOf } from './Effect.tsx';
+import { AdFlock, AdFlockEffect, ToyOf } from './Effect.tsx';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
 import { ALERT_GROUP, ALERT_VOICES, ALERTS, DODGE_RATE, LANDING_CAPTION, LANDING_MS, alertKey } from './sounds.ts';
 import { ARRIVAL_GAP } from './arrival.ts';
@@ -88,11 +88,11 @@ const propsOf = (views: (CardView | null)[], o: { covered?: boolean; moment?: { 
 }) as unknown as EffectProps;
 
 /* A row as the engine draws one: the grid, the post's content area with its words box, and the row's layer holding the effect (which is given no words). */
-function Row({ props, klass = 'kb-act-grid' }: { props: EffectProps; klass?: 'kb-act-grid' | 'kb-origin-row' }) {
+function Row({ props, klass = 'kb-act-grid', shut = false }: { props: EffectProps; klass?: 'kb-act-grid' | 'kb-origin-row'; shut?: boolean }) {
   return (
     <>
     {klass === 'kb-origin-row' && <p className="kb-origin-head">ORIGIN</p>}
-    <div className={klass} data-kb-post-row="">
+    <div className={klass} data-kb-post-row="" hidden={shut}>
       <div data-kb-content-area><div data-kb-words-box><p>Hello.</p></div></div>
       <div className="kb-row-layer"><AdFlockEffect {...props} children={null} /></div>
     </div>
@@ -112,11 +112,11 @@ const rectOf = (el: Element) => {
 };
 
 /* The row inside the post's article and the column, as the thread draws it, with a neighbor `gap` px below the row (none when null) and one above it (none when `above` is null). */
-function Posted({ props, gap, above }: { props: EffectProps; gap: number | null; above?: number | null }) {
+function Posted({ props, gap, above, shut }: { props: EffectProps; gap: number | null; above?: number | null; shut?: boolean }) {
   return (
     <div data-col>
       {above != null ? <article data-nb={-above - 100 - 420}><p>Above.</p></article> : null}
-      <article><Row props={props} /></article>
+      <article><Row props={props} shut={shut} /></article>
       {gap !== null ? <article data-nb={gap}><p>Next.</p></article> : null}
     </div>
   );
@@ -157,6 +157,18 @@ afterEach(() => {
 });
 
 describe('AdFlock: the flock', () => {
+  test('the windows are dealt over the words, not over the rest of the content area, and the effect says whether it is in a row', () => {
+    pool.ads = [ad('a', null)];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.hasAttribute('data-kb-words-box') ? { ...rectOf(this), left: 700, width: 100, right: 800 } : rectOf(this); });
+    const { unmount } = mountRow();
+    /* A window's center is a quarter of the words' width from their middle at most (deal.ts), and the layer starts 14 px left of the row. */
+    expect(Math.abs(leftOf(windows()[0]!) + 115 - 14 - 750)).toBeLessThanOrEqual(25);
+    expect(document.querySelector('.dw-adflock')!.hasAttribute('data-dw-in-row')).toBe(true);
+    unmount();
+    mountArea();
+    expect(document.querySelector('.dw-adflock')!.hasAttribute('data-dw-in-row')).toBe(false);
+  });
+
   test('a load deals windows over the row, each a dialog labelled by its title, and the layer is the row plus the overhang, clipped', () => {
     pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
     mountRow({ settings: { 'adFlock.cover': 0.5 } });
@@ -1129,6 +1141,227 @@ describe('AdFlock: an ad with a toy', () => {
     expect(within(w).queryByRole('button', { name: 'Go there' })).toBeNull();
     fireEvent.click(within(w).getByRole('button', { name: 'Own words' }));
     expect(windows().length, 'the ad\'s own call to action opens another ad').toBe(2);
+  });
+});
+
+describe('AdFlock: under a fold (issue #3023)', () => {
+  /*
+   * A fold hides the row (`hidden`), which then measures zero, and opens it by an inline height and turn on the row (engine/ui/thread/fold.tsx `useFoldMotion`). The boxes here answer as a browser's do: none while
+   * the row is hidden, and a sliver of the row while it is partly open or turned. The observer reports when a test says so, as a browser's does at each change of the row's size.
+   */
+  let sized: { cb: () => void; on: boolean }[];
+  beforeEach(() => {
+    sized = [];
+    vi.useFakeTimers();
+    vi.stubGlobal('ResizeObserver', class {
+      o: { cb: () => void; on: boolean };
+      constructor(cb: () => void) { this.o = { cb, on: false }; sized.push(this.o); }
+      observe() { this.o.on = true; }
+      unobserve() {}
+      disconnect() { this.o.on = false; }
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const r = rectOf(this);
+      const row = this.closest<HTMLElement>('[data-kb-post-row]') ?? document.querySelector<HTMLElement>('[data-kb-post-row]')!;
+      /* The next post stands under the row, so it moves up with it. */
+      const share = row.hidden ? 0 : (row.style.height ? parseFloat(row.style.height) / 420 : 1);
+      if (Number(this.getAttribute('data-nb')) > 0) { const top = r.top - 420 * (1 - share); return { ...r, y: top, top, bottom: top + r.height }; }
+      if (!row.contains(this)) return r;
+      if (row.hidden) return { ...r, x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+      const height = r.height * share * (row.style.transform && row.style.transform !== 'none' ? 0.03 : 1);
+      return { ...r, height, bottom: r.top + height };
+    });
+  });
+  const row = () => document.querySelector<HTMLElement>('[data-kb-post-row]')!;
+  const resized = (): void => act(() => { for (const o of sized) if (o.on) o.cb(); });
+  /** The fold's motion at one of its frames: the row this high and turned this far. */
+  const swing = (height: number, turn: number): void => { row().hidden = false; row().style.height = `${height}px`; row().style.transform = `rotateX(${turn}deg)`; resized(); };
+  const rest = (): void => { row().hidden = false; row().style.removeProperty('height'); row().style.removeProperty('transform'); };
+  const shutNow = (): void => { rest(); row().hidden = true; resized(); };
+  const opens = (): void => { swing(0, -88); swing(200, -30); swing(420, -4); rest(); };
+  const places = () => windows().map((w) => `${w.getAttribute('aria-labelledby')} ${w.textContent}@${w.style.left},${w.style.top}`);
+  const layer = () => document.querySelector<HTMLElement>('.dw-adflock-layer')!;
+  const mountFold = (o: { shut: boolean; views?: (CardView | null)[]; props?: Partial<EffectProps> }) => {
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    return renderInWorld(<Posted props={{ ...propsOf(o.views ?? []), ...o.props } as EffectProps} gap={20} above={20} shut={o.shut} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 6 } } as never, chance: { random: seeded('t'), seed: () => 0 } });
+  };
+  /** What the same load deals over the same post with no fold on it. */
+  const bare = (props?: Partial<EffectProps>): string[] => {
+    const m = mountFold({ shut: false, props });
+    settle();
+    const out = windows().map((w) => `${w.textContent}@${w.style.left},${w.style.top}`);
+    m.unmount();
+    heard.plays.length = 0;
+    return out;
+  };
+  const hand = () => windows().map((w) => `${w.textContent}@${w.style.left},${w.style.top}`);
+
+  test('a post loaded under a shut fold deals nothing until it opens, and then the whole flock, where it would stand with no fold', () => {
+    const whole = bare();
+    expect(whole.length).toBe(6);
+    mountFold({ shut: true });
+    resized();
+    settle();
+    expect(windows(), 'a shut fold shows no window').toEqual([]);
+    expect(heard.plays, 'and plays no alert').toEqual([]);
+    opens();
+    settle();
+    expect(hand()).toEqual(whole);
+    expect([layer().style.width, layer().style.height]).toEqual(['1016px', '448px']);
+  });
+
+  test('with motion off the row opens at once, and the flock is the same', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduced');
+    const whole = bare();
+    mountFold({ shut: true });
+    rest();
+    resized();
+    settle();
+    expect(hand()).toEqual(whole);
+  });
+
+  test('the flock arrives by its usual timing once the opened post is framed', () => {
+    framing.auto = false;
+    mountFold({ shut: true });
+    opens();
+    settle();
+    expect(windows(), 'dealt, and waiting to be framed').toEqual([]);
+    expect(layer().hasAttribute('data-dw-arriving')).toBe(true);
+    act(() => { for (const say of [...framing.says]) say(true); });
+    expect(windows().length).toBe(1);
+    act(() => { vi.advanceTimersByTime(ARRIVAL_GAP.max); });
+    expect(windows().length).toBeGreaterThan(1);
+    expect(windows().length).toBeLessThan(6);
+    settle();
+    expect(windows().length).toBe(6);
+  });
+
+  test('shut and opened again, by the motion or at once, the windows are where they were, and one closed stays closed', () => {
+    mountFold({ shut: false });
+    settle();
+    fireEvent.click(closeOf(windows()[0]!));
+    const stood = places();
+    expect(stood.length).toBe(5);
+    swing(420, 0);
+    swing(120, -60);
+    shutNow();
+    opens();
+    settle();
+    expect(places()).toEqual(stood);
+    shutNow();
+    rest();
+    resized();
+    settle();
+    expect(places()).toEqual(stood);
+  });
+
+  test('a row that comes back at another size keeps every window inside it, as a resize does', () => {
+    mountFold({ shut: false });
+    settle();
+    shutNow();
+    const wide = BOXES['kb-act-grid']!;
+    BOXES['kb-act-grid'] = { ...wide, width: 500 };
+    try {
+      rest();
+      resized();
+      for (const w of windows()) expect(leftOf(w) + 230).toBeLessThanOrEqual(parseFloat(layer().style.width));
+      expect(layer().style.width).not.toBe('1016px');
+    } finally { BOXES['kb-act-grid'] = wide; }
+  });
+
+  test('the motion is left as it was found: a measure takes the row\'s height and turn off and gives both back', () => {
+    mountFold({ shut: true });
+    swing(200, -30);
+    expect([row().style.height, row().style.transform]).toEqual(['200px', 'rotateX(-30deg)']);
+  });
+
+  test('the Lens does not call a flock not yet dealt cleared', () => {
+    const views: (CardView | null)[] = [];
+    mountFold({ shut: true, views });
+    expect(views.at(-1)!.state).toBe('0 ads up');
+    opens();
+    settle();
+    expect(views.at(-1)!.state).toBe('6 ads up');
+  });
+
+  test('a moment under a fold shows its own flock, all at once, when it opens, and a version\'s still shows none', () => {
+    const moment = { moment: { at: 1 } as never, plays: [{ id: 'play-9' } as never] };
+    const whole = bare(moment);
+    const m = mountFold({ shut: true, props: moment });
+    expect(windows()).toEqual([]);
+    opens();
+    expect(hand()).toEqual(whole);
+    expect(heard.plays).toEqual([]);
+    m.unmount();
+    mountFold({ shut: true, props: { still: true } });
+    opens();
+    settle();
+    expect(windows()).toEqual([]);
+  });
+
+  test('the flock is dealt from what the card is given when the fold opens, not when the page loaded', () => {
+    const ctl: { set: (a: Ad[]) => void } = { set: () => {} };
+    function Held() {
+      const [ads, set] = useState<Ad[]>([ad('early', null)]);
+      ctl.set = set;
+      return <article><div data-kb-post-row="" className="kb-act-grid" hidden><div data-kb-content-area><div data-kb-words-box /></div><div className="kb-row-layer"><AdFlock {...propsOf([])} ads={ads}>{null}</AdFlock></div></div></article>;
+    }
+    renderInWorld(<Held />, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
+    act(() => ctl.set([ad('late', null)]));
+    opens();
+    settle();
+    expect(windows().map((w) => w.querySelector('.dw-ad-title')!.textContent)).toEqual(['Title late']);
+  });
+
+  test('an ORIGIN box in a post a fold is opening is dealt the overhang the post has at its full height', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const r = rectOf(this);
+      if (!this.hasAttribute('data-opening')) return r;
+      /* The opening post is as tall as its own row, which the fold has partway open. */
+      const own = this.firstElementChild as HTMLElement, height = own.style.height ? parseFloat(own.style.height) : 800;
+      return { ...r, left: -5, top: 0, height, bottom: height };
+    });
+    renderInWorld(<article data-opening><div data-kb-post-row="" style={{ height: '100px' }}><Row props={propsOf([])} klass="kb-origin-row" /></div></article>, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
+    expect(layer().style.height, 'the row, and the 14 px there is room for under it').toBe('434px');
+    expect(layer().style.left, 'and at the side the 5 px there is to the post\'s edge').toBe('-5px');
+  });
+
+  test('where there is no row, a content area with no size waits for one too', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    let size = { width: 0, height: 0 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return { ...rectOf(this), ...size, right: size.width, bottom: size.height }; });
+    mountArea();
+    resized();
+    settle();
+    expect(windows()).toEqual([]);
+    size = { width: 300, height: 200 };
+    resized();
+    settle();
+    expect(windows().length).toBeGreaterThan(0);
+    const stood = places();
+    size = { width: 0, height: 0 };
+    resized();
+    expect(places()).toEqual(stood);
+    expect([layer().style.width, layer().style.height], 'and with none again the layer stays as it was').toEqual(['300px', '200px']);
+  });
+
+  test('where a cover is shut too, the flock waits for both', () => {
+    const ctl: { set: (c: boolean) => void } = { set: () => {} };
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    function Held() {
+      const [covered, set] = useState(true);
+      ctl.set = set;
+      return <Posted props={propsOf([], { covered })} gap={20} above={20} shut />;
+    }
+    renderInWorld(<Held />, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
+    act(() => ctl.set(false));
+    resized();
+    settle();
+    expect(windows()).toEqual([]);
+    opens();
+    settle();
+    expect(windows().length).toBeGreaterThan(1);
   });
 });
 
