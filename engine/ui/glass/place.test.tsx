@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { placePopover, toolbarHeight, type Box } from './place.ts';
+import { hudTopOf, placePopover, toolbarHeight, type Box } from './place.ts';
 
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height });
 /* A 1000x500 window whose HUD starts at y=450, a popover 300 wide and 200 tall, and a 4px gap and margin. */
@@ -66,5 +66,42 @@ describe('placing the desktop popover', () => {
     expect(placePopover({ ...base, container: box(-10, 80, 900, 40), button: box(-10, 80, 60, 20) }).left).toBe(4 + 10);
     const narrow = placePopover({ ...base, viewport: { width: 200, height: 500 }, button: box(20, 80, 60, 20) });
     expect(narrow.maxWidth).toBe(200 - 8);
+  });
+});
+
+describe('a left limit', () => {
+  test('holds the popover right of it and narrows it to what is left; with none, the window\'s own edge', () => {
+    const held = placePopover({ ...base, minLeft: 120, button: box(20, 80, 60, 20) });
+    expect(20 + held.left).toBe(124);
+    expect(held.maxWidth).toBe(1000 - 120 - 8);
+    expect(placePopover({ ...base, button: box(20, 80, 60, 20) })).toEqual(placePopover({ ...base, minLeft: 0, button: box(20, 80, 60, 20) }));
+    /* One wider than the room beside the limit ends at the window's right. */
+    const wide = placePopover({ ...base, minLeft: 800, button: box(20, 80, 60, 20) });
+    expect(20 + wide.left).toBe(804);
+    expect(wide.maxWidth).toBe(192);
+  });
+});
+
+describe('the HUD\'s top where the HUD is at the side', () => {
+  const rect = (top: number, height: number) => () => ({ top, height, bottom: top + height, left: 0, right: 0, width: 0 }) as DOMRect;
+  afterEach(() => { document.documentElement.removeAttribute('data-kb-hud'); document.body.innerHTML = ''; });
+
+  function hud(late: number | null): void {
+    document.body.innerHTML = `<section class="kb-hud">${late === null ? '' : '<p class="kb-hud-late"></p>'}</section>`;
+    document.querySelector<HTMLElement>('.kb-hud')!.getBoundingClientRect = rect(0, 390);
+    const note = document.querySelector<HTMLElement>('.kb-hud-late');
+    if (note) note.getBoundingClientRect = late === 0 ? rect(0, 0) : rect(late!, 390 - late!);
+  }
+
+  test('is the window\'s foot, or the late note\'s top', () => {
+    hud(null);
+    expect(hudTopOf(390)).toBe(0);
+    document.documentElement.setAttribute('data-kb-hud', 'side');
+    expect(hudTopOf(390)).toBe(390);
+    hud(340);
+    expect(hudTopOf(390)).toBe(340);
+    expect(hudTopOf(300)).toBe(300);
+    hud(0);
+    expect(hudTopOf(390)).toBe(390);
   });
 });

@@ -510,6 +510,11 @@
   --kb-event-reach: min(28px, 1.9vw);
 }
 
+/* Beside a HUD at the side the gutter is the room's, and the first 14px of it are the rail's tab's (frame.css, the side HUD). */
+:where(:root[data-kb-hud='side']) .kb-frame > .kb-page .kb-act[data-kb-event] {
+  --kb-event-reach: clamp(0px, calc((100vw - var(--kb-hud-side, 0px)) * 0.019 - 14px), 28px);
+}
+
 .kb-act[data-kb-event] > .kb-act-grid > .kb-act-main {
   padding: 0;
 }
@@ -743,7 +748,7 @@
 /* The bar above the HUD: fixed, so the page never moves for it. */
 .kb-new-bar {
   position: fixed;
-  left: 0;
+  left: var(--kb-hud-side, 0px);
   right: 0;
   bottom: var(--kb-hud-measured, var(--kb-hud-height, 3.4em));
   display: flex;

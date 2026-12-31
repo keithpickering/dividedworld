@@ -12,14 +12,15 @@
 
 .kb-captions {
   position: fixed;
-  left: 50%;
+  /* The center of the room, which starts past a HUD that stands at the side. */
+  left: calc(50% + var(--kb-hud-side, 0px) / 2);
   bottom: calc(var(--kb-hud-measured, 0px) + 10px);
   z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--kb-glass-space-xs);
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - var(--kb-hud-side, 0px) - 32px);
   /* Lifted clear of a dialog's box where Captions.tsx says (--kb-captions-lift, set only then). */
   transform: translateX(-50%) translateY(calc(-1 * var(--kb-captions-lift, 0px)));
   pointer-events: none;

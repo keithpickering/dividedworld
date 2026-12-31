@@ -6,7 +6,7 @@ import { act, render } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Where } from '../../flags.ts';
-import { sideHudHere, useSideHud } from './side.ts';
+import { publishRoomEdges, sideHudHere, useSideHud } from './side.ts';
 
 const build = vi.hoisted(() => ({ where: 'dev' }));
 vi.mock('../where.ts', () => ({ get WHERE() { return build.where as Where; } }));
@@ -105,5 +105,70 @@ describe('sideHudHere', () => {
     size(844, 390);
     vi.stubGlobal('window', undefined);
     expect(sideHudHere(100)).toBe(false);
+  });
+});
+
+describe('the room\'s top and foot', () => {
+  const edges = () => [root.style.getPropertyValue('--kb-room-top'), root.style.getPropertyValue('--kb-room-foot')];
+  const releases: (() => void)[] = [];
+  function visual(seen: { height: number; offsetTop: number; scale: number }) {
+    const view = Object.assign(new EventTarget(), seen);
+    vi.stubGlobal('visualViewport', view);
+    return view;
+  }
+  const take = () => { releases.push(publishRoomEdges()); };
+  afterEach(() => { for (const r of releases.splice(0)) r(); });
+
+  test('are 0 with no keyboard, and how far the visual viewport stands inside the window with one', () => {
+    size(844, 390);
+    const view = visual({ height: 390, offsetTop: 0, scale: 1 });
+    take();
+    expect(edges()).toEqual(['0px', '0px']);
+    view.height = 200;
+    view.dispatchEvent(new Event('resize'));
+    expect(edges()).toEqual(['0px', '190px']);
+    view.offsetTop = 50;
+    view.dispatchEvent(new Event('scroll'));
+    expect(edges()).toEqual(['50px', '140px']);
+    view.offsetTop = -10;
+    view.height = 500;
+    view.dispatchEvent(new Event('resize'));
+    expect(edges()).toEqual(['0px', '0px']);
+  });
+
+  test('are 0 while the reader has pinched to zoom', () => {
+    size(844, 390);
+    const view = visual({ height: 200, offsetTop: 20, scale: 2 });
+    take();
+    expect(edges()).toEqual(['0px', '0px']);
+    view.scale = 1;
+    view.dispatchEvent(new Event('resize'));
+    expect(edges()).toEqual(['20px', '170px']);
+  });
+
+  test('are read again when the window resizes, and are 0 where there is no visual viewport', () => {
+    size(844, 390);
+    vi.stubGlobal('visualViewport', undefined);
+    take();
+    expect(edges()).toEqual(['0px', '0px']);
+    const view = visual({ height: 300, offsetTop: 0, scale: 1 });
+    globalThis.dispatchEvent(new Event('resize'));
+    expect(view.height).toBe(300);
+  });
+
+  test('stay while any caller holds them, and are cleared with the last', () => {
+    size(844, 390);
+    const view = visual({ height: 200, offsetTop: 0, scale: 1 });
+    take();
+    take();
+    releases[0]!();
+    releases[0]!();
+    view.height = 100;
+    view.dispatchEvent(new Event('resize'));
+    expect(edges()).toEqual(['0px', '290px']);
+    releases[1]!();
+    expect(edges()).toEqual(['', '']);
+    view.dispatchEvent(new Event('resize'));
+    expect(edges()).toEqual(['', '']);
   });
 });

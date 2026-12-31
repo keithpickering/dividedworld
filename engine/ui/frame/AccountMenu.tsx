@@ -4,7 +4,8 @@
  *
  * The popover is drawn in the "Game HUD" region and not beside its button: the avatar cuts what overflows it, its plate is skewed (which
  * a fixed box inside it would be placed against) and turns inert, and the bar is cut to the glass's shape. It is taken out of the flow, so
- * the HUD's measured height does not change, and placed from the box the avatar draws, in a layout effect, before it is painted.
+ * the HUD's measured height does not change, and placed from the box the avatar draws, in a layout effect, before it is painted: above the
+ * avatar, or beside it where the HUD is a rail at the side (side.ts).
  *
  * Esc while it is drawn closes it and does nothing else: heard in the document's capture phase and stopped there, so the HUD's own Esc
  * neither puts an armed card back nor opens the glass. Behind a modal (the question) the region is inert, and the modal keeps its own Esc. A sign-out that fails is told
@@ -23,6 +24,7 @@ import { GLASS_NAV } from '../glass/nav.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { Spinner } from '../glass/Spinner.tsx';
 import { useBoard } from '../glass/useBoard.ts';
+import { useSideHud } from '../glass/side.ts';
 import { Link } from '../router.tsx';
 
 /** The room kept between the popover and the window's edges, and between it and the avatar, in the window's px. */
@@ -62,6 +64,7 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
   const popover = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const { scale } = useBoard();
+  const side = useSideHud();
   const [opened, setOpened] = useState(false);
   /* The item the Tab order holds (a roving tabindex): the one focus was last on. */
   const [at, setAt] = useState(0);
@@ -110,12 +113,16 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
     }
     const a = hidden ? { left: 0, top: s.top } : from.getBoundingClientRect();
     const by = zoom();
-    box.style.maxHeight = `${Math.max(a.top - 2 * EDGE, 0) / by}px`;
-    const across = box.getBoundingClientRect().width;
+    /* Beside a rail (side.ts) there is nothing above the avatar: the menu opens over the room, its top at the avatar's, held in the window. */
+    const tall = side ? window.innerHeight : a.top;
+    box.style.maxHeight = `${Math.max(tall - 2 * EDGE, 0) / by}px`;
+    const drawn_ = box.getBoundingClientRect();
+    const across = drawn_.width;
     const window_ = document.documentElement.clientWidth || window.innerWidth;
-    const left = Math.max(EDGE, Math.min(a.left, window_ - EDGE - across));
+    const left = Math.max(EDGE, Math.min(side ? s.right + EDGE : a.left, window_ - EDGE - across));
+    const foot = side ? Math.max(EDGE, Math.min(a.top, window.innerHeight - EDGE - drawn_.height)) + drawn_.height : a.top - EDGE;
     box.style.left = `${(left - s.left) / by}px`;
-    box.style.bottom = `${(s.bottom - a.top + EDGE) / by}px`;
+    box.style.bottom = `${(s.bottom - foot) / by}px`;
   };
   const latest = useRef(place);
   latest.current = place;
@@ -127,8 +134,12 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
     window.addEventListener('resize', again);
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again);
     for (const el of [region.current, popover.current]) if (el) watch?.observe(el);
-    return () => { window.removeEventListener('resize', again); watch?.disconnect(); };
-  }, [drawn, region]);
+    /* A rail scrolls the avatar; the popover's own scroll moves nothing it is placed against. */
+    const drawnIn = side ? region.current : null;
+    const scrolled = (e: Event) => { if (e.target !== popover.current) again(); };
+    drawnIn?.addEventListener('scroll', scrolled, true);
+    return () => { window.removeEventListener('resize', again); watch?.disconnect(); drawnIn?.removeEventListener('scroll', scrolled, true); };
+  }, [drawn, region, side]);
 
   /* Every opening starts on the first item (whose focus takes the roving tabindex), after it is placed (the effect above), without scrolling the page to it. */
   useLayoutEffect(() => { if (open) go(0); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
