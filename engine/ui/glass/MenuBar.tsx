@@ -37,8 +37,9 @@
  * the current page's tab is scrolled into view as a page opens; with reduced motion it is there at
  * once. Back stays out of the strip, so no tab ever slides under it.
  *
- * A load a bar control started (a tab, Back) or no control claimed is shown by one Signal spinner in the bar's upper right corner, which
- * fades in and out; the tabs and Back keep their widths while it runs, and only mark themselves `data-kb-pending`.
+ * A move shows the corner plate (CornerMeter.tsx), whatever began it; the tabs and Back keep their widths while it runs, and only mark
+ * themselves `data-kb-pending`. While the `glass-loading` flag is dark the old corner stands in its place: one small Signal spinner, which
+ * fades in and out, for a load a bar control started or no control claimed.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, type Transition } from 'motion/react';
@@ -50,6 +51,8 @@ import { stoppedJobs } from '../../rules/jobs.ts';
 import { useJobHealth } from '../jobs/useJobHealth.ts';
 import { Link, useLocation, useNavigation } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
+import { waitsLit } from '../wait.ts';
+import { CornerMeter } from './CornerMeter.tsx';
 import { ClaimsProvider, useHasClaims, usePendingControl, useUnclaimed } from './claims.tsx';
 import { Pane } from './Pane.tsx';
 import { Seam } from './Seam.tsx';
@@ -167,7 +170,9 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
   /* A load out when Esc is pressed is the router's to stop (router.tsx); this Esc does not start another. */
   const loadOut = useRef(false);
   loadOut.current = pending !== null && !pending.silent;
-  const waitAtEnd = useUnclaimed(pending ? pending.source : undefined);
+  /* A silent re-read is no move, so it is never drawn. */
+  const waitAtEnd = useUnclaimed(loadOut.current ? pending!.source : undefined);
+  const lit = waitsLit();
   /* The tabs and strip links that are waiting on their load, by key: Back, the tabs and a load no control claims share the corner's one spinner. */
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(() => new Set());
   const onWait = useCallback((key: string, on: boolean) => {
@@ -333,27 +338,32 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
     };
   }, [session.signedIn, admin]);
 
+  /* Named apart so that the plate can stand in a box of Back's own row: on the Phone board's layout that row is what it is as tall as. */
+  const backLink = (
+    <Link
+      to={backHref(boardPlace())}
+      early={false}
+      source={backControl.source}
+      data-kb-pending={backControl.pending ? '' : undefined}
+      className="kb-glass-menu-back"
+      data-kb-face="board"
+      aria-keyshortcuts="Escape"
+      onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
+    >
+      <BoardButton as="span" glyph="boards">
+        <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
+        <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
+        Back to the board
+      </BoardButton>
+    </Link>
+  );
+
   return (
     <Pane as="nav" ref={bar} kind="bar" cut="none" className="kb-glass-menu" aria-label="Menu">
       {surface !== undefined && <Smoke surface={surface} loop />}
       <div className="kb-glass-menu-top">
         <div className="kb-glass-menu-row">
-          <Link
-            to={backHref(boardPlace())}
-            early={false}
-            source={backControl.source}
-            data-kb-pending={backControl.pending ? '' : undefined}
-            className="kb-glass-menu-back"
-            data-kb-face="board"
-            aria-keyshortcuts="Escape"
-            onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
-          >
-            <BoardButton as="span" glyph="boards">
-              <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
-              <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
-              Back to the board
-            </BoardButton>
-          </Link>
+          {lit ? <div className="kb-glass-menu-head">{backLink}<CornerMeter moving={loadOut.current} /></div> : backLink}
           {session.signedIn && (
             <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(entries.length)} data-kb-fade={fade}>
               {entries.map((t, i) => (
@@ -364,7 +374,7 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
         </div>
       </div>
       {session.signedIn && group && <GroupStrip ref={groupStrip} group={group} page={place.page} at={stripAt} onWait={onWait} />}
-      {(cornerOn || seen) && <span className="kb-glass-menu-corner" aria-hidden="true" data-kb-on={cornerOn ? '' : undefined}><Spinner /></span>}
+      {!lit && (cornerOn || seen) && <span className="kb-glass-menu-corner" data-kb-old="" aria-hidden="true" data-kb-on={cornerOn ? '' : undefined}><Spinner /></span>}
       <Seam points="0,5 10000,5" hot={hot} className="kb-glass-menu-seam" />
     </Pane>
   );

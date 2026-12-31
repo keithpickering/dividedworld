@@ -16,11 +16,12 @@
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
-import { GlassWaits } from '../wait.ts';
+import { GlassWaits, useShown, waitsLit } from '../wait.ts';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
 import { cameFromBoard, restoreScroll } from './back.ts';
 import { ClaimsProvider } from './claims.tsx';
+import { CornerMeter } from './CornerMeter.tsx';
 import { enterScreen } from './enter.ts';
 import { playFills } from './fills.ts';
 import { entranceKind } from './entrance.ts';
@@ -94,13 +95,17 @@ export function Page({ surface, menu = true, children }: PageProps) {
     setNow({ key: resolved, path, address, ready: shown.ready, n: now.n + (settling || now.path === path || now.key === resolved ? 0 : 1) });
   }
   const screenKey = now.n;
-  /* The wait: `main` is busy while a load is out, and a hidden status says so when one lands (nothing at rest). */
+  /* The wait: `main` is busy while a move is out, and a hidden status says so (nothing at rest). A silent re-read is no move: nothing shows or says it. */
   const { pending, outcome } = useNavigation();
+  const moving = pending !== null && !pending.silent;
+  /* The status says Loading when the plate shows, so a move that lands at once says only that it landed. */
+  const shownWait = useShown(moving);
+  const lit = waitsLit();
   const waited = useRef(false);
   const [landed, setLanded] = useState(false);
   useEffect(() => {
-    if (pending) { waited.current = true; setLanded(false); }
-  }, [pending]);
+    if (moving) { waited.current = true; setLanded(false); }
+  }, [pending, moving]);
   useEffect(() => {
     if (!outcome || !(waited.current || outcome.behind)) return;
     waited.current = false;
@@ -246,18 +251,19 @@ export function Page({ surface, menu = true, children }: PageProps) {
   };
   return (
     <GlassWaits value={true}>
-    <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={pending ? '' : undefined} style={calm}>
+    <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={moving ? '' : undefined} style={calm}>
       <ClaimsProvider>
         <Smoke surface={surface} loop layer={PAGE_LAYER}>
           {menu && <MenuBar surface={surface} />}
-          <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined} onClick={tap}>
+          <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={moving ? true : undefined} onClick={tap}>
             <AnimatePresence initial={false} custom={dir}>
               <Leaving key={screenKey} custom={dir} className="kb-glass-screen" {...screen(feel)}>
                 <ScreenKeyContext.Provider value={{ key: now.key, popped, visited: visited.current }}>{children}</ScreenKeyContext.Provider>
               </Leaving>
             </AnimatePresence>
           </main>
-          <div role="status" className="kb-visually-hidden">{landed && !pending ? 'Screen loaded' : ''}</div>
+          {lit && !menu && <CornerMeter moving={moving} fixed />}
+          <div role="status" className="kb-visually-hidden">{lit && shownWait ? 'Loading' : landed && !moving ? 'Screen loaded' : ''}</div>
         </Smoke>
       </ClaimsProvider>
     </div>

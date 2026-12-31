@@ -19,6 +19,9 @@ import { menuEntries } from './menu.ts';
 import { GLASS_NAV } from './nav.ts';
 import { CUE_WORLD, heard } from './cue-recorder.ts';
 
+/* The flag's one read is WHERE: a test sets it to 'deployed' to draw the bar as a deployed build does. */
+const where = vi.hoisted(() => ({ value: 'dev' as string }));
+vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
 vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 const signedIn = (fake: Fake) => fake.signInAs(fake.seed.account('me'));
@@ -401,8 +404,107 @@ describe('the ADMIN tab', () => {
   });
 });
 
-/* The wait: a load the test answers by hand, and the controls that show it. */
-describe('a load the menu bar waits on', () => {
+/* The corner plate (CornerMeter.tsx), with the plan's flag lit: every move shows it, once it has been out for 150 ms. */
+describe('the corner plate in the bar', () => {
+  afterEach(() => { vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); });
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const drawn = () => bar().querySelector('.kb-glass-menu-corner');
+  const on = () => bar().querySelector('.kb-glass-menu-corner[data-kb-on]');
+
+  async function mount(motion: 'full' | 'reduce' = 'full') {
+    document.documentElement.setAttribute('data-kb-motion', motion);
+    const resolves: Array<(d: unknown) => void> = [];
+    const load = () => new Promise<unknown>((r) => { resolves.push(r); });
+    let retry: () => void = () => undefined;
+    function Retry() { retry = useRouterInternals().retry; return null; }
+    const routes: Route[] = [
+      { path: '/alerts', load, render: () => <p>alerts</p> },
+      { path: '/season', load, render: () => <p>season words</p> },
+    ];
+    renderInWorld(<><MenuBar /><Retry /><Routes routes={routes} /></>, { path: '/alerts', seed: signedIn });
+    await within(bar()).findByRole('link', { name: 'Season' });
+    const land = async () => { await act(async () => { resolves.splice(0).forEach((r) => r('doc')); }); };
+    await land();
+    await screen.findByText('alerts');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const season = () => act(async () => { fireEvent.click(within(bar()).getByRole('link', { name: 'Season' })); });
+    return { land, season, retry: () => act(async () => { retry(); }) };
+  }
+
+  test('is a hidden span holding the plate and one meter', async () => {
+    const at = await mount();
+    await at.season();
+    await tick(150);
+    expect(on()).toHaveAttribute('aria-hidden', 'true');
+    expect(on()!.querySelectorAll(':scope > .kb-glass-menu-plate > .kb-spinner')).toHaveLength(1);
+  });
+
+  test('stays in the document for its 180 ms slide out, then goes', async () => {
+    const at = await mount();
+    await at.season();
+    /* Two steps: the 400 ms the plate is kept for starts in the render that shows it. */
+    await tick(150);
+    await tick(400);
+    await at.land();
+    expect(on()).toBeNull();
+    await tick(179);
+    expect(drawn()).not.toBeNull();
+    await tick(1);
+    expect(drawn()).toBeNull();
+  });
+
+  test('goes at once with motion off', async () => {
+    const at = await mount('reduce');
+    await at.season();
+    /* Two steps: the 400 ms the plate is kept for starts in the render that shows it. */
+    await tick(150);
+    await tick(400);
+    expect(on()).not.toBeNull();
+    await at.land();
+    expect(drawn()).toBeNull();
+  });
+
+  test('a press during the slide out brings the same element back', async () => {
+    const at = await mount();
+    await at.season();
+    /* Two steps: the 400 ms the plate is kept for starts in the render that shows it. */
+    await tick(150);
+    await tick(400);
+    const first = on();
+    await at.land();
+    await act(async () => { fireEvent.click(within(bar()).getByRole('link', { name: 'Alerts' })); });
+    await tick(150);
+    expect(on()).not.toBeNull();
+    expect(on()).toBe(first);
+    await tick(1000);
+    expect(on()).toBe(first);
+  });
+
+  test('a silent re-read shows nothing', async () => {
+    const at = await mount();
+    await at.retry();
+    await tick(1000);
+    expect(drawn()).toBeNull();
+  });
+});
+
+/* While the flag is dark the old corner stands, for the loads no control claims and for Back's and the tabs'. */
+describe('a load the menu bar waits on, while the flag is dark', () => {
+  beforeEach(() => { where.value = 'deployed'; });
+  afterEach(() => { where.value = 'dev'; });
+
+  test('a silent re-read shows no corner', async () => {
+    let retry: () => void = () => undefined;
+    function Retry() { retry = useRouterInternals().retry; return null; }
+    let reads = 0;
+    const routes: Route[] = [{ path: '/alerts', load: () => (reads++ === 0 ? Promise.resolve('doc') : new Promise<unknown>(() => undefined)), render: () => <p>alerts</p> }];
+    renderInWorld(<><MenuBar /><Retry /><Routes routes={routes} /></>, { path: '/alerts', seed: signedIn });
+    await screen.findByText('alerts');
+    await act(async () => { retry(); });
+    expect(reads).toBe(2);
+    expect(bar().querySelector('.kb-glass-menu-corner')).toBeNull();
+  });
+
   function loading(paths: readonly string[]) {
     const resolves: Array<(d: unknown) => void> = [];
     const routes: Route[] = [
@@ -412,7 +514,7 @@ describe('a load the menu bar waits on', () => {
     return { routes, land: async () => { await act(async () => { resolves.splice(0).forEach((r) => r('doc')); }); } };
   }
   const spinners = () => bar().querySelectorAll('.kb-spinner');
-  const corner = () => bar().querySelector('.kb-glass-menu-corner[data-kb-on] .kb-spinner');
+  const corner = () => bar().querySelector('.kb-glass-menu-corner[data-kb-old][data-kb-on] .kb-spinner');
 
   test('a strip link pressed toward a loading route is data-kb-pending, and the corner shows the one spinner', async () => {
     const { routes, land } = loading(['/trading']);

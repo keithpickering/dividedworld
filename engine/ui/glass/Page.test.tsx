@@ -26,6 +26,9 @@ import { ScreenBody } from './ScreenBody.tsx';
 import { forgetBoard, rememberBoard } from './back.ts';
 import { CUE_WORLD, heard, heardAt, recorded, warmed } from './cue-recorder.ts';
 
+/* The flag's one read is WHERE: a test sets it to 'deployed' to draw the page as a deployed build does. */
+const where = vi.hoisted(() => ({ value: 'dev' as string }));
+vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
 vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 vi.mock('./enter.ts', async (orig) => {
@@ -486,19 +489,51 @@ describe('the page while a load is out', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  test('a link on the page that is pending is a claimed source: the menu bar\'s corner shows no spinner beside it', async () => {
+  test('a link on the page that is pending shows the corner plate too, once its wait is shown', async () => {
     const { container } = mount();
     await screen.findByRole('navigation', { name: 'Menu' });
     await userEvent.click(screen.getByRole('link', { name: 'Open season' }));
-    expect(screen.getByRole('link', { name: 'Open season' }).querySelector('.kb-spinner')).not.toBeNull();
-    expect(container.querySelector('.kb-glass-menu-corner .kb-spinner')).toBeNull();
+    await waitFor(() => expect(container.querySelector('.kb-glass-menu-corner[data-kb-on] .kb-spinner')).not.toBeNull());
+    expect(screen.getByRole('status')).toHaveTextContent('Loading');
   });
 
-  test('a plain Link on the page claims nothing, so the menu bar\'s corner shows the wait', async () => {
-    const { container } = mount();
-    await screen.findByRole('navigation', { name: 'Menu' });
-    await userEvent.click(screen.getByRole('link', { name: 'plain' }));
-    expect(container.querySelector('.kb-glass-menu-corner .kb-spinner')).not.toBeNull();
+  test('while the flag is dark a claimed link draws no corner, and the status says nothing until it lands', async () => {
+    where.value = 'deployed';
+    try {
+      const { container, land } = mount();
+      await screen.findByRole('navigation', { name: 'Menu' });
+      await userEvent.click(screen.getByRole('link', { name: 'Open season' }));
+      await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+      expect(screen.getByRole('link', { name: 'Open season' }).querySelector('.kb-spinner')).not.toBeNull();
+      expect(container.querySelector('.kb-glass-menu-corner')).toBeNull();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      await land();
+      expect(screen.getByRole('status')).toHaveTextContent('Screen loaded');
+    } finally { where.value = 'dev'; }
+  });
+
+  test('while the flag is dark a plain Link claims nothing, so the old corner shows the wait', async () => {
+    where.value = 'deployed';
+    try {
+      const { container } = mount();
+      await screen.findByRole('navigation', { name: 'Menu' });
+      await userEvent.click(screen.getByRole('link', { name: 'plain' }));
+      expect(container.querySelector('.kb-glass-menu-corner[data-kb-old] .kb-spinner')).not.toBeNull();
+    } finally { where.value = 'dev'; }
+  });
+
+  test.each([['lit', 'dev', 1], ['dark', 'deployed', 0]] as const)('while the flag is %s a page with no menu bar draws the plate only if lit', async (_, value, plates) => {
+    where.value = value;
+    try {
+      const routes: Route[] = [
+        { path: '/alerts', render: () => <p>alerts</p> },
+        { path: '/season', load: () => new Promise<unknown>(() => undefined), render: () => <p>arrived</p> },
+      ];
+      const { container } = renderInWorld(<><Page surface="log" menu={false}><Link to="/season">plain</Link></Page><Routes routes={routes} /></>, { path: '/alerts', seed: signedIn });
+      await userEvent.click(await screen.findByRole('link', { name: 'plain' }));
+      await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+      expect(container.querySelectorAll('.kb-glass-menu-corner[data-kb-fixed][data-kb-on]')).toHaveLength(plates);
+    } finally { where.value = 'dev'; }
   });
 });
 
