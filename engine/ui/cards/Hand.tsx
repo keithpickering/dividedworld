@@ -81,7 +81,7 @@ import type { HeldCard, SealedPack, Unsealed } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
 import { packHit } from '../../rules/packs.ts';
 import { PackArt } from '../vending/PackArt.tsx';
-import { PackOpening } from '../vending/PackOpening.tsx';
+import { PackOpening, useWarmOpening } from '../vending/PackOpening.tsx';
 import { packSize } from '../vending/machine-words.ts';
 import { Layers } from '../glass/layer.tsx';
 import { Pane } from '../glass/Pane.tsx';
@@ -251,6 +251,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const names = useRefusalNames();
   const own = useSealedPacks(given === undefined, held);
   const sealed = given ?? own.sealed;
+  useWarmOpening((sealed?.length ?? 0) > 0);
   /* Every kind held, and what the chips leave of them. The chips drawn are the whole hand's. Kept between renders: a swipe on the phone draws the hand again at each card. */
   const arc = useMemo(() => handOrder(held, faces), [held, faces]);
   const [filter, setFilter] = useState<HandFilter>(NO_HAND_FILTER);

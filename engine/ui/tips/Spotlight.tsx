@@ -6,10 +6,13 @@
  * where it was). The cut-out follows its target on scroll, resize, when the target itself resizes, and when the layer holding it is placed or comes to rest.
  *
  * It fades in; under reduced motion it appears, and a cut-out that moves between steps jumps (nothing here eases the cut-out at all).
+ * It sounds as a pane of the glass (issue #3071): `pane.open` as it appears and `pane.close` as it goes (`useDialogCues`), and `tab.minor`, at the step's place,
+ * as it moves to its next step in place. Its buttons make no click of their own, since each causes one of these.
+ *
  * At the glass's phone width the panel docks as a sheet above the HUD; wider, it sits beside the cut-out with a pointer. This is the
  * instance persona's voice and says only what is true, which is the instance's to keep (`InstanceUi.onboarding`).
  */
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { useKayfaIfAny } from '../context.tsx';
@@ -18,6 +21,8 @@ import { FIELD_PLACED } from '../glass/field.ts';
 import { LAYER_RESTED } from '../glass/layer.tsx';
 import { bezier, useFeel } from '../glass/motion.ts';
 import { Pane } from '../glass/Pane.tsx';
+import { useCue, useWarmCues } from '../glass/useCue.ts';
+import { useDialogCues } from '../glass/useDialogCues.ts';
 import { useModalLayer } from '../modal.tsx';
 import type { TipStep } from './store.ts';
 import './tips.css';
@@ -153,6 +158,18 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
   /* A step swap replaces the words and the buttons (keyed below) so a screen reader reads them afresh; focus goes to the new Got it. */
   useLayoutEffect(() => { gotIt.current?.focus(); }, [tipKey]);
 
+  const cue = useCue();
+  useWarmCues(['pane.close', 'tab.minor']);
+  /* The spotlight goes in one render, with no exit to play: its unmount is its close. */
+  useDialogCues(true, 'pane');
+  const sounded = useRef(tipKey);
+  const stepAt = (step?.n ?? 1) - 1;
+  useEffect(() => {
+    if (sounded.current === tipKey) return;
+    sounded.current = tipKey;
+    cue('tab.minor', { step: stepAt });
+  }, [tipKey, stepAt, cue]);
+
   const { x, y, w, h, vw, vh } = frame;
   const width = Math.min(WIDE, vw - EDGE * 2);
   const centre = x + w / 2;
@@ -208,13 +225,13 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
               </span>
             )}
             {/* The close button's place is Skip all tips: the layer starts focus on the first control that is not it, which is Got it. */}
-            <GlassButton ref={closeButton} onClick={onSkip}>Skip all tips</GlassButton>
-            {action && <GlassButton onClick={() => {
+            <GlassButton ref={closeButton} cue={null} onClick={onSkip}>Skip all tips</GlassButton>
+            {action && <GlassButton cue={null} onClick={() => {
               /* Seen first: the action may change the state that withdrew the tip, and the tip is seen whatever it does. Both run inside the click. */
               onGotIt();
               try { action.run(); } catch (error) { console.error('A tip action failed', error); }
             }}>{action.label}</GlassButton>}
-            <GlassButton ref={gotIt} kind="primary" onClick={onGotIt}>Got it</GlassButton>
+            <GlassButton ref={gotIt} kind="primary" cue={null} onClick={onGotIt}>Got it</GlassButton>
           </div>
         </div>
       </Pane>
