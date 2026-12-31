@@ -43,6 +43,12 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
   fills the screen, and finishing or leaving goes back to the post. Weighed: in the post everywhere with a button to fill the screen,
   and always filling the screen. The owner: "C works".
 
+- **A beaten tower can be played again, from the Lens.** The same tower each time, with the reader's best time kept in their own browser;
+  no reaction sends on a replay. It's Curtains' Encore is the precedent: a `press` control on the card's `CardView`. Weighed: the level
+  gone once beaten, and a public list of best times (server work, times easy to fake, and it shows which masks climbed). The owner:
+  "Play again button works, but can probably live in the Lens controls".
+- **three.js, loaded only near a post that wears the card, is the way the design leans.** The parts the bench uses are 571 KB minified and 146 KB gzipped.
+
 ## The third round
 
 - The avatar is the whole of the ball's near side, with no border.
