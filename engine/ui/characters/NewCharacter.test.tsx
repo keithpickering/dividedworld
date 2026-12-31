@@ -302,6 +302,43 @@ describe('New character after the applied name was taken', () => {
     expect(within(f).getByLabelText('Reflexive')).toHaveValue('xemself');
   });
 
+  /** The class row laid out as on a phone: each card 300 wide in a column of 320, and where the row was last sent. */
+  const phoneRow = () => {
+    const sent = vi.fn();
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900);
+    const was = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = sent as unknown as typeof was;
+    return { sent, undo: () => { Element.prototype.scrollTo = was; } };
+  };
+
+  test('a class that arrives after the first draw is brought into the row\'s view, once', async () => {
+    const fake = await taken();
+    let land!: (a: MyApplication) => void;
+    const read = vi.spyOn(fake, 'myApplication').mockImplementation(() => new Promise((r) => { land = r; }));
+    const row = phoneRow();
+    try {
+      draw(fake);
+      const f = await form();
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      await act(async () => { land(applied()); });
+      expect(radio(f, /^Heel/u)).toBeChecked();
+      const at = testInstance.classes.findIndex((c) => c.key === 'heel');
+      expect(at).toBeGreaterThan(0);
+      expect(row.sent.mock.calls).toEqual([[{ left: at * 300 }]]);
+    } finally { row.undo(); }
+  });
+
+  test('a class the player picks is left to the pick\'s own glide', async () => {
+    const row = phoneRow();
+    try {
+      open(world());
+      await userEvent.click(within(await form()).getByRole('radio', { name: 'Heel' }));
+      expect(row.sent).not.toHaveBeenCalled();
+    } finally { row.undo(); }
+  });
+
   test('a failed read leaves the plain form', async () => {
     const fake = await taken();
     const read = vi.spyOn(fake, 'myApplication').mockRejectedValue(new Error('down'));
