@@ -34,6 +34,10 @@ export interface Fill {
 
 export const DASH = '—';
 
+/** A `Fill.aside` over the instance's `guide.asides`: its own names alone, so `constructor` names none. */
+export const asideOf = (asides: Readonly<Record<string, GuideAside>> | undefined) => (name: string): GuideAside | undefined =>
+  (asides !== undefined && Object.hasOwn(asides, name) ? asides[name] : undefined);
+
 function Inlines({ nodes, fill }: { readonly nodes: readonly Inline[]; readonly fill: Fill }) {
   return (
     <>

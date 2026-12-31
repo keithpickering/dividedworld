@@ -1799,11 +1799,17 @@ describe('a gap in the live Acts', () => {
     const read = vi.spyOn(w.fake, 'threadPage').mockRejectedValue(new ReadFailure(kind));
     deliver(() => tapped().onAct?.(seven));
     await advance(50);
-    return read;
+    const tell = async (seq: number) => {
+      const heard = (await w.fake.acts(w.thread, seq, seq))[0]!;
+      deliver(() => tapped().onAct?.(heard));
+      await advance(50);
+    };
+    const hear = (seq: number) => { w.fake.seed.post(w.thread, w.pipe, `post ${seq}`); return tell(seq); };
+    return { read, hear, tell };
   }
 
   test('a gap the server refuses is asked for three times and no more, and pressing the bar reads it and shows the posts', async () => {
-    const read = await gapThatFails('server');
+    const { read } = await gapThatFails('server');
     await longWait();
     expect(read).toHaveBeenCalledTimes(3);
     read.mockRestore();
@@ -1812,8 +1818,40 @@ describe('a gap in the live Acts', () => {
     await screen.findByRole('article', { name: /^Post 7 /u });
   });
 
+  test('a gap left after refusals is read once more when a new post is heard, and fills (#2990)', async () => {
+    const { read, hear } = await gapThatFails('server');
+    await longWait();
+    expect(read).toHaveBeenCalledTimes(3);
+    read.mockRestore();
+    await hear(8);
+    await advance(50);
+    for (const seq of [6, 7, 8]) await screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') });
+  });
+
+  test('a gap filled by the post it waited for is not read again', async () => {
+    const { read, tell } = await gapThatFails('silent');
+    await advance(GAP_FILL_MS * 3 + 50);
+    await tell(6);
+    await screen.findByRole('article', { name: /^Post 7 /u });
+    read.mockClear();
+    await longWait();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  test('a gap the server goes on refusing is read once for a new post, and posts that come fast share one read', async () => {
+    const { read, hear } = await gapThatFails('server');
+    await longWait();
+    await hear(8);
+    await longWait();
+    expect(read).toHaveBeenCalledTimes(4);
+    for (let seq = 9; seq <= 13; seq++) await hear(seq);
+    await longWait();
+    expect(read.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(read.mock.calls.length).toBeGreaterThan(4);
+  });
+
   test.each(['silent', 'offline'] as const)('a gap whose read never reached the server (%s) is asked for until it does', async (kind) => {
-    const read = await gapThatFails(kind);
+    const { read } = await gapThatFails(kind);
     await longWait();
     expect(read.mock.calls.length).toBeGreaterThan(8);
     read.mockRestore();
@@ -4562,6 +4600,19 @@ describe('the move band, the rest of its live path', () => {
     expect(read).toHaveBeenCalledTimes(3);
     expect(moveBands()[0]!.textContent).toContain('Renamed a board to Pointless Toast Palace');
     expect(moveBands()[0]!.textContent).not.toContain(board!.id);
+  });
+
+  test('the boards\' names left unread are asked for again when the channels join again, and the sentence then links its board (#2990)', async () => {
+    const w = moved();
+    const read = vi.spyOn(w.fake, 'boardNames').mockRejectedValue(new ReadFailure('server'));
+    clock();
+    await start(w);
+    await longWait();
+    expect(read).toHaveBeenCalledTimes(3);
+    read.mockRestore();
+    await act(async () => { w.fake.broadcast.rejoin(); });
+    await advance(50);
+    expect(moveBands()[0]!.querySelector('.kb-event-line a')).not.toBeNull();
   });
 
   test.each(['silent', 'offline'] as const)('the boards\' names whose read never reached the server (%s) are asked for until it does', async (kind) => {

@@ -18,8 +18,10 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 25
 async function world(welcomed = true): Promise<Fake> {
   const fake = buildWorld();
   const me = fake.seed.account('me');
-  fake.seed.character(me, 'Pipewrench', 'face', { debuted: true });
   fake.signInAs(me);
+  /* Made as a new player makes it: `seed.character` would mark the tour seen. */
+  const made = await fake.createCharacter('Pipewrench', 'face');
+  if (!made.ok) throw new Error(made.error);
   if (welcomed) await fake.seeWelcome();
   return fake;
 }

@@ -1,7 +1,7 @@
 /**
  * The welcome page at /welcome (the onboarding design, sections 2, 10 and 11; the plan's Task 7; boards
- * docs/research/2026-11-02-onboarding/01-welcome.html and 04-phone.html): Gabe's letter, Before you start (the Settings rows' own
- * controls, saved as they change), Make your first character and Read the Strategy Guide first. It marks the welcome seen when it opens, so
+ * docs/research/2026-11-02-onboarding/01-welcome.html and 04-phone.html): Gabe's letter and its asides, Before you start (the Settings rows'
+ * own controls, saved as they change), Go to the board or Make your first character, and Read the Strategy Guide first. It marks the welcome seen when it opens, so
  * it shows once whatever the player does next. The redirect that sends a new account here is held in web/src/App.test.tsx.
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -50,14 +50,32 @@ describe('the welcome page', () => {
     await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
   });
 
-  test('is headed Welcome, with the letter in Gabe\'s name, his tagline and his picture drawn from the instance\'s avatars', async () => {
+  const ASIDES = { pic: { draw: <i data-testid="drawn" />, alt: 'A held picture.', width: { desktop: 100, phone: 50 } } };
+  const asided = (letter: string) => renderInWorld(<WelcomeScreen />, { path: '/welcome', instance, seed: signedIn, letter, guide: { markdown: '## A\n\nWords.', hints: {}, asides: ASIDES } });
+
+  test('is headed Welcome, with the letter and no byline: no picture, name or tagline of the persona\'s', async () => {
     page();
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
     const letter = screen.getByRole('article');
-    expect(within(letter).getByText('Gabe')).toBeInTheDocument();
-    expect(within(letter).getByText('Made this. Sorry.')).toBeInTheDocument();
-    expect(letter.querySelector('img')).toHaveAttribute('src', 'gabe.png');
     expect(within(letter).getByText('A letter.')).toBeInTheDocument();
+    expect(within(letter).queryByText('Gabe')).toBeNull();
+    expect(within(letter).queryByText('Made this. Sorry.')).toBeNull();
+    expect(letter.querySelector('img')).toBeNull();
+  });
+
+  test('draws an aside the letter names from the instance\'s guide asides, with the guide\'s aside class, inside the letter\'s own prose', async () => {
+    asided('Before.\n\n<!-- kayfabb:aside pic -->\n\nAfter.');
+    const picture = await screen.findByRole('img', { name: 'A held picture.' });
+    expect(picture).toHaveClass('kb-guide-aside');
+    expect(picture.closest('.kb-welcome-prose')).not.toBeNull();
+    expect(within(picture).getByTestId('drawn')).toBeInTheDocument();
+  });
+
+  test('an aside name the instance does not hold, a prototype\'s key too, draws nothing', async () => {
+    asided('Before.\n\n<!-- kayfabb:aside other -->\n\n<!-- kayfabb:aside constructor -->\n\nAfter.');
+    await screen.findByText('After.');
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(document.querySelector('.kb-guide-aside')).toBeNull();
   });
 
   test('a letter without a heading has no headline and the post carries no name from one', async () => {
@@ -65,22 +83,6 @@ describe('the welcome page', () => {
     const letter = await screen.findByRole('article');
     expect(within(letter).queryByRole('heading', { level: 2 })).toBeNull();
     expect(letter).not.toHaveAttribute('aria-labelledby');
-  });
-
-  test('an instance with no developer persona gets the plain default: its name, no tagline, and its first letter for a picture', async () => {
-    renderInWorld(<WelcomeScreen />, { path: '/welcome', seed: signedIn });
-    const letter = await screen.findByRole('article');
-    expect(within(letter).getByText('The developers')).toBeInTheDocument();
-    expect(letter.querySelector('.kb-updates-tagline')).toBeNull();
-    expect(letter.querySelector('img')).toBeNull();
-    expect(letter.querySelector('.kb-updates-ava-none')).toHaveTextContent('T');
-  });
-
-  test('a persona whose picture the instance does not hold gets its first letter too', async () => {
-    renderInWorld(<WelcomeScreen />, { path: '/welcome', instance, avatars: {}, seed: signedIn });
-    const letter = await screen.findByRole('article');
-    expect(letter.querySelector('img')).toBeNull();
-    expect(letter.querySelector('.kb-updates-ava-none')).toHaveTextContent('G');
   });
 
   test('the row labels sit one level under Before you start', async () => {
@@ -197,10 +199,60 @@ describe('the welcome page', () => {
   test('the side column says what happens next, plainly, and promises no gift the game has not built', async () => {
     page();
     const next = await screen.findByRole('complementary');
-    expect(within(next).getByText(/Your first character/u)).toBeInTheDocument();
+    expect(await within(next).findByText(/Your first character/u)).toBeInTheDocument();
     expect(within(next).getByText(/Change anything later/u)).toBeInTheDocument();
     expect(within(next).getByText('These settings live in Settings › Accessibility, and the Strategy Guide has the rest.')).toBeInTheDocument();
     expect(next.textContent ?? '').not.toMatch(/gift/iu);
+  });
+
+  /** A signed-in world whose account has made a character, retired where asked. */
+  async function withCharacter(retired = false) {
+    const fake = buildWorld(undefined, instance);
+    fake.signInAs(fake.seed.account('me'));
+    const made = await fake.createCharacter('Gloomba', 'heel');
+    if (!made.ok) throw new Error(made.error);
+    if (retired) fake.seed.retire(made.value.id);
+    renderIn(fake, <WelcomeScreen />, { path: '/welcome', instance });
+    return fake;
+  }
+
+  test('with a character, the button goes to the board and the side column says the character is made', async () => {
+    await withCharacter();
+    expect(await screen.findByRole('link', { name: 'Go to the board' })).toHaveAttribute('href', '/');
+    expect(screen.queryByRole('link', { name: 'Make your first character' })).toBeNull();
+    const next = screen.getByRole('complementary');
+    expect(within(next).getByText('You\'re in. One letter, a few settings, then the board.')).toBeInTheDocument();
+    expect(within(next).getByText('Your main character')).toBeInTheDocument();
+    expect(next).toHaveTextContent('Ready to post.');
+    expect(within(next).queryByText('Your first character')).toBeNull();
+    expect(within(next).getByText('A short tour')).toBeInTheDocument();
+    expect(within(next).getByText('Change anything later')).toBeInTheDocument();
+  });
+
+  test('a character that cannot post, being retired, is not called ready: New character is the way on', async () => {
+    await withCharacter(true);
+    expect(await screen.findByRole('link', { name: 'Make your first character' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Go to the board' })).toBeNull();
+    expect(screen.queryByText('Ready to post.')).toBeNull();
+    expect(screen.getByText('You\'re in. One letter, a few settings, then your first character.')).toBeInTheDocument();
+  });
+
+  test('until the roster is read, neither way on is offered and neither column claim is made; a roster that failed to load claims neither', async () => {
+    for (const read of [() => new Promise<never>(() => {}), () => Promise.reject(new Error('down'))]) {
+      const fake = buildWorld(undefined, instance);
+      fake.signInAs(fake.seed.account('me'));
+      const roster = vi.spyOn(fake, 'myCharacters').mockImplementation(read);
+      renderIn(fake, <WelcomeScreen />, { path: '/welcome', instance });
+      await screen.findByRole('region', { name: 'Before you start' });
+      await waitFor(() => expect(roster).toHaveBeenCalled());
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(screen.queryByRole('link', { name: 'Make your first character' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Go to the board' })).toBeNull();
+      expect(screen.queryByText(/You're in\./u)).toBeNull();
+      expect(screen.queryByText(/Your (first|main) character/u)).toBeNull();
+      expect(screen.getByRole('link', { name: 'Read the Strategy Guide first' })).toBeInTheDocument();
+      cleanup();
+    }
   });
 
   test('signed out, it is hidden and asks for a sign-in, and marks nothing', async () => {

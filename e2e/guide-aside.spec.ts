@@ -92,6 +92,18 @@ test('desktop, the prose as drawn: the aside floats at its right edge, the words
   expectFloated(p);
 });
 
+/* The welcome page loads the engine's prose sheet and not the guide's own, so the aside's rules are held there too. */
+for (const [layout, size] of [['desktop', { width: 1440, height: 1000 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`${layout}, the welcome letter opened by its own address: the aside is placed as the guide places it, and ends above Before you start`, async ({ page }) => {
+    await open(page, '/welcome', size);
+    const p = await placement(page, 'figure.kb-guide-aside', '.kb-welcome-prose');
+    if (layout === 'desktop') expectFloated(p);
+    else expectStanding(p, 259);
+    const [foot, next] = await page.evaluate(() => [document.querySelector('figure.kb-guide-aside')!.getBoundingClientRect().bottom, document.querySelector('.kb-welcome-setup')!.getBoundingClientRect().top]);
+    expect(foot).toBeLessThanOrEqual(next!);
+  });
+}
+
 test('desktop, prose of 760px (wide enough for 389px, its gap and 14.5em of words): it still floats', async ({ page }) => {
   await open(page, DESKTOP, { width: 1440, height: 1000 }, 760);
   expectFloated(await placement(page, 'figure.kb-guide-aside', '.kb-guide-prose'));

@@ -1122,6 +1122,8 @@ describe('the account', () => {
   });
   test('preferences have defaults and are set whole or in part', async () => {
     const { fake } = world();
+    /* A player no seeded character has marked welcomed or toured. */
+    fake.signInAs(fake.seed.account('fresh'));
     const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } as const;
     expect(await fake.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', ...glass });
     expect(await fake.setPreferences({ motion: 'reduce' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'reduce', ...glass } });
@@ -1149,6 +1151,8 @@ describe('the account', () => {
   });
   test('the glass\'s three preferences are set and kept as the server keeps them, and refused in its words', async () => {
     const { fake } = world();
+    /* A player no seeded character has marked welcomed or toured. */
+    fake.signInAs(fake.seed.account('fresh'));
     expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } });
     expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } });
     /* A fresh read is what the next load sees. */
@@ -1220,6 +1224,8 @@ describe('the account', () => {
   });
   test('the tips: the welcome is seen once, a tip once, 64 at most, skipping and restoring and replaying undo each other', async () => {
     const { fake } = world();
+    /* A player no seeded character has marked welcomed or toured. */
+    fake.signInAs(fake.seed.account('fresh'));
     expect(await fake.preferences()).toMatchObject({ welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
     const first = must(await fake.seeWelcome()).welcomedAt;
     expect(first).not.toBeNull();
@@ -1255,6 +1261,8 @@ describe('the account', () => {
   });
   test('replaying the tour marks the welcome seen when it never was, and keeps a first time', async () => {
     const { fake } = world();
+    /* A player no seeded character has marked welcomed or toured. */
+    fake.signInAs(fake.seed.account('fresh'));
     expect((await fake.preferences()).welcomedAt).toBeNull();
     const at = must(await fake.replayTour()).welcomedAt;
     expect(at).not.toBeNull();
@@ -10352,5 +10360,28 @@ describe('a machine move\'s slot (move_slots, 0523_move_slot_facts.sql)', () => 
     const { fake, slot, move } = await machine();
     const acts = Array.from({ length: 51 }, () => move('pullSlot', { slot }));
     expect(Object.keys(await fake.moveSlots(acts.map((act) => ({ act, slot }))))).toEqual(acts.slice(0, 50));
+  });
+});
+
+describe('a seeded character is one from before the welcome (0940)', () => {
+  test('seed.character marks its owner\'s welcome and the tour\'s tips seen, keeping what was seen', async () => {
+    const fake = buildWorld();
+    const me = fake.seed.account('me');
+    fake.signInAs(me);
+    await fake.seeTip('grid');
+    await fake.seeTip('tour-orbs');
+    fake.seed.character(me, 'Old Hand', 'face');
+    const first = await fake.preferences();
+    expect(first.welcomedAt).not.toBeNull();
+    expect(first.tipsSeen).toEqual(['grid', 'tour-orbs', 'tour-plate', 'tour-hand']);
+    fake.seed.character(me, 'Second Hand', 'heel', { retired: true });
+    expect(await fake.preferences()).toMatchObject({ welcomedAt: first.welcomedAt, tipsSeen: first.tipsSeen });
+  });
+
+  test('a character made with createCharacter marks nothing', async () => {
+    const fake = buildWorld();
+    fake.signInAs(fake.seed.account('me'));
+    expect((await fake.createCharacter('Newcomer', 'face')).ok).toBe(true);
+    expect(await fake.preferences()).toMatchObject({ welcomedAt: null, tipsSeen: [] });
   });
 });

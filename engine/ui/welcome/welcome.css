@@ -1,8 +1,8 @@
 /*
  * The welcome page on the glass (Welcome.tsx), as the Welcome board draws it (docs/research/2026-11-02-onboarding/01-welcome.html): the
  * heading at the Settings board's 112px, a column of 340px at the left that says what happens next, and at the right the persona's letter as
- * a post on a chamfered panel (the Updates page's frame; its byline is that page's), the headline in Anton, the prose, Before you start under
- * a rule, and under another two glass buttons in a row. The text stands in calms (calm.css) where it stands on the smoke, and the post
+ * a post on a chamfered panel (the Updates page's frame), the headline in Anton, the prose with the letter's aside floated at its right
+ * (render.css, as the guide places it), Before you start under a rule, and under another two glass buttons in a row. The text stands in calms (calm.css) where it stands on the smoke, and the post
  * is its own panel.
  *
  * Sizes are the glass's type roles, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx
@@ -84,13 +84,18 @@
 /* ---- the letter ---- */
 
 .kb-welcome-headline {
-  margin: var(--kb-glass-space-l) 0 0;
+  margin: 0;
   font-size: var(--kb-glass-type-headline-size);
   /* As the instance writes it (the board sets the letter's heading in the case it is written in), on one line at 1440. */
   text-transform: none;
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
+}
+
+/* Contains an aside's float, so it never hangs into Before you start. */
+.kb-welcome-prose {
+  display: flow-root;
 }
 
 .kb-welcome-prose p {
@@ -178,10 +183,6 @@
 
 :where(:root[data-kb-layout='phone']) .kb-welcome-lede {
   margin-top: 0;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-welcome-headline {
-  margin-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-welcome-setup {

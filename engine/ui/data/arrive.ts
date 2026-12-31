@@ -20,8 +20,8 @@ const pathOf = (address: string): string => address.split(/[?#]/u)[0]!;
 
 /**
  * Where an arriving session lands. From a sign-in page it is the page it came from (`next`, made safe by `safe`), else the index, and
- * never another sign-in page; from anywhere else it is that address. A player with no character who has not seen the welcome is sent
- * there in place of a board page, so no board is drawn first. `boot` is null until it is read, or where its read failed.
+ * never another sign-in page; from anywhere else it is that address. A player who has not seen the welcome, with a character or without, is
+ * sent there in place of a board page, so no board is drawn first. `boot` is null until it is read, or where its read failed.
  */
 export function destination(shown: string, boot: Boot | null, isBoard: (path: string) => boolean, safe: (next: string | null) => string): string {
   let to = shown;
@@ -30,6 +30,6 @@ export function destination(shown: string, boot: Boot | null, isBoard: (path: st
     const next = safe(query.get('next'));
     to = SIGN_IN.has(pathOf(next)) ? '/' : next;
   }
-  if (boot && boot.characters.length === 0 && boot.preferences.welcomedAt === null && isBoard(pathOf(to))) return WELCOME_PATH;
+  if (boot && boot.preferences.welcomedAt === null && isBoard(pathOf(to))) return WELCOME_PATH;
   return to;
 }

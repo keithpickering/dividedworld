@@ -1,6 +1,6 @@
 /**
  * The Polaroid's sprite is a chunk of its own (docs/plans/2026-12-20-guide-polaroid-plan.md, Review focus): about 80 KB of shapes that only the
- * Strategy Guide draws. The board's first load is what the app's entry reaches through static imports, and `instances/divided-world/ui/index.ts`
+ * Strategy Guide and the welcome page draw. The board's first load is what the app's entry reaches through static imports, and `instances/divided-world/ui/index.ts`
  * is in it, so nothing reachable from there by a static import may be a `?pixel-art` module; the picture comes through a dynamic `import()`
  * (asides.tsx), which a build makes its own chunk. This walks the static imports from the instance's UI entry.
  */
