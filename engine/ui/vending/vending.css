@@ -455,7 +455,7 @@ button.kb-vending-slot {
   transform: none;
 }
 
-.kb-vending-buy.kb-glass-button[aria-busy='true'] { cursor: progress; }
+.kb-vending-buy.kb-glass-button[data-kb-waiting] { cursor: progress; }
 
 /* The label and the spinner share the one cell the glass button gives them; the label is the board's two blocks, upright because the slab is not skewed. */
 .kb-vending-buy.kb-glass-button.kb-glass-skew > .kb-glass-upright {
