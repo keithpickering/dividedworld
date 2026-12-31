@@ -28,6 +28,11 @@ type Story = StoryObj<typeof FrontDoorStory>;
 
 /** The front door on the Main board's layout, at 1440 wide. */
 export const FrontDoor: Story = {};
+/** The same page where anyone may register: the HUD's two buttons, with no note under them. */
+export const FrontDoorOpen: Story = {
+  name: 'Front door, registration open',
+  parameters: { settings: { registrationMode: 'open' } },
+};
 /** The same page on the Phone board's layout, at 390 by 844. */
 export const FrontDoorPhone: Story = {
   name: 'Front door, phone 390 × 844',
