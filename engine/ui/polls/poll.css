@@ -144,43 +144,41 @@
 }
 
 /* A phone: each option's bar and count go on their own line under the option. */
-@media (max-width: 40em) {
-  .kb-poll-table,
-  .kb-poll-table tbody {
-    display: block;
-  }
+:where(:root[data-kb-room='narrow']) .kb-poll-table,
+:where(:root[data-kb-room='narrow']) .kb-poll-table tbody {
+  display: block;
+}
 
-  .kb-poll-table tr {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    border-bottom: 1px dotted var(--kb-muted);
-  }
+:where(:root[data-kb-room='narrow']) .kb-poll-table tr {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px dotted var(--kb-muted);
+}
 
-  .kb-poll-table tr:last-child {
-    border-bottom: 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-poll-table tr:last-child {
+  border-bottom: 0;
+}
 
-  .kb-poll-table td {
-    border-bottom: 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-poll-table td {
+  border-bottom: 0;
+}
 
-  .kb-poll-pick {
-    grid-column: 1;
-    width: auto;
-  }
+:where(:root[data-kb-room='narrow']) .kb-poll-pick {
+  grid-column: 1;
+  width: auto;
+}
 
-  .kb-poll-name {
-    grid-column: 2 / -1;
-    width: auto;
-  }
+:where(:root[data-kb-room='narrow']) .kb-poll-name {
+  grid-column: 2 / -1;
+  width: auto;
+}
 
-  .kb-poll-barcell {
-    grid-column: 1 / 3;
-  }
+:where(:root[data-kb-room='narrow']) .kb-poll-barcell {
+  grid-column: 1 / 3;
+}
 
-  .kb-poll-count {
-    grid-column: 3;
-    width: auto;
-  }
+:where(:root[data-kb-room='narrow']) .kb-poll-count {
+  grid-column: 3;
+  width: auto;
 }

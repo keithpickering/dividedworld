@@ -209,6 +209,8 @@ const post = (id: string, o: { kind?: string; layout?: string; panels?: boolean;
 const HEAD = '<div class="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>';
 /** The same sheets with fold.css ahead of thread.css: where a tie in specificity between the two would be lost by the fold's rule. */
 const foldFirst = sheet.replace(read('thread/fold.css').replace(/@import[^;]*;/gu, ''), '').replace(read('thread/thread.css').replace(/@import[^;]*;/gu, ''), `${read('thread/fold.css').replace(/@import[^;]*;/gu, '')}\n${read('thread/thread.css').replace(/@import[^;]*;/gu, '')}`);
+/** The root's room, which the sheets' narrow and wide rules hang on (engine/ui/room.ts marks it in the app): the window's own here, with no rail. */
+const room = (width: number) => `<html data-kb-room="${width <= 640 ? 'narrow' : 'wide'}">`;
 const frame = (...rows: string[]) => `<div class="kb-acts">${rows.join('')}</div>`;
 /** The thread's frame on a phone: the column head is still there, and hidden by the stylesheet. */
 const phoneFrame = (...rows: string[]) => `<div class="kb-acts">${HEAD}${rows.join('')}</div>`;
@@ -269,13 +271,13 @@ const FRAME_CASES: { name: string; width?: number; markup: string; want: Want[] 
 for (const c of FRAME_CASES) {
   test(`frame corners, ${c.name}: set rounds them`, async ({ page }) => {
     await page.setViewportSize({ width: c.width ?? 1280, height: 900 });
-    await page.setContent(`<!doctype html><style>${foldFirst}:root{--kb-radius:8px}</style><body>${c.markup}</body>`);
+    await page.setContent(`<!doctype html>${room(c.width ?? 1280)}<style>${foldFirst}:root{--kb-radius:8px}</style><body>${c.markup}</body>`);
     const got = await page.evaluate((w) => w.map(([s, k]) => getComputedStyle(document.querySelector(s!)!)[k as 'borderTopLeftRadius']), c.want.map(([s, k]) => [s, C[k]]));
     c.want.forEach(([s, k, v], i) => expect.soft(got[i], `${s} ${k}`).toBe(v));
   });
   test(`frame corners, ${c.name}: unset is square`, async ({ page }) => {
     await page.setViewportSize({ width: c.width ?? 1280, height: 900 });
-    await page.setContent(`<!doctype html><style>${foldFirst}</style><body>${c.markup}</body>`);
+    await page.setContent(`<!doctype html>${room(c.width ?? 1280)}<style>${foldFirst}</style><body>${c.markup}</body>`);
     const got = await page.evaluate((w) => w.map(([s, k]) => getComputedStyle(document.querySelector(s!)!)[k as 'borderTopLeftRadius']), c.want.map(([s, k]) => [s, C[k]]));
     c.want.forEach(([s, k], i) => expect.soft(got[i], `${s} ${k}`).toBe('0px'));
   });
@@ -304,7 +306,7 @@ for (const open of [false, true]) {
     await page.setViewportSize({ width: 390, height: 900 });
     const markup = `<div class="kb-banner" id="banner">B</div><nav class="kb-nav"${open ? ' data-kb-open=""' : ''} id="nav">N</nav>`;
     for (const radius of ['', ':root{--kb-radius:8px}']) {
-      await page.setContent(`<!doctype html><style>${sheet}${radius}</style><body>${markup}</body>`);
+      await page.setContent(`<!doctype html>${room(390)}<style>${sheet}${radius}</style><body>${markup}</body>`);
       const r = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('banner')!); return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius]; });
       const bottom = radius === '' || open ? '0px' : T;
       expect.soft(r, radius === '' ? 'unset' : 'set').toEqual([radius === '' ? '0px' : T, radius === '' ? '0px' : T, bottom, bottom]);

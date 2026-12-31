@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { roomRules, withoutRoomRules } from '../test-room-css.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//gu, '');
@@ -26,9 +27,9 @@ const block = (css: string, head: string): string => {
   }
   throw new Error(`${head} block never closes`);
 };
-/* The css with every @media and @container block cut out: what applies at every width. */
+/* The css with every @media and @container block and every rule of one room cut out: what applies at every width. */
 const outside = (css: string): string => {
-  let out = css;
+  let out = withoutRoomRules(css);
   for (;;) {
     const m = /@(?:media|container)[^{]*\{/u.exec(out);
     if (!m) return out;
@@ -42,7 +43,8 @@ const rules = (text: string, selector: string): string[] => [...text.matchAll(/(
   .map((m) => m[2]!.trim());
 
 const fold = block(board, '@container');
-const phone = block(index, '@media (max-width: 40em)');
+const phone = roomRules(index, 'narrow');
+if (!phone) throw new Error('index.css has no narrow rules');
 
 describe('the rows stand on the title\'s baseline (2.3)', () => {
   test('outside any query a board row\'s cells and a thread row\'s cells are baseline-aligned, and the folder cell is still centered', () => {

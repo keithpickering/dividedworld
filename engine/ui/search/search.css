@@ -112,36 +112,34 @@
   cursor: default;
 }
 
-@media (max-width: 40em) {
-  .kb-search-field-wide,
-  .kb-search-field:not(.kb-search-field-wide) {
-    flex: 1 1 100%;
-    max-width: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-search-field-wide,
+:where(:root[data-kb-room='narrow']) .kb-search-field:not(.kb-search-field-wide) {
+  flex: 1 1 100%;
+  max-width: none;
+}
 
-  .kb-search-results thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+:where(:root[data-kb-room='narrow']) .kb-search-results thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 
-  .kb-search-results,
-  .kb-search-results tbody,
-  .kb-search-results tr,
-  .kb-search-results td {
-    display: block;
-  }
+:where(:root[data-kb-room='narrow']) .kb-search-results,
+:where(:root[data-kb-room='narrow']) .kb-search-results tbody,
+:where(:root[data-kb-room='narrow']) .kb-search-results tr,
+:where(:root[data-kb-room='narrow']) .kb-search-results td {
+  display: block;
+}
 
-  .kb-search-results td {
-    width: auto !important;
-    border-top-width: 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-search-results td {
+  width: auto !important;
+  border-top-width: 0;
+}
 
-  .kb-search-results tr {
-    border-top: 1px solid var(--kb-rule);
-  }
+:where(:root[data-kb-room='narrow']) .kb-search-results tr {
+  border-top: 1px solid var(--kb-rule);
 }
 
 /* The page, a result row and its title link: the layout lives on the form and the table; these name the parts. */

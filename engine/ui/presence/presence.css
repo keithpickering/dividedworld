@@ -34,19 +34,17 @@
   display: none;
 }
 
-@media (max-width: 40em) {
-  /* A phone's box is one column of names, as the board's phone drawing has it. */
-  .kb-table td.kb-presence-icon {
-    display: none;
-  }
+/* A phone's box is one column of names, as the board's phone drawing has it. */
+:where(:root[data-kb-room='narrow']) .kb-table td.kb-presence-icon {
+  display: none;
+}
 
-  .kb-presence-wide {
-    display: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-presence-wide {
+  display: none;
+}
 
-  .kb-presence-narrow {
-    display: inline;
-  }
+:where(:root[data-kb-room='narrow']) .kb-presence-narrow {
+  display: inline;
 }
 
 /*

@@ -11,6 +11,7 @@ import { reveals } from './reveals.ts';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { START } from '../data/fake.ts';
+import { roomRules, roomSpan, withoutRoomRules } from '../test-room-css.ts';
 
 const character = (over: Partial<Character> = {}): Character => ({
   id: 'c1', name: 'Pipewrench', title: 'Professional Wrench', signature: '', avatarSquare: 'sq.webp', avatarPortrait: 'tall.webp',
@@ -490,7 +491,7 @@ describe('the side by side avatar slot, in the stylesheet', () => {
 
   test('the wide block sets its own portrait slot to the portrait\'s shape, which the phone block restates for itself', () => {
     const bare = css.replace(/\/\*[\s\S]*?\*\//gu, '');
-    const wide = bare.slice(bare.indexOf('@media not all and (max-width: 40em)'), bare.indexOf('@media (max-width: 40em)'));
+    const wide = roomRules(bare, 'wide');
     const slot = [...wide.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter((m) => m[1]!.trim() === '.kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"]').map((m) => m[2]!).join('');
     expect(slot).toMatch(/aspect-ratio:\s*auto\s*;/u);
   });
@@ -597,13 +598,13 @@ describe('the post cells over the postbit\'s gear, in the stylesheet', () => {
 });
 
 describe('the postbit\'s phone block', () => {
-  /* The slicing tests above take everything from the phone's media block to the end of the file: that is the phone's only if the block stays after the wide rules. */
+  /* A test above takes everything before the first narrow rule as the wide rows': that holds only while the narrow rules stay after the wide ones. */
   test('the phone block comes after the wide block', () => {
     const css = readFileSync('engine/ui/postbit/postbit.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
-    const wide = css.indexOf('@media not all and (max-width: 40em)');
-    const phone = css.indexOf('@media (max-width: 40em)');
-    expect(wide).toBeGreaterThan(-1);
-    expect(phone).toBeGreaterThan(wide);
+    const wide = roomSpan(css, 'wide');
+    const phone = roomSpan(css, 'narrow');
+    expect(wide.first).toBeGreaterThan(-1);
+    expect(phone.first).toBeGreaterThan(wide.last);
   });
 });
 
@@ -686,19 +687,19 @@ describe('the postbit\'s text over the outfit, in the stylesheet', () => {
   });
 
   test('the text-over-gear rule holds at every width: it sits outside any media block, and its marks exception with it', () => {
-    const bare = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/gu, '');
+    const bare = withoutRoomRules(css).replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/gu, '');
     expect(bare).toMatch(/\.kb-postbit-text > \*\s*\{[^}]*z-index:\s*2/u);
     const marks = /\.kb-postbit-text > \.kb-postbit-marks\s*\{([^}]*)\}/u.exec(bare)?.[1] ?? '';
     expect(marks).toMatch(/position:\s*absolute/u);
     expect(marks).toMatch(/z-index:\s*auto/u);
     expect(marks).toMatch(/background:\s*none/u);
-    expect(css).not.toMatch(/@media not all and \(max-width: 40em\)\s*\{[^@]*\.kb-postbit-text > \*/u);
+    expect(roomRules(css, 'wide')).not.toMatch(/\.kb-postbit-text > \*/u);
   });
 
   test('the tall slot lets gear reach past its edge and does not crop the portrait', () => {
     const slot = decls('.kb-postbit-avatar[data-kb-slot="portrait"]');
     expect(slot).toMatch(/overflow:\s*visible/u);
-    const wide = css.slice(0, css.indexOf('@media (max-width: 40em)'));
+    const wide = css.slice(0, roomSpan(css, 'narrow').first);
     const wideImg = [...wide.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter((m) => m[1]!.trim().endsWith('.kb-postbit-avatar[data-kb-slot="portrait"] > picture > img')).map((m) => m[2]!).join('');
     expect(wideImg).not.toMatch(/object-fit:\s*cover/u);
   });
@@ -910,7 +911,7 @@ describe('trophies on the postbit', () => {
 
 describe('the side by side postbit, in the stylesheet: rank under the avatar, the group under the rank, a small rank, a bare image frame', () => {
   const css = readFileSync('engine/ui/postbit/postbit.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
-  const wide = css.slice(css.indexOf('@media not all and (max-width: 40em)'), css.indexOf('@media (max-width: 40em)'));
+  const wide = roomRules(css, 'wide');
   /* The `order` of the first rule in `block` whose selector ends with `selector`, or NaN. */
   const orderIn = (block: string, selector: string) => {
     const hit = [...block.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find((m) => m[1]!.split(',').some((x) => x.trim().endsWith(selector)));
@@ -957,18 +958,8 @@ describe('the side by side postbit, in the stylesheet: rank under the avatar, th
 
 describe('the postbit\'s phone block draws the tall slot, in the order name, rank, title, group', () => {
   const css = readFileSync('engine/ui/postbit/postbit.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
-  /* The phone block's body, by brace matching: the block after the wide one, to its own closing brace. */
-  const phone = (() => {
-    const at = css.indexOf('@media (max-width: 40em)');
-    const open = css.indexOf('{', at);
-    let depth = 0;
-    for (let i = open; i < css.length; i += 1) {
-      if (css[i] === '{') depth += 1;
-      if (css[i] === '}' && (depth -= 1) === 0) return css.slice(open + 1, i);
-    }
-    return '';
-  })();
-  const wide = css.slice(css.indexOf('@media not all and (max-width: 40em)'), css.indexOf('@media (max-width: 40em)'));
+  const phone = roomRules(css, 'narrow');
+  const wide = roomRules(css, 'wide');
   const rules = (block: string, selector: string) => [...block.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter((m) => m[1]!.split(',').some((x) => x.trim() === selector)).map((m) => m[2]!).join('');
   const SIDE = '.kb-postbit[data-kb-postbit="side"]';
   const PORTRAIT = `${SIDE} .kb-postbit-avatar[data-kb-slot="portrait"]`;
