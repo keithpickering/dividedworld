@@ -911,6 +911,12 @@
   background: none;
 }
 
+/* At large text the board's button fills the link, and a light theme's face would swallow the wait's white line: it lies on the glass's own ground, edged by it. */
+.kb-glass-menu-back > .kb-wait-line {
+  background: color-mix(in srgb, currentColor var(--kb-glass-strength-mid), var(--kb-glass-ground));
+  box-shadow: 0 -2px 0 var(--kb-glass-ground);
+}
+
 .kb-glass .kb-glass-menu-back[data-kb-face='board']:focus-visible {
   outline: none;
 }

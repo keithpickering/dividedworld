@@ -132,6 +132,12 @@ describe('the sheets', () => {
     }
   });
 
+  test('Back\'s line lies on the glass\'s ground, so a light theme\'s button under it at large text does not swallow it', () => {
+    const line = declsOf(sheet('glass/shell.css'), '.kb-glass-menu-back > .kb-wait-line');
+    expect(line['background']).toBe('color-mix(in srgb, currentColor var(--kb-glass-strength-mid), var(--kb-glass-ground))');
+    expect(line['box-shadow']).toBe('0 -2px 0 var(--kb-glass-ground)');
+  });
+
   test('the archive\'s dates are dressed without dressing the line, which is a span in the same link', () => {
     const updates = sheet('updates/updates.css');
     expect(declsOf(updates, '.kb-updates-archive a span:not(.kb-wait-line)')['color']).toBe('var(--kb-glass-text-2)');
