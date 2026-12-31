@@ -6,6 +6,7 @@
  * the router, the context and the player, as the app does.
  */
 import type { Instance } from '../rules/types.ts';
+import type { ScreenSettings } from './data/api.ts';
 import type { Fake } from './data/fake.ts';
 
 export type World = (fake: Fake, instance: Instance) => void;
@@ -14,6 +15,8 @@ export type World = (fake: Fake, instance: Instance) => void;
 export interface WorldParameters {
   readonly world?: World;
   readonly path?: string;
+  /** Settings the story needs other than the composition root's own; a moment brings its own and reads none of these. */
+  readonly settings?: Partial<ScreenSettings>;
   /**
    * A board story's moment (`Boards/03 React`): the name of a moment of the composition root's
    * boards fixture, which the preview seeds in place of `world`, with the fake's clock at that

@@ -166,3 +166,24 @@ for (const [layout, viewport] of [['Main', { width: 1440, height: 900 }], ['Phon
     });
   }
 }
+
+/* The box the plate slides in is still and clips it, so the plate itself is read: slid in it lies over the box, and with motion off nothing slides. */
+test('the corner plate slides over its box, and with motion off it is there at once', async ({ page }) => {
+  await openRoster(page, 'latency=2000');
+  const press = async () => {
+    await logTab(page).evaluate((e) => (e as HTMLElement).click());
+    await expect(corner(page)).toBeVisible();
+  };
+  const plate = corner(page).locator('.kb-glass-menu-plate');
+  const read = () => plate.evaluate((e) => ({
+    off: Math.round(e.getBoundingClientRect().left - e.parentElement!.getBoundingClientRect().left),
+    takes: getComputedStyle(e).transitionDuration,
+  }));
+  await press();
+  await expect.poll(read).toEqual({ off: 0, takes: '0.22s' });
+  await page.evaluate(async () => { await (globalThis as unknown as E2eWindow).__kbFake.setPreferences({ motion: 'reduce' }); });
+  await openRoster(page, 'latency=2000');
+  await expect(page.locator('html')).toHaveAttribute('data-kb-motion', 'reduce');
+  await press();
+  expect(await read()).toEqual({ off: 0, takes: '0s' });
+});

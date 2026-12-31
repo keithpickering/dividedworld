@@ -1,6 +1,7 @@
 /** Whodunnit's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { whodunnit } from '../../../cards/whodunnit.ts';
 import whodunnitCanvas from './art.webp?url';
 import whodunnitCanvas324 from './art-324.webp?url';
@@ -13,7 +14,7 @@ import { spanWords } from '../words.ts';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const WhodunnitEffect = lazy(() => import('../../whodunnit/Effect.tsx').then((m) => ({ default: m.WhodunnitEffect })));
+const WhodunnitEffect = lazy(() => loadTwice(() => import('../../whodunnit/Effect.tsx').then((m) => ({ default: m.WhodunnitEffect }))));
 
 /*
  * The veils and the local reaction (docs/plans/2026-11-11-card-notes-part-3-plan.md, Task 11): Pepperoni's color and ink, as Class Clown's face

@@ -31,7 +31,7 @@ import { ContactScreen } from './contact/Contact.tsx';
 import { ConductScreen } from './conduct/Conduct.tsx';
 import { LicenseScreen } from './license/License.tsx';
 import { SettingsScreen } from './account/Settings.tsx';
-import { SignInScreen } from './account/SignIn.tsx';
+import { AccountDoor } from './account/Application.tsx';
 import { Vending } from './vending/Vending.tsx';
 import { TradingScreen } from './trading/TradingPost.tsx';
 import { PoundScreen } from './pound/PoundPage.tsx';
@@ -109,7 +109,7 @@ function useGlassEnv(): GlassEnv {
 const direct = <P,>(Component: GlassScreen<P>['Component']): GlassScreen<P> => ({ Component, preload: () => Promise.resolve() });
 
 const SCREENS: GlassScreens = {
-  signIn: direct(SignInScreen), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
+  signIn: direct(AccountDoor), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
   settings: direct(SettingsScreen), season: direct(SeasonScreen), vending: direct(Vending), trading: direct(TradingScreen), pound: direct(PoundScreen), alerts: direct(AlertsScreen), updates: direct(UpdatesScreen),
   guide: direct(Guide), cards: direct(CardBrowser), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), links: direct(LinksScreen), trades: direct(TradesScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
   settlement: direct(SettlementScreen),

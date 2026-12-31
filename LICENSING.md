@@ -37,7 +37,7 @@ some fan art. Where a file's terms differ from its layer's, they are declared be
 Five folders of code carry their own license file instead: `engine/system/tokenizers/gpt2/` (modified MIT, its
 `LICENSE`), `engine/ui/button/phosphor/` (MIT, its `LICENSE`), `instances/divided-world/ui/prose-icons/` (MIT, its
 `LICENSE`), `instances/divided-world/ui/chromium-compressor/` (BSD 3-clause, its `LICENSE`; a port of Chromium's
-audio compressor, used only to render the glass sound files offline) and `.claude/skills/impeccable/` (Apache 2.0, its `LICENSE`). The button icons in `engine/ui/button/phosphor/` ship to every reader's browser, so the engine credits them
+audio compressor, used only to render the glass sound files offline) and `.claude/skills/impeccable/` (Apache 2.0, its `LICENSE`). The button and alert icons in `engine/ui/button/phosphor/` ship to every reader's browser, so the engine credits them
 itself on `/license`, in every instance; Divided World's prose icons in `instances/divided-world/ui/prose-icons/` are
 its own choice, so its credits list them there. `tools/check-licenses.mjs` refuses a media file that none
 of them declares. Each instance's License & credits page, at `/license`, lists them for players.

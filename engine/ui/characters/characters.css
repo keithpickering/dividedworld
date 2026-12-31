@@ -753,6 +753,11 @@
   margin-right: var(--kb-glass-space-l);
 }
 
+/* A tag beside a radio (Placed; Now has none) wraps under the name rather than run into it. */
+label.kb-class-card .kb-class-title:has(> .kb-class-now) {
+  padding-right: var(--kb-glass-space-l);
+}
+
 /* Past 100% text a class's name grows toward the card's radio, top right: it keeps clear of it, and breaks rather than run past the card. */
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-title {
   padding-right: var(--kb-glass-space-l);
@@ -1387,6 +1392,11 @@
   margin-top: var(--kb-glass-space-xl);
 }
 
+/* The name that was taken (takenName.ts): the form's own gap spaces it. */
+.kb-glass .kb-notice.kb-new-taken {
+  margin: 0;
+}
+
 .kb-new-name {
   max-width: 680px;
 }
@@ -1588,9 +1598,14 @@
   gap: var(--kb-glass-space-m);
 }
 
-/* The five cards share a row and wrap; each is a .kb-choice-option (its panel, lit edge and radio), centered on its radio. */
+/* The five cards share a row and wrap, as the row under "Which comes first?" does; each is a .kb-choice-option (its panel, lit edge and input), centered on its input. */
 .kb-pronoun-cards {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+}
+
+/* On a phone they stand two across. */
+:where(:root[data-kb-layout='phone']) .kb-pronoun-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5em), 1fr));
 }
 
 .kb-pronoun-card {
@@ -1609,8 +1624,13 @@
   align-items: start;
 }
 
-.kb-pronoun-verbs {
+.kb-pronoun-verbs,
+.kb-pronoun-fill {
   grid-column: 1 / -1;
+}
+
+.kb-pronoun-says {
+  margin: 0;
 }
 
 /* The picker's live sentence, set a little apart from the choices it reads. */

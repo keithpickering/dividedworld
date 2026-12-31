@@ -523,6 +523,8 @@ canvas[data-kb-landing='page'] {
 .kb-overlay {
   position: fixed;
   inset: 0;
+  /* Past a HUD that stands at the side (engine/ui/glass/side.ts). */
+  left: var(--kb-hud-side, 0px);
   background: var(--kb-overlay);
   display: flex;
   align-items: center;
@@ -550,9 +552,9 @@ canvas[data-kb-landing='page'] {
 /* A bottom sheet on a phone: above the HUD, the width of the screen. */
 .kb-sheet {
   position: fixed;
-  left: 0;
+  left: var(--kb-hud-side, 0px);
   right: 0;
-  bottom: var(--kb-hud-measured, var(--kb-hud-height, 3.2em));
+  bottom: calc(var(--kb-hud-measured, var(--kb-hud-height, 3.2em)) + var(--kb-room-foot, 0px));
   background: var(--kb-bg);
   border-top: 2px solid var(--kb-rule);
   padding: 0.8em 4%;

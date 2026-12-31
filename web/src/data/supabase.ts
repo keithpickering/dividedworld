@@ -60,7 +60,7 @@ import type {
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, RewindMoment, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn,
-  Boot, BoardPage, BoardRef, BoardStub, Settled, Unanswered, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
+  Boot, BoardPage, BoardRef, BoardStub, Settled, Unanswered, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyApplication, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
   BarState, LetterRow, Placement, PoundMask, PoundPage, PoundRow,
   AppealResult, AppealVerdict, InterceptResult, MyBan, LogAppeal, LogBan, LogDuel, LogCosmetic, LogBallot, LogPollClose, LogThreadMoved, LogGive, LogPlace, LogSeen, Seen, LogFall, LogGroupMove, GroupMoveEndWhy, LogInfraction, LogReport, ReportResult, ReportVerdict, Visit, VisitBand, VisitChallenge, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
 } from '../../../engine/ui/data/api.ts';
@@ -1735,9 +1735,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (a.ok) { await reloading; await reloadSession(); }
       return a.ok ? { ok: true, value: {} } : a;
     },
-    async requestCode(email, invite, next, conduct, door) {
-      const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor, website: door.website } : {}) }, NOT_DONE);
-      return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? ''), ...(str(a.value['invite']) ? { invite: a.value['invite'] } : {}) } } : a;
+    async requestCode(email, invite, next, conduct, door, application) {
+      const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor, website: door.website } : {}), ...(application ? { application: { ...application, pronouns: normalizePronouns(application.pronouns) } } : {}) }, NOT_DONE);
+      return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? '') } } : a;
     },
     verifyCode: async (email, code) => signedIn(await edge('account', { action: 'verifyCode', email, code }, NOT_DONE)),
     verifyLink: async (tokenHash) => signedIn(await edge('account', { action: 'verifyLink', tokenHash }, NOT_DONE)),
@@ -2652,6 +2652,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         reveals, turns, placements: rowsOf(d['placements']).map(toPlacement), seasons, acts: rowsOf(d['acts']).map(toAct), windowFrom: from, targets: rowsOf(d['targets']).map(toAct), unread: toUnread(d['unread']),
       };
     },
+    async myApplication(): Promise<MyApplication | null> {
+      const d = (await read(() => client.rpc('my_application'))).data;
+      if (d === null) return null;
+      if (!isObject(d)) throw new ReadFailure('server');
+      return { name: String(d['name']), class: String(d['class']), pronouns: pronounsOrDefault(d['pronouns']) };
+    },
     async myCharactersPage(): Promise<MyCharactersPage> {
       const d = (await read(() => client.rpc('my_characters_page'))).data as Row | null;
       if (!isObject(d)) throw new ReadFailure('server');
@@ -3007,11 +3013,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     announceTurn: (character, thread, showFrom, showTo) => press('announceTurn', { character, thread, showFrom, showTo }),
     withdrawTurn: (character) => press('withdrawTurn', { character }),
     unmask: (character, thread, message) => press('unmask', { character, thread, message }),
-    createCharacter: (name, cls, pronouns) => press('createCharacter', { name, class: cls, ...(pronouns === undefined ? {} : { pronouns }) }),
+    createCharacter: (name, cls, pronouns) => press('createCharacter', { name, class: cls, ...(pronouns === undefined ? {} : { pronouns: normalizePronouns(pronouns) }) }),
     async setProfile(character, title, signature, pipStyle, pronouns) {
-      /* A null set keeps the stored one (set_profile, 0124). A set goes out normalized: the picker and the fake judge it trimmed and lowercased, as the act
-         function sends createCharacter's, and set_profile lowers a set but refuses a space, in words that name no form. */
-      const a = await rpcWrite(() => client.rpc('set_profile', { through: character, title, signature, pip_style: pipStyle, pronouns: pronouns === undefined ? null : normalizePronouns(pronouns) }));
+      /* A null set keeps the stored one (set_profile, 0124). A set goes out normalized: the picker and the fake judge it trimmed and lowercased, as createCharacter's
+         goes, and set_profile lowers a set but refuses a space, in words that name no form. It always says `also`, `[]` for one set: a set without the key is what an
+         old tab sends, and set_profile keeps the stored others for it (0960). */
+      const a = await rpcWrite(() => client.rpc('set_profile', { through: character, title, signature, pip_style: pipStyle, pronouns: pronouns === undefined ? null : { also: [], ...normalizePronouns(pronouns) } }));
       return a.ok ? { ok: true, value: await profileCharacter(a.value) } : a;
     },
     async setAvatar(upload: AvatarUpload) {

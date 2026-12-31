@@ -1,6 +1,7 @@
 /** Laugh Track's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { CUES } from '../../../cards/laugh-track.ts';
 import { ConfigForm as LaughTrackConfigForm } from '../../laugh-track/ConfigForm.tsx';
 import type { Settings } from '../../../../../engine/rules/types.ts';
@@ -16,7 +17,7 @@ import { countWords } from '../../../../../engine/ui/number-words.ts';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const LaughTrackEffect = lazy(() => import('../../laugh-track/Effect.tsx').then((m) => ({ default: m.LaughTrackEffect })));
+const LaughTrackEffect = lazy(() => loadTwice(() => import('../../laugh-track/Effect.tsx').then((m) => ({ default: m.LaughTrackEffect }))));
 
 /*
  * Laugh Track (docs/plans/2026-11-11-laugh-track-design.md): Pepperoni's color. Its effect is the audience, heard and captioned as a

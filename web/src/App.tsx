@@ -5,7 +5,7 @@
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { failureKind, ReadFailure } from '../../engine/ui/data/api.ts';
-import { destination } from '../../engine/ui/data/arrive.ts';
+import { barHolds, destination } from '../../engine/ui/data/arrive.ts';
 import { safeNext } from '../../engine/ui/account/next.ts';
 import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
@@ -58,7 +58,7 @@ import { GLASS, isGlass } from './glass-paths.ts';
  * only the net under that: an empty block marked aria-busy, inside the glass page's own `main`.
  */
 const screens: GlassScreens = {
-  signIn: lazyScreen(() => import('../../engine/ui/account/SignIn.tsx').then((m) => ({ default: m.SignInScreen }))),
+  signIn: lazyScreen(() => import('../../engine/ui/account/Application.tsx').then((m) => ({ default: m.AccountDoor }))),
   characters: lazyScreen(() => import('../../engine/ui/characters/Characters.tsx').then((m) => ({ default: m.Characters }))),
   newCharacter: lazyScreen(() => import('../../engine/ui/characters/NewCharacter.tsx').then((m) => ({ default: m.NewCharacter }))),
   profileEdit: lazyScreen(() => import('../../engine/ui/profile-edit/ProfileEdit.tsx').then((m) => ({ default: m.ProfileEdit }))),
@@ -74,7 +74,7 @@ const screens: GlassScreens = {
   contact: lazyScreen(() => import('../../engine/ui/contact/Contact.tsx').then((m) => ({ default: m.ContactScreen }))),
   conduct: lazyScreen(() => import('../../engine/ui/conduct/Conduct.tsx').then((m) => ({ default: m.ConductScreen }))),
   license: lazyScreen(() => import('../../engine/ui/license/License.tsx').then((m) => ({ default: m.LicenseScreen }))),
-  welcome: lazyScreen(() => import('../../engine/ui/welcome/Welcome.tsx').then((m) => ({ default: m.WelcomeScreen }))),
+  welcome: withPreload(lazyScreen(() => import('../../engine/ui/welcome/Welcome.tsx').then((m) => ({ default: m.WelcomeScreen }))), instanceUi.guide.preload),
   queue: lazyScreen(() => import('../../engine/ui/admin/Queue.tsx').then((m) => ({ default: m.QueueScreen }))),
   reports: lazyScreen(() => import('../../engine/ui/admin/Reports.tsx').then((m) => ({ default: m.ReportsScreen }))),
   machine: lazyScreen(() => import('../../engine/ui/admin/Machine.tsx').then((m) => ({ default: m.MachineScreen }))),
@@ -228,8 +228,9 @@ function WhilePresent({ children }: { readonly children: ReactNode }) {
  */
 function Shell({ routes }: { readonly routes: readonly Route[] }) {
   const { path } = useLocation();
-  const { session, sessionKnown } = usePlayer();
-  const surface = isGlass(path) ? GLASS[path] : undefined;
+  const { session, sessionKnown, barred } = usePlayer();
+  /* The locked screen, which takes every page's place (AccountGate), is lettered for the glass: at a board's address too it stands on the glass, as at /sign-in, since its words cannot be read on a light board. */
+  const surface = isGlass(path) ? GLASS[path] : barred ? GLASS['/sign-in'] : undefined;
   /*
    * The routed screen is the signed-in account's: when the session changes under it (another tab
    * signed someone else in, on a device two players share), it starts afresh in the same render, so
@@ -253,7 +254,7 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
       <WhilePresent>
         {/* The first load of a board page after a settlement the device has not seen opens its summary (engine/ui/log/Settlement.tsx). */}
         <SettlementOnLoad active={!surface} />
-        {/* A new account, with no character and the welcome unseen, is sent to it from its first board page (engine/ui/welcome/Welcome.tsx). */}
+        {/* An account with the welcome unseen is sent to it from its first board page (engine/ui/welcome/Welcome.tsx). */}
         <SendToWelcome active={!surface} />
       </WhilePresent>
     </AccountGate>
@@ -393,13 +394,24 @@ const sessionOnce = (api: KayfaApi, known: Known): Promise<Session> => (known.se
 /**
  * The first page draws once (the forum-load plan, Tasks 12 and 13, and the design, section 3): boot and the estimate start together once
  * the session is known, beside the first route's load (which waits on the same session), the page drawn when boot and the load have landed
- * (in `Gate`), the estimate waited for 600 ms more and then left to land on its own. Signed out, `settings()` alone, as before.
+ * (in `Gate`), the estimate waited for 600 ms more and then left to land on its own. Signed out, `settings()` alone, as before; and for an
+ * account a bar holds, since the server refuses it boot and all it is shown is the gate's locked screen, or Contact. A boot that fails has the
+ * session read once more: a bar the first reading missed (it landed after, or that read failed) is why, and any other failure is boot's own.
  */
 async function firstLoad(api: KayfaApi, known: Known): Promise<FirstLoad> {
   const session = await sessionOnce(api, known);
   if (!session.signedIn) return { session, boot: null, settings: await api.settings(), estimate: null };
+  if (barHolds(session.bar, api.now())) return { session, boot: null, settings: await api.settings(), estimate: null };
   const read = readFor(api, known, session.account);
-  const boot = await read.boot;
+  let boot: Boot;
+  try {
+    boot = await read.boot;
+  } catch (error) {
+    const now = await api.session().catch(() => null);
+    if (!now || !barHolds(now.bar, api.now())) throw error;
+    known.session = Promise.resolve(now);
+    return { session: now, boot: null, settings: await api.settings(), estimate: null };
+  }
   const asked = read.estimate;
   const estimate = await within(asked, ESTIMATE_WAIT_MS);
   return estimate === 'late' ? { session, boot, settings: boot.settings, estimate: null, estimateLater: asked } : { session, boot, settings: boot.settings, estimate };
@@ -546,22 +558,23 @@ function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: 
  * the boot held is dropped, so a sign-in as the same account reads it afresh.
  */
 function Booted({ api, known, boot, setBoot, children }: { readonly api: KayfaApi; readonly known: Known; readonly boot: Boot | null; readonly setBoot: (boot: Boot | null) => void; readonly children: ReactNode }) {
-  const { session } = usePlayer();
+  const { session, barred } = usePlayer();
   /* The loaders ask the session as it is now: set before the router is told of an account that changed, which reads the page again. */
   useLayoutEffect(() => { known.live = session; }, [known, session]);
   /* A session the read failed on is not known to be signed out (a signed-in player reloading offline), so the router is told nothing yet. */
   useRouterAccount(session === known.unread ? undefined : session.account);
   useEffect(() => {
     if (!session.signedIn) { known.boot = null; if (boot !== null) setBoot(null); return; }
-    if (boot !== null && boot.account === session.account) return;
+    if (barred || (boot !== null && boot.account === session.account)) return;
     let live = true;
     /* A boot for another account than the session's (a whoami that failed beside it) is left: held, it would never match, and be asked for again after every answer. The session's next account asks. */
-    void bootFor(api, known, session.account).then((b) => {
-      if (b.account !== session.account) { if (known.boot?.account === session.account) known.boot = null; return; }
+    const read = bootFor(api, known, session.account);
+    void read.then((b) => {
+      if (b.account !== session.account) { if (known.boot?.read === read) known.boot = null; return; }
       if (live) setBoot(b);
     }, () => { /* each piece reads for itself until boot can be read */ });
     return () => { live = false; };
-  }, [api, known, session.signedIn, session.account, boot, setBoot]);
+  }, [api, known, session.signedIn, session.account, barred, boot, setBoot]);
   /* Boot is drawn only for the account it was read for: after a switch it is null until it is read again. */
   const mine = boot !== null && session.signedIn && boot.account === session.account ? boot : null;
   return (

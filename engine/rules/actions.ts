@@ -53,14 +53,16 @@ export { NAME_MAX_LENGTH };
 /**
  * What a name may not hold, so that no character's name can be made to look like another's:
  * control, invisible, filler and direction characters, and any space but U+0020. The same set as
- * supabase/migrations/0024_debuts.sql's create_character (0009's, remade), which holds it again.
+ * supabase/migrations/0024_debuts.sql's create_character (0009's, remade), which holds it again, and U+0000 and a lone
+ * surrogate besides, which Postgres cannot hold at all.
  */
-const NAME_HIDDEN = /[\u0001-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\uffff\u2800\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]|  /u;
+const NAME_HIDDEN = /[\u0000-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\uffff\u2800\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}\ud800-\udfff]|  /u;
 
 /** The most characters a letter to the Pound holds, its ends trimmed (write_letter holds it too). */
 export const LETTER_MAX = 1000;
 
-class Refused extends Error {
+/** What a parse refuses: the request's field, and why, in words for the player. */
+export class Refused extends Error {
   readonly field: string;
   constructor(field: string, why: string) { super(why); this.field = field; }
 }
@@ -269,17 +271,37 @@ const setArgs = (r: Fields, instance: Instance): Fields => {
 
 type Decided = Omit<Extract<Decision, { ok: true }>, 'ok'>;
 
-/** A character's pronouns, if the request names any: lowered as every writer stores them, or refused in pronounProblems' words; none is null, which create_character reads as the instance's default. */
-const pronouns = (r: Fields): PronounSet | null => {
-  const v = r.pronouns;
-  if (v === undefined || v === null) return null;
-  const lowered = typeof v === 'object' && !Array.isArray(v)
-    ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? x.trim().toLowerCase() : x]))
-    : v;
+/*
+ * A new character's name, class and pronouns, as createCharacter takes them and as the door takes an application for one
+ * (supabase/functions/account/core.ts): each throws Refused.
+ */
+/** A name with its ends trimmed of spaces. */
+export const characterName = (v: unknown): string => {
+  const name = text({ name: typeof v === 'string' ? v.replace(/^ +| +$/g, '') : v }, 'name', NAME_MAX_LENGTH);
+  if (NAME_HIDDEN.test(name)) throw new Refused('name', 'can hold letters, marks, digits, symbols and single spaces, nothing hidden');
+  return name;
+};
+
+export const characterClass = (v: unknown, classes: readonly string[]): string => {
+  if (typeof v !== 'string' || !classes.includes(v)) throw new Refused('class', `there is no class ${JSON.stringify(v)}`);
+  return v;
+};
+
+/** A pronoun set, lowered as every writer stores them, or refused in pronounProblems' words. */
+export const characterPronouns = (v: unknown): PronounSet => {
+  // Lowered here and not by normalizePronouns, which would leave a repeat out before it could be refused.
+  const lower = (set: unknown, also: (x: unknown) => unknown): unknown => (typeof set === 'object' && set !== null && !Array.isArray(set)
+    ? Object.fromEntries(Object.entries(set).map(([k, x]) => [k, typeof x === 'string' ? x.trim().toLowerCase() : k === 'also' ? also(x) : x]))
+    : set);
+  // One level down and no further: another set has no others of its own.
+  const lowered = lower(v, (others) => (Array.isArray(others) ? others.map((o) => lower(o, (x) => x)) : others));
   const problems = pronounProblems(lowered);
   if (problems.length) throw new Refused('pronouns', problems.join('; '));
   return normalizePronouns(lowered as unknown as PronounSet);
 };
+
+/** A character's pronouns, if the request names any; none is null, which create_character reads as the instance's default. */
+const pronouns = (r: Fields): PronounSet | null => (r.pronouns === undefined || r.pronouns === null ? null : characterPronouns(r.pronouns));
 
 /** A flag a request may leave out, which is then false. */
 const flag = (r: Fields, field: string): boolean => {
@@ -437,10 +459,8 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
   draw: (r) => ({ rpc: 'draw_on_surface', args: { through: id(r, 'character'), play: id(r, 'play'), input: drawing(r) }, asService: true, needsSurface: true }),
   wash: (r) => ({ rpc: 'wash_surface', args: { through: id(r, 'character'), play: id(r, 'play'), input: drawing(r) }, asService: true, needsSurface: true }),
   createCharacter: (r, instance) => {
-    const kind = r.class;
-    if (typeof kind !== 'string' || !instance.classes.some((c) => c.key === kind)) throw new Refused('class', `there is no class ${JSON.stringify(kind)}`);
-    const name = text({ name: typeof r.name === 'string' ? r.name.replace(/^ +| +$/g, '') : r.name }, 'name', NAME_MAX_LENGTH);
-    if (NAME_HIDDEN.test(name)) throw new Refused('name', 'can hold letters, marks, digits, symbols and single spaces, nothing hidden');
+    const kind = characterClass(r.class, instance.classes.map((c) => c.key));
+    const name = characterName(r.name);
     return { rpc: 'create_character', args: { name, class: kind, pronouns: pronouns(r) } };
   },
   createInvite: () => ({ rpc: 'create_invite', args: {} }),

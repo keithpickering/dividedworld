@@ -9,6 +9,8 @@
  * (measured from its box at every width) cut the glass there, and the controls stand in the row under it. The orbs' link draws no past-the-cap line of its own on the phone: it
  * keeps the way out in its name (visually hidden), and the line is drawn in a row of its own after the controls, hidden from the accessibility tree.
  * The hand's sheet is a region of its own, beside the HUD and drawn above it (the Phone board).
+ * Where the window is wide and short (engine/ui/glass/side.ts) the Phone board's HUD is a rail at the window's left: the same
+ * elements, restyled (frame.css, the side HUD), and measured down its right edge.
  * Menu shows its key cap, ESC, for the eye and hides it from the accessibility tree, so the button's
  * name is its word alone, Menu, taken from its content and not set over it; the key is
  * aria-keyshortcuts'.
@@ -103,6 +105,7 @@ import { motionReduced, useTextSize } from '../appearance.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
 import { useWordNotices } from '../data/once-page.tsx';
+import { GlassWaits } from '../wait.ts';
 import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
 import { Seam } from '../glass/Seam.tsx';
@@ -116,6 +119,7 @@ import { handTicks } from './hand-ticks.ts';
 import { pageEscape } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { useBoard } from '../glass/useBoard.ts';
+import { useSideHud } from '../glass/side.ts';
 import { useTour } from '../tips/tour.ts';
 import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
@@ -126,6 +130,7 @@ import { useOpenThread } from '../thread/open.tsx';
 import { useOpenMenu } from './open-menu.ts';
 import { AccountMenu } from './AccountMenu.tsx';
 import { LateNote } from '../jobs/LateNote.tsx';
+import '../glass/wait.css';
 
 /** The tab's slopes: 28px across, 24px tall, its top 20px wider than the aura each side, as the Main board draws them. */
 const SLOPE = 28;
@@ -146,12 +151,24 @@ const unposeSheet = (el: HTMLElement) => { for (const p of SHEET_INLINE) el.styl
  */
 const FLAT_SEAM = 1;
 
+/** The rail's tab (frame.css, the side HUD): how far past the orbs' box it runs, above and below, and how far it bulges. */
+const RAIL_TAB_OUT = 14;
+const RAIL_TAB_DEPTH = 12;
+
 /**
- * The seam's polyline. With a tab it is drawn along the tab's four points. With none, on the Phone board (no aura to stand a tab on, so the HUD is a plain
+ * The seam's polyline. On the rail (side.ts) it runs down the right edge, `edge` px wide, and out along the tab's points, which are
+ * then heights down the rail; its 2px stroke lies on the glass, 1px in.
+ *
+ * Along the foot, with a tab it is drawn along the tab's four points. With none, on the Phone board (no aura to stand a tab on, so the HUD is a plain
  * band, the owner's decision on #1669) it is flat along the glass's top edge; on the Main board's, whose aura always has its legend, a tab not measured yet
  * keeps the line at the tab's foot.
  */
-export function seamPoints(tab: readonly [number, number, number, number] | null, wide: boolean): string {
+export function seamPoints(tab: readonly [number, number, number, number] | null, wide: boolean, edge: number | null = null): string {
+  if (edge !== null) {
+    const x = edge - 1;
+    const out = tab ? ` ${x},${tab[0]} ${x + RAIL_TAB_DEPTH},${tab[1]} ${x + RAIL_TAB_DEPTH},${tab[2]} ${x},${tab[3]}` : '';
+    return `${x},0${out} ${x},10000`;
+  }
   if (tab) return `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}`;
   const y = wide ? TAB + 6 : FLAT_SEAM;
   return `0,${y} 10000,${y}`;
@@ -182,6 +199,8 @@ export function Hud() {
   const menuSource = menuWait.source;
   const { board, scale } = useBoard();
   const wide = board === 'main';
+  /* The HUD is a rail at the side (side.ts): the Phone board's, restyled (frame.css), with nothing mounted again. */
+  const side = useSideHud();
   const [readNext, setNext] = useState<string | null>(null);
   const [tab, setTab] = useState<readonly [number, number, number, number] | null>(null);
   /* The HUD's width in its own pixels, which the seam's hot spot (on the aura tab's middle) is a share of. */
@@ -325,7 +344,7 @@ export function Hud() {
    */
   useEffect(() => {
     const el = section.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (side || !el || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement;
     const measure = () => {
       /* The late settlement's strip stands on the bar and adds to the HUD's height. The open hand is placed by the bar alone, so it stands where it stands with no strip. Set before the HUD is measured, since the strip's room depends on it. */
@@ -343,7 +362,7 @@ export function Hud() {
       if (a && a.width > 0) {
         const left = Math.round((a.left - s.left) / zoom) - TAB_OUT;
         const right = Math.round((a.left - s.left + a.width) / zoom) + TAB_OUT;
-        setTab((t) => (t && t[1] === left && t[2] === right ? t : [left - SLOPE, left, right, right + SLOPE]));
+        setTab((t) => (t && t[0] === left - SLOPE && t[1] === left && t[2] === right ? t : [left - SLOPE, left, right, right + SLOPE]));
         setAcross(Math.round(s.width / zoom));
       } else {
         /* An aura with no width (the Phone board's, with no wallet to hold: its characters loading, or failed to load) has nothing to stand a tab on: a tab it had is dropped, so the HUD draws as a plain band. */
@@ -358,7 +377,56 @@ export function Hud() {
     watch.observe(el);
     for (const group of el.querySelectorAll('.kb-hud-bar > *')) watch.observe(group);
     return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); root.style.removeProperty('--kb-hud-bar-measured'); root.style.removeProperty('--kb-hud-band'); };
-  }, [signedIn, board, scale]);
+  }, [signedIn, board, scale, side]);
+
+  /*
+   * The rail (side.ts). It stands on none of the window's foot, so what clears the HUD's height clears nothing but a late
+   * settlement's note, which stands there beside the rail; and what is fixed to the window starts past the rail's width. The tab is
+   * down the right edge, from just above the aura to just below it, and follows it as the rail scrolls; it is not drawn where the
+   * aura has gone under the pinned part. The pinned part's height is what the rail scrolls a focused control clear of. Set before
+   * the browser paints, so no first frame draws the page under the rail.
+   */
+  useLayoutEffect(() => {
+    const el = section.current;
+    if (!side || !el || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const measure = () => {
+      const s = el.getBoundingClientRect();
+      root.style.setProperty('--kb-hud-side', `${Math.ceil(s.width)}px`);
+      const strip = el.querySelector<HTMLElement>('.kb-hud-late');
+      const foot = `${Math.ceil(strip?.getBoundingClientRect().height ?? 0)}px`;
+      for (const name of ['--kb-hud-measured', '--kb-hud-bar-measured', '--kb-hud-band']) root.style.setProperty(name, foot);
+      if (strip) { if (strip.scrollHeight > strip.clientHeight) strip.tabIndex = 0; else strip.removeAttribute('tabindex'); }
+      const pinned = el.querySelector('.kb-hud-side, .kb-hud-door-actions > .kb-button-row')?.getBoundingClientRect();
+      el.style.setProperty('--kb-hud-pinned', `${Math.ceil(pinned?.height ?? 0)}px`);
+      setAcross(Math.round(s.width));
+      const a = aura.current?.getBoundingClientRect();
+      const top = a ? Math.round(a.top - s.top) - RAIL_TAB_OUT : 0;
+      const bottom = a ? Math.round(Math.min(a.bottom + RAIL_TAB_OUT, pinned?.height ? pinned.top : s.bottom) - s.top) : 0;
+      /* Both slopes need room. */
+      if (a && a.height > 0 && bottom - top >= 2 * RAIL_TAB_DEPTH) {
+        setTab((t) => (t && t[0] === top && t[3] === bottom ? t : [top, top + RAIL_TAB_DEPTH, bottom - RAIL_TAB_DEPTH, bottom]));
+      } else {
+        setTab(null);
+      }
+    };
+    const sizes = new ResizeObserver(measure);
+    /* A mask's longer name moves the aura and changes no box watched but its own; the note and the orbs arrive after the HUD does. */
+    const watch = () => { for (const box of [el, ...el.querySelectorAll('.kb-hud-swap, .kb-hud-aura, .kb-hud-side, .kb-hud-door, .kb-hud-orbs-note, .kb-hud-late, .kb-button-row')]) sizes.observe(box); };
+    const arrivals = new MutationObserver(() => { watch(); measure(); });
+    measure();
+    watch();
+    arrivals.observe(el, { childList: true, subtree: true });
+    /* A scroll does not bubble, so the bar's is heard in the capture phase. */
+    el.addEventListener('scroll', measure, true);
+    return () => {
+      sizes.disconnect();
+      arrivals.disconnect();
+      el.removeEventListener('scroll', measure, true);
+      el.style.removeProperty('--kb-hud-pinned');
+      for (const name of ['--kb-hud-side', '--kb-hud-measured', '--kb-hud-bar-measured', '--kb-hud-band']) root.style.removeProperty(name);
+    };
+  }, [side, signedIn]);
 
   /* The tab's box on the window, for the crossing to open from and close back into (hud-tab.ts); read when the crossing starts, so it is never stale. */
   useEffect(() => publishHudTab(() => {
@@ -387,6 +455,8 @@ export function Hud() {
       const wordWidth = widest.getBoundingClientRect().width;
       const roomNow = choose.getBoundingClientRect().width - PICKER_CHEVRON;
       let kept = wordWidth > 0 && roomNow > 0 ? Math.min(1, roomNow / wordWidth) : 1;
+      /* On the rail the picker grows to the name's lines (frame.css), so only its width judges. */
+      if (side) { setFit(kept); return; }
       /*
        * The name's own lines, counted as drawn at each size (a range's rects, one or more per line): a step down is a tenth less, and frame.css floors the
        * size (at the floor three lines of 16px are 48 in a 47px box: the half pixel each side is spare leading, no glyph is cut).
@@ -410,7 +480,7 @@ export function Hud() {
     const watch = new ResizeObserver(judge);
     for (const el of [bar, choose, widest, drawn]) watch.observe(el);
     return () => watch.disconnect();
-  }, [wide, shownName, board, scale, size]);
+  }, [wide, shownName, board, scale, size, side]);
 
   /* The opened hand takes focus, so the keyboard is in it at once (a focus after a mouse press does not lift the card: the lift follows :focus-visible, frame.css): the armed card's button, else the first card's; with no card, `Show every card` where the hand's chips leave none (Hand), and with no card held, the sheet. On the phone the card's focus brings it to the middle (Hand), and the page is not scrolled for it. */
   useEffect(() => {
@@ -589,7 +659,7 @@ export function Hud() {
     if (!wide) {
       /* The sheet's own stop, like each card's, gives the committed pose back to the stylesheet. */
       /* On a close the sheet's exit is held back by the last card's gather delay, so it ends with the last card: the cards gather while the sheet is whole, the sheet leaves as the last lands, and it is never back at full opacity for the stagger's tail. */
-      const sheet = overlayPreset(feel, place());
+      const sheet = overlayPreset(feel, place(), side ? 'left' : undefined);
       const hold = delays[delays.length - 1] ?? 0;
       const exit = sheet.exit && typeof sheet.exit !== 'string' && hold > 0 ? { ...sheet.exit, transition: { ...(sheet.exit as { transition?: object }).transition, delay: hold } } : sheet.exit;
       /* The exit is held: its values stay on the sheet until the close hides it (`gone`), so no frame draws it open between the two. */
@@ -716,8 +786,9 @@ export function Hud() {
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
   /* The tab's height is written beside its four points, so the stylesheets (the bar's cut, the ground's, the sheet's foot and cut) read the one number the seam below is drawn with (tab-height.test.tsx). */
   const tabVars = { '--tab-h': `${TAB}px`, ...(tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } : {}) } as CSSProperties;
-  const hot = tab && across > 0 ? Math.min(Math.max((tab[1] + tab[2]) / 2 / across, 0), 1) : 0.5;
-  const seam = seamPoints(tab, wide);
+  /* The seam's gradient runs across the glass, so the rail's line, down its right edge, is lit from the gradient's end. */
+  const hot = side ? 1 : tab && across > 0 ? Math.min(Math.max((tab[1] + tab[2]) / 2 / across, 0), 1) : 0.5;
+  const seam = seamPoints(tab, wide, side ? across : null);
   /*
    * The Phone board's aura holds only the orbs (its legend is not drawn there), and the orbs are drawn once the wallet is read: with no wallet (the player's rows
    * loading, or failed to load) the aura has no width, no tab stands on it, and the HUD is a plain band, its controls in the top row (frame.css). Read from the
@@ -726,10 +797,10 @@ export function Hud() {
   const plain = signedIn && !wide && player.wallet === null;
 
   return (
-    <>
+    <GlassWaits value={true}>
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
-        <Pane ref={drawer} id={drawerId} solid cut="none" live={!wide && (handOpen || drawerLeaving)} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, ...tabVars, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
+        <Pane ref={drawer} id={drawerId} solid cut="none" live={!wide && (handOpen || drawerLeaving)} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, ...(side ? undefined : tabVars), '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
           <Smoke surface="hand" loop>
             <Hand
               held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
@@ -907,6 +978,7 @@ export function Hud() {
                   <Link
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}
+                    wait="own"
                     data-kb-pending={alertsWait.pending ? '' : undefined}
                     className="kb-hud-alerts kb-glass-skew kb-glass-lit"
                     inert={modal || undefined}
@@ -985,6 +1057,6 @@ export function Hud() {
           returnFocus={() => section.current?.querySelector<HTMLElement>('.kb-hud-alerts')?.focus()}
         />
       )}
-    </>
+    </GlassWaits>
   );
 }

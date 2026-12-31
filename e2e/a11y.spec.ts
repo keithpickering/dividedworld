@@ -440,6 +440,28 @@ for (const scheme of ['light', 'dark'] as const) {
         await settled(page, { loops: true });
         expect(await violations(page)).toEqual([]);
       });
+
+      /* On the form's own story, whose registration is open: the demo world asks for an invite. */
+      test('the application, answered: its placement and the code\'s step have none', async ({ page }) => {
+        await page.goto('/?fixture=boards&story=boards-00-application--form');
+        await expect(page.getByRole('button', { name: 'Submit application' })).toBeVisible();
+        /* The placement: the last answer starts the analysis, and its dialog opens by itself. */
+        const questions = page.getByRole('radiogroup');
+        for (let i = 0; i < await questions.count(); i += 1) await questions.nth(i).getByRole('radio').nth(1).check();
+        await expect(page.getByRole('dialog', { name: 'Your placement' })).toBeVisible();
+        await settled(page, { loops: true });
+        expect(await violations(page)).toEqual([]);
+        await page.getByRole('button', { name: /^Keep /u }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        /* The code's step, once the form is sent. */
+        await page.getByRole('textbox', { name: /Email/u }).fill('fighter@example.test');
+        await page.getByRole('textbox', { name: /Name/u }).fill('Gloomba');
+        for (const name of ['she/her', /I hereby certify/u, /18 or older/u, /code of conduct/u]) await page.getByRole('checkbox', { name }).check();
+        await page.getByRole('button', { name: 'Submit application' }).click();
+        await expect(page.getByLabel('Code from the email')).toBeVisible();
+        await settled(page, { loops: true });
+        expect(await violations(page)).toEqual([]);
+      });
     });
   }
 }

@@ -210,7 +210,7 @@ export interface Suggestions {
 
 /** The instance settings a screen reads (the screen_settings view): none of them a private fact. */
 export interface ScreenSettings {
-  /** The pronouns a new character starts with (`Settings.pronouns`, the setting `pronouns`): public, as a title is. */
+  /** The pronouns a character has when nobody said (`Settings.pronouns`, the setting `pronouns`): public, as a title is. */
   readonly pronouns: PronounSet;
   readonly postsPerPage: number;
   /** The text search configuration the search index is built in (`searchLanguage`); a screen never needs it but the view holds it. */
@@ -3328,6 +3328,13 @@ export interface LogPage {
   readonly newestSettlement?: { readonly endsAt: string; readonly from: string } | null;
 }
 
+/** An application's choices, as `my_application` answers them: the name that was taken, and what else was applied for. */
+export interface MyApplication {
+  readonly name: string;
+  readonly class: string;
+  readonly pronouns: PronounSet;
+}
+
 export interface KayfaApi {
   /**
    * Each press of an action in ONCE, handed over synchronously as it is made, before the method's first await, so it can be kept while
@@ -3346,8 +3353,8 @@ export interface KayfaApi {
   /* Signing in: passwordless, through the account function only, in the same words for every address. */
   session(): Promise<Session>;
   onSession(listener: (s: Session) => void): () => void;
-  /** `next` is the path the player came from, which the emailed link carries back; the server drops one that is not a path on the site. `conduct` is the version of the code of conduct the register form's box agreed to; it rides with the login and the account records it when it opens. */
-  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null, door?: { readonly shownFor: number; readonly website: string }): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
+  /** `next` is the path the player came from, which the emailed link carries back; the server drops one that is not a path on the site. `conduct` is the version of the code of conduct the register form's box agreed to; it rides with the login and the account records it when it opens. `application` is the character the form asks for; its answers never leave the page. Only a request with one makes a login. */
+  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null, door?: { readonly shownFor: number; readonly website: string }, application?: { readonly name: string; readonly class: string; readonly pronouns: PronounSet }): Promise<Answer<{ readonly message: string }>>;
   verifyCode(email: string, code: string): Promise<Answer<SignedIn>>;
   /** The link in the same email as the code: `tokenHash` is the `token_hash` the link carries, and a good one signs in exactly as the code does (the same `account`, the same `why`, the same `barred`); a link that does not work is refused with field `link`. */
   verifyLink(tokenHash: string): Promise<Answer<SignedIn>>;
@@ -3660,6 +3667,11 @@ export interface KayfaApi {
   myBan(character: Id): Promise<MyBan | null>;
   /** The player's own characters in one read, with what the Characters and Edit profile screens draw of each. */
   myCharactersPage(): Promise<MyCharactersPage>;
+  /**
+   * The caller's own application whose name was taken by the time its code was used (`my_application`, 0930); null when there is none, it
+   * has lapsed (seven days), or a character has been made since.
+   */
+  myApplication(): Promise<MyApplication | null>;
   /** The season page in one read, by `tab` ('news', else the standings or a finished `season`'s table, at `page` or around `character`); null where the season does not exist. */
   seasonPage(tab: string | null, season: number | null, character: Id | null, page: number | null): Promise<SeasonPage | null>;
   /** The Alerts page in one read, the rows at or before `before`. */

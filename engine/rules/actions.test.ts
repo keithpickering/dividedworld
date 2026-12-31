@@ -297,6 +297,9 @@ test('a character is made with a name and one of the instance\'s classes; invite
     { ok: true, rpc: 'create_character', args: { name: 'Masked One', class: 'a', pronouns: null } });
   assert.match(refusal({ action: 'createCharacter', name: 'Masked One', class: 'z' }) ?? '', /^class:/);
   assert.match(refusal({ action: 'createCharacter', name: ' \u200b ', class: 'a' }) ?? '', /^name: is empty/);
+  // What Postgres cannot hold at all: U+0000 and a surrogate with no partner; a whole pair is one character.
+  for (const name of ['a\u0000b', 'a\ud800b', 'a\udc00b']) assert.match(refusal({ action: 'createCharacter', name, class: 'a' }) ?? '', /^name: can hold letters/, JSON.stringify(name));
+  assert.equal(refusal({ action: 'createCharacter', name: 'a\u{1f600}b', class: 'a' }), null);
   assert.match(refusal({ action: 'createCharacter', name: 'n'.repeat(41), class: 'a' }) ?? '', /^name: is longer than 40/);
   assert.deepEqual(decide({ action: 'createInvite' }, instance), { ok: true, rpc: 'create_invite', args: {} });
   assert.deepEqual(decide({ action: 'reissueInvite', invite: 7 }, instance), { ok: true, rpc: 'reissue_invite', args: { invite: 7 } });

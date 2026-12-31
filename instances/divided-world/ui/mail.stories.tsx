@@ -1,7 +1,8 @@
 /**
  * The instance's emails as the glass-mail plan's Task 6 shows them: each Mail rendered by the engine's `renderHtml` in
  * Divided World's `mailTheme`, into an `<iframe srcdoc>` 600 wide and again at 320 (the design's section 3 width).
- * The sign-in and sign-up emails are the engine's own (engine/mail/auth.ts); the hidden-post email is a fixture in
+ * The sign-in and sign-up emails are the engine's own (engine/mail/auth.ts), as is the email to an address with no account, drawn with
+ * registration open and closed (engine/mail/door.ts); the hidden-post email is a fixture in
  * the mockup's stand-in words (docs/research/2026-11-07-mail/02-hidden-post.html), here only to show the facts, quote
  * and button blocks, since the conduct plan writes the real one.
  *
@@ -13,6 +14,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useMemo } from 'react';
 import { signIn, signUp } from '../../../engine/mail/auth.ts';
+import { noAccountMail } from '../../../engine/mail/door.ts';
 import { renderHtml } from '../../../engine/mail/render.ts';
 import type { Mail, MailTheme } from '../../../engine/mail/types.ts';
 import { mailTheme } from '../mail/index.ts';
@@ -40,6 +42,8 @@ const hiddenPost: Mail = {
 const MAILS = {
   'sign-in': () => signIn(mailTheme, SAMPLE),
   'sign-up': () => signUp(mailTheme, SAMPLE),
+  'no-account': () => noAccountMail(mailTheme, false),
+  'no-account-closed': () => noAccountMail(mailTheme, true),
   'hidden-post': () => hiddenPost,
 } as const;
 
@@ -92,4 +96,6 @@ type Story = StoryObj<typeof MailFrames>;
 
 export const SignIn: Story = { args: { mail: 'sign-in' } };
 export const SignUp: Story = { args: { mail: 'sign-up' } };
+export const NoAccount: Story = { args: { mail: 'no-account' } };
+export const NoAccountClosed: Story = { args: { mail: 'no-account-closed' } };
 export const HiddenPost: Story = { args: { mail: 'hidden-post' } };

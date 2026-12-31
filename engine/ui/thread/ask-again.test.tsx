@@ -65,18 +65,103 @@ describe('askAgain', () => {
 
   test('stopped, it asks no more: before the first ask, between two, and with one out', async () => {
     const first = failing('silent');
-    askAgain(first, 1000)();
+    askAgain(first, 1000).stop();
     const between = failing('silent');
-    const stop = askAgain(between);
+    const { stop } = askAgain(between);
     await wait(1);
     stop();
     const releases: (() => void)[] = [];
     const out = [vi.fn(() => new Promise<boolean>((resolve) => { releases.push(() => resolve(false)); })), vi.fn(() => new Promise<boolean>((_, reject) => { releases.push(() => reject(new ReadFailure('silent'))); }))];
-    for (const ask of out) askAgain(ask)();
+    for (const ask of out) askAgain(ask).stop();
     for (const release of releases) release();
     await wait(GAP_RETRY_MAX_MS * 10);
     expect(first).not.toHaveBeenCalled();
     expect(between).toHaveBeenCalledTimes(1);
     for (const ask of out) expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a read that was left', () => {
+    /** One the server has refused three times: left at GAP_FILL_MS * 3. */
+    const leave = async (ask: () => Promise<boolean>) => {
+      const onLeft = vi.fn();
+      const asking = askAgain(ask, 0, onLeft);
+      await wait(GAP_FILL_MS * 3 - 1);
+      expect(onLeft).not.toHaveBeenCalled();
+      await wait(1);
+      expect(onLeft).toHaveBeenCalledTimes(1);
+      return { asking, onLeft };
+    };
+
+    test('`again` asks at once and starts the count and the waits again; `onLeft` hears each time it is left', async () => {
+      const ask = failing('server');
+      const { asking, onLeft } = await leave(ask);
+      asking.again();
+      expect(ask).toHaveBeenCalledTimes(4);
+      asking.again();
+      expect(ask).toHaveBeenCalledTimes(4);
+      await wait(GAP_FILL_MS);
+      expect(ask).toHaveBeenCalledTimes(5);
+      await wait(GAP_RETRY_MAX_MS * 10);
+      expect(ask).toHaveBeenCalledTimes(6);
+      expect(onLeft).toHaveBeenCalledTimes(2);
+    });
+
+    test('`once` asks one time, no sooner than the next wait, and calls before then make no more', async () => {
+      const ask = failing('server');
+      const { asking } = await leave(ask);
+      asking.once();
+      asking.once();
+      await wait(GAP_FILL_MS * 4 - 1);
+      expect(ask).toHaveBeenCalledTimes(3);
+      await wait(1);
+      expect(ask).toHaveBeenCalledTimes(4);
+      await wait(GAP_RETRY_MAX_MS * 10);
+      expect(ask).toHaveBeenCalledTimes(4);
+      /* The wait is over already: at once. */
+      asking.once();
+      await wait(0);
+      expect(ask).toHaveBeenCalledTimes(5);
+    });
+
+    test('`once` with no answer goes on as any read that never reached the server', async () => {
+      const ask = failing('server', 'server', 'server', 'silent');
+      const { asking } = await leave(ask);
+      asking.once();
+      await wait(GAP_RETRY_MAX_MS * 6);
+      expect(ask.mock.calls.length).toBeGreaterThan(6);
+      asking.stop();
+    });
+
+    test('stopped, neither asks', async () => {
+      const ask = failing('server');
+      const { asking } = await leave(ask);
+      asking.stop();
+      asking.again();
+      asking.once();
+      await wait(GAP_RETRY_MAX_MS * 4);
+      expect(ask).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  test('`again` before a read is left makes no ask of its own, and the refusals before it no longer count', async () => {
+    const ask = failing('server');
+    const asking = askAgain(ask);
+    await wait(GAP_FILL_MS);
+    expect(ask).toHaveBeenCalledTimes(2);
+    asking.again();
+    asking.once();
+    expect(ask).toHaveBeenCalledTimes(2);
+    await wait(GAP_RETRY_MAX_MS * 10);
+    expect(ask).toHaveBeenCalledTimes(5);
+  });
+
+  test('answered, neither asks again', async () => {
+    const ask = vi.fn(async () => true);
+    const asking = askAgain(ask);
+    await wait(1);
+    asking.again();
+    asking.once();
+    await wait(GAP_RETRY_MAX_MS * 4);
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });

@@ -60,6 +60,8 @@ import { useBrought, useBroughtPiece, useBroughtStore, type BroughtStore } from 
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
+import { ComposeUnloaded, EffectGuard, LoadGuard } from './unloaded.tsx';
+import { undrawnOf } from './undrawn.ts';
 import { createSettling, LOAD_PREFIX, useSettle, useSettlingMark, type Settling } from './settling.ts';
 import { useCopyGate } from './copy.ts';
 import { usePressGate } from './press-gate.ts';
@@ -408,7 +410,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       const bound = past ? (
         <pictured.Of
           {...(pictured.extra as PicturedExtra)}
-          key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
+          key={id} slot={id} on={post.id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
           post={picture!.version} {...(bodyText(picture!.version) !== undefined ? { body: bodyText(picture!.version)! } : {})} {...(redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={of.states} released={of.released}
           written={writtenOf(pastWritten, mine, writing)} {...(pastAt !== null ? { version: pastAt } : {})}
           {...(card.takeover && { released: releasedOf(rewindReleased, mine) })}
@@ -563,7 +565,9 @@ function ComposeSlot({ composing, Compose, post, play, body, children }: {
   }, [play, composing]);
   return (
     <div className="kb-compose-slot">
-      <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} line={play.composeLine} shut={play.composeShut} ready={play.composeReady}>{children}</Compose>
+      <LoadGuard instead={<ComposeUnloaded cancel={play.cancelCompose}>{children}</ComposeUnloaded>}>
+        <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} line={play.composeLine} shut={play.composeShut} ready={play.composeReady}>{children}</Compose>
+      </LoadGuard>
       {/* Esc and Cancel do nothing while the play is out; this is where a sighted player sees why (the status says it aloud). */}
       {play.sending && <p className="kb-notice">Your play is on its way.</p>}
     </div>
@@ -752,9 +756,12 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const tally = useTallyIf(tallies ?? null, props.post.id);
   const brought = useBrought(broughtFrom);
   /* The card's sounds warm while its effect's code loads, so they are ready when the effect asks (`CardUi.sounds`). */
-  useWarmSounds(useKayfa().ui.cards.find((c) => c.key === card)?.sounds);
-  /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. */
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} {...(brought ? { brought } : {})} /></Suspense>;
+  const ui = useKayfa().ui.cards.find((c) => c.key === card);
+  useWarmSounds(ui?.sounds);
+  const undrawn = useCallback(() => undrawnOf(store).add(post, card), [store, post, card]);
+  /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. One that cannot load is the guard's (unloaded.tsx). */
+  const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} {...(brought ? { brought } : {})} /></Suspense>;
+  return <EffectGuard ui={ui} plays={props.plays} released={props.released} reach={props.reach} covers={covers} slot={card} obscure={obscure} show={show} words={props.children} undrawn={own ? undrawn : undefined}>{drawn}</EffectGuard>;
 }
 
 /**
@@ -1128,12 +1135,14 @@ const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
  * handing the whole view to `onView`, which hears null when the effect is gone. Nothing it does is saved or sent: `save`, `release`, `give`
  * and a surface refuse without asking, `followed` and `holdScreen` do nothing, and it has no marks and no wallet.
  */
-function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, settles, slot, tallies, holds, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
+function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, settles, slot, on, tallies, holds, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
   /** What a takeover of a rewind's picture is given in place of a moment's refusals (`PicturedTakeover`). */
   readonly holds?: Pick<EffectProps, 'holdScreen' | 'release' | 'marks' | 'panel'>;
   readonly Effect: ComponentType<EffectProps>; /** The moment's own store, whose landings the moment's host runs. */ readonly store: Plays; readonly card: string; readonly at: number; /** The moment's walls and drives as they stood, by play (`pastsOf`). */ readonly pasts: ReadonlyMap<Id, SurfaceThen | DriveGifts>; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
   /** The name its covers and its busy marks go under, where it is not the card's own on its reach: a picture's card under a rewind, beside the same card played live. */
   readonly slot?: string;
+  /** The post a rewind's picture is drawn on, whose row takes back what a card not drawn held (undrawn.ts). None in a moment, whose post is not the one on the page. */
+  readonly on?: Id;
   /** Read the strokes of a rewind's pictured walls, which its page left out (`readRewindWalls`). None in a moment, which has no walls. */
   readonly near?: () => void;
   /** The thread's tallies, for a picture's card that reads them (`CardUi.readsTally`): the present's counts, as a live effect is given. None in a moment. */
@@ -1157,14 +1166,18 @@ function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, se
   const own = props.reach === 'post';
   const show = useCallback((view: CardView | null) => { if (own) latest.current(card, view); }, [card, own]);
   useEffect(() => () => { if (own) latest.current(card, null); }, [card, own]);
-  const obscure = useObscure(covers, slot === undefined ? card : `${PAST_SLOT}${card}`, own);
+  const coverSlot = slot === undefined ? card : `${PAST_SLOT}${card}`;
+  const obscure = useObscure(covers, coverSlot, own);
+  const undrawn = useCallback(() => (on === undefined ? () => {} : undrawnOf(store).add(on, card)), [on, store, card]);
   const settling = useSettle(settles, slot ?? `${props.reach}:${card}`);
-  useWarmSounds(ui.cards.find((c) => c.key === card)?.sounds);
+  const shown = ui.cards.find((c) => c.key === card);
+  useWarmSounds(shown?.sounds);
   /* The moment's own row's cover (a fill layer's portal gives its own rank), as live: an effect that starts on sight waits behind a shut one (#1841). */
   const covered = useCovered();
   /* The moment's own play lands on it as it does live ("As it landed"), so an effect that draws its own arrival is told where that run is. */
   const { landing } = useEntrance({ store, post: props.post.id, card, plays: props.plays, own, covered });
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} {...holds} /></Suspense>;
+  const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} {...holds} /></Suspense>;
+  return <EffectGuard ui={shown} plays={props.plays} released={props.released} reach={props.reach} covers={covers} slot={coverSlot} obscure={obscure} show={show} words={props.children} undrawn={on !== undefined && own ? undrawn : undefined}>{drawn}</EffectGuard>;
 }
 
 /** What a takeover of the picture is given that no other card of it is. */
@@ -1188,12 +1201,13 @@ function PicturedTakeover({ rank, release, marks, ...props }: Omit<Parameters<ty
 function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'ink' | 'landing' | 'holdLandings'> & {
   readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly covers: Covers; readonly settles: Settling;
 }) {
-  const { instance } = useKayfa();
+  const { instance, ui } = useKayfa();
   const rules = instance.cards.find((c) => c.key === card);
   const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings)) : undefined), [rules, card, instance.settings]);
   const obscure = useObscure(covers, card, true);
   const settling = useSettle(settles, `post:${card}`);
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
+  const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
+  return <EffectGuard ui={ui.cards.find((c) => c.key === card)} plays={props.plays} released={props.released} reach={props.reach} covers={covers} slot={card} obscure={obscure} show={nothing} words={props.children}>{drawn}</EffectGuard>;
 }
 
 export { useNarrow, useSheet } from '../media.ts';

@@ -840,6 +840,14 @@ describe('reads and their rows', () => {
     expect(mine[0]?.pendingTurn).toBeNull();
   });
 
+  it('reads the caller\'s own taken-name application from my_application, and none as null', async () => {
+    const h = harness(() => json({ name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he }));
+    expect(await h.api.myApplication()).toEqual({ name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
+    expect(h.rest().map((r) => r.url.pathname)).toEqual(['/rest/v1/rpc/my_application']);
+    expect(await harness(() => json(null)).api.myApplication()).toBeNull();
+    for (const bad of [() => json([]), () => json('Gloomba'), () => json({ message: 'no' }, 500)]) await expect(harness(bad).api.myApplication()).rejects.toMatchObject({ kind: 'server' });
+  });
+
   it('reads the wallet from my_wallet and the cap from settings when there is no row', async () => {
     expect(await harness(() => rows([{ balance: 250, cap: 500 }])).api.wallet()).toEqual({ balance: 250, cap: 500 });
     const h = harness((r) => (r.url.pathname.endsWith('/screen_settings') ? rows([{ settings: { walletCap: 700 } }]) : rows([])));
@@ -1099,7 +1107,7 @@ describe('failures', () => {
     const set = await h.api.setProfile(B, 'T', 's', 'default', PRONOUN_PRESETS.she);
     await h.api.setProfile(B, 'T', 's', 'default');
     expect(h.to('rpc/set_profile').map((r) => r.body)).toEqual([
-      { through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: PRONOUN_PRESETS.she },
+      { through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: { ...PRONOUN_PRESETS.she, also: [] } },
       { through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: null },
     ]);
     expect(set).toMatchObject({ ok: true, value: { pronouns: PRONOUN_PRESETS.she } });
@@ -1109,7 +1117,27 @@ describe('failures', () => {
     const xe = { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false };
     const h = harness(() => json({ character: B, title: 'T', signature: 's', pip_style: 'default', pronouns: xe }));
     await h.api.setProfile(B, 'T', 's', 'default', { subject: 'xe ', object: ' Xem', determiner: 'xyr\t', possessive: ' xyrs', reflexive: ' XEMSELF ', plural: false });
-    expect(h.to('rpc/set_profile').map((r) => r.body)).toEqual([{ through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: xe }]);
+    expect(h.to('rpc/set_profile').map((r) => r.body)).toEqual([{ through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: { ...xe, also: [] } }]);
+  });
+
+  it('sends set_profile every set in order, lowercased, and an empty `also` for one; a repeat is left out', async () => {
+    const { she, they } = PRONOUN_PRESETS;
+    const shout = { subject: ' THEY', object: 'Them ', determiner: 'Their', possessive: 'THEIRS', reflexive: 'themself', plural: true };
+    const h = harness(() => json({ character: B, title: 'T', signature: 's', pip_style: 'default', pronouns: she }));
+    await h.api.setProfile(B, 'T', 's', 'default', { ...she, also: [shout] });
+    await h.api.setProfile(B, 'T', 's', 'default', { ...she, also: [she] });
+    expect(h.to('rpc/set_profile').map((r) => (r.body as { pronouns: unknown }).pronouns)).toEqual([{ ...she, also: [they] }, { ...she, also: [] }]);
+  });
+
+  it('sends createCharacter and an application the sets as `normalizePronouns` gives them, with no empty `also`', async () => {
+    const { she, they } = PRONOUN_PRESETS;
+    const given = { ...she, also: [{ ...they, subject: 'They' }] };
+    const h = harness((r) => (r.url.pathname.endsWith('/functions/v1/act') ? json({ id: B, name: 'Bea', class: 'face', waiting: true, loudness: 'announced', announcement: null }) : json({})));
+    await h.api.createCharacter('Bea', 'face', given);
+    await h.api.createCharacter('Bee', 'face', { ...she, also: [] });
+    await h.api.requestCode('a@b.test', null, null, 1, undefined, { name: 'Bea', class: 'face', pronouns: given });
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => (asked(r.body) as { pronouns: unknown }).pronouns)).toEqual([{ ...she, also: [they] }, she]);
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => (asked(r.body) as { application: { pronouns: unknown } }).application.pronouns)).toEqual([{ ...she, also: [they] }]);
   });
 
   it('passes an rpc refusal through by its hint, and quotes nothing else', async () => {
@@ -1775,14 +1803,14 @@ describe('signing in goes through the account function', () => {
   it('requests a code and verifies it there, installs the session it carries, and never calls Auth for a code', async () => {
     const h = harness((r) => {
       if (r.url.pathname === '/functions/v1/account') {
-        return (r.body as { action: string }).action === 'requestCode' ? json({ message: 'If this address can sign in...', invite: 'that invite opens nothing, so no new login is made with it' }, 202) : json({ session: SESSION, account: true });
+        return (r.body as { action: string }).action === 'requestCode' ? json({ message: 'If this address can sign in...' }, 202) : json({ session: SESSION, account: true });
       }
       if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
       if (r.url.pathname === '/rest/v1/rpc/whoami') return json(A);
       if (r.url.pathname.endsWith('/rpc/conduct_accepted')) return json(true);
       return undefined;
     });
-    expect(await h.api.requestCode(' a@b.c ', 'inv', '/board/general?page=2', 4)).toEqual({ ok: true, value: { message: 'If this address can sign in...', invite: 'that invite opens nothing, so no new login is made with it' } });
+    expect(await h.api.requestCode(' a@b.c ', 'inv', '/board/general?page=2', 4)).toEqual({ ok: true, value: { message: 'If this address can sign in...' } });
     expect(await h.api.verifyCode('a@b.c', '123456')).toEqual({ ok: true, value: { account: true } });
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body)).toEqual([
       { action: 'requestCode', email: ' a@b.c ', invite: 'inv', next: '/board/general?page=2', conduct: 4 },
@@ -1800,6 +1828,21 @@ describe('signing in goes through the account function', () => {
     const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
     expect(bodies[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, website: '' });
     expect('shownFor' in bodies[1]! || 'website' in bodies[1]!).toBe(false);
+  });
+
+  it('an answer with no message in it is an empty one, never the word undefined', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({}, 202) : undefined));
+    expect(await h.api.requestCode('a@b.c', null, null)).toEqual({ ok: true, value: { message: '' } });
+  });
+
+  it('posts an application with a code request, and none without one', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
+    const application = { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he };
+    await h.api.requestCode('a@b.c', null, null, 3, undefined, application);
+    await h.api.requestCode('a@b.c', null, null);
+    const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
+    expect(bodies[0]).toEqual({ action: 'requestCode', email: 'a@b.c', invite: null, next: null, conduct: 3, application });
+    expect('application' in bodies[1]!).toBe(false);
   });
 
   it('answers a sign-in Auth refused as barred with the barred answer, signed out, never "try again"', async () => {

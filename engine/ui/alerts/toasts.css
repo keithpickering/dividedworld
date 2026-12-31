@@ -1,7 +1,7 @@
 /*
  * The toasts (Toasts.tsx), as boards 01-board-toasts.html and 05-phone.html draw them: a column above the HUD's seam at the right on the Main board's
  * layout (470px), across the foot of the window with a 16px gutter on the Phone board's. "+N more" on top, in the ready color; then each toast, a
- * solid Pane (it stands over the board, not the air) framed in its kind's ink (the rows' inks, alerts.css; a notice's is what became of its press): an icon, the line in the heavy body over its detail and its one link, and at the
+ * solid Pane (it stands over the board, not the air) framed in the ink of its look (alert-icon.css, as the rows; a notice's is what became of its press): an icon, the line in the heavy body over its detail and its one link, and at the
  * right the time over a dismiss button of 44px. Sizes are the glass's type roles, never under the label (20px) on the Main board's layout.
  *
  * The column is outside the HUD (it is not drawn at the board's scale), and stands on the HUD's measured height (Hud.tsx sets --kb-hud-measured).
@@ -54,11 +54,10 @@
 }
 
 .kb-glass-pane.kb-toast {
-  --kb-toast-ink: var(--kb-glass-neon);
-  /* The Pane's frame is the kind's ink, whole: the edge's three strengths and its weight are the kind's. */
-  --kb-edge-hi: var(--kb-toast-ink);
-  --kb-edge-lo: var(--kb-toast-ink);
-  --kb-edge-warm: var(--kb-toast-ink);
+  /* The Pane's frame is the look's ink, whole: the edge's three strengths and its weight are that ink's. */
+  --kb-edge-hi: var(--kb-alert-ink);
+  --kb-edge-lo: var(--kb-alert-ink);
+  --kb-edge-warm: var(--kb-alert-ink);
   --kb-border: var(--kb-glass-line-frame);
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
@@ -68,36 +67,10 @@
   color: var(--kb-glass-text);
 }
 
-/* A notice wears what became of the player's press in place of a kind: `worked` keeps the neon above, `didNot` is the salty, `unknown` the
-   ready (the pale is too near the neon to read as neither). */
-.kb-toast[data-kb-kind='didNot'],
-.kb-toast[data-kb-kind='cardOnYours'],
-.kb-toast[data-kb-kind='trapStruck'],
-.kb-toast[data-kb-kind='trapSprang'],
-.kb-toast[data-kb-kind='ruling'] {
-  --kb-toast-ink: var(--kb-glass-salty);
-}
-
-.kb-toast[data-kb-kind='unknown'],
-.kb-toast[data-kb-kind='settlement'],
-.kb-toast[data-kb-kind='gift'],
-.kb-toast[data-kb-kind='tradeTaken'],
-.kb-toast[data-kb-kind='tradeExpired'],
-.kb-toast[data-kb-kind='tradeClosed'],
-.kb-toast[data-kb-kind='hint'] {
-  --kb-toast-ink: var(--kb-glass-ready);
-}
-
-.kb-toast[data-kb-kind='update'],
-.kb-toast[data-kb-kind='conduct'],
-.kb-toast[data-kb-kind='seasonNews'] {
-  --kb-toast-ink: var(--kb-glass-pale);
-}
-
 .kb-toast-ico {
   width: 40px;
   height: 40px;
-  color: var(--kb-toast-ink);
+  color: var(--kb-alert-ink);
 }
 
 /* Where the device picks the colors, a notice's icon is what says how the press went, so it takes the text's color and reads on any ground. */

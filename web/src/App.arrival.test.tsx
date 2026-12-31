@@ -146,22 +146,22 @@ describe('a boot that is not to be used again', () => {
     vi.spyOn(fake, 'onSession').mockImplementation((l) => { listeners.push(l); return real(l); });
     render(<App api={fake} />);
     await settle();
-    /* A barred account's session is taken at once, with no arrival to read its boot. */
+    /* The session of an account yet to agree to the code is taken at once, with no arrival to read its boot. */
     fake.signInAs(demo.me);
     await settle();
     const whole = await fake.boot();
     await act(async () => { await fake.signOut(); });
     await settle();
-    const barred: Session = { signedIn: true, account: demo.me, bar: { until: null }, conductAccepted: true };
+    const unagreed: Session = { signedIn: true, account: demo.me, bar: null, conductAccepted: false };
     const boot = vi.spyOn(fake, 'boot').mockResolvedValue(whole).mockResolvedValueOnce({ ...whole, account: null });
     const tell = (s: Session) => act(async () => { for (const l of listeners) l(s); });
-    await tell(barred);
+    await tell(unagreed);
     await settle();
     expect(boot).toHaveBeenCalledTimes(1);
-    await tell({ ...barred, account: null });
+    await tell({ ...unagreed, account: null });
     await settle();
     expect(boot).toHaveBeenCalledTimes(2);
-    await tell(barred);
+    await tell(unagreed);
     await settle();
     expect(boot).toHaveBeenCalledTimes(3);
   });
@@ -178,12 +178,12 @@ describe('a boot that is not to be used again', () => {
     const whole = await fake.boot();
     await act(async () => { await fake.signOut(); });
     await settle();
-    const barred = (account: string): Session => ({ signedIn: true, account, bar: { until: null }, conductAccepted: true });
+    const unagreed = (account: string): Session => ({ signedIn: true, account, bar: null, conductAccepted: false });
     let late = (_: Boot) => {};
     const boot = vi.spyOn(fake, 'boot').mockResolvedValue({ ...whole, account: 'another' }).mockImplementationOnce(() => new Promise<Boot>((resolve) => { late = resolve; }));
     const tell = (s: Session) => act(async () => { for (const l of listeners) l(s); });
-    await tell(barred(demo.me));
-    await tell(barred('another'));
+    await tell(unagreed(demo.me));
+    await tell(unagreed('another'));
     await settle();
     expect(boot).toHaveBeenCalledTimes(2);
     /* A page left without its account's boot reads the preferences for itself. */
@@ -191,6 +191,35 @@ describe('a boot that is not to be used again', () => {
     await act(async () => { late(whole); });
     await settle();
     expect(preferences).not.toHaveBeenCalled();
+  });
+
+  test('one that answered for another account does not drop the newer read of the same account (#2990)', async () => {
+    const { fake, demo } = await world();
+    const listeners: ((s: Session) => void)[] = [];
+    const real = fake.onSession.bind(fake);
+    vi.spyOn(fake, 'onSession').mockImplementation((l) => { listeners.push(l); return real(l); });
+    render(<App api={fake} />);
+    await settle();
+    fake.signInAs(demo.me);
+    await settle();
+    const whole = await fake.boot();
+    await act(async () => { await fake.signOut(); });
+    await settle();
+    const unagreed: Session = { signedIn: true, account: demo.me, bar: null, conductAccepted: false };
+    let late = (_: Boot) => {};
+    const boot = vi.spyOn(fake, 'boot').mockImplementation(() => new Promise<never>(() => {})).mockImplementationOnce(() => new Promise<Boot>((resolve) => { late = resolve; }));
+    const tell = (s: Session) => act(async () => { for (const l of listeners) l(s); });
+    await tell(unagreed);
+    await tell({ ...unagreed, signedIn: false, account: null });
+    await tell(unagreed);
+    expect(boot).toHaveBeenCalledTimes(2);
+    await act(async () => { late({ ...whole, account: 'another' }); });
+    /* The account goes for a moment, which asks for a boot of its own, and comes back: the newer read is still out, and is shared. */
+    await tell({ ...unagreed, account: null });
+    expect(boot).toHaveBeenCalledTimes(3);
+    await tell(unagreed);
+    await settle();
+    expect(boot).toHaveBeenCalledTimes(3);
   });
 
   test('one read before the session lost its account for a moment is not the arrival\'s', async () => {
@@ -501,6 +530,7 @@ describe('a sign-out before the backend has told of it', () => {
     if (!invite.ok) throw new Error(invite.error);
     await fake.signOut();
     tellLate(fake);
+    fake.seed.login('newcomer@example.test');
     const boot = gatedBoot(fake);
     window.history.pushState(null, '', '/sign-in');
     render(<App api={fake} />);
@@ -578,7 +608,7 @@ describe('focus after a landing', () => {
     const invite = await fake.createInvite();
     if (!invite.ok) throw new Error(invite.error);
     await fake.signOut();
-    await fake.requestCode('newcomer@example.test', null, null, null);
+    fake.seed.login('newcomer@example.test');
     await fake.verifyCode('newcomer@example.test', TEST_CODE);
     window.history.pushState(null, '', '/settings');
     render(<App api={fake} />);
@@ -641,7 +671,7 @@ describe('an address that moves in the last moment', () => {
     const setBoot = vi.fn();
     const setLanded = vi.fn();
     const known = { session: null, live: null as Session | null, settings: null, unread: null, boot: null };
-    const booted = { account: 'a', characters: [{}], preferences: { welcomedAt: null } } as unknown as Boot;
+    const booted = { account: 'a', characters: [{}], preferences: { welcomedAt: '2026-10-01T00:00:00Z' } } as unknown as Boot;
     const api = { estimate: async () => null, boot: async () => booted } as never;
     const router = { target: () => shown, landAs, prepare: async (to: string) => ({ to, route: null, key: null, doc: 'd', failure: null }) };
     const session = { signedIn: true, account: 'a', bar: null, conductAccepted: true } as Session;

@@ -66,9 +66,8 @@ export function Accept() {
           <p className="kb-acct-lead">Before you play on, read the code everyone here plays by and agree to it.</p>
           <ConductSections />
           <label className="kb-acct-ack">
-            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} aria-invalid={unacked || undefined} aria-describedby={unacked ? 'kb-conduct-ack-note kb-conduct-error' : 'kb-conduct-ack-note'} /> I am 18 or older.
+            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} aria-invalid={unacked || undefined} aria-describedby={unacked ? 'kb-conduct-error' : undefined} /> I am 18 or older.
           </label>
-          <p id="kb-conduct-ack-note" className="kb-acct-row-sentence kb-conduct-ack-note">An acknowledgement, nothing legally binding.</p>
           {refusal && <RefusalLine id="kb-conduct-error" className="kb-acct-refusal">{refusal}</RefusalLine>}
           <ButtonRow>
             <GlassButton type="button" kind="primary" busy={busy || landing.busy} onClick={() => void agree()}>I agree</GlassButton>

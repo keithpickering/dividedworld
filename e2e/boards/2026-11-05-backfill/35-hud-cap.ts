@@ -6,13 +6,14 @@
  * the signed-in HUD's own and are held by boards 01-main and 02-phone.
  *
  * The board draws the HUD 210px tall, docked at the window's foot, where the build's is the signed-in HUD's own height: every part is compared from the HUD's
- * own top-left corner (`origin`). The phone's drawing (board 36's third screen) is this module's `phone` side.
+ * own top-left corner (`origin`). Both are opened in a window as tall as a desktop's, not the 230px the board is drawn at: in one that short the HUD is the
+ * side HUD (engine/ui/glass/side.ts), which this board does not draw. The phone's drawing (board 36's third screen) is this module's `phone` side.
  */
 import type { BoardManifest } from '../../board-match.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-05-backfill/35-hud-cap',
-  size: { width: 1440, height: 230 },
+  size: { width: 1440, height: 900 },
   build: { story: 'boards-00-hud-past-the-cap--past-the-cap' },
   landmarks: [
     { id: 'hud', role: 'region', name: 'Game HUD', type: false, box: 'across' },

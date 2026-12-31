@@ -21,9 +21,15 @@
  * out anew for that). It tells its opener which it took (`onPlace`), so what it holds can be laid
  * out for it. Each placement is measured from the box's unplaced state, never from the last one's.
  *
+ * Beside the side HUD (the root's mark, side.ts) an anchored overlay is a sheet before any of that, whatever the window's size: from the rail
+ * (shell.css) to the window's right edge, on the window's foot, or on a keyboard's top edge, and as tall as what it holds up to 4px under the
+ * top of what is in view. The rail is dimmed under it, a late settlement's note with it. It is placed again when the mark comes or goes, and when a
+ * keyboard moves the visual viewport.
+ *
  * An overlay may have a foot (`foot`): what stays in view under the part that scrolls (the picker's control hints). One that draws nothing
  * takes no room. It counts toward the box's size, so it is placed for it, again when it comes; and where the room left to scroll beside it
  * is under FOOT_ROOM, the foot gives way (`data-kb-foot`): the box is laid as with none, and the foot is left to a screen reader alone.
+ * Beside the side HUD it gives way as soon as what the box holds would scroll with it, so that what fits without it is in view.
  *
  * Over a glass page it leaves the menu bar in view (the web plan's 2026-10-30 amendment to Task 9;
  * the Turn board draws it so): the overlay starts under the bar's foot, and the bar is dimmed
@@ -36,6 +42,7 @@ import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfa } from '../context.tsx';
 import { useModalLayer } from '../modal.tsx';
+import { GlassWaits } from '../wait.ts';
 import type { GlassSurface } from '../types.ts';
 import { onHudInset } from '../frame/hud-inset.ts';
 import { hudTopOf, placePopover } from './place.ts';
@@ -47,6 +54,7 @@ import { useDialogCues } from './useDialogCues.ts';
 import { useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
+import './wait.css';
 
 export interface OverlayProps {
   readonly title: ReactNode;
@@ -145,11 +153,14 @@ function short(box: HTMLElement): boolean {
   return cut && left < SHORT;
 }
 
-/** Stands `box` as a sheet on `foot` (a height in the window), with the window's room above it. */
-function sheetOn(box: HTMLElement, foot: number, viewportHeight: number): void {
+/** Stands `box` as a sheet on `foot` (a height in the window), with the room above it, which starts at `top`. */
+function sheetOn(box: HTMLElement, foot: number, viewportHeight: number, top = 0): void {
   box.style.bottom = `${Math.max(0, viewportHeight - foot)}px`;
-  box.style.maxHeight = `${Math.max(0, foot - MARGIN)}px`;
+  box.style.maxHeight = `${Math.max(0, foot - top - MARGIN)}px`;
 }
+
+/** Whether the HUD is a rail at the side: the root's mark, which useBoard.ts sets (side.ts). */
+const railed = (): boolean => document.documentElement.getAttribute('data-kb-hud') === 'side';
 
 /** Takes the foot's room back where `box`, as placed, leaves too little to scroll (the module comment). jsdom lays nothing out, so a box of no height is left alone. */
 function yieldFoot(box: HTMLElement): void {
@@ -157,7 +168,8 @@ function yieldFoot(box: HTMLElement): void {
   const foot = box.querySelector(`:scope > .${FRAME_FOOT}`);
   if (!part || !foot?.hasChildNodes() || box.clientHeight === 0) return;
   const s = getComputedStyle(part);
-  if (part.clientHeight - (parseFloat(s.scrollPaddingTop) || 0) - (parseFloat(s.scrollPaddingBottom) || 0) < FOOT_ROOM) box.setAttribute('data-kb-foot', 'yield');
+  const cut = railed() && part.scrollHeight > part.clientHeight;
+  if (cut || part.clientHeight - (parseFloat(s.scrollPaddingTop) || 0) - (parseFloat(s.scrollPaddingBottom) || 0) < FOOT_ROOM) box.setAttribute('data-kb-foot', 'yield');
 }
 
 /** What a placement writes on the box. */
@@ -169,6 +181,13 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   box.removeAttribute('data-kb-place');
   box.removeAttribute('data-kb-foot');
   const viewport = { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight };
+  if (railed()) {
+    /* The room's foot, not `hudTopOf`'s, which stops at a late settlement's note: the note is the HUD's, dimmed under this. */
+    const covered = (edge: string) => parseFloat(document.documentElement.style.getPropertyValue(edge)) || 0;
+    box.setAttribute('data-kb-place', 'sheet');
+    sheetOn(box, viewport.height - covered('--kb-room-foot'), viewport.height, covered('--kb-room-top'));
+    return 'sheet';
+  }
   const hudTop = hudTopOf(viewport.height);
   const sheet = (): Placed => {
     for (const k of PLACED) box.style[k] = '';
@@ -274,7 +293,15 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     if (scroller.current) grown?.observe(scroller.current);
     /* The HUD can grow or shrink by itself (a settlement becomes late, frame/Hud.tsx), which moves the foot this stands on. */
     const unwatchHud = onHudInset(soon);
+    /* The side HUD's mark comes or goes with a turn or a text size, after the resize that brought it; a keyboard moves only the visual viewport. */
+    const marked = typeof MutationObserver === 'function' ? new MutationObserver(soon) : null;
+    marked?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-hud'] });
+    const covered = () => { if (railed()) soon(); };
+    const closed = new AbortController();
+    for (const moved of ['resize', 'scroll']) window.visualViewport?.addEventListener(moved, covered, { signal: closed.signal });
     return () => {
+      marked?.disconnect();
+      closed.abort();
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', onScroll, true);
       grown?.disconnect();
@@ -287,6 +314,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
   const lifted = useLayer({ box, kind: 'overlay', anchor, overrides: ui.glass.motion });
 
   return createPortal(
+    <GlassWaits value={true}>
     <motion.div
       ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
@@ -319,7 +347,8 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
         {onOver && <div ref={onOver} className="kb-glass-overlay-over" />}
       </Pane>
       {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
-    </motion.div>,
+    </motion.div>
+    </GlassWaits>,
     document.body,
   );
 }

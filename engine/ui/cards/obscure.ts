@@ -11,6 +11,10 @@ import type { Obscured } from './types.ts';
 
 /** What the key of a picture's card begins with (`PostEffects`, under a rewind), so its cover does not take the place of the same card's played live. */
 export const PAST_SLOT = 'past:';
+/** What the key of the engine's own cover begins with, over a post whose card could not be drawn (unloaded.tsx), before the key that card's covers have: the card clears its own as it goes, and may do so after the engine has said this one, so the two never share a key. */
+export const UNLOADED_SLOT = 'unloaded:';
+/** The card a key is of. */
+const cardOf = (key: string): string => [UNLOADED_SLOT, PAST_SLOT].reduce((k, slot) => (k.startsWith(slot) ? k.slice(slot.length) : k), key);
 
 /** One post's covers, by card key. */
 export interface Covers {
@@ -53,7 +57,7 @@ export function createCovers(): Covers {
       for (const l of [...listeners]) l();
     },
     all: () => now.covers,
-    keyed: () => [...held.entries()].sort(([a], [b]) => places.get(a)! - places.get(b)!).map(([key, cover]) => [key.startsWith(PAST_SLOT) ? key.slice(PAST_SLOT.length) : key, cover] as const),
+    keyed: () => [...held.entries()].sort(([a], [b]) => places.get(a)! - places.get(b)!).map(([key, cover]) => [cardOf(key), cover] as const),
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     snapshot: () => now,
   };

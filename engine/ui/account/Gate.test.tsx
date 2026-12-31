@@ -18,7 +18,7 @@ afterEach(() => { cleanup(); });
 async function linked() {
   const fake = buildWorld({ registrationMode: 'invite' });
   fake.seed.account('known', { email: 'known@example.test' });
-  await fake.requestCode('linked@example.test', null, null);
+  fake.seed.login('linked@example.test');
   await fake.verifyCode('linked@example.test', TEST_CODE);
   return fake;
 }
@@ -94,10 +94,9 @@ describe('A player signed in with no account', () => {
 
   test('the reason the server gave outlives the sign-in screen that was replaced by the gate', async () => {
     const fake = buildWorld({ registrationMode: 'invite' });
-    renderIn(fake, <AccountGate><SignInScreen mode="register" /></AccountGate>, { path: '/?invite=wrong' });
-    await userEvent.click(await screen.findByRole('checkbox', { name: /18 or older/u }));
-    await userEvent.click(screen.getByRole('checkbox', { name: /agree to the code of conduct/u }));
-    await userEvent.type(screen.getByLabelText('Email address'), 'new@example.test');
+    fake.seed.login('new@example.test');
+    renderIn(fake, <AccountGate><SignInScreen mode="sign-in" /></AccountGate>, { path: '/' });
+    await userEvent.type(await screen.findByLabelText('Email address'), 'new@example.test');
     await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
     await userEvent.type(await screen.findByLabelText('Code from the email'), `${TEST_CODE}{Enter}`);
     expect(await screen.findByText(/that invite opens nothing; open the account with another invite/u)).toBeInTheDocument();
@@ -216,7 +215,10 @@ describe('A barred account (the conduct plan, Task 4)', () => {
   });
 
   test('a suspension whose date has passed shows the board: a stale bar is not trusted', async () => {
-    const fake = barredWorld({ until: null, fromNow: -DAY });
+    const fake = barredWorld(null);
+    const session = await fake.session();
+    /* A session read before the date and still held after it: the server itself answers no bar once the date has passed. */
+    vi.spyOn(fake, 'session').mockResolvedValue({ ...session, bar: { until: new Date(fake.clock.now() - DAY).toISOString() } });
     renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
     expect(await screen.findByText('The page')).toBeInTheDocument();
     expect(screen.queryByText(/suspended/u)).toBeNull();
@@ -289,13 +291,14 @@ describe('An account that has not accepted the code (the conduct plan, Task 4)',
     renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
     const box = await screen.findByRole('checkbox', { name: 'I am 18 or older.' });
     expect(box).not.toBeChecked();
-    expect(box).toHaveAccessibleDescription('An acknowledgement, nothing legally binding.');
+    expect(box).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/legally binding/u)).toBeNull();
     expect(box).not.toHaveAttribute('aria-invalid');
     await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to say you are 18 or older; then agree.');
     expect(spy).not.toHaveBeenCalled();
     expect(box).toHaveAttribute('aria-invalid', 'true');
-    expect(box).toHaveAccessibleDescription('An acknowledgement, nothing legally binding. Check the box to say you are 18 or older; then agree.');
+    expect(box).toHaveAccessibleDescription('Check the box to say you are 18 or older; then agree.');
     await userEvent.click(box);
     await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
     expect(await screen.findByText('The page')).toBeInTheDocument();

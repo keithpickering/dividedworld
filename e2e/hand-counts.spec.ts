@@ -4,7 +4,8 @@ import { expect, test, type Page } from '@playwright/test';
  * The hand's two counts, on the big hand (`bigHand`, engine/ui/story.tsx: 31 kinds, one to three copies each). How many of a kind the hand holds (`×3`) stands on the
  * Main board's card under the rarity gem, clear of the gem, the badges and the name, however the card stands (issue #2342). How many cards a chip leaves ("11 of 31
  * shown") stands, on a phone held sideways, on the chips' last line where that leaves it room, and on its own line under them everywhere else; either
- * way its room is kept before it speaks, so the cards do not move as it does (issue #2358).
+ * way its room is kept before it speaks, so the cards do not move as it does (issue #2358). Sideways the chips stand between the heading and Close
+ * (docs/plans/2026-12-30-landscape-phone-plan.md, Task 6), so the widths below are those of that narrower strip.
  */
 const BIG_HAND = '/?fixture=boards&story=boards-05-cards--phone-salty';
 test.use({ bypassCSP: true, reducedMotion: 'reduce' });
@@ -135,7 +136,7 @@ async function rested(page: Page) {
   return { rest, pressed };
 }
 
-for (const [width, height, text, of] of [[844, 390, 100, 1], [932, 430, 100, 1], [956, 440, 125, 1], [667, 375, 100, 2], [667, 375, 125, 2]] as const) {
+for (const [width, height, text, of] of [[844, 390, 100, 2], [932, 430, 100, 2], [956, 440, 125, 2], [1100, 430, 100, 1]] as const) {
   test(`sideways at ${width} by ${height} and ${text}% text the count stands on the last of the chips' ${of} line(s), pressed or not`, async ({ page }) => {
     await open(page, width, height, text);
     const { rest, pressed } = await rested(page);
@@ -149,7 +150,7 @@ for (const [width, height, text, of] of [[844, 390, 100, 1], [932, 430, 100, 1],
 }
 
 for (const [width, height, text, why] of [
-  [844, 390, 125, 'the chips leave no room'],
+  [844, 390, 125, 'the chips leave no room'], [667, 375, 100, 'the chips leave no room'], [667, 375, 125, 'the chips leave no room'],
   [390, 844, 100, 'the phone is upright'], [390, 844, 125, 'the phone is upright'], [360, 740, 100, 'the phone is upright'], [360, 740, 125, 'the phone is upright'],
 ] as const) {
   test(`at ${width} by ${height} and ${text}% text the count keeps its own line under the chips: ${why}`, async ({ page }) => {
@@ -160,7 +161,7 @@ for (const [width, height, text, why] of [
   });
 }
 
-for (const [from, to, of] of [[928, 940, 1], [544, 556, 2]] as const) test(`sideways, no press of any chip moves the cards, at the widths where the last of the chips' ${of} line(s) has the least room to spare`, async ({ page }) => {
+for (const [from, to, of] of [[1236, 1248, 1], [852, 864, 2]] as const) test(`sideways, no press of any chip moves the cards, at the widths where the last of the chips' ${of} line(s) has the least room to spare`, async ({ page }) => {
   await open(page, from, 430, 125);
   const seen = new Set<boolean>();
   /* From a line with no room for the count to one with room, four pixels at a time: at each, every chip is pressed in turn, then let go. */
@@ -182,7 +183,7 @@ for (const [from, to, of] of [[928, 940, 1], [544, 556, 2]] as const) test(`side
   expect(seen, 'the count both under the chips and beside them').toEqual(new Set([false, true]));
 });
 
-for (const [width, text] of [[700, 100], [804, 125]] as const) {
+for (const [width, text] of [[968, 100], [1108, 125]] as const) {
   test(`sideways at ${width} wide and ${text}% text, where the chips only just fit one line, they keep it, pressed or not`, async ({ page }) => {
     await open(page, width, 390, text);
     const { rest, pressed } = await rested(page);

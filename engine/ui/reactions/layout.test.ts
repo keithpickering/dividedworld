@@ -205,3 +205,31 @@ describe('quadrantWidth', () => {
     assert.equal(quadrantWidth('sheet', 416), 164);
   });
 });
+
+describe('one row in the side layout', () => {
+  const card = L('columns', [4], [1]);
+  test('a run of 4 and a card kind are five columns, the house four of them, outward to the right in the right-hand quadrants', () => {
+    const [heat, hype, groan, calm] = boxes([card, card, card, card]);
+    near(heat!, [B(0, 0, .2, 1), B(.2, 0, .2, 1), B(.4, 0, .2, 1), B(.6, 0, .2, 1), B(.8, 0, .2, 1)]);
+    near(hype!, [B(1.2, 0, .2, 1), B(1.4, 0, .2, 1), B(1.6, 0, .2, 1), B(1.8, 0, .2, 1), B(1, 0, .2, 1)]);
+    near(groan!, [B(0, 1, .2, 1), B(.2, 1, .2, 1), B(.4, 1, .2, 1), B(.6, 1, .2, 1), B(.8, 1, .2, 1)]);
+    near(calm!, [B(1.2, 1, .2, 1), B(1.4, 1, .2, 1), B(1.6, 1, .2, 1), B(1.8, 1, .2, 1), B(1, 1, .2, 1)]);
+    for (const q of [heat!, hype!, groan!, calm!]) for (const [i, a] of q.entries()) for (const b of q.slice(i + 1)) assert.ok(!overlap(a, b));
+  });
+  test('two card kinds stand one column each', () => {
+    near(boxes(four(L('columns', [4], [1, 1])))[0]!, [0, 1, 2, 3, 4, 5].map((i) => B(i / 6, 0, 1 / 6, 1)));
+    near(boxes(four(L('columns', [4], [1, 1])))[1]!, [B(1 + 2 / 6, 0, 1 / 6, 1), B(1 + 3 / 6, 0, 1 / 6, 1), B(1 + 4 / 6, 0, 1 / 6, 1), B(1 + 5 / 6, 0, 1 / 6, 1), B(1 + 1 / 6, 0, 1 / 6, 1), B(1, 0, 1 / 6, 1)]);
+  });
+  test('the arrows walk the row and cross into the quadrant beside and below', () => {
+    const all = boxes(four(card)).flat();
+    assert.equal(step(all, 3, 'ArrowRight'), 4); // the card kind, at the end of the house block
+    assert.equal(step(all, 4, 'ArrowRight'), 9); // into Hype, whose card kind stands first
+    assert.equal(step(all, 9, 'ArrowRight'), 5);
+    assert.equal(step(all, 0, 'ArrowDown'), 10);
+    assert.equal(step(all, 0, 'ArrowUp'), null);
+  });
+  test('the guess for the side layout takes less from the room than the sheet does', () => {
+    assert.equal(quadrantWidth('side', 714), 321);
+    assert.equal(quadrantWidth('side', 537), 232);
+  });
+});

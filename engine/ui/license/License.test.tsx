@@ -31,7 +31,7 @@ describe('the license and credits page, at /license', () => {
     expect(engine.textContent).toContain('Copyright (C) 2026 Keith Pickering and the KayfaBB contributors.');
     expect(within(engine).getByRole('link', { name: 'GNU Affero General Public License, version 3' })).toHaveAttribute('href', 'https://www.gnu.org/licenses/agpl-3.0.html');
     expect(within(engine).getByRole('link', { name: 'Get the source this site runs' })).toHaveAttribute('href', 'https://example.com/the-source');
-    expect(engine.textContent).toContain('The button icons are from Phosphor Icons, copyright (c) 2023 Phosphor Icons, under the MIT License.');
+    expect(engine.textContent).toContain('The button and alert icons are from Phosphor Icons, copyright (c) 2023 Phosphor Icons, under the MIT License.');
     expect(within(engine).getByRole('link', { name: 'MIT License' })).toHaveAttribute('href', 'https://github.com/phosphor-icons/core/blob/main/LICENSE');
   });
 

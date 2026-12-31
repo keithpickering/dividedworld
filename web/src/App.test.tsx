@@ -515,8 +515,8 @@ test('a player has no ADMIN tab and is told the queue is for admins', async () =
 });
 
 /*
- * The welcome (the onboarding plan's Task 7): the session listener sends a signed-in account with no welcomedAt and no character at all to
- * /welcome from a board page, once; the sign-in pages and the glass pages are let through, and an account with any character is never sent.
+ * The welcome (the onboarding plan's Task 7): the session listener sends a signed-in account with no welcomedAt, with a character or
+ * without, to /welcome from a board page, once; the sign-in pages and the glass pages are let through.
  */
 describe('the welcome', () => {
   type Fake = ReturnType<typeof createFake>;
@@ -549,7 +549,7 @@ describe('the welcome', () => {
     const invite = await fake.createInvite();
     if (!invite.ok) throw new Error('the host could not invite');
     fake.signInAs(null);
-    await fake.requestCode('new@example.test', null, null);
+    fake.seed.login('new@example.test');
     await fake.verifyCode('new@example.test', '123456');
     window.history.pushState(null, '', '/');
     return { fake, code: invite.value.code };
@@ -638,42 +638,7 @@ describe('the welcome', () => {
     expect(await screen.findByText(/You are not connected/u)).toBeInTheDocument();
   });
 
-  test('a player whose roster boot brought, with a character, is not sent, and the roster is not read again', async () => {
-    const fake = createFake({ instance, settings: fallbackSettings });
-    const me = fake.seed.account('veteran');
-    fake.seed.character(me, 'Old Hand', 'heel');
-    fake.signInAs(me);
-    const seen = watchReads(fake);
-    render(<App api={fake} />);
-    await screen.findByRole('region', { name: 'Game HUD' });
-    await flush();
-    expect((await fake.preferences()).welcomedAt).toBeNull();
-    expect(seen.characters).toBe(0);
-    expect(window.location.pathname).toBe('/');
-  });
-
-  test('a sign-in on the page, before boot is read again, reads for itself; an answer that arrives after the player opened Settings does not pull them away from it', async () => {
-    const fake = createFake({ instance, settings: fallbackSettings });
-    const quick = fake.seed.account('quick');
-    /* The page loads signed out (boot is not asked), then the account signs in; boot cannot be read, so the sender reads the roster itself. */
-    vi.spyOn(fake, 'boot').mockRejectedValue(new Error('down'));
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((r) => { release = r; });
-    const seen = watchReads(fake, { characters: async (call, real) => { if (call >= 2) await held; return real(); } });
-    render(<App api={fake} />);
-    await screen.findByRole('region', { name: 'Game HUD' });
-    act(() => { fake.signInAs(quick); });
-    await waitFor(() => expect(seen.characters).toBeGreaterThanOrEqual(2));
-    await move('/settings');
-    await screen.findByRole('heading', { level: 1, name: 'Settings' });
-    release();
-    await waitFor(() => expect(seen.settledCharacters).toBeGreaterThanOrEqual(2));
-    await flush();
-    expect(window.location.pathname).toBe('/settings');
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
-  });
-
-  test('an account with a character is never sent there, though it has not seen the welcome; one with only a waiting or a retired character is not either', async () => {
+  test('an account with a character from before (seed.character) has seen the welcome: it is not sent, and nothing is read for it', async () => {
     for (const options of [{}, { debuted: false }, { retired: true }]) {
       cleanup();
       window.history.pushState(null, '', '/');
@@ -681,8 +646,6 @@ describe('the welcome', () => {
       const me = fake.seed.account('veteran');
       fake.seed.character(me, 'Old Hand', 'heel', options);
       fake.signInAs(me);
-      expect((await fake.preferences()).welcomedAt).toBeNull();
-      /* It reads nothing for an account that has a character: boot's roster is the only one. */
       const seen = watchReads(fake);
       render(<App api={fake} />);
       await screen.findByRole('region', { name: 'Game HUD' });
@@ -690,6 +653,49 @@ describe('the welcome', () => {
       expect(seen.characters).toBe(0);
       expect(window.location.pathname).toBe('/');
     }
+  });
+
+  test('a new account with a character it made is sent too, from boot alone', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    fake.signInAs(fake.seed.account('applied'));
+    expect((await fake.createCharacter('Gloomba', 'heel')).ok).toBe(true);
+    const seen = watchReads(fake);
+    render(<App api={fake} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/welcome');
+    expect(seen.characters).toBe(0);
+  });
+
+  test('a sign-in on the page, before boot is read again, reads the preferences itself; an answer that arrives after the player opened Settings does not pull them away from it', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    const quick = fake.seed.account('quick');
+    /* The page loads signed out (boot is not asked), then the account signs in; boot cannot be read, so the sender reads the preferences itself. */
+    vi.spyOn(fake, 'boot').mockRejectedValue(new Error('down'));
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => { release = r; });
+    const seen = watchReads(fake, { preferences: async (_, real) => { await held; return real(); } });
+    render(<App api={fake} />);
+    await screen.findByRole('region', { name: 'Game HUD' });
+    const before = seen.preferences;
+    act(() => { fake.signInAs(quick); });
+    await waitFor(() => expect(seen.preferences).toBeGreaterThan(before));
+    await move('/settings');
+    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+    release();
+    await waitFor(() => expect(seen.settledPreferences).toBe(seen.preferences));
+    await flush();
+    expect(window.location.pathname).toBe('/settings');
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+  });
+
+  test('that read, answered while the player is still on a board page, sends them', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    const quick = fake.seed.account('quick');
+    vi.spyOn(fake, 'boot').mockRejectedValue(new Error('down'));
+    render(<App api={fake} />);
+    await screen.findByRole('region', { name: 'Game HUD' });
+    act(() => { fake.signInAs(quick); });
+    await waitFor(() => expect(window.location.pathname).toBe('/welcome'));
   });
 
   test('a glass page is let through: an account with no character that opens Settings first is not sent, and is sent from the board after', async () => {
@@ -1089,7 +1095,7 @@ describe('The emailed link, through the app', () => {
     await screen.findByText('This link signs you in. It works once.');
     await userEvent.click(within(screen.getByRole('complementary', { name: 'Other ways in' })).getByRole('link', { name: 'Register' }));
     await waitFor(() => expect(window.location.pathname).toBe('/register'));
-    expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: /Desired Login Email/u })).toBeInTheDocument();
     /* The screen that is leaving is held for its exit: the page settles on the one world's form alone. */
     await waitFor(() => expect(screen.queryByText(/This link/u)).toBeNull(), { timeout: 5000 });
     expect(screen.queryByText('This link signs you in, and finishes signing you up if you are new. It works once.')).toBeNull();
@@ -1137,6 +1143,7 @@ describe('The emailed link, through the app', () => {
     const fake = createFake({ instance, settings: { ...fallbackSettings, registrationMode: 'closed' } });
     seedDemo(fake);
     await fake.signOut();
+    fake.seed.login('new@example.test');
     await fake.requestCode('new@example.test', null, null);
     window.history.pushState(null, '', `/register#token_hash=${TEST_LINK}`);
     render(<App api={fake} />);
