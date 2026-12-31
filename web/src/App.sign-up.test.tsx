@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Session } from '../../engine/ui/data/api.ts';
 import { createFake, TEST_CODE, TEST_LINK, type Fake } from '../../engine/ui/data/fake.ts';
+import { readAhead, resetReadAhead } from '../../engine/ui/ahead.ts';
 import { noteAsked } from '../../engine/ui/account/asked.ts';
 import { LOAD_LIMIT_MS } from '../../engine/ui/router.tsx';
 import { instance } from '../../instances/divided-world/index.ts';
@@ -170,6 +171,18 @@ describe('the emailed link, in a browser signed in as another account', () => {
     expect(page).toHaveBeenCalledTimes(1);
   });
 
+  test('the page is read at once, beside the question, though another read ahead is out', async () => {
+    const { fake } = world();
+    const never = () => new Promise<never>(() => {});
+    const go = await over(fake, NEW, '/sign-in', () => { vi.spyOn(fake, 'boot').mockImplementation(never); vi.spyOn(fake, 'preferences').mockImplementation(never); });
+    const page = vi.spyOn(fake, 'indexPage');
+    resetReadAhead();
+    readAhead(never);
+    await userEvent.click(go);
+    await waitFor(() => expect(page).toHaveBeenCalledTimes(1), WAIT);
+    resetReadAhead();
+  });
+
   test('neither the boot nor the preferences can be read: the board is still reached', async () => {
     const { fake } = world();
     const first = fake.boot.bind(fake);
@@ -240,6 +253,35 @@ describe('a load of a board\'s address by an account that has not seen the welco
     expect(at()).toBe('/welcome');
     expect([...seen.headings]).toEqual(['Welcome']);
     expect(seen.board).toBe(false);
+  });
+
+  test('nor where the boot comes after the board\'s own page', async () => {
+    const { fake, fresh } = world();
+    fake.signInAs(fresh);
+    late(fake, 'boot', 500);
+    const seen = watch();
+    render(<App api={fake} />);
+    await settle(300);
+    expect(document.querySelector('main')).toHaveAttribute('aria-busy', 'true');
+    await welcomed();
+    await settle();
+    expect([...seen.headings]).toEqual(['Welcome']);
+    expect(seen.board).toBe(false);
+  });
+
+  test('a page of the glass gone to while the welcome is fetched is not replaced by it', async () => {
+    const { fake, fresh } = world();
+    fake.signInAs(fresh);
+    let release = () => {};
+    asides.wait = new Promise<void>((r) => { release = r; });
+    render(<App api={fake} />);
+    await settle(500);
+    await act(async () => { window.history.pushState(null, '', '/settings'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await screen.findByRole('heading', { level: 1, name: 'Settings' }, WAIT);
+    release();
+    await settle(500);
+    expect(at()).toBe('/settings');
+    expect(screen.queryByRole('heading', { level: 1, name: 'Welcome' })).toBeNull();
   });
 
   test('Back to the board then stays on the board', async () => {

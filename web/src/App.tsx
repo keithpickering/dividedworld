@@ -247,11 +247,9 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
     <AccountGate>
       {/* The emailed link in hand is the sign-in page's alone, and outlives the screen starting afresh under the account it signed in: the provider sits above the keyed Routes, in each world's own content. */}
       <LinkHandProvider>
-        <BoardPaths.Provider value={isBoard}>
-          <Suspense fallback={<div aria-busy="true" />}>
-            <Routes key={mountedFor.n} routes={routes} {...(surface ? { failures: GLASS_FAILURES } : {})} />
-          </Suspense>
-        </BoardPaths.Provider>
+        <Suspense fallback={<div aria-busy="true" />}>
+          <Routes key={mountedFor.n} routes={routes} {...(surface ? { failures: GLASS_FAILURES } : {})} />
+        </Suspense>
       </LinkHandProvider>
       {/* A world that is leaving moves nobody: what a board page does on its own (below) stops with its exit, not at its end (the crossing, below). */}
       <WhilePresent>
@@ -549,7 +547,7 @@ function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: 
   return (
     <PlayerProvider api={api} initial={initial} arrive={arrive}>
       <Booted api={api} known={known} boot={boot} setBoot={setBoot}>
-        <Shell routes={routes} />
+        <BoardPaths.Provider value={isBoard}><Shell routes={routes} /></BoardPaths.Provider>
       </Booted>
     </PlayerProvider>
   );
