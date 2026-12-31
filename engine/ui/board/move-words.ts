@@ -16,6 +16,9 @@ import { shortDate } from '../postbit/dates.ts';
 /** What a nominated Boss is called where no public name resolves its staff key: a persona that has not debuted stays unnamed. */
 export const UNINTRODUCED = 'a Boss who has not been introduced';
 
+/** A nomination's sentence where the names could not be read, so whether its Boss has been introduced is not known: it says what was done and not who. */
+export const NOMINEE_UNREAD = 'Named the next Boss.';
+
 /**
  * The move band's headline for a kind ("Board renamed"): the catalog's title, matched as `moveLabel` matches, and "Move made" for a kind
  * the catalog lacks. The band (`moveCard`) is its one reader; every sentence about a move reads `moveLabel`, which says who moved.

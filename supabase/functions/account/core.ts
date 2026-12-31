@@ -30,6 +30,9 @@
  * is dropped without a word, so the answer, its status and its floor are the same for every address and
  * every `next`. It is never logged.
  *
+ * With `applies` (docs/plans/2026-12-30-short-application-design.md), only an application may make a login: see `apply`
+ * and `signIn` below for what differs from the steps here.
+ *
  * The door (docs/plans/2026-12-18-one-account-design.md, sections 3, 8 and 9; plan Task 5). Asking for a code goes through
  * these steps in this order, each before the answer, and every answer, the refusals included, still waits for the floor:
  *   1. The address's shape (400): nothing else can be judged on what is no address.
@@ -51,12 +54,13 @@
  * A sign-in that has a session notes the network it came from (`note_network(login, key)`, the same key the count used),
  * whether or not its account opened; that is best effort, so its failure is logged and the sign-in answers as it would.
  */
-import { DatabaseError, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, UnreadableAnswer, said, type Db } from '../_shared/rpc.ts';
 import { REFUSAL_HINT } from '../act/core.ts';
+import { Refused, characterClass, characterName, characterPronouns } from '../../../engine/rules/actions.ts';
 import { sameSitePath } from '../../../engine/rules/next.ts';
 import { DEFAULT_DOOR } from '../../../engine/rules/instance.ts';
 import { isThrowaway } from '../../../engine/rules/throwaway.ts';
-import { renderDoorMail } from '../../../engine/mail/door.ts';
+import { noAccountMail, renderDoorMail } from '../../../engine/mail/door.ts';
 import { renderHtml, renderText } from '../../../engine/mail/render.ts';
 import type { Mail, MailTheme } from '../../../engine/mail/types.ts';
 import type { MailMessage } from '../../../engine/system/mail.ts';
@@ -88,13 +92,21 @@ export interface Clock {
 export interface AccountAnswer {
   readonly status: number;
   readonly body: unknown;
-  /** Work for after the answer has gone: Auth asked to send a code. */
+  /** Work for after the answer has gone: the door check, then Auth asked for a code or one of the door's own emails sent. */
   readonly later?: () => Promise<void>;
 }
 
 const SENT_CODE = 'If this address can sign in here, a code and a link to sign in are on their way to it. A new login needs an invite where this instance asks for one. If nothing comes in a few minutes, ask again.';
 /** The same while anyone may register: nobody needs an invite then. */
 const SENT_CODE_OPEN = 'If this address can sign in here, a code and a link to sign in are on their way to it. If nothing comes in a few minutes, ask again.';
+/** The two answers where applications are taken: to a form, and to Sign in, which never makes a login. */
+const RECEIVED = 'Your application has been received. A code is on its way to the address you gave. Enter it here to open your account.';
+const SIGN_IN = 'If this address has an account, a code is on its way. If not, the email says how to apply.';
+const NOT_AN_APPLICATION = 'is not an application';
+const NOT_TAKING = 'applications are not taken here';
+const NAME_TAKEN = 'that name is taken';
+const APPLICATIONS_CLOSED = 'registration is closed, so no applications are taken';
+const BAD_INVITE = 'that invite opens nothing';
 const BARRED = 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal';
 const NO_MATCH = 'that code does not match, or it has expired: ask for a new one';
 const NO_LINK = 'that link does not work, or it has expired: ask for a new code';
@@ -167,6 +179,129 @@ async function noteNetwork(deps: Deps, session: Session): Promise<void> {
   }
 }
 
+/** The honeypot and the throwaway check: the answer where one stops the ask, null where it goes on. */
+function stopped(deps: Deps, r: Fields, address: string, trapped: string): AccountAnswer | null {
+  // The honeypot: exactly the ordinary answer, and nothing else happens.
+  if (typeof r.website === 'string' && r.website !== '') return { status: 202, body: { message: trapped } };
+  if ((deps.door ?? DEFAULT_DOOR).throwaway && isThrowaway(address)) return refused('email', NO_THROWAWAY);
+  return null;
+}
+
+/** Counts the ask: the 429 where the count refuses it, null where it goes on. */
+async function overLimit(deps: Deps, address: string): Promise<AccountAnswer | null> {
+  const ip_key = await ipKey(deps.ip, deps.secret);
+  if (ip_key === null) console.warn('no IP key: the address limit is not counted for this ask');
+  const counted = await deps.service.rpc<boolean>('register_attempt', { ip_key, address });
+  return counted === true ? null : { status: 429, body: { error: RATE_LIMITED } };
+}
+
+/** The request's invite, and what the database says it opens: a fact about the code and never the address. One longer than any code, or not text, is asked as the empty one. */
+async function inviteOf(deps: Deps, r: Fields) {
+  const given = r.invite !== undefined && r.invite !== null && r.invite !== '';
+  const asked = typeof r.invite === 'string' && r.invite.trim().length > 0 && r.invite.length <= 64 ? r.invite.trim() : null;
+  const opens = await deps.service.rpc<'opens' | 'closed' | 'nothing'>('invite_open', { code: given && asked === null ? '' : asked });
+  return { given, asked, opens };
+}
+
+/**
+ * The version of the code the form's checkbox agreed to, which rides with the login (Auth keeps it in the user's metadata)
+ * until the account opens; anything but a positive whole number that Postgres' integer holds is no version, and nothing is
+ * then recorded as accepted.
+ */
+const agreedConduct = (r: Fields): number | undefined =>
+  typeof r.conduct === 'number' && Number.isInteger(r.conduct) && r.conduct >= 1 && r.conduct <= 2_147_483_647 ? r.conduct : undefined;
+
+/** Too little time on the page for a person. */
+const tooQuick = (deps: Deps, r: Fields): boolean =>
+  !(typeof r.shownFor === 'number' && Number.isFinite(r.shownFor) && r.shownFor >= (deps.door ?? DEFAULT_DOOR).minSeconds * 1000);
+
+/** The work after the answer: a variant address gets the variant email and no code, and anything else goes on with what the database found. */
+const afterDoorCheck = (deps: Deps, address: string, then: (found: string) => Promise<void>) => async (): Promise<void> => {
+  const found = await deps.service.rpc<string>('door_check', { address });
+  if (found === 'variant') return mailed('variant', address, deps.sendVariant);
+  await then(found);
+};
+
+/** Sends one of the door's own emails; a failure is logged, without the address a provider's words may quote, and goes no further. */
+async function mailed(which: string, address: string, send: ((address: string) => Promise<void>) | undefined): Promise<void> {
+  try { await send?.(address); } catch (e) {
+    console.error(`the ${which} email failed`, e instanceof Error ? e.message.replace(new RegExp(address.replace(/[^\w@]/g, '\\$&'), 'gi'), '(the address)') : 'unknown');
+  }
+}
+
+/** A code asked for where no application is taken: the steps at the head of this file. */
+async function askForCode(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
+  // The words go by the instance's registration mode alone, never the address or what is sent; with the mode unread, those true in any mode.
+  const message = deps.mode === 'open' ? SENT_CODE_OPEN : SENT_CODE;
+  const stop = stopped(deps, r, address, message) ?? await overLimit(deps, address);
+  if (stop) return stop;
+  // An invite that opens may make a login; one that does not makes none, but the code is still sent, so a returning player
+  // whose form kept an old invite signs in, and the answer says what became of the invite, alike for every address.
+  const { given, asked, opens } = await inviteOf(deps, r);
+  const create = opens === 'opens';
+  const invite = create ? asked : null;
+  const note = !given || create ? {} : { invite: opens === 'closed' ? 'registration is closed, so no new login is made' : 'that invite opens nothing, so no new login is made with it' };
+  const conduct = agreedConduct(r);
+  const ordinary = { status: 202, body: { message, ...note } };
+  // Too quick for a person: the ordinary answer, and nothing is sent.
+  if (create && tooQuick(deps, r)) return ordinary;
+  return {
+    ...ordinary,
+    later: afterDoorCheck(deps, address, () => deps.auth.requestCode(address, { create, invite, redirect: redirect(deps.site, create, r.next), ...(conduct === undefined ? {} : { conduct }) })),
+  };
+}
+
+/** What a form says of the character it asks for; throws Refused. */
+function applicant(deps: Deps, application: unknown) {
+  if (typeof application !== 'object' || application === null || Array.isArray(application)) throw new Refused('application', NOT_AN_APPLICATION);
+  const a = application as Fields;
+  return { name: characterName(a.name), class: characterClass(a.class, deps.classes ?? []), pronouns: characterPronouns(a.pronouns) };
+}
+
+/**
+ * An application: held by `save_application` before the answer, and the one thing that may make a login. The form and the
+ * name are judged before the count, so choosing between taken names does not use up an hour's asks; a character's name is
+ * public. Every call before the answer is the same for every address.
+ */
+async function apply(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
+  const stop = stopped(deps, r, address, RECEIVED);
+  if (stop) return stop;
+  let character: ReturnType<typeof applicant>;
+  try {
+    character = applicant(deps, r.application);
+  } catch (e) {
+    if (e instanceof Refused) return refused(e.field, e.message);
+    throw e;
+  }
+  if (await deps.service.rpc<boolean>('name_open', { name: character.name }) !== true) return refused('name', NAME_TAKEN);
+  const over = await overLimit(deps, address);
+  if (over) return over;
+  const { asked: invite, opens } = await inviteOf(deps, r);
+  if (opens === 'closed') return refused('registration', APPLICATIONS_CLOSED);
+  if (opens !== 'opens') return refused('invite', BAD_INVITE);
+  const ordinary = { status: 202, body: { message: RECEIVED } };
+  if (tooQuick(deps, r)) return ordinary;
+  const conduct = agreedConduct(r);
+  await deps.service.rpc('save_application', { payload: { address, ...character, invite, conduct: conduct ?? null } });
+  return {
+    ...ordinary,
+    later: afterDoorCheck(deps, address, () => deps.auth.requestCode(address, { create: true, invite, redirect: redirect(deps.site, true, r.next), ...(conduct === undefined ? {} : { conduct }) })),
+  };
+}
+
+/** Sign in where applications are taken: it makes no login, and an address with no account is told by email how to apply. */
+async function signIn(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
+  const stop = stopped(deps, r, address, SIGN_IN) ?? await overLimit(deps, address);
+  if (stop) return stop;
+  return {
+    status: 202,
+    body: { message: SIGN_IN },
+    later: afterDoorCheck(deps, address, (found) => found === 'none'
+      ? mailed('no-account', address, deps.sendNoAccount)
+      : deps.auth.requestCode(address, { create: false, invite: null, redirect: redirect(deps.site, false, r.next) })),
+  };
+}
+
 async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
   if (typeof request !== 'object' || request === null) return refused('action', 'a request is an object naming its action');
   const r = request as Fields;
@@ -174,42 +309,8 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
     case 'requestCode': {
       const address = email(r);
       if (typeof address !== 'string') return address;
-      const door = deps.door ?? DEFAULT_DOOR;
-      // The words go by the instance's registration mode alone, never the address or what is sent; with the mode unread, those true in any mode.
-      const message = deps.mode === 'open' ? SENT_CODE_OPEN : SENT_CODE;
-      // The honeypot: exactly the ordinary answer, and nothing else happens.
-      if (typeof r.website === 'string' && r.website !== '') return { status: 202, body: { message } };
-      if (door.throwaway && isThrowaway(address)) return refused('email', NO_THROWAWAY);
-      const ip_key = await ipKey(deps.ip, deps.secret);
-      if (ip_key === null) console.warn('no IP key: the address limit is not counted for this ask');
-      const counted = await deps.service.rpc<boolean>('register_attempt', { ip_key, address });
-      if (counted !== true) return { status: 429, body: { error: RATE_LIMITED } };
-      // An invite given is checked, a fact about the code and never the address. One that opens
-      // may make a login; one that does not (spent, mistyped, longer than any code, not text)
-      // makes none, but the code is still sent, so a returning player whose form kept an old
-      // invite signs in, and the answer says what became of the invite, alike for every address.
-      const given = r.invite !== undefined && r.invite !== null && r.invite !== '';
-      const asked = typeof r.invite === 'string' && r.invite.trim().length > 0 && r.invite.length <= 64 ? r.invite.trim() : null;
-      const opens = await deps.service.rpc<'opens' | 'closed' | 'nothing'>('invite_open', { code: given && asked === null ? '' : asked });
-      const create = opens === 'opens';
-      const invite = create ? asked : null;
-      const note = !given || create ? {} : { invite: opens === 'closed' ? 'registration is closed, so no new login is made' : 'that invite opens nothing, so no new login is made with it' };
-      // The version of the code the register form's checkbox agreed to rides with the login (Auth keeps it in the user's metadata) until the account opens; anything
-      // but a positive whole number is no version, and nothing is then recorded as accepted.
-      const conduct = typeof r.conduct === 'number' && Number.isSafeInteger(r.conduct) && r.conduct >= 1 ? r.conduct : undefined;
-      const ordinary = { status: 202, body: { message, ...note } };
-      // Too quick for a person: the ordinary answer, and nothing is sent.
-      if (create && !(typeof r.shownFor === 'number' && Number.isFinite(r.shownFor) && r.shownFor >= door.minSeconds * 1000)) return ordinary;
-      return {
-        ...ordinary,
-        later: async () => {
-          if (await deps.service.rpc<string>('door_check', { address }) === 'variant') {
-            try { await deps.sendVariant?.(address); } catch (e) { console.error('the variant email failed', e instanceof Error ? e.message : 'unknown'); }
-            return;
-          }
-          await deps.auth.requestCode(address, { create, invite, redirect: redirect(deps.site, create, r.next), ...(conduct === undefined ? {} : { conduct }) });
-        },
-      };
+      if (!deps.applies) return r.application === undefined ? askForCode(deps, r, address) : refused('application', NOT_TAKING);
+      return r.application === undefined ? signIn(deps, r, address) : apply(deps, r, address);
     }
     case 'verifyCode': {
       const address = email(r);
@@ -247,7 +348,7 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
 const NO_THROWAWAY = 'use an address you keep: this site does not take throwaway addresses';
 const RATE_LIMITED = 'too many requests from here or for this address; try again within the hour';
 
-/** What the door reads, handed in by the edge: the instance's door setting, the trusted header's IP, the HMAC key, and the variant email's sender. */
+/** What the door reads and sends with, handed in by the edge. */
 export interface DoorDeps {
   /** Where absent, DEFAULT_DOOR. */
   readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
@@ -259,6 +360,21 @@ export interface DoorDeps {
   readonly secret?: string;
   /** Sends renderDoorMail('variantAddress') to the address. */
   readonly sendVariant?: (address: string) => Promise<void>;
+  /** True where an application is taken. */
+  readonly applies?: boolean;
+  /** The instance's class keys. */
+  readonly classes?: readonly string[];
+  /** Sends noAccountMail to the address. */
+  readonly sendNoAccount?: (address: string) => Promise<void>;
+}
+
+/**
+ * What the log says of a failure. A database error's details can carry a row's values (an application's address, name and
+ * class among them), and an answer nobody could read may quote what was sent, so neither is logged.
+ */
+export function logged(e: unknown): unknown {
+  if (e instanceof UnreadableAnswer) return `${e.message.split(':')[0]}: HTTP ${e.status}, an answer that could not be read`;
+  return e instanceof DatabaseError ? `${said(e)} [${e.code}]` : e;
 }
 
 export async function runAccount(deps: Deps & { clock: Clock }, request: unknown): Promise<AccountAnswer> {
@@ -267,7 +383,7 @@ export async function runAccount(deps: Deps & { clock: Clock }, request: unknown
   try {
     out = await answer(deps, request);
   } catch (e) {
-    console.error('account failed', e);
+    console.error('account failed', logged(e));
     out = { status: 503, body: { error: ['verifyCode', 'verifyLink'].includes((request as Fields | null)?.action as string) ? 'signing in is not working right now; try again' : 'that could not be done right now; try again' } };
   }
   const took = deps.clock.now() - start;
@@ -291,9 +407,21 @@ export function ipSecretOf(own: string | undefined, secret: string): string {
   return own !== undefined && own !== '' ? own : `door-ip:${secret}`;
 }
 
+/** One of the door's emails, sent straight to the provider, so rendered with goTemplate false (an author's words may hold `{{`). A null `replyTo` is sent as no reply-to header. */
+function doorSender(
+  replyTo: string | null,
+  send: (message: MailMessage) => Promise<unknown>,
+  key: () => string,
+  theme: MailTheme,
+  mail: Mail,
+): (address: string) => Promise<void> {
+  return async (address) => {
+    await send({ to: address, replyTo, subject: mail.subject, text: renderText(mail), html: renderHtml(theme, mail, { goTemplate: false }), idempotencyKey: `kayfabb-door-${key()}` });
+  };
+}
+
 /**
- * The variant email's composition: sent straight to the provider, so rendered with goTemplate false (an author's words may hold `{{`).
- * `replyTo` is the instance's admin address. Where it is not set the mail is still sent, in the wording with no reply line
+ * The variant email's composition. `replyTo` is the instance's admin address. Where it is not set the mail is still sent, in the wording with no reply line
  * ('variantAddressNoReply') and with `replyTo: null`, which the mailer sends as no reply-to header at all (the interface's way to say none): the form promised nothing about whether a code was coming, so the
  * address's owner must always get an email, and "reply to this email" would reach no one.
  * `replyTo` undefined means the settings could not be read, so whether an address is set is unknown and neither wording is
@@ -307,8 +435,19 @@ export function variantMail(
   theme: MailTheme,
   mail: Mail = renderDoorMail(replyTo == null ? 'variantAddressNoReply' : 'variantAddress'),
 ): (address: string) => Promise<void> {
-  return async (address) => {
-    if (replyTo === undefined) return;
-    await send({ to: address, replyTo, subject: mail.subject, text: renderText(mail), html: renderHtml(theme, mail, { goTemplate: false }), idempotencyKey: `kayfabb-door-${key()}` });
-  };
+  return replyTo === undefined ? async () => {} : doorSender(replyTo, send, key, theme, mail);
+}
+
+/**
+ * The no-account email's composition. Nothing is sent while the settings could not be read (`mode` undefined): whether
+ * registration is closed, which its words say, is then unknown.
+ */
+export function noAccountSender(
+  replyTo: string | null | undefined,
+  mode: DoorDeps['mode'],
+  send: (message: MailMessage) => Promise<unknown>,
+  key: () => string,
+  theme: MailTheme,
+): (address: string) => Promise<void> {
+  return mode === undefined ? async () => {} : doorSender(replyTo ?? null, send, key, theme, noAccountMail(theme, mode === 'closed'));
 }
