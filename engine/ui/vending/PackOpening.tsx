@@ -36,9 +36,10 @@
  *  - With `hit` false (a fixed pack, the Starter Pack's six) no card is the hit: no gold back, beat, halo, sparks or tag, and the count is the pack's own length.
  *  - `from` is where the pack rises from (the sealed pack it was opened from); with none it rises from `returnFocusTo`'s element, the slot.
  *  - Sounds (issue #3071), the glass's own cues, each asked for on the beat it belongs to: `dialog.open` as the reveal mounts and `dialog.close` as it starts to
- *    leave (`useDialogCues`), `pane.strip` as the top tears, `card.arm` in the card's flavor as its face comes toward the reader (never before: a flavor heard
+ *    leave (`useDialogCues`), `pane.strip` as the top tears, the hand's own fan noises as the backs come out (`pane.open` as they rise and fan, `pane.close` as they
+ *    are dealt down, and a `fill.text` tick as each lands in its place, `handTicks`), `card.arm` in the card's flavor as its face comes toward the reader (never before: a flavor heard
  *    early would say what the back hides), and `menu.open`, the deepest landing the glass has, as the hit's halo and tag land. A beat an input finishes makes no
- *    sound, so none plays late. The buttons whose press causes one of these make no click of their own. All but the tear and the close share the hand voice, so
+ *    sound, so none plays late. The buttons whose press causes one of these make no click of their own. The turns and the hit's landing share the hand voice, so
  *    each turn of Turn all takes over from the one before it. Under Off a press sounds at once, once: the hit's landing where it shows the hit, else the turn.
  *  - Under Off nothing moves: no wrapper, no rotation, no second piece of the pack. Each beat's end state is drawn at once.
  *
@@ -57,7 +58,9 @@ import { GlassButton } from '../glass/Button.tsx';
 import { beat, deal, eased, landing, lift, pulse, stagger, staggerItem, tilt, toHand, turn, useFeel, type ActiveFeel, type MotionProps, type Rect } from '../glass/motion.ts';
 import { useLayer } from '../glass/layer.tsx';
 import { useDialogCues } from '../glass/useDialogCues.ts';
-import { useCue, useWarmCues } from '../glass/useCue.ts';
+import { playFills } from '../glass/fills.ts';
+import { handTicks } from '../frame/hand-ticks.ts';
+import { useCue, useFill, useWarmCues } from '../glass/useCue.ts';
 import { useModalLayer } from '../modal.tsx';
 import { PackArt } from './PackArt.tsx';
 import { countWord } from './machine-words.ts';
@@ -112,7 +115,7 @@ const HERO_W = 180;
  * still on its way by then is dropped as late.
  */
 export function useWarmOpening(when = true): void {
-  useWarmCues(when ? ['dialog.open', 'dialog.close', 'pane.strip', 'card.arm', 'menu.open', 'btn.primary'] : []);
+  useWarmCues(when ? ['dialog.open', 'dialog.close', 'pane.strip', 'card.arm', 'menu.open', 'btn.primary', 'pane.open', 'pane.close', 'fill.text'] : []);
 }
 
 export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, handLink, hit: hasHit, riseFrom }: PackOpeningProps) {
@@ -129,6 +132,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
   const [hitDone, setHitDone] = useState(false);
   const [present, safeToRemove] = usePresence();
   const cue = useCue();
+  const fill = useFill();
   useDialogCues(present);
   const { overlay, box } = useModalLayer({ onClose, returnFocusTo, smoke: 'full' });
   const lifted = useLayer({ box, kind: 'modal', overrides: ui.glass.motion });
@@ -154,6 +158,8 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
   const beats = useRef(new Map<Element, Values>());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const entered = useRef(false);
+  /* Stops the deal's ticks still to come; none before the deal. */
+  const stopTicks = useRef(() => {});
   const feelNow = useRef(feel);
   feelNow.current = feel;
 
@@ -191,6 +197,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
   function settle() {
     for (const t of timers.current) clearTimeout(t);
     timers.current.clear();
+    stopTicks.current();
     for (const [el, end] of beats.current) animate(el, end as never, NOW);
     beats.current.clear();
   }
@@ -387,10 +394,15 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
       await go(r, top, { x: [0, 40, 180], y: [0, -60, -340], rotate: [0, 18, 40], opacity: [1, 1, 0] }, { ...eased(f, f.enter * 1.5), times: [0, 0.4, 1] } as Beat);
       /* E4: the backs rise out of the opening, fanning, the hit last; once clear of the pack they pass in front of it. */
       const d = stagger(f, count);
+      cue('pane.open', { feel: f.name });
       await Promise.all(cardNodes.map((c, i) => go(r, c, fanned(i), landing(f, f.enter, (d[i] ?? 0) * 1.5) as Beat)));
       setFront(true);
       /* E5: the deal, from the fan into the row, as the emptied pack slides up and parks. E6: the head and the buttons land. */
       setHeadIn(true);
+      cue('pane.close', { feel: f.name });
+      /* A card is in its place, to the eye, well before its move ends: half way through an ease, three quarters through the spring. */
+      const lands = (f.enter * (f.spring ? 0.75 : 0.5)) / 1000;
+      stopTicks.current = playFills({ fills: handTicks(d.map((delay) => delay * 3 + lands)), ended: new Promise<void>(() => {}) }, fill);
       const parked = go(r, pack, { x: 0, y: 0, scale: 1 }, landing(f, f.screen, (d[2] ?? 0) * 3) as Beat);
       /* On a phone the cards are dealt into the pile (the stage's place, at the sheet's size, a little askew) and not into a row. */
       const dealt = cardNodes.map((c, i) => {
@@ -409,7 +421,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; for (const t of timers.current) clearTimeout(t); timers.current.clear(); };
+    return () => { mounted.current = false; for (const t of timers.current) clearTimeout(t); timers.current.clear(); stopTicks.current(); };
   }, []);
 
   /* ---- the exit ---- */

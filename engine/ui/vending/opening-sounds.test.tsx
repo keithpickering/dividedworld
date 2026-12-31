@@ -69,24 +69,26 @@ async function hear(n: number, more = 150): Promise<string[]> {
 }
 const turnOf = (i: number) => Number(/rotateY\((-?[\d.]+)deg\)/u.exec(document.querySelector<HTMLElement>(`[data-kb-pull="${i}"] .kb-opening-flip`)?.style.transform ?? '')?.[1] ?? 0);
 
+/** The deal's five ticks, the hand's four taking turns. */
+const TICKS = ['fill.text:0', 'fill.text:1', 'fill.text:2', 'fill.text:3', 'fill.text:0'];
+
 describe('the entrance', () => {
   test('opens as the pack rises, and the top tears away when the rise is over, to the right as it is drawn', async () => {
     motion('smooth');
     open();
     expect(recorded.map((r) => r.key)).toEqual(['dialog.open:smooth']);
     await ready();
-    const [first, tear, ...others] = heardAt();
+    const [first, tear] = heardAt();
     expect(tear?.key).toBe('pane.strip:smooth:right');
     /* The rise is one `screen`: the tear is heard as it ends, not with the opening. */
     expect(tear!.at - first!.at).toBeGreaterThanOrEqual(DEFAULT_FEELS.smooth.screen * 0.8);
-    expect(others).toEqual([]);
   });
 
   test('is heard once under StrictMode, in the feel the glass has', async () => {
     motion('snappy');
     open({ strict: true });
     await ready();
-    expect(heard()).toEqual(['dialog.open:snappy', 'pane.strip:snappy:right']);
+    expect(heard()).toEqual(['dialog.open:snappy', 'pane.strip:snappy:right', 'pane.open:snappy', 'pane.close:snappy', ...TICKS]);
   });
 
   test('a press that ends it drops the tear, and is heard as the turn alone', async () => {
@@ -94,6 +96,38 @@ describe('the entrance', () => {
     open();
     press('Turn the next card');
     expect(await hear(2, 600)).toEqual(['dialog.open:snappy', 'card.arm:salty']);
+  });
+
+  test.each(['the row', 'a phone\'s pile'])('the backs fan out with the hand\'s opening air and are dealt into %s with its closing air and a tick as each lands', async (where) => {
+    if (where !== 'the row') root.setAttribute('data-kb-layout', 'phone');
+    motion('smooth');
+    open();
+    await ready();
+    const run = heardAt().slice(2);
+    expect(run.map((r) => r.key)).toEqual(['pane.open:smooth', 'pane.close:smooth', ...TICKS]);
+    const [, deal, ...ticks] = run;
+    /* The first card lands well into its move, never as it leaves; each next is three staggers (90ms) after it, so the last is 360ms on, less what a long frame closes. */
+    expect(ticks[0]!.at - deal!.at).toBeGreaterThanOrEqual(DEFAULT_FEELS.smooth.enter * 0.4);
+    expect(ticks[4]!.at - ticks[0]!.at).toBeGreaterThan(200);
+  });
+
+  test('a press in the middle of the deal drops the ticks it skipped', async () => {
+    motion('smooth');
+    open();
+    await waitFor(() => expect(recorded.map((r) => r.key)).toContain('fill.text:0'), { timeout: 5000, interval: 5 });
+    press('Turn the next card');
+    const ticked = heard().filter((k) => k.startsWith('fill.')).length;
+    expect(ticked).toBeLessThan(5);
+    expect(await hear(1, 700)).toEqual(['card.arm:salty']);
+  });
+
+  test('a reveal removed in the middle of the deal ticks no more', async () => {
+    motion('smooth');
+    const view = open();
+    await waitFor(() => expect(recorded.map((r) => r.key)).toContain('fill.text:0'), { timeout: 5000, interval: 5 });
+    view.unmount();
+    heard();
+    expect(await hear(1, 500)).toEqual(['dialog.close:smooth']);
   });
 
   test('closing during it is the opening and the closing, with no tear after', async () => {
@@ -281,7 +315,7 @@ test('a screen that can open a pack has the reveal\'s sounds ready before it is 
   expect(warmed()).toEqual([]);
   cleanup();
   renderIn(buildWorld(), <Screen when />, CUE_WORLD);
-  expect(warmed()).toEqual(expect.arrayContaining(['dialog.open:smooth', 'dialog.close:smooth', 'pane.strip:smooth:right', 'card.arm:sweet', 'menu.open', 'btn.primary']));
+  expect(warmed()).toEqual(expect.arrayContaining(['dialog.open:smooth', 'dialog.close:smooth', 'pane.strip:smooth:right', 'card.arm:sweet', 'menu.open', 'btn.primary', 'pane.open:smooth', 'pane.close:smooth', 'fill.text:0']));
 });
 
 test('the Vending Machine has them ready while nothing is bought', () => {
