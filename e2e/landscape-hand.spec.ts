@@ -41,10 +41,14 @@ async function openHand(page: Page, window = A, size = 100): Promise<void> {
   await settle(page);
 }
 
-/** Whether what is drawn at an element's middle is the element. */
+/** Whether what is drawn at an element's middle is the element. The smoke takes no press, so for the look every part of the sheet takes one. */
 const seen = (page: Page, selector: string) => page.locator(selector).first().evaluate((e) => {
+  const every = document.head.appendChild(document.createElement('style'));
+  every.textContent = '.kb-hand-drawer, .kb-hand-drawer * { pointer-events: auto !important; }';
   const r = e.getBoundingClientRect();
-  return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  const drawn = e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  every.remove();
+  return drawn;
 });
 
 /** Two boxes share a row where their heights overlap. */
@@ -84,6 +88,8 @@ for (const [name, window] of [['A', A], ['B', B]] as const) {
       expect(await seen(page, '.kb-hand-head'), 'the heading is drawn over the sheet\'s smoke').toBe(true);
       const [says, vending] = [await box(page, '.kb-hand-says'), await box(page, '.kb-hand-vending a')];
       expect(vending.top).toBeGreaterThanOrEqual(says.bottom - 1);
+      const sheet = await box(page, '.kb-hand-drawer');
+      expect(Math.abs((vending.left + vending.right) / 2 - (sheet.left + 1 + sheet.right) / 2), 'the button in the middle of its row').toBeLessThanOrEqual(2);
       expect(await sideways(page)).toEqual(NONE);
     });
   }
@@ -133,6 +139,35 @@ for (const window of [A, B]) {
       expect(Math.abs((vending.left + vending.right) / 2 - (sheet.left + sheet.right) / 2), 'alone on its row it is centered').toBeLessThanOrEqual(2);
     });
   }
+}
+
+for (const size of [100, 200]) {
+  test(`at ${size}% text the focus ring of Close is whole inside the sheet`, async ({ page }) => {
+    await openHand(page, A, size);
+    await drawer(page).locator('.kb-hand-close').focus();
+    const [sheet, close] = [await box(page, '.kb-hand-drawer'), await box(page, '.kb-hand-close')];
+    const reach = await page.locator('.kb-hand-close').evaluate((e) => { const c = getComputedStyle(e); return c.outlineStyle === 'none' ? 0 : parseFloat(c.outlineWidth) + parseFloat(c.outlineOffset); });
+    expect(reach, 'a ring is drawn').toBeGreaterThan(0);
+    expect(close.top - reach).toBeGreaterThanOrEqual(sheet.top);
+    expect(close.right + reach).toBeLessThanOrEqual(sheet.right);
+  });
+}
+
+for (const window of [A, B]) {
+  test(`at ${window.width} wide a refusal is read whole without scrolling, over a hand whose line is below the window`, async ({ page }) => {
+    await page.setViewportSize(window);
+    await page.goto('/?fixture=boards&story=boards-05-cards--phone-salty');
+    await page.locator('.kb-hud-hand').press('Enter');
+    await expect(drawer(page)).toBeVisible();
+    await expect(page.locator(':root')).toHaveAttribute('data-kb-hud', 'side');
+    /* What the hand marks the line with when a sealed pack is refused (Hand.tsx). */
+    await page.locator('.kb-hand-says').evaluate((e) => e.setAttribute('data-kb-refusal', ''));
+    await settle(page);
+    const says = await page.locator('.kb-hand-says').evaluate((e) => { const w = document.createRange(); w.selectNodeContents(e); const r = w.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+    expect(says.top).toBeGreaterThanOrEqual(0);
+    expect(says.bottom).toBeLessThanOrEqual(window.height);
+    expect(await seen(page, '.kb-hand-says b'), 'over the cards').toBe(true);
+  });
 }
 
 test('an empty hand says so inside the sheet, with the Vending Machine under it', async ({ page }) => {

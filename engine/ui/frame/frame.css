@@ -3515,12 +3515,13 @@ button.kb-hud-secret:hover {
   position: relative;
   align-content: center;
   min-height: 48px;
-  margin: var(--kb-glass-space-2xs) 0 0 var(--kb-glass-space-s);
+  margin: var(--kb-glass-space-xs) 0 0 var(--kb-glass-space-s);
 }
 
+/* Its focus ring reaches 6px past it, and the sheet cuts what leaves it. */
 :where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-close {
   order: 2;
-  margin: var(--kb-glass-space-2xs) var(--kb-glass-space-s) 0 auto;
+  margin: var(--kb-glass-space-xs) var(--kb-glass-space-s) 0 auto;
 }
 
 /* Between the heading and Close, its first chips level with their middle (48px less a chip's 32, halved, below their top). */
@@ -3549,15 +3550,19 @@ button.kb-hud-secret:hover {
   margin-top: 0;
 }
 
-/* Beside the line, or alone on its row in the middle of it. */
+/* A refusal stands on the sheet's foot over the cards while the line's own place is below the window, so it is never missed. */
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-says[data-kb-refusal] {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--kb-glass-ground);
+}
+
+/* Beside the line, or under the words of an empty hand in the middle of its own row. */
 :where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-vending {
   order: 5;
   flex: 0 1 auto;
-  margin: var(--kb-glass-space-2xs) var(--kb-glass-space-m) 0 auto;
-}
-
-:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-says ~ .kb-hand-vending {
-  margin-inline-start: 0;
+  margin: var(--kb-glass-space-2xs) var(--kb-glass-space-m) 0 0;
 }
 
 :where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-empty ~ .kb-hand-vending {
