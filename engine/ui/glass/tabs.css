@@ -221,12 +221,18 @@
   min-width: 0;
 }
 
-/* A link tab that waits: the label gives way to the spinner at the tab's own width, as a button's does (parts.css). */
+/*
+ * A link tab that waits keeps its words, and the wait's line is along its foot (wait.css), above the bar where the current tab has one
+ * there. Where it has a spinner (the glass-loading flag dark, Tabs.tsx), the label gives way to it at the tab's own width, as a button's
+ * does (parts.css).
+ */
+.kb-glass-tab-bar + .kb-wait-line { bottom: 3px; }
+.kb-tabs[data-kb-direction='down'] .kb-glass-tab-bar + .kb-wait-line { bottom: 0; }
 .kb-glass-tab > .kb-glass-upright { display: inline-grid; align-items: center; justify-items: center; }
 .kb-glass-tab .kb-glass-label { grid-area: 1 / 1; opacity: 1; transition: opacity 180ms ease-in-out; }
 .kb-glass-tab .kb-spinner { grid-area: 1 / 1; opacity: 0; transition: opacity 180ms ease-in-out; }
 .kb-glass-tab[aria-busy='true'] { cursor: progress; }
-.kb-glass-tab[aria-busy='true'] .kb-glass-label { opacity: 0; }
+.kb-glass-tab[aria-busy='true'] .kb-glass-label:not(:only-child) { opacity: 0; }
 .kb-glass-tab[aria-busy='true'] .kb-spinner { opacity: 1; }
 /* An idle spinner is hidden, and its four moving bars would each hold a compositor layer for as long as the page stands (the Turn modal's budget, e2e/modal-layers.spec.ts): it moves only while busy. */
 .kb-glass-tab:not([aria-busy='true']) .kb-spinner > i { animation: none; }

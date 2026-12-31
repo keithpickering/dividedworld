@@ -2,7 +2,7 @@
  * The two lengths of time the glass's waits are drawn by, the one hook that applies them, and the flag's one read
  * (docs/plans/2026-12-30-glass-loading-design.md, sections 2.5 and 3). Both lengths are of the clock: the motion setting changes neither.
  */
-import { createContext, useEffect, useState, type Context } from 'react';
+import { createContext, createElement, useEffect, useState, type Context } from 'react';
 import { engineFlags } from '../flags.ts';
 import { WHERE } from './where.ts';
 
@@ -10,6 +10,9 @@ import { WHERE } from './where.ts';
 export const WAIT_SHOW_MS = 150;
 /** The least the corner stays once it is shown, so it never blinks. */
 export const CORNER_KEEP_MS = 400;
+
+/** The line along the foot of a waiting link, tab, card or row (glass/wait.css): the one element the router and `WaitLine` draw. */
+export const WAIT_LINE = createElement('span', { className: 'kb-wait-line', 'aria-hidden': true });
 
 /** Whether the plan's flag is lit here. */
 export function waitsLit(): boolean {

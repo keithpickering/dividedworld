@@ -490,7 +490,7 @@ describe('the page while a load is out', () => {
     const { container } = mount();
     await screen.findByRole('navigation', { name: 'Menu' });
     await userEvent.click(screen.getByRole('link', { name: 'Open season' }));
-    expect(screen.getByRole('link', { name: 'Open season' }).querySelector('.kb-spinner')).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Open season' })).toHaveAttribute('data-kb-pending');
     expect(container.querySelector('.kb-glass-menu-corner .kb-spinner')).toBeNull();
   });
 

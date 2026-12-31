@@ -255,6 +255,12 @@
   box-shadow: inset 0 calc(var(--kb-glass-line-mark) * -1) 0 0 var(--kb-glass-neon);
 }
 
+/* The current tab's and strip link's own bar lies along the foot, so the wait's line stands above it. */
+.kb-glass-menu-tab[aria-current='page'] > .kb-wait-line,
+.kb-glass-menu-strip-link[aria-current='page'] > .kb-wait-line {
+  bottom: var(--kb-glass-line-mark);
+}
+
 /*
  * A tab or Back waiting on its load does not change shape: the bar draws one Signal spinner in its upper right corner (MenuBar.tsx), which
  * fades in and out. The same corner shows a load no control on the page claims (claims.tsx). Under Off or reduced motion it appears and goes at once.

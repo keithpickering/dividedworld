@@ -1,5 +1,5 @@
 /*
- * A glass text link with a wait (Link.tsx): the Signal spinner follows the words, a line tall, in the link's own color. Under
+ * A glass text link with a wait while the glass-loading flag is dark (Link.tsx): the Signal spinner follows the words, a line tall, in the link's own color. Under
  * Motion Off the spinner stands still (spinner.css); it appears at once either way.
  */
 /* world: glass */

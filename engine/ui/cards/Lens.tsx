@@ -51,6 +51,8 @@ import { useHeard, useOnce, useWaiting } from '../useOnce.ts';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
 import type { Mine } from '../reactions/mine.ts';
 import { Link } from '../router.tsx';
+import { useShown, waitsLit } from '../wait.ts';
+import { WaitLine } from '../glass/WaitLine.tsx';
 import { spunCount, useSpunInto } from '../spin/spun.ts';
 import { day, when } from '../thread/lines.tsx';
 import type { Tallies } from '../thread/tallies.ts';
@@ -1178,6 +1180,8 @@ const PreparedTab = forwardRef<HTMLButtonElement, {
 }>(function PreparedTab({ id, kind, selected, controls, onChoose, onPress, describedBy, face, read }, ref) {
   const rest = useRest(() => (read && read.data === null ? read.early() : undefined));
   const busy = read?.busy === true;
+  const lit = waitsLit();
+  const shown = useShown(lit && busy);
   return (
     <button
       ref={ref} type="button" role="tab" id={id} className="kb-lens-tab kb-meta-tile kb-glass-lit" aria-selected={selected} aria-controls={controls} aria-describedby={describedBy} aria-busy={busy ? 'true' : undefined}
@@ -1190,8 +1194,9 @@ const PreparedTab = forwardRef<HTMLButtonElement, {
         {face.count > 1 && <span className={`kb-mark-count kb-lens-tab-count${face.down ? ' kb-glass-keyline' : ''}`}>×{face.count}</span>}
       </span>
       <span className="kb-lens-tab-name kb-visually-hidden">{face.name}</span>
-      {busy && <Spinner />}
+      {busy && !lit && <Spinner />}
       {selected ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
+      <WaitLine on={shown} />
     </button>
   );
 });
