@@ -84,8 +84,8 @@ test('a GlassButton with to says own once shown, with no wait line, where a busy
     { path: '/', render: () => <p>here</p> },
     { path: '/t', load: () => new Promise<unknown>((resolve) => { land = resolve; }), key: () => 't', render: () => <p>there</p> },
   ];
-  renderInWorld(<><GlassWaits value={true}><GlassButton to="/t">Go</GlassButton><GlassButton busy>Send</GlassButton></GlassWaits><Routes routes={routes} /></>, { path: '/' });
   clock();
+  renderInWorld(<><GlassWaits value={true}><GlassButton to="/t">Go</GlassButton><GlassButton busy>Send</GlassButton></GlassWaits><Routes routes={routes} /></>, { path: '/' });
   const go = screen.getByRole('link', { name: 'Go' });
   await act(async () => { fireEvent.click(go); });
   expect(go).toHaveAttribute('aria-busy', 'true');
