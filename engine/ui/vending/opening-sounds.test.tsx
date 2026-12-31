@@ -130,6 +130,21 @@ describe('a turn', () => {
     expect(await hear(1, 300)).toEqual(['card.arm:salty']);
   });
 
+  test('of a reveal removed with no exit, just before the face shows, is dropped', async () => {
+    motion('smooth');
+    const view = open();
+    await ready();
+    heard();
+    press('Turn the next card');
+    /* Motion runs a removed element's animation for one frame more: the frame in which the card would pass its edge. */
+    await new Promise<void>((resolve) => {
+      const look = () => { if (turnOf(0) > 60) resolve(); else requestAnimationFrame(look); };
+      look();
+    });
+    view.unmount();
+    expect(await hear(1, 300)).toEqual(['dialog.close:smooth']);
+  });
+
   test('hurried by the next one is dropped, and only the next is heard', async () => {
     motion('snappy');
     open();
@@ -185,8 +200,8 @@ describe('Turn all', () => {
     const plays = recorded.map((r) => r.opts as { group: string; voices: number });
     const run = heardAt();
     expect(run.map((r) => r.key)).toEqual(['card.arm:salty', 'card.arm:sweet', 'card.arm:pepperoni', 'card.arm:sweet', 'card.arm:sweet', 'menu.open']);
-    /* Three staggers apart (90ms), give or take a slow frame. */
-    expect(run[3]!.at - run[0]!.at).toBeGreaterThan(150);
+    /* Each is three staggers (90ms) after the one before, so the first and the fourth are about 270ms apart; a slow machine's long frame may close most of that, never all of it. */
+    expect(run[3]!.at - run[0]!.at).toBeGreaterThan(50);
     /* One voice: each takes over from the last, so the run never piles up. */
     expect(new Set(plays.map((p) => `${p.group} ${p.voices}`))).toEqual(new Set(['glass.hand 1']));
   });

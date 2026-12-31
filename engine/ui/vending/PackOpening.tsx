@@ -230,7 +230,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
     const t = split(turn(f));
     let faced = false;
     const onUpdate = (angle: number) => {
-      if (faced || r.cancelled || angle < 90) return;
+      if (faced || r.cancelled || !mounted.current || angle < 90) return;
       faced = true;
       soundFace(i);
     };
