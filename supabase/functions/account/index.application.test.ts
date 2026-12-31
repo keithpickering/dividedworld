@@ -27,11 +27,11 @@ async function printed(work: () => Promise<unknown>): Promise<string> {
 }
 
 async function run(body: unknown, answers: Record<string, unknown> = {}) {
-  const sent: { url: URL; body: any }[] = [];
+  const sent: { url: URL; body: any; headers: Headers }[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     const at = new URL(url);
-    sent.push({ url: at, body: typeof init.body === 'string' ? JSON.parse(init.body) : null });
+    sent.push({ url: at, body: typeof init.body === 'string' ? JSON.parse(init.body) : null, headers: new Headers(init.headers) });
     if (at.host !== 'p.example') return new Response('{"id":"m"}');
     const rpc = at.pathname.split('/').pop()!;
     const all: Record<string, unknown> = { instance_settings: { economy: instance.settings.economy }, invite_open: 'opens', register_attempt: true, door_check: 'none', name_open: true, ...answers };
@@ -58,6 +58,7 @@ test('Sign in for an address with no account sends the no-account email by the m
   const mails = sent.filter((s) => s.url.host !== 'p.example');
   assert.equal(mails.length, 1);
   assert.match(mails[0]!.body.subject, /^Signing in to /);
+  assert.match(mails[0]!.headers.get('Idempotency-Key')!, /^kayfabb-door-[0-9a-f-]{36}$/);
   assert.ok(!sent.some((s) => s.url.pathname === '/auth/v1/otp'));
 });
 

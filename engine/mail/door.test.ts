@@ -32,3 +32,6 @@ test('the no-account email links to the site\'s register page whether or not the
     assert.equal(button?.type === 'button' && button.href, 'https://test.example/register');
   }
 });
+test('the no-account email\'s preview line says what it is about', () => {
+  assert.equal(noAccountMail({ name: 'T', site: 'https://test.example' } as never, true).preheader, 'No account uses this address.');
+});

@@ -65,6 +65,13 @@ test('where no application is taken, a request without one asks Auth as before',
   }
 });
 
+test('where no application is taken, an empty invite field is no invite: the answer says nothing of one', async () => {
+  const w = world({ applies: false, mode: 'invite' });
+  const out = await w.answer(signIn({ invite: '' }));
+  assert.deepEqual(Object.keys(out.body as object), ['message']);
+  assert.deepEqual(w.rpcs.find((c) => c.fn === 'invite_open')!.args, { code: null });
+});
+
 test('an application that is null or a list is refused on application', async () => {
   for (const sent of [null, [], [application], false]) {
     const w = world();
