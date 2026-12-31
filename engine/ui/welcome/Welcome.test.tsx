@@ -257,6 +257,20 @@ describe('the welcome page', () => {
     expect(screen.queryByText('Your first character')).toBeNull();
   });
 
+  test('until the application is read, neither way on is offered and nothing is said of the character', async () => {
+    const fake = await nameTaken();
+    let land!: (a: null) => void;
+    const read = vi.spyOn(fake, 'myApplication').mockImplementation(() => new Promise((r) => { land = r; }));
+    renderIn(fake, <WelcomeScreen />, { path: '/welcome' });
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(screen.getByRole('link', { name: 'Read the Strategy Guide first' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Make your first character' })).toBeNull();
+    expect(screen.queryByText(/Your (first|main) character/u)).toBeNull();
+    await act(async () => { land(null); });
+    expect(screen.getByRole('link', { name: 'Make your first character' })).toBeInTheDocument();
+  });
+
   test('an application that cannot be read leaves the page as it is for a player who never applied', async () => {
     const fake = await nameTaken();
     const read = vi.spyOn(fake, 'myApplication').mockRejectedValue(new Error('down'));

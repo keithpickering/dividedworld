@@ -55,9 +55,9 @@ const LATER: readonly { readonly title: string; readonly line: string }[] = [
 export function Welcome() {
   const { api, ui, settings } = useKayfa();
   const { session, loaded, actingCharacters, charactersFailed } = usePlayer();
-  /* Nothing is claimed, and neither way on offered, until the roster is read: a roster unread or failed reads as empty. */
+  /* Nothing is claimed, and neither way on offered, until the roster is read (a roster unread or failed reads as empty) and, for a player with no character, their application. */
   const taken = useTakenName();
-  const none = taken === null ? CHARACTER.none : CHARACTER.taken;
+  const none = taken === undefined ? null : taken === null ? CHARACTER.none : CHARACTER.taken;
   const character = actingCharacters.length > 0 ? CHARACTER.ready : session.account !== null && loaded && !charactersFailed ? none : null;
   const { path } = useLocation();
   const boot = useBoot();
@@ -115,7 +115,8 @@ export function Welcome() {
           <div className="kb-welcome-go">
             <ButtonRow>
               {character === CHARACTER.ready && <GlassButton to="/" kind="primary">Go to the board</GlassButton>}
-              {character === none && <GlassButton to="/characters/new" kind="primary">{taken === null ? 'Make your first character' : 'Choose another name'}</GlassButton>}
+              {character === CHARACTER.none && <GlassButton to="/characters/new" kind="primary">Make your first character</GlassButton>}
+              {character === CHARACTER.taken && <GlassButton to="/characters/new" kind="primary">Choose another name</GlassButton>}
               <GlassButton to="/guide">Read the Strategy Guide first</GlassButton>
             </ButtonRow>
           </div>

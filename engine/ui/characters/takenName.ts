@@ -1,6 +1,6 @@
 /**
  * The application whose name was taken before its code was used (docs/plans/2026-12-30-short-application-plan.md, Task 6), for a player
- * with no character; null otherwise.
+ * with no character; null otherwise, and undefined until the read has settled.
  */
 import { useEffect, useRef, useState } from 'react';
 import { engineFlags } from '../../flags.ts';
@@ -9,7 +9,7 @@ import type { Id, MyApplication } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
 import { WHERE } from '../where.ts';
 
-export function useTakenName(): MyApplication | null {
+export function useTakenName(): MyApplication | null | undefined {
   const { api } = useKayfa();
   const { session, characters, loaded } = usePlayer();
   const account = session.account;
@@ -24,8 +24,10 @@ export function useTakenName(): MyApplication | null {
     api.myApplication().then(
       /* An answer that lands after a switch is for an account no longer here. */
       (answer) => { if (asked.current === account) setHeld({ for: account, answer }); },
-      () => { /* A failed read is no answer. */ },
+      /* A failed read is no answer. */
+      () => { if (asked.current === account) setHeld({ for: account, answer: null }); },
     );
   }, [api, account, wants]);
-  return held !== null && held.for === account ? held.answer : null;
+  if (held !== null && held.for === account) return held.answer;
+  return wants ? undefined : null;
 }
