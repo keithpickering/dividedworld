@@ -63,7 +63,7 @@ const ABOVE = SWITCH + 8;
 const BELOW = SWITCH - 8;
 
 const withWorld: Decorator = (Story, context) => {
-  const { world, path, moment, boardsMachine } = context.parameters as WorldParameters;
+  const { world, path, moment, boardsMachine, settings: over } = context.parameters as WorldParameters;
   const made = useMemo(() => {
     if (moment !== undefined) {
       const named = assertMoment(moment);
@@ -71,17 +71,18 @@ const withWorld: Decorator = (Story, context) => {
       return { api: onPageClock(fake), path: seedBoards(fake, named) };
     }
     if (!world && !path) return null;
-    const fake = createFake({ instance: world && boardsMachine ? { ...instance, machine: boardMachine(instance.machine) } : instance, settings: fallbackSettings });
+    const fake = createFake({ instance: world && boardsMachine ? { ...instance, machine: boardMachine(instance.machine) } : instance, settings: { ...fallbackSettings, ...over } });
     world?.(fake, instance);
     return { api: onPageClock(fake), path };
-  }, [world, path, moment, boardsMachine]);
+  }, [world, path, moment, boardsMachine, over]);
+  const settings = useMemo(() => ({ ...fallbackSettings, ...over }), [over]);
   const chance = useMemo(() => E2E_CHANCE ?? seededChance('storybook'), []);
   if (!made) return <Story />;
   const { api } = made;
   if (made.path) window.history.replaceState(null, '', made.path);
   return (
     <RouterProvider>
-      <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings, chance }}>
+      <KayfaProvider value={{ api, instance, ui: instanceUi, settings, chance }}>
         <PlayerProvider api={api}>
           <Story />
         </PlayerProvider>
