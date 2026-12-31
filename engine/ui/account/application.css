@@ -60,9 +60,9 @@
   background: var(--kb-glass-ground);
 }
 
-/* A focused card is scrolled clear of the foot (WCAG 2.4.11): its button at the largest text, and the room round it. */
-.kb-glass-overlay:has(> .kb-app-dialog) {
-  scroll-padding-bottom: calc(var(--kb-glass-measure-bar) + var(--kb-glass-space-2xl));
+/* A focused card is scrolled clear of the foot (WCAG 2.4.11): its button at the largest text, and the room round it. It is the radio's margin and not the overlay's padding, which would scroll the title row's own Close as well. */
+.kb-app-dialog .kb-app-dialog-body :is(input, button) {
+  scroll-margin-bottom: calc(var(--kb-glass-measure-bar) + var(--kb-glass-space-2xl));
 }
 
 /* world: board */

@@ -192,6 +192,18 @@ describe('the pronoun picker, board look', () => {
     expect(field).toHaveAccessibleDescription('the possessive adjective has 13 characters; at most 12');
     expect(screen.getByRole('radio', { name: 'Verbs like they are' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Verbs like it is' })).toBeChecked();
+    const verbs = screen.getByRole('radio', { name: 'Verbs like it is' });
+    expect(verbs.closest('fieldset')).toHaveClass('kb-pronoun-verbs', { exact: true });
+    for (const r of screen.getAllByRole('radio')) expect(r.closest('label')).toHaveClass('kb-pronoun-opt', { exact: true });
+  });
+
+  test('in the glass, the same fields wear the glass\'s own classes', async () => {
+    render(<Harness />);
+    await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
+    expect(screen.getByLabelText('Subject')).toHaveClass('kb-glass-input', { exact: true });
+    const verbs = screen.getByRole('radio', { name: 'Verbs like it is' });
+    expect(verbs.closest('fieldset')).toHaveClass('kb-choice', 'kb-pronoun-verbs', { exact: true });
+    for (const r of screen.getAllByRole('radio')) expect(r.closest('label')).toHaveClass('kb-choice-option', { exact: true });
   });
 
   test('its stylesheet names no glass token', () => {
