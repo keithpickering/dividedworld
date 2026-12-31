@@ -105,13 +105,14 @@ describe('Sign in', () => {
     expect(signIn[0]!.closest('aside')).not.toBeNull();
   });
 
-  test('Register says its lead, the invite note under the filled invite, and the 18+ line as a regular check with its acknowledgement under it', async () => {
+  test('Register says its lead, the invite note under the filled invite, and the 18+ line as a regular check with nothing under it', async () => {
     open(world(), 'register', '/register?invite=ab12cd34');
     expect(await screen.findByText('No password. We email you a code and a link; either one makes your account.')).toBeInTheDocument();
     expect(screen.getByText('Registration is by invite for now. Your invite link filled this in.')).toBeInTheDocument();
     const box = screen.getByRole('checkbox', { name: 'I am 18 or older.' });
     expect(box.closest('label')).toHaveTextContent(/^I am 18 or older\.$/u);
-    expect(screen.getByText('An acknowledgement, nothing legally binding.')).toBeInTheDocument();
+    expect(box).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/legally binding/u)).toBeNull();
   });
 
   test('the invite note says the link filled it in only when one did; open and closed Register have none', async () => {
@@ -297,8 +298,7 @@ describe('Sign in', () => {
     const alert = await screen.findByRole('alert');
     const box = screen.getByRole('checkbox', { name: /18 or older/u });
     expect(box).toHaveAttribute('aria-invalid', 'true');
-    /* The alert and the acknowledgement's note both describe it. */
-    expect((box.getAttribute('aria-describedby') ?? '').split(' ').sort()).toEqual([alert.id, 'kb-ack-note'].sort());
+    expect(box).toHaveAttribute('aria-describedby', alert.id);
   });
 
   /* Every address the screen goes to is recorded. The test renders the screen at any path, so once it reaches the page it
