@@ -289,13 +289,16 @@ describe('instanceUiProblems', () => {
     assert.deepEqual(instanceUiProblems(guided, rules), ['the Strategy Guide names the icon "ghost", which the instance\'s proseIcons do not have']);
   });
   describe('an aside in the welcome letter', () => {
-    const lettered = (letter: string) => instanceUiProblems({ ...ui(good), onboarding: { ...ui(good).onboarding, letter } }, rules);
-    const bad = (name: string) => `the welcome letter names the aside "${name}", which a letter does not draw`;
-    test('is a problem, once for each name, inside a passage too; a letter with none has no problem', () => {
-      assert.deepEqual(lettered('Hello.\n\n<!-- kayfabb:aside pic -->'), [bad('pic')]);
-      assert.deepEqual(lettered('<!-- kayfabb:aside pic -->\n\n<!-- kayfabb:aside pic -->\n\n<!-- kayfabb:aside two -->'), [bad('pic'), bad('two')]);
-      assert.deepEqual(lettered('<!-- kayfabb:if system-on -->\n<!-- kayfabb:aside pic -->\n<!-- kayfabb:end -->'), [bad('pic')]);
+    const held = { pic: { draw: 'D', alt: 'A picture.', width: { desktop: 100, phone: 50 } } };
+    const lettered = (letter: string) => instanceUiProblems({ ...ui(good), onboarding: { ...ui(good).onboarding, letter }, guide: { markdown: '## A', hints: {}, asides: held } as unknown as InstanceUi['guide'] }, rules);
+    const bad = (name: string) => `the welcome letter names the aside "${name}", which the instance's guide.asides do not have`;
+    test('may name one the instance holds, and a letter with none has no problem', () => {
+      assert.deepEqual(lettered('Hello.\n\n<!-- kayfabb:aside pic -->'), []);
       assert.deepEqual(lettered('Hello.\n\n<!-- kayfabb:letter -->'), []);
+    });
+    test('one the instance lacks, a prototype\'s key too, is a problem once for each name, inside a passage too', () => {
+      assert.deepEqual(lettered('<!-- kayfabb:aside x -->\n\n<!-- kayfabb:aside x -->\n\n<!-- kayfabb:aside constructor -->'), [bad('x'), bad('constructor')]);
+      assert.deepEqual(lettered('<!-- kayfabb:if system-on -->\n<!-- kayfabb:aside x -->\n<!-- kayfabb:end -->'), [bad('x')]);
     });
   });
   describe('guide asides', () => {

@@ -5,7 +5,7 @@
  * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`; and a card's `cue`, when it has one, has words of at most six, and a gesture the engine draws (`CUE_GESTURES`). Pure, so the self-test can plant each defect; the build runs it
  * against the real instance (instances/divided-world/ui/index.test.tsx). Every `{{icon:<name>}}` the front door's note or the Strategy Guide
  * names is one of the instance's `proseIcons`; every aside the Strategy Guide names is one of its `guide.asides`, each with alt text and
- * two positive widths; and the welcome letter names no aside (a letter draws none).
+ * two positive widths; and every aside the welcome letter names is one of them too.
  */
 import type { Instance } from '../../rules/types.ts';
 import type { CardEffect, CardRules, CardTarget } from '../../rules/cards.ts';
@@ -393,20 +393,18 @@ function proseIconProblems(ui: Pick<InstanceUi, 'frontDoor'> & Partial<Pick<Inst
 }
 
 /**
- * The Strategy Guide's asides held to the instance (an `asides` that is not a plain object holds none): every aside the guide names is one `guide.asides` holds (own keys, so `constructor` is not),
+ * The Strategy Guide's asides held to the instance (an `asides` that is not a plain object holds none): every aside the guide or the welcome letter names is one `guide.asides` holds (own keys, so `constructor` is not),
  * and every aside held, named or not, has alt text and two widths that are finite numbers above zero (one problem however many are bad).
  */
 function asideProblems(ui: Partial<Pick<InstanceUi, 'guide'>> & Pick<InstanceUi, 'onboarding'>): string[] {
   const out: string[] = [];
   const held: Record<string, unknown> = typeof ui.guide?.asides === 'object' && ui.guide.asides !== null && !Array.isArray(ui.guide.asides) ? ui.guide.asides : {};
-  if (typeof ui.guide?.markdown === 'string') {
-    for (const name of asideNames(parseProse(ui.guide.markdown))) if (!Object.hasOwn(held, name)) out.push(`the Strategy Guide names the aside "${name}", which the instance's guide.asides do not have`);
-  }
-  /* A letter draws no aside (markers.tsx's Letter), and /welcome's fill has none, so an aside line in it would be drawn nowhere or in one place only. */
-  const letter: unknown = ui.onboarding.letter;
-  if (typeof letter === 'string') {
-    for (const name of asideNames(parseProse(letter))) out.push(`the welcome letter names the aside "${name}", which a letter does not draw`);
-  }
+  const named = (where: string, markdown: unknown): void => {
+    if (typeof markdown !== 'string') return;
+    for (const name of asideNames(parseProse(markdown))) if (!Object.hasOwn(held, name)) out.push(`${where} names the aside "${name}", which the instance's guide.asides do not have`);
+  };
+  named('the Strategy Guide', ui.guide?.markdown);
+  named('the welcome letter', ui.onboarding.letter);
   const positive = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n) && n > 0;
   for (const name of Object.keys(held)) {
     const a = held[name] as Partial<GuideAside> | null | undefined;

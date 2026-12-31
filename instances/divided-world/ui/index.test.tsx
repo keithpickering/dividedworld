@@ -160,8 +160,11 @@ describe('Divided World\'s onboarding words', () => {
   test('the letter\'s first block is a heading, which the welcome page draws as its headline', () => {
     expect(parse(instanceUi.onboarding.letter)[0]?.t).toBe('heading');
   });
-  test('the letter holds no conditional and no marker', () => {
-    expect(instanceUi.onboarding.letter).not.toMatch(/<!--|\{\{|kayfabb/u);
+  test('the letter holds no conditional and no marker, and one aside: the guide\'s picture, after its heading', () => {
+    const blocks = parse(instanceUi.onboarding.letter);
+    expect(blocks[1]).toEqual({ t: 'aside', name: 'gabe-beach' });
+    expect(blocks.filter((b) => b.t === 'aside' || b.t === 'when' || b.t === 'marker')).toHaveLength(1);
+    expect(instanceUi.onboarding.letter).not.toMatch(/\{\{/u);
   });
   /* "Administrator" was once refused here too, for matching the Boss's name elsewhere; the owner keeps it on the front door, quoted, as the
      gag of a forum admin so robotic he is a robot (2026-12-13). */

@@ -887,18 +887,18 @@ export interface GuideAside {
  * The Strategy Guide's words from an instance. `markdown` is the guide's prose: the Markdown engine/ui/guide/markdown.ts reads, with its
  * markers (the letter, the reaction grid, the classes, the cards) and `{{setting:<path>}}` for every number, so a retune keeps it true.
  * `hints` is one line for each of the instance's classes, in the persona's voice, shown with the class's own description; the keys are
- * exactly the instance's classes (tools/check-guide.mjs). `asides` are the pictures the guide's Markdown names with `<!-- kayfabb:aside <name> -->`:
+ * exactly the instance's classes (tools/check-guide.mjs). `asides` are the pictures the guide's Markdown, or the welcome letter, names with `<!-- kayfabb:aside <name> -->`:
  * an aside is a block the instance draws and the engine places (floated beside the prose on the desktop, centered on its own lines on a phone),
- * named for a screen reader by its alt text; a name the guide uses and `asides` lacks fails the build (`instanceUiProblems`).
+ * named for a screen reader by its alt text; a name either uses and `asides` lacks fails the build (`instanceUiProblems`).
  */
 export interface GuideUi {
   readonly markdown: string;
   readonly hints: Readonly<Record<string, string>>;
-  /** The pictures the guide's Markdown names with `<!-- kayfabb:aside <name> -->`. */
+  /** The pictures the guide's Markdown and the welcome letter name with `<!-- kayfabb:aside <name> -->`. */
   readonly asides?: Readonly<Record<string, GuideAside>>;
   /**
    * What the guide's asides need fetched before the page's first render (a picture's own chunk, say), so they are drawn with it and the page
-   * does not fill in after. The guide's route awaits it beside the guide's own chunk (web/src/App.tsx); an aside's `draw` still works where
+   * does not fill in after. The guide's route and the welcome's await it beside their own chunks (web/src/App.tsx); an aside's `draw` still works where
    * nothing awaited it, drawing a placeholder until its piece lands.
    */
   readonly preload?: () => Promise<unknown>;
@@ -907,7 +907,7 @@ export interface GuideUi {
 /**
  * The words onboarding needs from an instance. `tips` has every tip key the engine knows and none it does not
  * (`instanceUiProblems`, engine/ui/tips/problems.ts); each is a title (what the spotlight is headed) and a line. `letter` is the
- * welcome page's letter, Markdown (Task 7 draws it).
+ * welcome page's letter, Markdown (Task 7 draws it), which may name `GuideUi.asides`.
  */
 export interface OnboardingUi {
   readonly tips: Readonly<Record<TipKey, { readonly title: string; readonly line: string; /** The label of the button the engine gives this tip (`ACTION_TIPS`, engine/ui/tips/keys.ts). */ readonly action?: string }>>;
