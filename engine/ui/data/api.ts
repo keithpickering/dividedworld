@@ -210,7 +210,7 @@ export interface Suggestions {
 
 /** The instance settings a screen reads (the screen_settings view): none of them a private fact. */
 export interface ScreenSettings {
-  /** The pronouns a new character starts with (`Settings.pronouns`, the setting `pronouns`): public, as a title is. */
+  /** The pronouns a character has when nobody said (`Settings.pronouns`, the setting `pronouns`): public, as a title is. */
   readonly pronouns: PronounSet;
   readonly postsPerPage: number;
   /** The text search configuration the search index is built in (`searchLanguage`); a screen never needs it but the view holds it. */

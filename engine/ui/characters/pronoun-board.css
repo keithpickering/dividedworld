@@ -1,5 +1,5 @@
 /*
- * The pronoun picker in the board's look (PronounPicker.tsx, look="board"): plain radios in a row, the board's inputs
+ * The pronoun picker in the board's look (PronounPicker.tsx, look="board"): plain boxes and radios in a row, the board's inputs
  * (.kb-input, .kb-field from base.css) and the board's tokens only. Its problems are said, never colored, as .kb-notice is.
  */
 /* world: board */
@@ -58,6 +58,13 @@
   max-width: 16em;
 }
 
+/* On a phone the fields stand two across. */
+@media (max-width: 640px) {
+  .kb-pronouns-board .kb-pronoun-field {
+    flex-basis: 8em;
+  }
+}
+
 .kb-pronouns-board .kb-input {
   width: 100%;
   box-sizing: border-box;
@@ -67,8 +74,13 @@
   border-width: 2px;
 }
 
-.kb-pronouns-board .kb-pronoun-verbs {
+.kb-pronouns-board .kb-pronoun-verbs,
+.kb-pronouns-board .kb-pronoun-fill {
   flex: 1 1 100%;
+}
+
+.kb-pronouns-board .kb-pronoun-says {
+  margin: 0;
 }
 
 .kb-pronouns-board .kb-pronoun-problem {

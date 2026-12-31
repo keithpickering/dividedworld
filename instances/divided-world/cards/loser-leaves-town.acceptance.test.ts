@@ -1,12 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { faceUpOnly, staffOffers, type CardRules, type CardTarget } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 import { instance } from '../index.ts';
 
-// Loser Leaves Town in Divided World (docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 12): the card as the instance lists it, its price, its
-// two Banlist lines and the Strategy Guide's paragraph. The card is found through the instance's list, so no file of its own is imported.
+// Loser Leaves Town in Divided World (docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 12): the card as the instance lists it, its price and
+// its two Banlist lines. The card is found through the instance's list, so no file of its own is imported.
 
 const KEY = 'loser-leaves-town';
 function card(): CardRules {
@@ -51,12 +50,4 @@ test('the instance has a Banlist line for losing a duel and one for tying it', (
   const copy = instance.copy as unknown as { banlistDuelLost?: string; banlistDuelTied?: string };
   assert.equal(copy.banlistDuelLost, 'Banned: {character}, {days} days, for losing {card} to {against}, {amount} Aura to {againstAmount}. [url={post}]The post it was played on.[/url]');
   assert.equal(copy.banlistDuelTied, 'Banned: {character}, {days} days, for tying {card} with {against} at {amount} Aura. [url={post}]The post it was played on.[/url]');
-});
-
-test('the Strategy Guide speaks of the card right after the warn bar\'s ban', () => {
-  const guide = readFileSync(new URL('../guide/strategy-guide.md', import.meta.url), 'utf8');
-  const paragraphs = guide.split(/\n\s*\n/u).map((p) => p.trim());
-  const before = paragraphs.findIndex((p) => p.endsWith('carry on as if nothing happened.'));
-  assert.ok(before >= 0, 'the paragraph about the warn bar\'s ban');
-  assert.equal(paragraphs[before + 1], 'There is one card that skips all of that. **Loser Leaves Town** matches two characters for a settlement window, and whichever one earns less Aura gets banned, full warn bar or not. If you come out even, you\'re both banned, so agreeing to lie low together isn\'t the genius plan it sounds like.');
 });

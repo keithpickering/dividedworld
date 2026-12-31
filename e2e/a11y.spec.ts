@@ -456,7 +456,7 @@ for (const scheme of ['light', 'dark'] as const) {
         /* The code's step, once the form is sent. */
         await page.getByRole('textbox', { name: /Email/u }).fill('fighter@example.test');
         await page.getByRole('textbox', { name: /Name/u }).fill('Gloomba');
-        for (const box of await page.getByRole('checkbox').all()) await box.check();
+        for (const name of ['she/her', /I hereby certify/u, /18 or older/u, /code of conduct/u]) await page.getByRole('checkbox', { name }).check();
         await page.getByRole('button', { name: 'Submit application' }).click();
         await expect(page.getByLabel('Code from the email')).toBeVisible();
         await settled(page, { loops: true });

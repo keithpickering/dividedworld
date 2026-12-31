@@ -1107,7 +1107,7 @@ describe('failures', () => {
     const set = await h.api.setProfile(B, 'T', 's', 'default', PRONOUN_PRESETS.she);
     await h.api.setProfile(B, 'T', 's', 'default');
     expect(h.to('rpc/set_profile').map((r) => r.body)).toEqual([
-      { through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: PRONOUN_PRESETS.she },
+      { through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: { ...PRONOUN_PRESETS.she, also: [] } },
       { through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: null },
     ]);
     expect(set).toMatchObject({ ok: true, value: { pronouns: PRONOUN_PRESETS.she } });
@@ -1117,7 +1117,27 @@ describe('failures', () => {
     const xe = { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false };
     const h = harness(() => json({ character: B, title: 'T', signature: 's', pip_style: 'default', pronouns: xe }));
     await h.api.setProfile(B, 'T', 's', 'default', { subject: 'xe ', object: ' Xem', determiner: 'xyr\t', possessive: ' xyrs', reflexive: ' XEMSELF ', plural: false });
-    expect(h.to('rpc/set_profile').map((r) => r.body)).toEqual([{ through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: xe }]);
+    expect(h.to('rpc/set_profile').map((r) => r.body)).toEqual([{ through: B, title: 'T', signature: 's', pip_style: 'default', pronouns: { ...xe, also: [] } }]);
+  });
+
+  it('sends set_profile every set in order, lowercased, and an empty `also` for one; a repeat is left out', async () => {
+    const { she, they } = PRONOUN_PRESETS;
+    const shout = { subject: ' THEY', object: 'Them ', determiner: 'Their', possessive: 'THEIRS', reflexive: 'themself', plural: true };
+    const h = harness(() => json({ character: B, title: 'T', signature: 's', pip_style: 'default', pronouns: she }));
+    await h.api.setProfile(B, 'T', 's', 'default', { ...she, also: [shout] });
+    await h.api.setProfile(B, 'T', 's', 'default', { ...she, also: [she] });
+    expect(h.to('rpc/set_profile').map((r) => (r.body as { pronouns: unknown }).pronouns)).toEqual([{ ...she, also: [they] }, { ...she, also: [] }]);
+  });
+
+  it('sends createCharacter and an application the sets as `normalizePronouns` gives them, with no empty `also`', async () => {
+    const { she, they } = PRONOUN_PRESETS;
+    const given = { ...she, also: [{ ...they, subject: 'They' }] };
+    const h = harness((r) => (r.url.pathname.endsWith('/functions/v1/act') ? json({ id: B, name: 'Bea', class: 'face', waiting: true, loudness: 'announced', announcement: null }) : json({})));
+    await h.api.createCharacter('Bea', 'face', given);
+    await h.api.createCharacter('Bee', 'face', { ...she, also: [] });
+    await h.api.requestCode('a@b.test', null, null, 1, undefined, { name: 'Bea', class: 'face', pronouns: given });
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => (asked(r.body) as { pronouns: unknown }).pronouns)).toEqual([{ ...she, also: [they] }, she]);
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => (asked(r.body) as { application: { pronouns: unknown } }).application.pronouns)).toEqual([{ ...she, also: [they] }]);
   });
 
   it('passes an rpc refusal through by its hint, and quotes nothing else', async () => {

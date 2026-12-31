@@ -401,7 +401,7 @@ export interface Settings {
    * one with words keeps them, one with none is refunded. A whole number from 60 to 3600. Optional; read through writePiecesOf. A starting point.
    */
   readonly cardWriteQuietSeconds?: number;
-  /** The pronouns a staff character has when its persona file names none, and the ones a new character starts with. */
+  /** The pronouns a staff character has when its persona file names none, and the ones a character has when nobody said. */
   readonly pronouns: PronounSet;
   /** When the Boss's meeting runs, as a five-field cron expression in UTC: daily by default, an hour after the settlement so the digest holds the newest standings. */
   readonly meetingCron: string;

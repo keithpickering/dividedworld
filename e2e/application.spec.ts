@@ -66,7 +66,7 @@ test('on a phone, the code\'s step opens at its top, with the keyboard in the co
   const questions = page.getByRole('radiogroup');
   for (let i = 0; i < await questions.count(); i += 1) await questions.nth(i).getByRole('radio').nth(1).check();
   await page.getByRole('dialog', { name: 'Your placement' }).getByRole('button', { name: /^Keep /u }).click();
-  for (const box of [/I hereby certify/u, /18 or older/u, /code of conduct/u]) await page.getByRole('checkbox', { name: box }).check();
+  for (const box of ['she/her', /I hereby certify/u, /18 or older/u, /code of conduct/u]) await page.getByRole('checkbox', { name: box }).check();
   await page.getByRole('button', { name: 'Submit application' }).click();
   await expect(page.getByLabel('Code from the email')).toBeFocused({ timeout: 10_000 });
   expect(await page.evaluate(() => window.scrollY)).toBe(0);

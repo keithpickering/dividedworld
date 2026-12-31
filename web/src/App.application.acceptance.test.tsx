@@ -80,7 +80,7 @@ interface Left { readonly name?: boolean; readonly question?: boolean; readonly 
 async function fill(left: Left = {}, name = 'Gloomba'): Promise<void> {
   await userEvent.type(email(), EMAIL);
   if (!left.name) await userEvent.type(nameField(), name);
-  await userEvent.click(screen.getByRole('radio', { name: 'he/him' }));
+  await userEvent.click(screen.getByRole('checkbox', { name: 'he/him' }));
   await answer(left.question ? HEEL.slice(0, 3) : HEEL);
   if (!left.question) await keep();
   if (!left.waiver) await userEvent.click(waiver());
@@ -254,7 +254,7 @@ test('9. a taken name is said, and the form stands', async () => {
   expect(screen.queryByRole('textbox', { name: 'Code from the email' })).toBeNull();
   expect(email()).toHaveValue(EMAIL);
   expect(nameField()).toHaveValue('Spritey');
-  expect(screen.getByRole('radio', { name: 'he/him' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'he/him' })).toBeChecked();
   for (const [q, o] of HEEL.entries()) expect(option(q, o)).toBeChecked();
   expect(waiver()).toBeChecked();
   expect(age()).toBeChecked();
