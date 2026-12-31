@@ -17,7 +17,14 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
 - **No checkpoints.** A hit or a miss can cost the whole climb. Weighed: a checkpoint every turn of the tower, and a tower that eases
   after several falls. The owner: "Agreed no checkpoints".
 - **The length is right** at 18 platforms. The owner suggested the height follow the post's length, with long posts costing more to play.
-  The bench makes 8 platforms and one more for every 88 characters, 12 at the least and 36 at the most. No price is settled.
+  The bench makes 8 platforms and one more for every 88 characters, 12 at the least and 36 at the most.
+- **A long post costs more to play, priced as Whoops! is:** 0.25 for every 500 characters, at most 2.00 on top of the card's price. The
+  owner: "Whoops! pricing works". The tower stops growing near 2,500 characters and the price at 4,000.
+- **The way in without the 3D is the same climb in words.** Each platform is a step that reads out its piece of the post; the reader times
+  the jump to a moving one, takes or leaves its reaction, and braces when a chair is called. It is the same tower at the same stakes: a
+  fall goes to the bottom, and reactions send. It serves a screen reader, a reader the motion makes ill, one who cannot work the
+  controls, and a device with no 3D. Weighed: a slow elevator that reads the post on the way up, and the climb with the elevator
+  offered after several falls. The owner: "The same climb in words".
 
 ## The second round, from the owner's first play
 
@@ -58,4 +65,4 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
 ## For the design
 
 - A tower could be climbed by the bot in the reader's browser before it is shown, and dealt again where the bot fails, so no reader is given one that cannot be won.
-- The path without sight, or without quick hands, is not in this bench.
+- The climb in words is not in this bench.
