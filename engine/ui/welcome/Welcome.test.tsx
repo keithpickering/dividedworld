@@ -223,7 +223,7 @@ describe('the welcome page', () => {
     const next = screen.getByRole('complementary');
     expect(within(next).getByText('You\'re in. One letter, a few settings, then the board.')).toBeInTheDocument();
     expect(within(next).getByText('Your main character')).toBeInTheDocument();
-    expect(next).toHaveTextContent('Made from your application, and ready to post.');
+    expect(next).toHaveTextContent('Ready to post.');
     expect(within(next).queryByText('Your first character')).toBeNull();
     expect(within(next).getByText('A short tour')).toBeInTheDocument();
     expect(within(next).getByText('Change anything later')).toBeInTheDocument();
@@ -233,7 +233,8 @@ describe('the welcome page', () => {
     await withCharacter(true);
     expect(await screen.findByRole('link', { name: 'Make your first character' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Go to the board' })).toBeNull();
-    expect(screen.queryByText('Made from your application, and ready to post.')).toBeNull();
+    expect(screen.queryByText('Ready to post.')).toBeNull();
+    expect(screen.getByText('You\'re in. One letter, a few settings, then your first character.')).toBeInTheDocument();
   });
 
   test('until the roster is read, neither way on is offered and neither column claim is made; a roster that failed to load claims neither', async () => {
