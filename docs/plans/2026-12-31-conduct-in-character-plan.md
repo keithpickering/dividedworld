@@ -20,8 +20,9 @@ Model: inline
   sentence that version 1's seven "stand unchanged" becomes true of version 2 only.
 - `instances/divided-world/ui/index.test.tsx`, "Divided World's code of conduct": change the version to 3 and the title to
   match, first, and show its red run.
-- The amendment, `docs/plans/2026-12-18-one-account-acceptance/amendments/12-one-account.acceptance.test.ts`, its line in
-  that folder's `README.md`, and the laid `instances/divided-world/one-account.acceptance.test.ts` to match it.
+- The amendment, `<NN>-one-account.acceptance.test.ts` in `docs/plans/2026-12-18-one-account-acceptance/amendments/`, its
+  line in that folder's `README.md`, and the laid `instances/divided-world/one-account.acceptance.test.ts` to match it.
+  `<NN>` is the next free number when the build starts (14 on 2026-12-31).
 
 **The amendment.** The laid test pins version 2 and all seven of version 1's texts. This plan's own test now holds the
 version and the three new texts, so the amendment removes only those pins:
@@ -33,7 +34,7 @@ version and the three new texts, so the amendment removes only those pins:
   `harassment`, `stop`, `onBoard`, `reportAbuse`, `outing`.
 - The settings cases do not change.
 
-Its README line: `12 instances/divided-world/one-account.acceptance.test.ts (Task 7): the owner's decision of 2026-12-31
+Its README line: `<NN> instances/divided-world/one-account.acceptance.test.ts (Task 7): the owner's decision of 2026-12-31
 (docs/plans/2026-12-31-conduct-in-character-design.md) rewrites the harassment, stop and onBoard sections in version 3;
 the pins on those three texts and on version 2 go, and that plan's own acceptance test holds the new ones. Nothing else
 is looser.` It is written on one line.
