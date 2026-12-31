@@ -192,6 +192,15 @@ describe('the rail publishes', () => {
     expect(tab()[0]).toBe('46px');
   });
 
+  test('the width as the layout arrives, before anything says it changed', async () => {
+    win(390, 844);
+    setup();
+    await hud();
+    vi.stubGlobal('MutationObserver', class { observe() {} disconnect() {} takeRecords() { return []; } });
+    await resize(844, 390);
+    expect(style('--kb-hud-side')).toBe('120px');
+  });
+
   test('signed out, the door\'s buttons are the pinned part', async () => {
     setup(false);
     await within(await hud()).findByRole('link', { name: 'Sign in' });
@@ -210,6 +219,8 @@ describe('the rail publishes', () => {
     expect(style('--kb-hud-side')).toBe('');
     expect(style('--kb-hud-measured')).toBe('190px');
     expect(section().style.getPropertyValue('--kb-hud-pinned')).toBe('');
+    await act(async () => { document.querySelector('.kb-hud-bar')!.dispatchEvent(new Event('scroll')); });
+    expect(style('--kb-hud-side'), 'a scroll upright measures no rail').toBe('');
     await resize(844, 390);
     /* Already, before any box says it changed: what the upright HUD puts away on leaving must not be the rail's. */
     expect(style('--kb-hud-measured')).toBe('0px');

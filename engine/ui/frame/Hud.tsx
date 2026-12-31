@@ -415,12 +415,12 @@ export function Hud() {
     measure();
     watch();
     arrivals.observe(el, { childList: true, subtree: true });
-    const bar = el.querySelector('.kb-hud-bar');
-    bar?.addEventListener('scroll', measure);
+    /* A scroll does not bubble, so the bar's is heard in the capture phase. */
+    el.addEventListener('scroll', measure, true);
     return () => {
       sizes.disconnect();
       arrivals.disconnect();
-      bar?.removeEventListener('scroll', measure);
+      el.removeEventListener('scroll', measure, true);
       el.style.removeProperty('--kb-hud-pinned');
       for (const name of ['--kb-hud-side', '--kb-hud-measured', '--kb-hud-bar-measured', '--kb-hud-band']) root.style.removeProperty(name);
     };
