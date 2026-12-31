@@ -11,21 +11,20 @@
  * buttons; signed out the menu bar holds Back to the board alone. The form stands in a 680px column and the
  * other ways in in an aside to its right (the backfill design, section 2; boards 14 and 15): on Sign in "New
  * here?" with Register, on Register "Already playing?" with Sign in, and on both "Stuck?" with Reach a person.
- * On the phone the aside stacks under the form.
+ * On the phone the aside stacks under the form. The code's step is CodeStep.tsx.
  *
  * Every word about the address is the server's and is the same for every address: this screen
  * never says whether an address has an account, shows no different step, and waits only for the
- * door's least time on the page (`DOOR_MS`), whatever the address ("A response never proves a
+ * door's least time on the page (`waitForDoor`), whatever the address ("A response never proves a
  * private fact").
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { DEFAULT_DOOR } from '../../rules/instance.ts';
 import { useKayfa } from '../context.tsx';
-import { LOST_ANSWER } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
 import { addressOf, Link, useLocation, useNavigate } from '../router.tsx';
+import { CodeStep, NO_ANSWER, sentence, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
 import { LinkPanel } from './LinkPanel.tsx';
 import { useLinkHand } from './LinkHand.tsx';
@@ -34,29 +33,13 @@ import { tokenHashOf } from './link.ts';
 import { safeNext } from './next.ts';
 import { Barred } from './Barred.tsx';
 import { OpenAccount } from './OpenAccount.tsx';
-import { clearUnchecked, setWhy, useSession } from './session.ts';
+import { useSession } from './session.ts';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 
-type Sent = { readonly message: string; readonly invite?: string };
-type Field = 'email' | 'invite' | 'ack' | 'conduct' | 'code';
+type Field = 'email' | 'invite' | 'ack' | 'conduct';
 type Refusal = { readonly text: string; readonly field: Field | null };
-
-/**
- * The least time the form is open before an ask that may make a login goes out. The account function drops a sooner one and still answers that a
- * code is on its way (supabase/functions/account/core.ts), so the form waits out the rest rather than lose a person whose browser filled the
- * address in. The engine's default: the screens are not told an instance's own `door.minSeconds`.
- */
-const DOOR_MS = DEFAULT_DOOR.minSeconds * 1000;
-
-const NO_ANSWER = 'No answer came back; ask again in a moment.';
-
-/** A refusal on the address field that continues "The address" ("is not an email address") takes it as its prefix; any other is a sentence of its own, first letter capitalized. */
-function sentence(field: string | null | undefined, error: string): string {
-  if (field !== 'email') return error;
-  return error.startsWith('is ') ? `The address ${error}` : error.charAt(0).toUpperCase() + error.slice(1);
-}
 
 export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }) {
   const { api, settings, ui } = useKayfa();
@@ -87,16 +70,13 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   const [invite, setInvite] = useState(query.get('invite') ?? '');
   const [ack, setAck] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState<'sending' | 'checking' | null>(null);
+  const [busy, setBusy] = useState<'sending' | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  /* A code that signed in keeps the form as it was until the board is ready. */
+  /* A code that signed in keeps the form as it was until the board is ready: the code's step shares this, so the address's form waits too. */
   const landing = useLanding();
   const [sent, setSent] = useState<Sent | null>(null);
-  const [asked, setAsked] = useState(0);
   /* Set when Auth refused the sign-in because the login is barred: shown plainly, the bar's own screen, while signed out. */
-  const [barred, setBarred] = useState<{ readonly until: string | null | undefined } | null>(null);
-  const codeField = useRef<HTMLInputElement>(null);
+  const [barred, setBarred] = useState<Bar | null>(null);
   const emailField = useRef<HTMLInputElement>(null);
   /* Set by a press that takes the code's form away, so the keyboard goes to the address and not to the top of the page. */
   const pressedBack = useRef(false);
@@ -118,7 +98,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   /* Back to the form, without an address the browser kept: whoever is here now may not have typed it. */
   const toForm = () => {
     asking.current += 1;
-    setBusy((was) => (was === 'sending' ? null : was));
+    setBusy(null);
     if (awaited !== null) { setEmail(''); setAwaited(null); }
     setStep('email');
     setRefusal(null);
@@ -135,11 +115,10 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
 
   /* While a link is held the screen stays: the link's panel says who is signed in, and its Continue is what moves on. */
   useEffect(() => { if (session?.account && link === null && !held) navigate(next, { replace: true }); }, [session?.account, link, held, navigate, next]);
-  /* The session's first answer draws the form, so the code's field is only there to focus once it has come. */
+  /* The session's first answer draws the form, so the address is only there to focus once it has come. */
   const waiting = session === null;
   useEffect(() => {
-    if (step === 'code') codeField.current?.focus();
-    else if (pressedBack.current) emailField.current?.focus();
+    if (step === 'email' && pressedBack.current) emailField.current?.focus();
     pressedBack.current = false;
   }, [step, waiting]);
 
@@ -147,80 +126,65 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   if (session === null) return <div className="kb-acct" aria-busy="true" />;
   if (link === null && session.signedIn && !session.account) return <div className="kb-acct">{title}<CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
 
+  const back = () => { pressedBack.current = true; toForm(); };
   /* The address is given up: nothing of it is come back to. */
-  const another = () => { forgetAsked(deviceStorage()); pressedBack.current = true; toForm(); };
-  const leaveBar = () => { setBarred(null); another(); setCode(''); setSent(null); };
+  const leaveBar = () => { setBarred(null); forgetAsked(deviceStorage()); back(); setSent(null); };
   if (barred) return <Barred until={barred.until} signedIn={false} onLeave={leaveBar} />;
 
-  const ask = async (e?: FormEvent, again = false) => {
-    e?.preventDefault();
-    if (busy || landing.busy) return;
-    /* The boxes are the email step's: a page come back to at the code, which knows neither, goes back to them for a new one. */
-    if (step === 'code' && registering && !(ack && agreed)) { pressedBack.current = true; toForm(); }
-    if (registering && !ack) { setRefusal({ text: 'Check the box to say you are 18 or older; then ask for a code.', field: 'ack' }); return; }
-    if (registering && !agreed) { setRefusal({ text: 'Check the box to agree to the code of conduct; then ask for a code.', field: 'conduct' }); return; }
-    setBusy('sending');
-    setRefusal(null);
+  /* Sends the ask, after the door's wait. Null where it was given up, or the page left: its answer is nobody's. */
+  const send = async (): Promise<Sent | { readonly refusal: string; readonly field: Field | null } | null> => {
     const mine = ++asking.current;
     const givenUp = () => asking.current !== mine;
     try {
       const who = registering && invite.trim() !== '' ? invite.trim() : null;
       const kept = next === '/' ? null : next;
-      const openFor = () => Math.max(0, Math.floor(Date.now() - shownAt.current!));
-      let shownFor = openFor();
       /* The door times only an ask that may make a login: any where registration is open, else one with an invite. Never the address. */
-      const wait = settings.registrationMode === 'open' || who !== null ? DOOR_MS - shownFor : 0;
-      if (wait > 0) {
-        await new Promise((done) => { setTimeout(done, wait); });
-        /* Left, for another page or for the other of the two this screen draws: that ask is not wanted now. */
-        if (givenUp() || !here.current || mountedAt.current !== location.path) return;
-        /* At least what was waited for, whatever the device's clock did meanwhile. */
-        shownFor = Math.max(DOOR_MS, openFor());
-      }
+      const shownFor = await waitForDoor(shownAt.current!, settings.registrationMode === 'open' || who !== null);
+      /* Left, for another page or for the other of the two this screen draws: that ask is not wanted now. */
+      if (givenUp() || !here.current || mountedAt.current !== location.path) return null;
       const door = { shownFor, website };
       const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version, door) : api.requestCode(email.trim(), who, kept, null, door));
-      if (givenUp()) return;
-      if (!r.ok) { setRefusal({ text: sentence(r.field, r.error), field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
+      if (givenUp()) return null;
+      if (!r.ok) return { refusal: sentence(r.field, r.error), field: r.field === 'email' || r.field === 'invite' ? r.field : null };
       /* The same for every address: it says only what this browser typed. */
       noteAsked(deviceStorage(), email.trim(), api.now(), mode);
-      setSent(r.value);
-      setCode('');
-      if (again) setAsked((n) => n + 1);
-      setStep('code');
+      return r.value;
     } catch {
-      if (!givenUp()) setRefusal({ text: NO_ANSWER, field: null });
-    } finally {
-      if (!givenUp()) setBusy(null);
+      return givenUp() ? null : { refusal: NO_ANSWER, field: null };
     }
   };
 
-  const verify = async (e: FormEvent) => {
+  /* The box Register still wants checked, and what to say of it. */
+  const unchecked = (): Refusal | null => {
+    if (!registering) return null;
+    if (!ack) return { text: 'Check the box to say you are 18 or older; then ask for a code.', field: 'ack' };
+    return agreed ? null : { text: 'Check the box to agree to the code of conduct; then ask for a code.', field: 'conduct' };
+  };
+
+  const ask = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || landing.busy) return;
-    setBusy('checking');
+    const box = unchecked();
+    if (box) { setRefusal(box); return; }
+    setBusy('sending');
     setRefusal(null);
-    const landed = landing.press();
-    try {
-      const r = await api.verifyCode(email.trim(), code);
-      if (!r.ok) {
-        setRefusal({ text: r.error, field: 'code' });
-        /* The wrong digits are selected, so the next try replaces them. */
-        codeField.current?.focus();
-        codeField.current?.select();
-        return;
-      }
-      if (r.value.barred) { setBarred(r.value.barred); return; }
-      forgetAsked(deviceStorage());
-      clearUnchecked();
-      /* An open account moves this screen on through the session; one that is not open shows the way on, with its reason. */
-      if (!r.value.account) setWhy(r.value.why ?? null);
-      else landed();
-      setHeld(false);
-    } catch {
-      setRefusal({ text: LOST_ANSWER, field: null });
-    } finally {
-      setBusy(null);
-    }
+    const mine = asking.current + 1;
+    const r = await send();
+    if (asking.current !== mine) return;
+    setBusy(null);
+    if (r === null) return;
+    if ('refusal' in r) { setRefusal({ text: r.refusal, field: r.field }); return; }
+    setSent(r);
+    setStep('code');
+  };
+
+  const resend = async () => {
+    /* The boxes are the email step's: a page come back to at the code, which knows neither, goes back to them for a new one. */
+    const box = unchecked();
+    if (!box) return send();
+    back();
+    setRefusal(box);
+    return null;
   };
 
   const tie = (field: Field, extra?: string) => {
@@ -305,24 +269,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
             <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Send a code</GlassButton>{stay}</ButtonRow>
           </form>
         ) : (
-          <form aria-label="Enter the code" aria-busy={busy !== null} onSubmit={(e) => void verify(e)} noValidate>
-            {sent && <p className="kb-acct-notice">{sent.message}</p>}
-            {sent?.invite && <p className="kb-acct-notice">{sent.invite}</p>}
-            <label className="kb-acct-row kb-acct-field">
-              <span className="kb-acct-row-label">Code from the email</span>
-              <input ref={codeField} className="kb-acct-input kb-acct-code" name="code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} {...tie('code')} />
-            </label>
-            {alert}
-            <ButtonRow>
-              <GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Sign in</GlassButton>
-              <GlassButton busy={busy !== null || landing.busy} onClick={() => void ask(undefined, true)}>Send a new code</GlassButton>
-              <GlassButton onClick={another}>Use another address</GlassButton>
-              {stay}
-            </ButtonRow>
-            <p role="status" className="kb-acct-note" data-kb-enter="none">
-              {asked > 0 ? <span key={asked}>Another code was asked for.</span> : ''}
-            </p>
-          </form>
+          <CodeStep email={email} sent={sent} landing={landing} onResend={resend} onBack={back} onBarred={setBarred} onSignedIn={() => setHeld(false)} stay={stay} />
         )}
         </CalmRegion>
         {aside}
