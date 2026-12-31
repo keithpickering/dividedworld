@@ -5,7 +5,7 @@ import type { Demo } from '../web/src/demo.ts';
 
 /**
  * The code of conduct in place of a page (engine/ui/conduct/Accept.tsx) is met wherever the player is: on the glass after signing in, and
- * on the board's own page after a reload, or when the code has a new version. Every word of it is read on both, the check's and
+ * on the board's own page after a reload, or when the code has a new version. Every word of it is read on both, the acknowledgement's and
  * its refusal's with it, since nothing opens until the box is checked. The colors are the browser's to compute, so jsdom cannot hold this.
  */
 test.use({ bypassCSP: true });

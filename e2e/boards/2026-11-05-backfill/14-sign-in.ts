@@ -10,8 +10,9 @@
  * at the glass's own width, so a button is compared by its y and height and its type, not its width. Back, in a bar that holds it alone, is the
  * glass's own width, so it is compared by its y and height too.
  *
- * Register's second check, "I've read and agree to the code of conduct" (the conduct plan, Task 5), is a row the board does not draw under the 18+ check's note:
- * Send a code stands 74px lower under it, on the desktop (15-register.ts) and on the phone (the Register screen of board 18, below).
+ * Register's second check, "I've read and agree to the code of conduct" (the conduct plan, Task 5), is a row the board does not draw, and the build has no
+ * note under the 18+ check where the board draws one: Send a code is moved for the two, on the desktop (15-register.ts) and on the phone (the
+ * Register screen of board 18, below).
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
 import { TEXT_HI, withMoves, type Moves, themedBack, NEON_INK } from '../../board-moves.ts';
