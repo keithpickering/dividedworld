@@ -352,7 +352,7 @@ Acceptance: `web/src/App.name-taken.acceptance.test.tsx`
 ## Task 7. It lights
 
 Model: sonnet
-PR: 7, after 3, 4, 5, 6
+PR: 7, after 1, 3, 4, 5, 6
 Lifts: application-form
 
 **Files:**
