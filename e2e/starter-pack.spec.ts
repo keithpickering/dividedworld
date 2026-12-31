@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { signInUnseasoned } from './onboarding.ts';
+import { signInUnseasoned, walkTour } from './onboarding.ts';
 
 /**
  * The Starter Pack, end to end (starter pack plan, Task 8): a fresh invited account makes its first character through the form, and its hand
@@ -31,6 +31,10 @@ test('a first character is given a sealed Starter Pack; opening it holds six car
   const hand = hudButton(page);
   await expect(hand).toHaveAccessibleName(/, 1 sealed pack/u);
   await expect(hand.locator('.kb-hud-hand-dot')).toHaveCount(1);
+
+  /* The tour starts on the first board after the welcome, with no reload (#3019), and its dim is over the HUD until it is walked. */
+  await expect(page.getByRole('dialog', { name: 'This is your mask' })).toBeVisible({ timeout: 20_000 });
+  await walkTour(page);
 
   /* The pack is first in the hand. */
   await hand.click();
