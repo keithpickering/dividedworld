@@ -18,6 +18,12 @@ import { GlassWaits } from './wait.ts';
 
 const where = vi.hoisted(() => ({ value: 'dev' as 'dev' | 'deployed' }));
 vi.mock('./where.ts', () => ({ get WHERE() { return where.value; } }));
+/* Each draw of a `Link` asks `useShown` once, so its calls count the draws. */
+const draws = vi.hoisted(() => ({ links: 0 }));
+vi.mock('./wait.ts', async (original) => {
+  const real = await original<typeof import('./wait.ts')>();
+  return { ...real, useShown: (...args: Parameters<typeof real.useShown>) => { draws.links += 1; return real.useShown(...args); } };
+});
 /* A toast's own links leave with it when pressed, so what the list turns on is read by a stand-in drawn inside each toast. */
 vi.mock('./alerts/AlertIcon.tsx', () => ({ AlertIcon: () => <span data-testid="in-toast">{String(useContext(GlassWaits))}</span> }));
 
@@ -151,6 +157,38 @@ describe('a screen held as it leaves', () => {
     await at.land();
     unmarked();
     expect(link('First')).toBe(anchor);
+  });
+
+  test('loses it where the hold that closes is further out, and one inside it is open', async () => {
+    function Nested() {
+      const [hold, setHold] = useState(false);
+      return (
+        <>
+          <RouterHold held={hold}><RouterHold held={false}><Link to="/t/a" style={{ display: 'block' }}>First</Link></RouterHold></RouterHold>
+          <button type="button" onClick={() => setHold(true)}>hold</button>
+        </>
+      );
+    }
+    mount(<Nested />);
+    await press('First');
+    await tick(150);
+    expect(link('First')).toHaveAttribute('data-kb-waiting', 'box');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'hold' })); });
+    unmarked();
+  });
+
+  test('draws none of its links again but the one that was marked', async () => {
+    /* Made once, as a leaving tree's children are: a draw is then the link's own. */
+    const links = <><Link to="/t/a">First</Link><Link to="/t/b">Second</Link></>;
+    function Leaving() {
+      const [hold, setHold] = useState(false);
+      return <><RouterHold held={hold}>{links}</RouterHold><button type="button" onClick={() => setHold(true)}>hold</button></>;
+    }
+    mount(<Leaving />);
+    expect(draws.links).toBeGreaterThanOrEqual(2);
+    draws.links = 0;
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'hold' })); });
+    expect(draws.links).toBe(0);
   });
 });
 

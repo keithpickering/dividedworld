@@ -28,7 +28,7 @@
  * A move whose screen's code file a release has taken away (release.ts) loads its address as a whole page. Only a move does: the address a
  * page opens on, a read ahead and a silent re-read never reload it, so a fresh page that fails too shows the error screen and cannot loop.
  */
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { failureKind } from './data/api.ts';
 import { LOAD_LIMIT_MS, readAhead } from './ahead.ts';
 import { draftsOnlyHere } from './composer/draft.ts';
@@ -867,19 +867,47 @@ export function RouterHold({ held, children }: { readonly held: boolean; readonl
   const live = useContext(RouterContext);
   const kept = useRef(live);
   if (!held) kept.current = live;
-  const outer = useContext(RouterHeld);
+  const outer = useContext(HoldContext);
+  const [hold] = useState(() => makeHold(outer));
+  useLayoutEffect(() => { hold.set(held); }, [hold, held]);
   return (
-    <RouterHeld.Provider value={outer || held}>
+    <HoldContext.Provider value={hold}>
       <RouterContext.Provider value={held ? kept.current : live}>{children}</RouterContext.Provider>
-    </RouterHeld.Provider>
+    </HoldContext.Provider>
   );
 }
 
-/*
- * Whether a RouterHold above is holding. The held router still names the load that was out, so a link below it would go on marking
- * a wait that has landed. It is told apart from GlassWaits, which a held screen's own parts turn on again beneath the hold.
+/**
+ * Whether a RouterHold above is holding. The held router still names the load that was out, so a link below it would go on marking a
+ * wait that has landed. A link asks only while it is marked, and by listening: a value in the context would draw every link of a leaving
+ * screen again. It is told apart from GlassWaits, which a held screen's own parts turn on again beneath the hold.
  */
-const RouterHeld = createContext(false);
+interface Hold { readonly held: () => boolean; readonly set: (held: boolean) => void; readonly subscribe: (listener: () => void) => () => void }
+
+function makeHold(outer: Hold | null): Hold {
+  let own = false;
+  const listeners = new Set<() => void>();
+  return {
+    held: () => own || (outer?.held() ?? false),
+    set(held) { own = held; listeners.forEach((l) => l()); },
+    subscribe(listener) {
+      listeners.add(listener);
+      const leaveOuter = outer?.subscribe(listener);
+      return () => { listeners.delete(listener); leaveOuter?.(); };
+    },
+  };
+}
+
+const HoldContext = createContext<Hold | null>(null);
+const noHold = () => () => undefined;
+const notHeld = () => false;
+
+/** Whether a RouterHold above is holding, asked only while `on`; false, and nothing listened to, otherwise. */
+function useHeld(on: boolean): boolean {
+  const hold = useContext(HoldContext);
+  const ask = on && hold !== null;
+  return useSyncExternalStore(ask ? hold.subscribe : noHold, ask ? hold.held : notHeld, notHeld);
+}
 
 function useRouter(): Router {
   const r = useContext(RouterContext);
@@ -912,10 +940,10 @@ export function Link({ to, replace, state, source, early: readEarly = true, wait
   const prefetch = usePrefetch();
   const ownSource = useId();
   const waits = useContext(GlassWaits);
-  const held = useContext(RouterHeld);
   const { pending } = useRouter().navigation;
   /* A silent re-read names no source, so it matches no link. */
-  const marks = waits && !held && pending !== null && pending.source === (source ?? ownSource) && waitsLit();
+  const out = waits && pending !== null && pending.source === (source ?? ownSource) && waitsLit();
+  const marks = !useHeld(out) && out;
   const shown = useShown(marks);
   /* The form is read from the element once, as the wait shows: in a layout effect, so nothing is painted between. */
   const element = useRef<HTMLAnchorElement | null>(null);
