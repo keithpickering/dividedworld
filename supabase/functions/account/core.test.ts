@@ -13,13 +13,17 @@ const LINK = 'pkce_0123456789abcdef-GOOD_hash';
 const LINK_NO_MATCH = { field: 'link', error: 'that link does not work, or it has expired: ask for a new code' };
 
 const session: Session = { access_token: 'tok', refresh_token: 'ref', expires_in: 3600, user: { id: 'u1', user_metadata: { invite: INVITE } } };
+const APPLICATION = { name: 'Gloomba', class: 'alpha', pronouns: { subject: 'he', object: 'him', determiner: 'his', possessive: 'his', reflexive: 'himself', plural: false } };
+const SIGN_IN = 'If this address has an account, a code is on its way. If not, the email says how to apply.';
+/** A request that asks for a login: the form's, sent from a person's page. */
+const form = (more: Record<string, unknown> = {}) => ({ action: 'requestCode', email: UNKNOWN, application: APPLICATION, ...more });
 const noAuth: Auth = { requestCode: async () => {}, verifyCode: async () => ({ refused: 'code' }), verifyLink: async () => ({ refused: 'link' }) };
 
 /**
  * A virtual clock, and a Supabase Auth whose work takes longer for an address it knows, as
  * finding a login and sending it a code takes longer than finding none: the answer must not show it.
  */
-function world(options: { mode?: 'open' | 'invite' | 'closed'; told?: 'open' | 'invite' | 'closed' } = {}) {
+function world(options: { mode?: 'open' | 'invite' | 'closed' } = {}) {
   let now = 0;
   const clock = { now: () => now, sleep: async (ms: number) => { now += ms; } };
   const calls: string[] = [];
@@ -31,94 +35,58 @@ function world(options: { mode?: 'open' | 'invite' | 'closed'; told?: 'open' | '
     verifyLink: async (hash) => { now += 90; calls.push('verifyLink'); return hash === LINK ? { session: { ...session, user: { ...session.user, ...override } } } : { refused: 'link' }; },
   };
   const mode = options.mode ?? 'invite';
-  const service: Db = { rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`service:${fn}:${JSON.stringify(args)}`); if (fn === 'register_attempt') return true as T; if (fn === 'door_check') return 'none' as T; return (fn === 'invite_open' ? (mode === 'closed' ? 'closed' : mode === 'open' || args.code === INVITE ? 'opens' : 'nothing') : null) as T; } };
+  const service: Db = { rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`service:${fn}:${JSON.stringify(args)}`); if (fn === 'register_attempt') return true as T; if (fn === 'door_check') return (args.address === KNOWN ? 'same' : 'none') as T; if (fn === 'name_open') return true as T; return (fn === 'invite_open' ? (mode === 'closed' ? 'closed' : mode === 'open' || args.code === INVITE ? 'opens' : 'nothing') : null) as T; } };
   const player = (token: string): Db => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`player(${token}):${fn}:${JSON.stringify(args)}`); return { account: 'u1', opened: true } as T; } });
   const answer = async (request: unknown) => {
     const start = now;
     // A person has had the form open a while unless the case says otherwise (the door's time check, step 6).
     const asked = typeof request === 'object' && request !== null && (request as { action?: unknown }).action === 'requestCode' && !('shownFor' in request) ? { ...request, shownFor: 5_000 } : request;
-    const out = await runAccount({ auth, service, player, clock, site: SITE, ...(options.told === undefined ? {} : { mode: options.told }) }, asked);
+    const out = await runAccount({ auth, service, player, clock, site: SITE, classes: ['alpha', 'beta'], sendNoAccount: async (a) => { calls.push(`noAccount:${a}`); } }, asked);
     return { ...out, took: now - start };
   };
   return { answer, calls, clock, answerWith: (user: Partial<Session['user']>) => { override = user; } };
 }
 
 test('asking for a code answers the same, in the same time, for an address with an account and one without, and asks Auth only after', async () => {
-  for (const invite of [INVITE, undefined]) {
-    const w = world();
-    const known = await w.answer({ action: 'requestCode', email: KNOWN, invite });
-    const unknown = await w.answer({ action: 'requestCode', email: UNKNOWN, invite });
-    assert.equal(known.status, 202);
-    assert.deepEqual([known.status, known.body, known.took], [unknown.status, unknown.body, unknown.took]);
-    assert.equal(known.took, ANSWER_FLOOR_MS);
-    assert.ok(!w.calls.some((c) => c.startsWith('requestCode')), 'Auth was asked before the answer');
-    await known.later?.();
-    await unknown.later?.();
-    assert.equal(w.calls.filter((c) => c.startsWith('requestCode')).length, 2);
-  }
-});
-
-test('the answer to a code request says what a new player needs and what to do if nothing comes, the same for every address', async () => {
-  const out = await world().answer({ action: 'requestCode', email: UNKNOWN });
-  const message = (out.body as { message: string }).message;
-  assert.match(message, /invite/);
-  assert.match(message, /ask again/);
-});
-
-test('while registration is open the answer says nothing of an invite, whether anything is sent or not; in any other mode, or with the mode unread, it does', async () => {
-  const open = 'If this address can sign in here, a code and a link to sign in are on their way to it. If nothing comes in a few minutes, ask again.';
-  const said = async (told: 'open' | 'invite' | 'closed' | undefined, extra: Record<string, unknown> = {}) =>
-    (await world(told === undefined ? {} : { mode: told, told }).answer({ action: 'requestCode', email: UNKNOWN, ...extra })).body;
-  for (const extra of [{}, { website: 'http://spam.example' }, { shownFor: 0 }, { invite: INVITE }]) {
-    assert.deepEqual(await said('open', extra), { message: open }, JSON.stringify(extra));
-    for (const mode of ['invite', 'closed', undefined] as const) assert.match(((await said(mode, extra)) as { message: string }).message, /A new login needs an invite where this instance asks for one\./, `${mode} ${JSON.stringify(extra)}`);
-  }
-});
-
-test('a code asked for with an invite that opens may make a login; one asked for without, where an invite is needed, only signs one in', async () => {
   const w = world();
-  await (await w.answer({ action: 'requestCode', email: UNKNOWN, invite: INVITE })).later?.();
-  await (await w.answer({ action: 'requestCode', email: UNKNOWN })).later?.();
-  assert.deepEqual(w.calls.filter((c) => c.startsWith('requestCode')), [
-    `requestCode:${UNKNOWN}:${JSON.stringify({ create: true, invite: INVITE, redirect: `${SITE}/register` })}`,
-    `requestCode:${UNKNOWN}:${JSON.stringify({ create: false, invite: null, redirect: `${SITE}/sign-in` })}`,
+  const known = await w.answer({ action: 'requestCode', email: KNOWN });
+  const unknown = await w.answer({ action: 'requestCode', email: UNKNOWN });
+  assert.equal(known.status, 202);
+  assert.deepEqual([known.status, known.body, known.took], [unknown.status, unknown.body, unknown.took]);
+  assert.equal(known.took, ANSWER_FLOOR_MS);
+  assert.ok(!w.calls.some((c) => c.startsWith('requestCode') || c.startsWith('noAccount')), 'Auth was asked or an email sent before the answer');
+  await known.later?.();
+  await unknown.later?.();
+  assert.deepEqual(w.calls.filter((c) => c.startsWith('requestCode') || c.startsWith('noAccount')), [
+    `requestCode:${KNOWN}:${JSON.stringify({ create: false, invite: null, redirect: `${SITE}/sign-in` })}`,
+    `noAccount:${UNKNOWN}`,
   ]);
-  // Where registration is open, anyone may make a login; where it is closed, nobody new.
-  const open = world({ mode: 'open' });
-  await (await open.answer({ action: 'requestCode', email: UNKNOWN })).later?.();
-  assert.deepEqual(open.calls.filter((c) => c.startsWith('requestCode')), [`requestCode:${UNKNOWN}:${JSON.stringify({ create: true, invite: null, redirect: `${SITE}/register` })}`]);
-  const closed = world({ mode: 'closed' });
-  const out = await closed.answer({ action: 'requestCode', email: KNOWN });
-  assert.equal(out.status, 202, 'a login made before registration closed still signs in');
-  await out.later?.();
-  assert.deepEqual(closed.calls.filter((c) => c.startsWith('requestCode')), [`requestCode:${KNOWN}:${JSON.stringify({ create: false, invite: null, redirect: `${SITE}/sign-in` })}`]);
 });
 
-test('an invite that opens nothing still sends a returning player their code, and says so the same for every address', async () => {
-  for (const email of [KNOWN, UNKNOWN]) {
-    const w = world();
-    const bad = await w.answer({ action: 'requestCode', email, invite: 'not a code' });
-    assert.equal(bad.status, 202);
-    assert.equal((bad.body as { invite: string }).invite, 'that invite opens nothing, so no new login is made with it');
-    await bad.later?.();
-    assert.deepEqual(w.calls.filter((c) => c.startsWith('requestCode')), [`requestCode:${email}:${JSON.stringify({ create: false, invite: null, redirect: `${SITE}/sign-in` })}`]);
-    const shut = world({ mode: 'closed' });
-    const closed = await shut.answer({ action: 'requestCode', email, invite: INVITE });
-    assert.equal(closed.status, 202);
-    assert.equal((closed.body as { invite: string }).invite, 'registration is closed, so no new login is made');
-    await closed.later?.();
-    assert.deepEqual(shut.calls.filter((c) => c.startsWith('requestCode')), [`requestCode:${email}:${JSON.stringify({ create: false, invite: null, redirect: `${SITE}/sign-in` })}`]);
+test('Sign in answers one sentence in every registration mode, whatever the request carries, with no word of an invite', async () => {
+  for (const mode of ['open', 'invite', 'closed'] as const) {
+    for (const extra of [{}, { website: 'http://spam.example' }, { shownFor: 0 }, { invite: INVITE }, { invite: 'not a code' }, { invite: 'x'.repeat(65) }]) {
+      const out = await world({ mode }).answer({ action: 'requestCode', email: UNKNOWN, ...extra });
+      assert.deepEqual([out.status, out.body], [202, { message: SIGN_IN }], `${mode} ${JSON.stringify(extra)}`);
+    }
   }
-  // An invite longer than any code, or not text at all, opens nothing, and is said so.
-  for (const invite of ['x'.repeat(65), 42]) {
-    const out = await world().answer({ action: 'requestCode', email: UNKNOWN, invite });
-    assert.equal((out.body as { invite?: string }).invite, 'that invite opens nothing, so no new login is made with it', String(invite));
+});
+
+test('only an application makes a login: Sign in never does, in any mode, with an invite or without, and never looks at the invite', async () => {
+  for (const mode of ['open', 'invite', 'closed'] as const) {
+    const w = world({ mode });
+    await (await w.answer({ action: 'requestCode', email: KNOWN, invite: INVITE, shownFor: 0, conduct: 3 })).later?.();
+    assert.ok(!w.calls.some((c) => c.startsWith('service:invite_open')), mode);
+    assert.deepEqual(w.calls.filter((c) => c.startsWith('requestCode')), [`requestCode:${KNOWN}:${JSON.stringify({ create: false, invite: null, redirect: `${SITE}/sign-in` })}`], mode);
   }
+  const w = world();
+  await (await w.answer(form({ invite: INVITE }))).later?.();
+  assert.deepEqual(w.calls.filter((c) => c.startsWith('requestCode')), [`requestCode:${UNKNOWN}:${JSON.stringify({ create: true, invite: INVITE, redirect: `${SITE}/register` })}`]);
 });
 
 test('an address and a code are read as a player types them: spaces at the ends of either, and inside a code, are not part of them', async () => {
   const w = world();
-  const asked = await w.answer({ action: 'requestCode', email: `  ${KNOWN} `, invite: INVITE });
+  const asked = await w.answer({ action: 'requestCode', email: `  ${KNOWN} ` });
   await asked.later?.();
   assert.ok(w.calls.some((c) => c.startsWith(`requestCode:${KNOWN}:`)));
   const signed = await w.answer({ action: 'verifyCode', email: ` ${KNOWN}`, code: ' 123 456 ' });
@@ -146,11 +114,12 @@ test('the right code signs in, opens the login\'s account with the invite it ask
 
 test('the version of the code the register form agreed to rides with the login, and open_account is given it; a request without one is given none', async () => {
   const w = world({ mode: 'open' });
-  await (await w.answer({ action: 'requestCode', email: UNKNOWN, conduct: 3 })).later?.();
-  await (await w.answer({ action: 'requestCode', email: UNKNOWN })).later?.();
-  for (const bad of [0, 1.5, '3', null, true, -1]) await (await w.answer({ action: 'requestCode', email: UNKNOWN, conduct: bad })).later?.();
+  await (await w.answer(form({ conduct: 3 }))).later?.();
+  await (await w.answer(form())).later?.();
+  for (const bad of [0, 1.5, '3', null, true, -1]) await (await w.answer(form({ conduct: bad }))).later?.();
   const asked = w.calls.filter((c) => c.startsWith('requestCode'));
   assert.equal(asked[0], `requestCode:${UNKNOWN}:${JSON.stringify({ create: true, invite: null, redirect: `${SITE}/register`, conduct: 3 })}`);
+  assert.equal(asked.length, 8);
   assert.ok(asked.slice(1).every((c) => c === `requestCode:${UNKNOWN}:${JSON.stringify({ create: true, invite: null, redirect: `${SITE}/register` })}`), 'only a positive whole number is carried');
   // And at verification: the metadata's version goes to open_account as conduct_version, and nothing is passed where there is none.
   const withVersion = world();
@@ -174,7 +143,7 @@ test('no path takes a password', async () => {
   }
   assert.ok(!w.calls.some((c) => !c.startsWith('service')), 'a password request reached Auth');
   // Nor does a code request carry one on to Auth.
-  const asked = await w.answer({ action: 'requestCode', email: KNOWN, invite: INVITE, password: 'sneaked in' });
+  const asked = await w.answer({ action: 'requestCode', email: KNOWN, password: 'sneaked in' });
   await asked.later?.();
   assert.ok(!w.calls.some((c) => c.includes('sneaked in')));
 });
@@ -288,7 +257,7 @@ test('asking for a code for a banned account\'s address answers as for any other
     const clock = { now: () => now, sleep: async (ms: number) => { now += ms; } };
     // Auth bans the known address's login: it says so only to a correct code, never to a request for one.
     const auth: Auth = { requestCode: async (e, options) => { seen.push({ email: e, options }); }, verifyCode: async (e) => (e === KNOWN ? { refused: 'barred' } : { refused: 'code' }), verifyLink: async () => ({ refused: 'link' }) };
-    const service: Db = { rpc: async <T>(fn: string) => (fn === 'register_attempt' ? true : fn === 'door_check' ? 'none' : 'opens') as T };
+    const service: Db = { rpc: async <T>(fn: string) => (fn === 'register_attempt' ? true : fn === 'door_check' ? 'same' : 'opens') as T };
     const out = await runAccount({ auth, service, player: () => ({ rpc: async <T>() => null as T }), clock, site: SITE }, { action: 'requestCode', email, shownFor: 5_000 });
     await out.later?.();
     return { status: out.status, body: out.body, took: now };
@@ -296,6 +265,7 @@ test('asking for a code for a banned account\'s address answers as for any other
   const banned = await run(KNOWN);
   const other = await run(UNKNOWN);
   assert.deepEqual(banned, other);
+  assert.equal(seen.length, 2);
   assert.deepEqual(seen[0]?.options, seen[1]?.options);
   assert.equal(banned.status, 202);
 });
@@ -351,24 +321,25 @@ test('Auth failing to answer a link is a plain retry-later, in the same time', a
   assert.deepEqual([out.status, out.body, now], [503, { error: 'signing in is not working right now; try again' }, ANSWER_FLOOR_MS]);
 });
 
-test('the link\'s page follows the invite and carries a next on this site, encoded once; a next that fails the rule is dropped without a word', async () => {
-  const asked = async (request: Record<string, unknown>) => {
-    const w = world();
-    const out = await w.answer({ action: 'requestCode', email: UNKNOWN, ...request });
-    await out.later?.();
-    const call = w.calls.find((c) => c.startsWith('requestCode'))!;
-    return { out, redirect: (JSON.parse(call.slice(call.indexOf('{'))) as { redirect: string }).redirect };
-  };
-  assert.equal((await asked({ next: '/board/general?page=2' })).redirect, `${SITE}/sign-in?next=%2Fboard%2Fgeneral%3Fpage%3D2`);
-  assert.equal((await asked({ next: '/board/general?page=2', invite: INVITE })).redirect, `${SITE}/register?next=%2Fboard%2Fgeneral%3Fpage%3D2`);
-  const none = await asked({});
-  for (const next of ['/', '//evil.example', 'https://evil.example/', '/\\evil.example', '/.//evil.example', '/./\\evil.example', '/' + 'a'.repeat(512), 7, null, {}]) {
-    const dropped = await asked({ next });
-    assert.equal(dropped.redirect, `${SITE}/sign-in`, JSON.stringify(next).slice(0, 40));
-    assert.deepEqual([dropped.out.status, dropped.out.body, dropped.out.took], [none.out.status, none.out.body, none.out.took]);
+test('the link\'s page is Register for an application and Sign in otherwise, and carries a next on this site, encoded once; a next that fails the rule is dropped without a word', async () => {
+  for (const [base, page] of [[{ action: 'requestCode', email: KNOWN }, 'sign-in'], [form(), 'register']] as const) {
+    const asked = async (request: Record<string, unknown>) => {
+      const w = world({ mode: 'open' });
+      const out = await w.answer({ ...base, ...request });
+      await out.later?.();
+      const call = w.calls.find((c) => c.startsWith('requestCode'))!;
+      return { out, redirect: (JSON.parse(call.slice(call.indexOf('{'))) as { redirect: string }).redirect };
+    };
+    assert.equal((await asked({ next: '/board/general?page=2' })).redirect, `${SITE}/${page}?next=%2Fboard%2Fgeneral%3Fpage%3D2`);
+    const none = await asked({});
+    for (const next of ['/', '//evil.example', 'https://evil.example/', '/\\evil.example', '/.//evil.example', '/./\\evil.example', '/' + 'a'.repeat(512), 7, null, {}]) {
+      const dropped = await asked({ next });
+      assert.equal(dropped.redirect, `${SITE}/${page}`, JSON.stringify(next).slice(0, 40));
+      assert.deepEqual([dropped.out.status, dropped.out.body, dropped.out.took], [none.out.status, none.out.body, none.out.took]);
+    }
+    const kept = await asked({ next: '/standings' });
+    assert.deepEqual([kept.out.status, kept.out.body, kept.out.took], [none.out.status, none.out.body, none.out.took], 'a kept next answers as none does');
   }
-  const kept = await asked({ next: '/standings' });
-  assert.deepEqual([kept.out.status, kept.out.body, kept.out.took], [none.out.status, none.out.body, none.out.took], 'a kept next answers as none does');
 });
 
 test('next is never logged', async () => {
@@ -377,8 +348,8 @@ test('next is never logged', async () => {
   console.error = (...a: unknown[]) => { seen.push(a); };
   try {
     const w = world();
-    await (await w.answer({ action: 'requestCode', email: UNKNOWN, next: '/secret-thread' })).later?.();
-    await (await w.answer({ action: 'requestCode', email: UNKNOWN, next: '//evil.example/secret-thread' })).later?.();
+    await (await w.answer({ action: 'requestCode', email: KNOWN, next: '/secret-thread' })).later?.();
+    await (await w.answer({ action: 'requestCode', email: KNOWN, next: '//evil.example/secret-thread' })).later?.();
   } finally { console.error = real; }
   assert.ok(!JSON.stringify(seen).includes('secret-thread'));
 });

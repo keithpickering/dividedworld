@@ -1,11 +1,11 @@
-/** The edge of the application door, index.ts run under Node as a dev function (KAYFABB_WHERE), where the application-form flag is lit. */
+/** The edge of the application door, index.ts run under Node: a form, and Sign in's email to an address with no account. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inspect } from 'node:util';
 
 const env: Record<string, string> = {
   SUPABASE_URL: 'https://p.example', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_s"}', SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_p"}',
-  KAYFABB_WHERE: 'dev', RESEND_API_KEY: 're_test', MAIL_FROM: 'door@p.example',
+  RESEND_API_KEY: 're_test', MAIL_FROM: 'door@p.example',
 };
 let serve!: (request: Request) => Promise<Response>;
 const after: Promise<unknown>[] = [];

@@ -530,6 +530,7 @@ describe('a sign-out before the backend has told of it', () => {
     if (!invite.ok) throw new Error(invite.error);
     await fake.signOut();
     tellLate(fake);
+    fake.seed.login('newcomer@example.test');
     const boot = gatedBoot(fake);
     window.history.pushState(null, '', '/sign-in');
     render(<App api={fake} />);
@@ -607,7 +608,7 @@ describe('focus after a landing', () => {
     const invite = await fake.createInvite();
     if (!invite.ok) throw new Error(invite.error);
     await fake.signOut();
-    await fake.requestCode('newcomer@example.test', null, null, null);
+    fake.seed.login('newcomer@example.test');
     await fake.verifyCode('newcomer@example.test', TEST_CODE);
     window.history.pushState(null, '', '/settings');
     render(<App api={fake} />);

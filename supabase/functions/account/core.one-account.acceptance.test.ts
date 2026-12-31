@@ -61,7 +61,8 @@ function world(o: Options = {}) {
       log.push(`rpc:${fn}`);
       rpcs.push({ fn, args });
       if (fn === 'register_attempt') return (o.attempt ? o.attempt(args.ip_key as string | null, args.address as string) : true) as T;
-      if (fn === 'door_check') return ((o.variants ?? []).includes(String(args.address)) ? 'variant' : 'none') as T;
+      if (fn === 'door_check') return ((o.variants ?? []).includes(String(args.address)) ? 'variant' : args.address === KNOWN ? 'same' : 'none') as T;
+      if (fn === 'name_open') return true as T;
       if (fn === 'invite_open') return (mode === 'closed' ? 'closed' : mode === 'open' || args.code === INVITE ? 'opens' : 'nothing') as T;
       if (fn === 'note_network') { if (o.noteThrows) throw new Error('note_network is down'); return 0 as T; }
       return null as T;
@@ -76,7 +77,7 @@ function world(o: Options = {}) {
   const sent: string[] = [];
   const sendVariant = async (address: string) => { log.push(`sendVariant:${address}`); sent.push(address); if (o.sendThrows) throw new Error('the mailer is down'); };
   const deps: Deps = {
-    auth, service, player, clock, site: SITE,
+    auth, service, player, clock, site: SITE, classes: ['alpha', 'beta'],
     ...(o.door !== undefined ? { door: o.door } : {}),
     ...(o.ip !== undefined ? { ip: o.ip } : {}),
     ...(o.secret !== undefined ? { secret: o.secret } : {}),
@@ -92,8 +93,10 @@ function world(o: Options = {}) {
 }
 
 const ask = (email: string, extra: Record<string, unknown> = {}) => ({ action: 'requestCode', email, shownFor: BEFORE_MIN, ...extra });
-/** An ask that is allowed to count and to send: a valid invite, so a login may be made, and a long enough time on the page. */
-const asked = (email: string, extra: Record<string, unknown> = {}) => ask(email, { invite: INVITE, ...extra });
+/** The form of an application, the one ask that may make a login. */
+const FORM = { name: 'Gloomba', class: 'alpha', pronouns: { subject: 'he', object: 'him', determiner: 'his', possessive: 'his', reflexive: 'himself', plural: false } };
+/** An ask that is allowed to count and to send: an application with a valid invite, so a login may be made, and a long enough time on the page. */
+const asked = (email: string, extra: Record<string, unknown> = {}) => ask(email, { invite: INVITE, application: FORM, ...extra });
 const kinds = (log: readonly string[]) => log.map((l) => l.split(':').slice(0, 2).join(':'));
 
 // ---- The seven steps ----
@@ -218,7 +221,7 @@ test('a 429 is the same for an address with a login and one without: status, bod
 });
 
 test('step 6: where an invite opens a login, no time on the page, or too little, or none a number can name, answers the ordinary 202 with no later', async () => {
-  const ordinary = await world().answer(ask(UNKNOWN, { invite: INVITE }));
+  const ordinary = await world().answer(asked(UNKNOWN));
   assert.equal(ordinary.status, 202);
   for (const shownFor of [undefined, null, Number.NaN, Number.POSITIVE_INFINITY, '5000', 1999, 0, -1]) {
     const w = world({ ip: IP, secret: SECRET });

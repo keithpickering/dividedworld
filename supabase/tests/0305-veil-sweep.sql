@@ -198,6 +198,7 @@ select 'function', n, m, w from (values
   ('my_conduct_log', 'no author', 'the caller''s own decisions on the caller''s own posts, by id: no character'),
   ('my_hidden_version', 'swept', 'a hidden post''s words and state, to its own player alone (the answer takes as long for anyone and is null for another player); probed as a third player against a veiled post'),
   ('my_open_reports', 'no author', 'how many reports the caller''s own account has open'),
+  ('my_application', 'no author', 'the caller''s own application, waiting on a name (0930): a name, a class and pronouns they sent themself, no post and no character'),
   ('quote_hidden', 'no author', 'whether any version of a post is hidden: a boolean'),
   ('report_post', 'no author', 'a write: answers the report id it wrote, whoever owns the post (it reads no character)'),
   ('shown_payload', 'no author', 'a pure function of its arguments'),

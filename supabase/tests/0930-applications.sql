@@ -55,12 +55,11 @@ begin
   update settings set value = '"invite"' where key = 'registrationMode';
 end $$;
 
--- Who may reach what: my_application is nobody's until the lift, the two server functions are the service role's alone, and no API role touches the table.
+-- Who may reach what: the two server functions are the service role's alone, and no API role touches the table (who reads my_application: 0950's tests).
 do $$
 declare role_name text;
 begin
   foreach role_name in array array['anon', 'authenticated', 'service_role'] loop
-    perform pg_temp.expect(not has_function_privilege(role_name, 'my_application()', 'execute'), 'my_application is granted to ' || role_name);
     perform pg_temp.expect(not has_table_privilege(role_name, 'applications', 'select, insert, update, delete, truncate, references, trigger'), 'the table is granted to ' || role_name);
     perform pg_temp.expect(has_function_privilege(role_name, 'save_application(jsonb)', 'execute') = (role_name = 'service_role'), 'save_application and ' || role_name);
     perform pg_temp.expect(has_function_privilege(role_name, 'name_open(text)', 'execute') = (role_name = 'service_role'), 'name_open and ' || role_name);
