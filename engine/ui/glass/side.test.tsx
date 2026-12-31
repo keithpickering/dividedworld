@@ -3,6 +3,7 @@
  * subscription behind every caller, and dark in a deployed build.
  */
 import { act, render } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Where } from '../../flags.ts';
 import { sideHudHere, useSideHud } from './side.ts';
@@ -72,6 +73,22 @@ describe('useSideHud', () => {
     views[2]!.unmount();
     expect(resizes(remove)).toEqual(resizes(add));
     expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useSideHud, without a browser\'s parts', () => {
+  test('where there is no MutationObserver it still follows a resize, and unmounts cleanly', () => {
+    vi.stubGlobal('MutationObserver', undefined);
+    size(390, 844);
+    const view = render(<Probe />);
+    resize(844, 390);
+    expect(view.container.textContent).toBe('true');
+    view.unmount();
+  });
+
+  test('a render with no page to read says false', () => {
+    size(844, 390);
+    expect(renderToString(<Probe />)).toBe('<p>false</p>');
   });
 });
 
