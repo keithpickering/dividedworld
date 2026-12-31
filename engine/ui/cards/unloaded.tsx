@@ -116,10 +116,14 @@ function overWords(area: HTMLElement, el: HTMLElement): () => void {
 }
 
 /** The cover over a post's content area, for an effect that hides words. `children` are the post's words as they stand without the card, or nothing where the effect is drawn in the row's layer (`CardUi.fillsRow`). */
-function PostCover({ play, card, covers, slot: of, show, children }: Pick<EffectProps, 'show'> & { readonly play: CardPlay; readonly card: string; readonly covers: Covers; /** The key the card's own covers go under. */ readonly slot: string; readonly children?: ReactNode }) {
+function PostCover({ play, card, covers, slot: of, obscure, show, children }: Pick<EffectProps, 'obscure' | 'show'> & { readonly play: CardPlay; readonly card: string; readonly covers: Covers; /** The key the card's own covers go under. */ readonly slot: string; readonly children?: ReactNode }) {
   const cover = useMemo<Obscured>(() => { const c: Obscured = { at: () => true, version: 0 }; said.add(c); return c; }, []);
-  /* Said as the card's drawing leaves the page, and under a key of its own (`UNLOADED_SLOT`): a card that worked and then broke takes its own cover back after this, and the words are never bare between the two. */
-  useLayoutEffect(() => { const key = `${UNLOADED_SLOT}${of}`; covers.set(key, cover); return () => covers.set(key, null); }, [covers, of, cover]);
+  /* Said as the card's drawing leaves the page, and under a key of its own (`UNLOADED_SLOT`): a card that worked and then broke takes its own cover back after this, and the words are never bare between the two. A cover the broken card left, or said late, goes with this one. */
+  useLayoutEffect(() => {
+    const key = `${UNLOADED_SLOT}${of}`;
+    covers.set(key, cover);
+    return () => { covers.set(key, null); obscure(null); };
+  }, [covers, of, cover, obscure]);
   const broke = useContext(BrokeCtx);
   useEffect(() => { show(broke ? BROKE_VIEW : VIEW); }, [show, broke]);
   /* The card's cue asks for a gesture there is nothing to make on. */
@@ -153,14 +157,8 @@ function Bare({ card, undrawn, children }: { readonly card: string; readonly und
   return children;
 }
 
-/** Beside a card's `Effect` inside its guard: the card's cover is cleared once the effect is gone, with its post or by breaking, so a cover never outlives the effect that drew it. */
-function Uncovers({ obscure }: Pick<EffectProps, 'obscure'>) {
-  useEffect(() => () => obscure(null), [obscure]);
-  return null;
-}
-
 /** Around a card's `Effect` on a post, in a moment and on a History version: what the post draws if the effect cannot be. `words` is what the effect wraps. */
-export function EffectGuard({ ui, plays, released, reach, words, undrawn, obscure, children, ...say }: Pick<EffectProps, 'plays' | 'released' | 'reach' | 'obscure' | 'show'> & {
+export function EffectGuard({ ui, plays, released, reach, words, undrawn, children, ...say }: Pick<EffectProps, 'plays' | 'released' | 'reach' | 'obscure' | 'show'> & {
   /** The card whose effect this is. */
   readonly ui: CardUi | undefined; readonly covers: Covers; /** The key the card's `obscure` says its covers under. */ readonly slot: string; readonly words: ReactNode; readonly children: ReactNode;
   /** Names the card as not drawn on its post, and answers what takes that back: for a live effect on the post's own reach alone. */
@@ -169,7 +167,7 @@ export function EffectGuard({ ui, plays, released, reach, words, undrawn, obscur
   /* A play beyond the post covers none of its words, and a reader released from every play has nothing left to go around. A play an admin ended, a trap caught or another card cut is not among `plays`; a post play's own `ends` is the effect's to read. */
   const play = reach === 'post' && hidesWords(ui) ? plays.find((p) => !released.has(p.id)) : undefined;
   const bare = ui && undrawn ? <Bare card={ui.key} undrawn={undrawn}>{words}</Bare> : words;
-  return <LoadGuard instead={ui && play ? <PostCover {...say} card={ui.key} play={play}>{words}</PostCover> : bare}><Uncovers obscure={obscure} />{children}</LoadGuard>;
+  return <LoadGuard instead={ui && play ? <PostCover {...say} card={ui.key} play={play}>{words}</PostCover> : bare}>{children}</LoadGuard>;
 }
 
 /** In place of a card's `Cover` that cannot be drawn: the engine's plain cover over the row, with the message. A reader released from the play is let through, as the card's own cover would. */

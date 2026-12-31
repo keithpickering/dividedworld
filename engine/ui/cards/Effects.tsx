@@ -765,11 +765,13 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
 }
 
 /**
- * A card's `obscure`, bound to the post's covers and the card's key: stable for the pair, so an effect may list it in its dependencies. The guard around the effect clears the card's cover when the
- * effect is gone (`EffectGuard`). A card above the post covers none of this post's words (`own` is false), so it says nothing.
+ * A card's `obscure`, bound to the post's covers and the card's key: stable for the pair, so an effect may list it in its dependencies. The card's cover is cleared when its effect is gone, as
+ * its view is, so a cover never outlives the effect that drew it. A card above the post covers none of this post's words (`own` is false), so it says nothing.
  */
 function useObscure(covers: Covers, card: string, own: boolean): (cover: Obscured | null) => void {
-  return useCallback((cover: Obscured | null) => { if (own) covers.set(card, cover); }, [covers, card, own]);
+  const obscure = useCallback((cover: Obscured | null) => { if (own) covers.set(card, cover); }, [covers, card, own]);
+  useEffect(() => () => { if (own) covers.set(card, null); }, [covers, card, own]);
+  return obscure;
 }
 
 /* ------------------------------------------------------------------------------ a play's moment ---- */

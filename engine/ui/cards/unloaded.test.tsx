@@ -48,6 +48,8 @@ const breaking = (when: 'effect' | 'layout effect' | 'never') => function Breaki
   return <div data-testid="breaking">{children}</div>;
 };
 
+const Coverer = ({ children, obscure }: EffectProps) => { useEffect(() => { obscure(own); }, [obscure]); return <div>{children}</div>; };
+
 const flags: Readonly<Record<string, Partial<CardUi>>> = {
   covers: { Effect: Gone, coversWords: true, cue: { words: 'Do it', gesture: 'scrub' } },
   covers2: { Effect: Gone, coversWords: true },
@@ -64,6 +66,7 @@ const flags: Readonly<Record<string, Partial<CardUi>>> = {
   breaks: { Effect: breaking('effect'), coversWords: true },
   breaksEarly: { Effect: breaking('layout effect'), coversWords: true },
   breaksHeld: { Effect: breaking('never'), coversWords: true },
+  works2: { Effect: Coverer, coversWords: true },
   holds: { Effect: Gone, drawsReactions: true, cue: { words: 'Do it', gesture: 'scrub' } },
   cued: { Effect: Works, coversWords: true, cue: { words: 'Do it', gesture: 'scrub' } },
 };
@@ -245,14 +248,24 @@ describe('an effect that covers the words, was drawn, and then broke (issue #300
     expect(coversOfBody(words(area).firstElementChild!)!.all()).toEqual([]);
   });
 
+  test.each(['admin', 'reader'])('a cover the broken card says late goes too, once its play is over for the reader (ended by: %s)', async (by) => {
+    const { second, area, fake, plays } = await wearing(['breaks']);
+    await act(async () => { breaks(); });
+    act(() => { says(own); });
+    await act(async () => { if (by === 'admin') await fake.reverseCard(plays[0]!); else await letsGo(); });
+    await waitFor(() => expect(within(second).queryByText(BROKE)).toBeNull());
+    expect(coversOfBody(words(area).firstElementChild!)!.all()).toEqual([]);
+  });
+
   test('beside another card, that one\'s cover is its own to take back', async () => {
-    const { second, area } = await wearing(['breaks', 'breaksHeld']);
-    /* The later one mounted is the one `breaks` and `says` hold. */
-    const all = () => coversOfBody(words(area).firstElementChild!)!.all().length;
-    expect(all()).toBe(2);
+    const { second, area, fake, plays } = await wearing(['breaks', 'works2']);
+    const store = () => coversOfBody(words(area).firstElementChild!)!;
+    expect(store().keyed().map(([key]) => key).sort()).toEqual(['breaks', 'works2']);
     await act(async () => { breaks(); });
     expect(within(second).getAllByText(BROKE)).toHaveLength(1);
-    expect(all()).toBe(2);
+    await act(async () => { await fake.reverseCard(plays[0]!); });
+    await waitFor(() => expect(within(second).queryByText(BROKE)).toBeNull());
+    expect(store().keyed().map(([key]) => key)).toEqual(['works2']);
   });
 });
 
