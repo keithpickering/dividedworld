@@ -58,6 +58,24 @@ test('with a character: Go to the board starts the tour, and once walked it does
   expect(screen.queryByRole('dialog')).toBeNull();
 }, LIMIT);
 
+test.each([['Got it', 1], ['Skip all tips', null]] as const)('%s, pressed with no answer from the account yet, holds when the board is drawn again', async (press, next) => {
+  const fake = await applied(false);
+  await fake.setPreferences({ motion: 'reduce' });
+  const never = () => new Promise<Answer<Preferences>>(() => {});
+  vi.spyOn(fake, 'seeTip').mockImplementation(never);
+  vi.spyOn(fake, 'skipTips').mockImplementation(never);
+  render(<App api={fake} />);
+  await userEvent.click(await screen.findByRole('link', { name: 'Go to the board' }, WAIT));
+  await userEvent.click(within(await step(0)).getByRole('button', { name: press }));
+  await act(async () => { window.history.pushState(null, '', '/settings'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await backToBoard();
+  await screen.findByRole('region', { name: 'Game HUD' }, WAIT);
+  if (next !== null) await step(next);
+  else await settle();
+  expect(screen.queryByRole('dialog', { name: titles[0]! })).toBeNull();
+  if (next === null) expect(screen.queryByRole('dialog')).toBeNull();
+}, LIMIT);
+
 test('with none, its name taken: another name, a character made, and the board starts the tour', async () => {
   const fake = await applied(true);
   render(<App api={fake} />);

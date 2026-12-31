@@ -147,18 +147,18 @@ describe('the holder and what the account has seen', () => {
     expect(pagePreferences.get('b')?.welcomedAt).toBeNull();
   });
 
-  test('an answer about the tips changes the tips and no choice, and tells the page', () => {
+  test('what the player saw changes that and no choice, and tells the page', () => {
     pagePreferences.set('a', { ...DEFAULT_PREFERENCES, theme: 'chosen' });
     const heard: unknown[] = [];
     const stop = pagePreferences.subscribe((who, p) => { heard.push([who, p.tipsSeen]); });
-    pagePreferences.setTips('a', { ...DEFAULT_PREFERENCES, theme: 'old', welcomedAt: SEEN, tips: 'off', tipsSeen: ['tour-plate'] });
+    pagePreferences.setTips('a', { welcomedAt: SEEN, tips: 'off', tipsSeen: ['tour-plate'] });
     stop();
     expect(pagePreferences.get('a')).toEqual({ ...DEFAULT_PREFERENCES, theme: 'chosen', welcomedAt: SEEN, tips: 'off', tipsSeen: ['tour-plate'] });
     expect(heard).toEqual([['a', ['tour-plate']]]);
   });
 
-  test('an answer for an account the page holds nothing of is not kept', () => {
-    pagePreferences.setTips('a', { ...DEFAULT_PREFERENCES, welcomedAt: SEEN });
+  test('what was seen by an account the page holds nothing of is not kept', () => {
+    pagePreferences.setTips('a', { welcomedAt: SEEN });
     expect(pagePreferences.get('a')).toBeUndefined();
   });
 });

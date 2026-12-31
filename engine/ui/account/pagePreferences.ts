@@ -28,10 +28,10 @@ export const pagePreferences = {
     held = { account, prefs: next };
     for (const l of [...listeners]) l(account, next);
   },
-  /** The account's answer about its tips (the welcome seen, a tip closed, the tips skipped): only those are taken from it, since a choice may still be on its way to the account. */
-  setTips(account: string, { welcomedAt, tips, tipsSeen }: Preferences): void {
-    const now = pagePreferences.get(account);
-    if (now) pagePreferences.set(account, { ...now, welcomedAt, tips, tipsSeen });
+  /** What the player has just seen or skipped (the welcome, a tip), and no choice: a choice may still be on its way to the account. */
+  setTips(account: string, now: Partial<Pick<Preferences, 'welcomedAt' | 'tips' | 'tipsSeen'>>): void {
+    const known = pagePreferences.get(account);
+    if (known) pagePreferences.set(account, { ...known, ...now });
   },
   /** Nobody is signed in: nothing is held. */
   clear(): void { held = null; },

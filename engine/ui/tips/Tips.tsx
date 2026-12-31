@@ -17,7 +17,7 @@ import type { TipKey } from './keys.ts';
 import { motionReduced } from '../appearance.ts';
 import { watchShinyInView } from '../shine/loop.ts';
 import { allowTilt, subscribeTilt, tiltAnswered, tiltState, tiltSupported } from '../shine/tilt.ts';
-import type { Answer, Preferences } from '../data/api.ts';
+import type { Preferences } from '../data/api.ts';
 import { pagePreferences } from '../account/pagePreferences.ts';
 import { usePreferenceSaves } from '../account/preferences.ts';
 import { GlassButton } from '../glass/Button.tsx';
@@ -47,13 +47,17 @@ export function TipsProvider({ children }: { readonly children: ReactNode }) {
    * share), or comes back from its exit when the glass is left mid-crossing. A new account's tips are decided afresh, as its screens are drawn.
    */
   const reader = session.account;
-  const readerRef = useRef(reader);
-  readerRef.current = reader;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the account is what a store is for, not something it reads
   const store = useMemo(() => {
-    /* The page is told, so a tip closed here is still closed when the board is drawn again. */
-    const keep = (a: Answer<Preferences>) => { if (a.ok && reader !== null && readerRef.current === reader) pagePreferences.setTips(reader, a.value); };
-    return createTipsStore({ see: (key) => apiRef.current.seeTip(key).then(keep), skip: () => apiRef.current.skipTips().then(keep) });
+    /* The page is told as the button is pressed, not when the account answers, so a tip closed here is still closed when the board is drawn again. */
+    const note = (now: (p: Preferences) => Parameters<typeof pagePreferences.setTips>[1]) => {
+      const known = reader === null ? undefined : pagePreferences.get(reader);
+      if (reader !== null && known) pagePreferences.setTips(reader, now(known));
+    };
+    return createTipsStore({
+      see: (key) => { note((p) => ({ tipsSeen: [...p.tipsSeen, key] })); return apiRef.current.seeTip(key); },
+      skip: () => { note(() => ({ tips: 'off' })); return apiRef.current.skipTips(); },
+    });
   }, [reader]);
 
   /* The account's own state, read once for the page: a visitor, or a failed read, has none and nothing shows. */

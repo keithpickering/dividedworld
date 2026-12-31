@@ -76,7 +76,7 @@ export function Welcome() {
     marked.current = account;
     /* The board the player goes to next reads its tips from what the page holds, so the tour starts there with no reload. */
     api.seeWelcome().then(
-      (a) => { if (a.ok && reader.current === account) pagePreferences.setTips(account, a.value); },
+      (a) => { if (a.ok && reader.current === account) pagePreferences.setTips(account, { welcomedAt: a.value.welcomedAt }); },
       () => { /* the next board page decides again from the account */ },
     );
   }, [api, session.account]);
