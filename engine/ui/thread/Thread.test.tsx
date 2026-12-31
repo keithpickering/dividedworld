@@ -1799,13 +1799,13 @@ describe('a gap in the live Acts', () => {
     const read = vi.spyOn(w.fake, 'threadPage').mockRejectedValue(new ReadFailure(kind));
     deliver(() => tapped().onAct?.(seven));
     await advance(50);
-    const hear = async (seq: number) => {
-      w.fake.seed.post(w.thread, w.pipe, `post ${seq}`);
+    const tell = async (seq: number) => {
       const heard = (await w.fake.acts(w.thread, seq, seq))[0]!;
       deliver(() => tapped().onAct?.(heard));
       await advance(50);
     };
-    return { read, hear };
+    const hear = (seq: number) => { w.fake.seed.post(w.thread, w.pipe, `post ${seq}`); return tell(seq); };
+    return { read, hear, tell };
   }
 
   test('a gap the server refuses is asked for three times and no more, and pressing the bar reads it and shows the posts', async () => {
@@ -1826,6 +1826,16 @@ describe('a gap in the live Acts', () => {
     await hear(8);
     await advance(50);
     for (const seq of [6, 7, 8]) await screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') });
+  });
+
+  test('a gap filled by the post it waited for is not read again', async () => {
+    const { read, tell } = await gapThatFails('silent');
+    await advance(GAP_FILL_MS * 3 + 50);
+    await tell(6);
+    await screen.findByRole('article', { name: /^Post 7 /u });
+    read.mockClear();
+    await longWait();
+    expect(read).not.toHaveBeenCalled();
   });
 
   test('a gap the server goes on refusing is read once for a new post, and posts that come fast share one read', async () => {

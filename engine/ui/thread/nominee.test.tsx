@@ -140,6 +140,21 @@ describe('the nominee in a thread', () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
+  test('a nomination that lands while the page is open has the names read then', async () => {
+    const fake = world();
+    const bundle = { id: '00000000-0000-4000-8000-00000000b002', name: 'The handover' };
+    const spy = vi.spyOn(fake, 'staffNames');
+    const first = fake.seed.move('director', { board: 'general', name: 'Toast Palace', bundle });
+    const view = await open(fake, first);
+    await waitFor(() => expect(bands(view.container)).toHaveLength(1));
+    await settle();
+    expect(spy).not.toHaveBeenCalled();
+    nominate(fake, bundle);
+    await act(async () => { fake.broadcast.rejoin(); });
+    await waitFor(() => expect(bands(view.container).some((b) => b.includes(SAID))).toBe(true));
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
   test('a page with no nomination never reads them', async () => {
     const fake = world();
     const move = fake.seed.move('director', { board: 'general', name: 'Toast Palace' });
