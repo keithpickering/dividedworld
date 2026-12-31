@@ -23,6 +23,7 @@ import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { addressOf, Link, useLocation, useNavigate } from '../router.tsx';
+import { Honeypot, InviteHelp } from './RegisterFields.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
 import { LinkPanel } from './LinkPanel.tsx';
@@ -237,11 +238,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
                 <input className="kb-acct-input kb-door-invite" name="invite" autoComplete="off" spellCheck={false} readOnly={busy === 'sending'} value={invite} onChange={(e) => setInvite(e.target.value)} {...tie('invite', 'kb-invite-help')} />
               </label>
             )}
-            {asksInvite && (
-              <p id="kb-invite-help" className="kb-acct-row-sentence">
-                {query.get('invite') ? 'Registration is by invite for now. Your invite link filled this in.' : 'Registration is by invite for now. A player gives you a link; its code is filled in for you.'}
-              </p>
-            )}
+            {asksInvite && <InviteHelp id="kb-invite-help" filled={!!query.get('invite')} />}
             {registering && (
               <>
                 <label className="kb-acct-ack">
@@ -256,10 +253,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
                 </label>
               </>
             )}
-            {/* The honeypot: a field no player sees, reaches by Tab or hears. It is off-screen, not display:none, so a bot that fills every field fills it. Two risks, both held: a bot must fill it, and a password manager or browser autofill must not (it would refuse a real person without a word), so it is named kb_xq7 (a meaningless name: browsers and password managers key their autofill on names like website, url, company or address, so nothing recognizable is left to match; the wire key the door carries stays website), autocomplete is off, and the managers' ignore hints are set. */}
-            <div aria-hidden="true" className="kb-door-pot">
-              <input type="text" name="kb_xq7" tabIndex={-1} autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="true" data-form-type="other" value={website} onChange={(e) => setWebsite(e.target.value)} />
-            </div>
+            <Honeypot value={website} onChange={setWebsite} />
             {alert}
             <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Send a code</GlassButton>{stay}</ButtonRow>
           </form>

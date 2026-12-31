@@ -22,10 +22,11 @@ import { FormFoot } from '../glass/FormFoot.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
-import { Link, useLocation, useNavigate } from '../router.tsx';
+import { Link, match, useLocation, useNavigate } from '../router.tsx';
 import { WHERE } from '../where.ts';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
 import { Barred } from './Barred.tsx';
+import { Honeypot, InviteHelp } from './RegisterFields.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
@@ -56,7 +57,9 @@ export function Application() {
   const hand = useLinkHand();
   /* Decided as the page opens: Register's own screen takes the fragment out of the address. */
   const [linked] = useState(() => (hand ? hand.read(hash, path).tokenHash : tokenHashOf(hash)) !== null);
-  const next = safeNext(query.get('next'));
+  const asked = safeNext(query.get('next'));
+  /* Register itself is nowhere to go on to: an open account would stand on this page for good. */
+  const next = match('/register', asked.split(/[?#]/u)[0]!) ? '/' : asked;
   /* An open account moves on: one that arrives sees no form, and one a code just opened keeps the step until the page has gone. */
   const open = !linked && !!session?.account;
   const drawn = useRef(false);
@@ -192,7 +195,9 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
   };
   useEffect(() => {
     if (refusal?.field == null) return;
-    root.current?.querySelector<HTMLElement>(`[data-kb-field="${refusal.field}"]`)?.focus();
+    const at = root.current?.querySelector<HTMLElement>(`[data-kb-field="${refusal.field}"]`);
+    /* The pronouns are a group of fields: focus goes to the one at fault, else to the choice made. */
+    (refusal.field === 'pronouns' ? at?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? at?.querySelector<HTMLElement>('input:checked') : at)?.focus();
   }, [refusal]);
 
   /* Going back takes the pressed button away, so the keyboard goes to the address and not to the top of the page. */
@@ -325,7 +330,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
           <tr key={q.key}>
             <td className="kb-app-q"><span id={id}>{q.label}</span>{hint(q)}</td>
             <td className="kb-app-a">
-              <div data-kb-field="pronouns" tabIndex={-1} {...bad('pronouns', hintId(q))}>
+              <div data-kb-field="pronouns">
                 <PronounPicker name={texts[keyOf('name')] ?? ''} value={pronouns} onChange={(p) => { settle('pronouns'); setPronouns(p); }} look="board" labelledBy={id} />
               </div>
             </td>
@@ -390,9 +395,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
                 <input className="kb-acct-input kb-door-invite" name="invite" autoComplete="off" spellCheck={false} readOnly={busy} data-kb-field="invite" value={invite}
                   onChange={(e) => { settle('invite'); setInvite(e.target.value); }} {...bad('invite', `${uid}-invite-help`)} />
               </label>
-              <p id={`${uid}-invite-help`} className="kb-acct-row-sentence">
-                {query.get('invite') ? 'Registration is by invite for now. Your invite link filled this in.' : 'Registration is by invite for now. A player gives you a link; its code is filled in for you.'}
-              </p>
+              <InviteHelp id={`${uid}-invite-help`} filled={!!query.get('invite')} />
             </CalmRegion>
           </div>
         )}
@@ -422,10 +425,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
               <span>I&apos;ve read and agree to the <Link to="/conduct" target="_blank" rel="noopener">code of conduct</Link>.</span>
             </label>
             <p className="kb-acct-row-sentence">We email a code to the address above.</p>
-            {/* The honeypot, as Register's: off-screen, out of Tab and reading order, and named so that no autofill matches it (SignIn.tsx). */}
-            <div aria-hidden="true" className="kb-door-pot">
-              <input type="text" name="kb_xq7" tabIndex={-1} autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="true" data-form-type="other" value={website} onChange={(e) => setWebsite(e.target.value)} />
-            </div>
+            <Honeypot value={website} onChange={setWebsite} />
             <RefusalLine id={errId} className="kb-acct-refusal">{refusal?.text ?? null}</RefusalLine>
             <ButtonRow><GlassButton type="submit" kind="primary" busy={busy || landing.busy}>Submit application</GlassButton></ButtonRow>
             <p className="kb-acct-row-sentence">Already playing? <Link to={signInTo}>Sign in</Link></p>
