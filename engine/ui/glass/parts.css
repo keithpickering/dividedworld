@@ -348,14 +348,14 @@
  * it stands after the plain primary's rule and sets the border, the fill and the ink again. `salty` is a spend, so a primary has the
  * Salty fill at rest, with the dark ink the guard holds on it; its border-color and background are written over the primary's. A disabled control keeps the disabled look below, so neither rule applies to one.
  */
-.kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'])) {
+.kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true']), [data-kb-wait-held]) {
   --kb-control-border: var(--kb-glass-line-frame);
   border-color: var(--kb-glass-ready);
   background: var(--kb-glass-ready);
   color: var(--kb-glass-ink-ready);
 }
 
-.kb-glass-button[data-kb-kind='primary'][data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'])) {
+.kb-glass-button[data-kb-kind='primary'][data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true']), [data-kb-wait-held]) {
   --kb-control-border: var(--kb-glass-line-frame);
   border-color: var(--kb-glass-salty);
   background: var(--kb-glass-salty);
@@ -368,7 +368,7 @@
 }
 
 /*
- * Lit: what the next press does. A control under the keys or being pressed, or under a pointer that hovers, that is neither disabled nor busy (and any
+ * Lit: what the next press does. A control under the keys or being pressed, or under a pointer that hovers, that is not disabled, held or showing its wait (and any
  * element that says `.kb-glass-lit`) takes the line and the tint (the glass's flat controls design, section 4): the neon edge, the neon words and a faint tint of the neon over
  * the field, opaque, with the light's highlight (the sheen, the ::before) on it. No filter, no shadow, no bloom. A primary instead steps its flat fill to the lit-high color, with its
  * ink as it was. A press steps the tint from soft to mid, and a primary brighter again. The words inside a lit element keep their own colors, because the ground stays dark.
@@ -394,7 +394,7 @@
 }
 
 /* Lit, not a primary: the neon edge and the neon words on a faint tint of the neon over the field, opaque, so it needs no blur. */
-.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:focus-visible, :active),
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:focus-visible, :active),
 .kb-glass-lit:is(:focus-visible, :active),
 .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
 .kb-glass-lit:has(> input:focus-visible),
@@ -408,7 +408,7 @@
   color: var(--kb-glass-neon-text);
 }
 @media (hover: hover) {
-  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:hover),
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:hover),
   .kb-glass-lit:is(:hover) {
     border-color: var(--kb-glass-neon);
     background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), var(--kb-glass-field));
@@ -421,12 +421,12 @@
 }
 
 /* Lit, a primary: its fill steps to the lit-high color, flat; the ink is the primary's own. */
-.kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active) {
+.kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active) {
   border-color: var(--kb-glass-lit-hi);
   background: var(--kb-glass-lit-hi);
 }
 @media (hover: hover) {
-  .kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover) {
+  .kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover) {
     border-color: var(--kb-glass-lit-hi);
     background: var(--kb-glass-lit-hi);
   }
@@ -448,7 +448,7 @@
 }
 
 /* The sheen: the light's highlight over the face. It holds no fill; the fill is the element's own background. */
-.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active)::before,
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active)::before,
 .kb-glass-lit:is(:focus-visible, :active)::before,
 .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::before,
 .kb-glass-lit:has(> input:focus-visible)::before,
@@ -461,7 +461,7 @@
   background: radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px);
 }
 @media (hover: hover) {
-  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover)::before,
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover)::before,
   .kb-glass-lit:is(:hover)::before {
     content: '';
     position: absolute;
@@ -473,12 +473,12 @@
 }
 
 /* Pressed: the tint steps from soft to mid; a primary steps brighter again. */
-.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):active,
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):active,
 .kb-glass-lit:active,
 .kb-glass-lit-host:active .kb-glass-lit {
   background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), var(--kb-glass-field));
 }
-.kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):active {
+.kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):active {
   border-color: transparent;
   background: color-mix(in srgb, var(--kb-glass-lit-hi) var(--kb-glass-strength-dense), var(--kb-glass-text-hi));
 }
@@ -502,7 +502,7 @@
   --kb-tone-ink: var(--kb-glass-ink-salty);
 }
 
-.kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:focus-visible, :active),
+.kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:focus-visible, :active),
 .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active),
 .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']) {
   --kb-lit-edge: var(--kb-tone-fill);
@@ -511,7 +511,7 @@
   color: var(--kb-tone-text);
 }
 @media (hover: hover) {
-  .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:hover),
+  .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:hover),
   .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:hover) {
     --kb-lit-edge: var(--kb-tone-fill);
     border-color: var(--kb-tone-fill);
@@ -519,22 +519,22 @@
     color: var(--kb-tone-text);
   }
 }
-.kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active) {
+.kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active) {
   border-color: var(--kb-tone-hi);
   background: var(--kb-tone-hi);
 }
 @media (hover: hover) {
-  .kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover) {
+  .kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover) {
     border-color: var(--kb-tone-hi);
     background: var(--kb-tone-hi);
   }
 }
-.kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):active,
+.kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):active,
 .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):active,
 .kb-glass-lit-host:active .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']) {
   background: color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-mid), var(--kb-glass-field));
 }
-.kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):active {
+.kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):active {
   border-color: transparent;
   background: color-mix(in srgb, var(--kb-tone-hi) var(--kb-glass-strength-dense), var(--kb-glass-text-hi));
 }
@@ -583,7 +583,7 @@
  * Under the high key a lit control has no tint, sheen or disc: the solid ground, the edge at the frame's weight and the neon words. A lit primary keeps its resting fill and takes a
  * frame-weight edge in the high text color. The frame is the border (the edge weight) and an inset outline over it, under `:where`, so a focus ring outranks it.
  */
-:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:focus-visible, :active),
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:focus-visible, :active),
 :root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active),
 :root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
 :root[data-kb-contrast='high'] .kb-glass-lit:has(> input:focus-visible),
@@ -593,14 +593,14 @@
   color: var(--kb-glass-neon-text);
 }
 @media (hover: hover) {
-  :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:hover),
+  :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:hover),
   :root[data-kb-contrast='high'] .kb-glass-lit:is(:hover) {
     border-color: var(--kb-glass-neon);
     background: var(--kb-glass-field);
     color: var(--kb-glass-neon-text);
   }
 }
-:where(:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:focus-visible, :active)),
+:where(:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:focus-visible, :active)),
 :where(:root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active)),
 :where(:root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit),
 :where(:root[data-kb-contrast='high'] .kb-glass-lit:has(> input:focus-visible)),
@@ -609,67 +609,67 @@
   outline-offset: calc(var(--kb-glass-line-frame) * -1);
 }
 @media (hover: hover) {
-  :where(:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:hover)),
+  :where(:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:hover)),
   :where(:root[data-kb-contrast='high'] .kb-glass-lit:is(:hover)) {
     outline: var(--kb-glass-line-frame) solid currentColor;
     outline-offset: calc(var(--kb-glass-line-frame) * -1);
   }
 }
-:root[data-kb-contrast='high'] .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:focus-visible, :active),
+:root[data-kb-contrast='high'] .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:focus-visible, :active),
 :root[data-kb-contrast='high'] .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active),
 :root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']) {
   border-color: var(--kb-tone-fill);
   color: var(--kb-tone-text);
 }
 @media (hover: hover) {
-  :root[data-kb-contrast='high'] .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):is(:hover),
+  :root[data-kb-contrast='high'] .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):is(:hover),
   :root[data-kb-contrast='high'] .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:hover) {
     border-color: var(--kb-tone-fill);
     color: var(--kb-tone-text);
   }
 }
-:root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active) {
+:root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active) {
   border-color: var(--kb-glass-text-hi);
   background: var(--kb-glass-neon);
 }
 @media (hover: hover) {
-  :root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover) {
+  :root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover) {
     border-color: var(--kb-glass-text-hi);
     background: var(--kb-glass-neon);
   }
 }
-:root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active) {
+:root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active) {
   background: var(--kb-tone-fill);
 }
 @media (hover: hover) {
-  :root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover) {
+  :root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover) {
     background: var(--kb-tone-fill);
   }
 }
-:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):active,
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):active,
 :root[data-kb-contrast='high'] .kb-glass-lit:active,
 :root[data-kb-contrast='high'] .kb-glass-lit-host:active .kb-glass-lit {
   background: var(--kb-glass-field);
 }
-:root[data-kb-contrast='high'] .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-kind='primary'])):active,
+:root[data-kb-contrast='high'] .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting], [data-kb-kind='primary'])):active,
 :root[data-kb-contrast='high'] .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):active,
 :root[data-kb-contrast='high'] .kb-glass-lit-host:active .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']) {
   background: var(--kb-glass-field);
 }
-:root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):active {
+:root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):active {
   border-color: var(--kb-glass-text-hi);
   background: var(--kb-glass-neon);
 }
-:root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):active {
+:root[data-kb-contrast='high'] .kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):active {
   background: var(--kb-tone-fill);
 }
 
-:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active)::before,
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active)::before,
 :root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active)::before,
 :root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::before,
 :root[data-kb-contrast='high'] .kb-glass-lit:has(> input:focus-visible)::before,
 :root[data-kb-contrast='high'] .kb-glass-choice input:focus-visible + .kb-glass-lit::before,
-:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active)::after,
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active)::after,
 :root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active)::after,
 :root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::after,
 :root[data-kb-contrast='high'] .kb-glass-lit:has(> input:focus-visible)::after,
@@ -677,9 +677,9 @@
   display: none;
 }
 @media (hover: hover) {
-  :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover)::before,
+  :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover)::before,
   :root[data-kb-contrast='high'] .kb-glass-lit:is(:hover)::before,
-  :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover)::after,
+  :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover)::after,
   :root[data-kb-contrast='high'] .kb-glass-lit:is(:hover)::after {
     display: none;
   }
@@ -695,7 +695,7 @@
 @media (forced-colors: active) {
   .kb-page-head-slab { background: none; }
 
-  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active),
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active),
   .kb-glass-lit:is(:focus-visible, :active),
   .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
   .kb-glass-lit:has(> input:focus-visible),
@@ -707,7 +707,7 @@
     outline-color: Highlight !important;
   }
   @media (hover: hover) {
-    .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover),
+    .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover),
     .kb-glass-lit:is(:hover) {
       background: Canvas !important;
       color: CanvasText !important;
@@ -717,12 +717,12 @@
     }
   }
 
-  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active)::before,
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active)::before,
   .kb-glass-lit:is(:focus-visible, :active)::before,
   .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::before,
   .kb-glass-lit:has(> input:focus-visible)::before,
   .kb-glass-choice input:focus-visible + .kb-glass-lit::before,
-  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:focus-visible, :active)::after,
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:focus-visible, :active)::after,
   .kb-glass-lit:is(:focus-visible, :active)::after,
   .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::after,
   .kb-glass-lit:has(> input:focus-visible)::after,
@@ -731,9 +731,9 @@
     display: none;
   }
   @media (hover: hover) {
-    .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover)::before,
+    .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover)::before,
     .kb-glass-lit:is(:hover)::before,
-    .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover)::after,
+    .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [data-kb-waiting])):is(:hover)::after,
     .kb-glass-lit:is(:hover)::after {
       display: none;
     }
@@ -752,7 +752,7 @@
 /* A disabled control takes the neon edge on its dash and keeps its not-allowed cursor, so it reads as waiting, not as pressable. Only where the device hovers: a touch screen keeps :hover after a tap. */
 @media (hover: hover) {
   .kb-glass-button:disabled:hover,
-  .kb-glass-button[aria-disabled='true']:hover {
+  .kb-glass-button[aria-disabled='true']:where(:not([data-kb-wait-held])):hover {
     border-color: var(--kb-glass-neon);
     background: none;
     box-shadow: none;
@@ -760,24 +760,39 @@
 }
 
 /*
- * Busy (Button.tsx): the label and the spinner share one cell of an inline grid, so the control is
+ * Busy (Button.tsx), once the wait has lasted long enough to show (`data-kb-waiting`, wait.ts): the label and the spinner share one cell of an inline grid, so the control is
  * as wide as its label whether or not it waits. The label fades out and the spinner in over 180 ms;
  * a press does nothing (Button.tsx), and the control keeps focus because it is not disabled.
  */
 .kb-glass-button.kb-glass-skew > .kb-glass-upright { display: inline-grid; align-items: center; justify-items: center; }
 .kb-glass-button .kb-glass-label { grid-area: 1 / 1; opacity: 1; transition: opacity 180ms ease-in-out; }
 .kb-glass-button .kb-spinner { grid-area: 1 / 1; opacity: 0; transition: opacity 180ms ease-in-out; }
-.kb-glass-button[aria-busy='true'] { cursor: progress; }
-.kb-glass-button[aria-busy='true'] .kb-glass-label { opacity: 0; }
-.kb-glass-button[aria-busy='true'] .kb-spinner { opacity: 1; }
-/* An idle spinner is hidden, and its four moving bars would each hold a compositor layer for as long as the page stands (the Turn modal's budget, e2e/modal-layers.spec.ts): it moves only while busy. */
-.kb-glass-button:not([aria-busy='true']) .kb-spinner > i { animation: none; }
+.kb-glass-button[data-kb-waiting] { cursor: progress; }
+.kb-glass-button[data-kb-waiting] .kb-glass-label { opacity: 0; }
+.kb-glass-button[data-kb-waiting] .kb-spinner { opacity: 1; }
+/* An idle spinner is hidden, and its four moving bars would each hold a compositor layer for as long as the page stands (the Turn modal's budget, e2e/modal-layers.spec.ts): it moves only while the wait shows. */
+.kb-glass-button:not([data-kb-waiting]) .kb-spinner > i { animation: none; }
 :root[data-kb-motion='reduce'] .kb-glass-button .kb-glass-label,
 :root[data-kb-motion='reduce'] .kb-glass-button .kb-spinner { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-kb-motion='full']) .kb-glass-button .kb-glass-label,
   :root:not([data-kb-motion='full']) .kb-glass-button .kb-spinner { transition: none; }
 }
+
+/* The same swap for a tile or an icon button (WaitSwap, press.tsx), whose children are its own. */
+.kb-wait-swap { display: inline-grid; align-items: center; justify-items: center; }
+.kb-wait-swap > * { grid-area: 1 / 1; transition: opacity 180ms ease-in-out; }
+.kb-wait-swap > .kb-spinner { opacity: 0; }
+.kb-wait-swap[data-kb-waiting] > * { opacity: 0; }
+.kb-wait-swap[data-kb-waiting] > .kb-spinner { opacity: 1; }
+.kb-wait-swap:not([data-kb-waiting]) > .kb-spinner > i { animation: none; }
+:root[data-kb-motion='reduce'] .kb-wait-swap > * { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) .kb-wait-swap > * { transition: none; }
+}
+
+/* Held (Button.tsx): another press of its group is out. It keeps its look, so only the pointer says that a press does nothing. */
+.kb-glass-button[data-kb-wait-held] { cursor: default; }
 
 .kb-glass-button:focus-visible {
   outline: var(--kb-glass-focus);
@@ -791,7 +806,7 @@
  * it apart from an enabled control.
  */
 .kb-glass-button:disabled,
-.kb-glass-button[aria-disabled='true'] {
+.kb-glass-button[aria-disabled='true']:where(:not([data-kb-wait-held])) {
   border: var(--kb-glass-line-edge) dashed var(--kb-glass-text-hi);
   background: none;
   -webkit-backdrop-filter: none;
