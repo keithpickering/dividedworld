@@ -251,6 +251,9 @@ describe('the dialog', () => {
     await submit();
     await codeField();
     expect(asked.mock.calls[0]![5]!.class).toBe(other.value);
+    /* No `next` where there is nowhere to go on to, and the field no player sees is sent empty. */
+    expect(asked.mock.calls[0]![2]).toBeNull();
+    expect(asked.mock.calls[0]![4]).toMatchObject({ website: '' });
   }, LIMIT);
 
   test('the browser\'s Back closes it, and the answers stand', async () => {

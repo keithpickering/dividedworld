@@ -56,6 +56,14 @@ describe('the code\'s step', () => {
     expect(field).not.toHaveAttribute('aria-invalid');
     expect(screen.getByRole('status')).toHaveTextContent('');
   });
+  test('a new code clears the refusal of the last one as it is asked for', async () => {
+    const { field } = await open({ onResend: vi.fn(() => new Promise<null>(() => {})) });
+    await userEvent.type(field, '000000');
+    await press('Sign in');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await press('Send a new code');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
   test('an ask the caller took elsewhere says nothing', async () => {
     const { field, props } = await open();
     await userEvent.type(field, '12');

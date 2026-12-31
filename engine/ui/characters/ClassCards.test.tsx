@@ -30,6 +30,10 @@ describe('the placed class', () => {
     expect(radio).toHaveAccessibleDescription(/^Placed\b/u);
     expect(radio).toBeEnabled();
     expect(screen.getByRole('radio', { name: first!.name })).not.toHaveAccessibleDescription(/Placed/u);
+    /* Each card's description names only parts that are drawn, its words among them where it has any. */
+    for (const r of screen.getAllByRole('radio')) for (const id of (r.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)) expect(document.getElementById(id)).not.toBeNull();
+    for (const words of container.querySelectorAll('.kb-class-description, .kb-class-hurt')) expect(words.closest('label')!.querySelector('input')!.getAttribute('aria-describedby')!.split(' ')).toContain(words.id || 'no id');
+    expect(container.querySelector('.kb-class-name[data-kb-large]')).toBeNull();
     const tags = container.querySelectorAll('.kb-class-now');
     expect(tags).toHaveLength(1);
     expect(tags[0]).toHaveTextContent('Placed');
