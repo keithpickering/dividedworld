@@ -79,7 +79,7 @@ test('5. the whole way in: the form, the code, the welcome, the board', async ()
   draw(fake, '/register');
   await userEvent.type(await screen.findByRole('textbox', { name: /Desired Login Email/u }, WAIT), 'fighter@example.test');
   await userEvent.type(screen.getByRole('textbox', { name: /Main Character Name/u }), 'Gloomba');
-  await userEvent.click(screen.getByRole('radio', { name: 'he/him' }));
+  await userEvent.click(screen.getByRole('checkbox', { name: 'he/him' }));
   for (const question of [/opinion you disagree with/iu, /big debate going on/iu, /shares a sprite sheet/iu, /grave error in judgment/iu]) {
     const group = screen.queryByRole('radiogroup', { name: question }) ?? screen.getByRole('group', { name: question });
     await userEvent.click(within(group).getAllByRole('radio')[1]!);

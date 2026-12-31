@@ -146,6 +146,12 @@ test('both premises tell the persona to use the pronouns written beside each cha
   for (const premise of [BOSS_PREMISE, MOD_BOT_PREMISE]) assert.ok(premise.includes('Use the pronouns listed beside each character\'s name.'));
 });
 
+test('every premise that says to use those pronouns says any listed set is right, right after', () => {
+  const any = 'Where more than one set is listed, any of them is right.';
+  for (const premise of [BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE]) assert.ok(premise.includes(`Use the pronouns listed beside each character's name. ${any}`));
+  assert.ok(system.agency?.selfPrompt.includes(`Always use the pronouns written beside the character's name. ${any}`));
+});
+
 /** The paragraph #1898 gives, as the owner approved it, with #2193's wording: "character" and "the person playing it", never "mask". */
 const BITS_PARAGRAPH = 'Bits. Many characters are bits: a famous character somebody is playing, a catchphrase, a running gag. When you recognize one, play along from inside the board\'s world. Treat the bit\'s situation as real, and answer it the way someone who got the joke would: with a reference of your own, from the bit\'s world or from yours. Never step out of the game to explain the joke or point out that it is a reference. Recognizing a bit tells you about the character and never about the person playing it, and a bit that touches the never-amplify subjects is left alone like anything else.';
 test('every office\'s premise ends with the paragraph on playing along with a bit (#1898)', () => {
