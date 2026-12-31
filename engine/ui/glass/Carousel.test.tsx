@@ -69,3 +69,15 @@ test('a value that arrives while the player is in the row moves nothing', () => 
   expect(screen.getByRole('radio', { name: 'c' })).toBeChecked();
   expect(scrollTo).not.toHaveBeenCalled();
 });
+
+test('the count names one card in view by its number alone, and several as a range', () => {
+  const width = vi.spyOn(Element.prototype, 'clientWidth', 'get');
+  const left = vi.spyOn(Element.prototype, 'scrollLeft', 'get').mockReturnValue(300);
+  width.mockReturnValue(320);
+  draw(null);
+  expect(document.querySelector('.kb-class-count')).toHaveTextContent(/^2 of 3$/u);
+  width.mockReturnValue(620);
+  left.mockReturnValue(0);
+  act(() => { document.querySelector('.kb-class-grid')!.dispatchEvent(new Event('scroll')); });
+  expect(document.querySelector('.kb-class-count')).toHaveTextContent(/^1–2 of 3$/u);
+});
