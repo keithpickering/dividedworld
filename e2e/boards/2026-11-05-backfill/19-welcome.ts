@@ -62,7 +62,7 @@ const manifest: BoardManifest = {
     { id: 'title', role: 'heading', name: 'WELCOME' },
     { id: 'rail', role: 'complementary', name: 'What happens next', type: false, box: 'across' },
     /* The page head leaves 32px under its title where it left 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), so the lede stands 9px higher than the board's. */
-    { id: 'rail-lede', role: 'text', name: 'You\'re in. One letter, three settings, then your first character.', buildSize: 21, buildShift: { y: -9 } },
+    { id: 'rail-lede', role: 'text', name: 'You\'re in. One letter, three settings, then your first character.', buildName: 'You\'re in. One letter, a few settings, then your first character.', buildSize: 21, buildShift: { y: -9 } },
     { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi, I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -13 + BYLINE } },
     { id: 'p1', role: 'text', name: '...hopefully it would have been worth the wait.', buildName: 'You might know me as the creator of some of your favorite games, such as "Half-Life 1½". But I don\'t do that anymore: now, I live on a boat, and I make forums.', box: 'position', buildSize: 22, origin: 'headline', originEdge: 'bottom' },
     { id: 'p3', role: 'text', name: 'Everything anyone does here is public. Who\'s doing it isn\'t. Work it out, or don\'t.', buildName: 'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to make your first character.', box: 'none', type: false, origin: 'headline', originEdge: 'bottom' },

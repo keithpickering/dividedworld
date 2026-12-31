@@ -106,7 +106,7 @@ test('5. with a character, the page leads to the board and says the character is
   expect(screen.queryByRole('link', { name: 'Make your first character' })).toBeNull();
   expect(words(side)).toMatch(/You['’]re in\. One letter, a few settings, then the board\./u);
   expect(words(side)).toContain('Your main character');
-  expect(words(side)).toContain('Made from your application, and ready to post.');
+  expect(words(side)).toContain('Ready to post.');
 }, LIMIT);
 
 test('6. with no character, the page leads to New character [holds]', async () => {

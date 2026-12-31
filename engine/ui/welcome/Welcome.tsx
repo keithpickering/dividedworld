@@ -44,10 +44,10 @@ export { WELCOME_PATH };
 
 /** What happens next, in the glass's own words: out of character, plain and true of the game as it stands. A player with a character has made the first of them. */
 const CHARACTER = {
-  ready: { lede: 'You\'re in. One letter, a few settings, then the board.', title: 'Your main character', line: 'Made from your application, and ready to post.' },
-  none: { lede: 'You\'re in. One letter, three settings, then your first character.', title: 'Your first character', line: 'A name, a class, and when the character arrives on the board. Then it can post.' },
+  ready: { lede: 'You\'re in. One letter, a few settings, then the board.', title: 'Your main character', line: 'Ready to post.' },
+  none: { lede: 'You\'re in. One letter, a few settings, then your first character.', title: 'Your first character', line: 'A name, a class, and when the character arrives on the board. Then it can post.' },
   /* The application opened the account, and its name was taken by then (takenName.ts). */
-  taken: { lede: 'You\'re in. One letter, three settings, then your first character.', title: 'Your main character', line: 'Its name was taken. Choose another, and it can post.' },
+  taken: { lede: 'You\'re in. One letter, a few settings, then your first character.', title: 'Your main character', line: 'Its name was taken. Choose another, and it can post.' },
 } as const;
 const LATER: readonly { readonly title: string; readonly line: string }[] = [
   { title: 'A short tour', line: 'On the board, three short notes point out your mask, your orbs and your hand. Skip all tips ends them.' },
