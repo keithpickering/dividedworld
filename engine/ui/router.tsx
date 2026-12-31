@@ -945,10 +945,9 @@ export function Link({ to, replace, state, source, early: readEarly = true, wait
   const out = waits && pending !== null && pending.source === (source ?? ownSource) && waitsLit();
   const marks = !useHeld(out) && out;
   const shown = useShown(marks);
-  /* The form is read from the element once, as the wait shows: in a layout effect, so nothing is painted between. */
+  /* The form is read from the element once, as each wait shows: in a layout effect, so nothing is painted between, an older wait's form included. */
   const element = useRef<HTMLAnchorElement | null>(null);
   const [form, setForm] = useState<'text' | 'box' | null>(null);
-  if (!shown && form !== null) setForm(null);
   useLayoutEffect(() => {
     if (shown && !wait) setForm(getComputedStyle(element.current!).display === 'inline' ? 'text' : 'box');
   }, [shown, wait]);

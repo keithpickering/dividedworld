@@ -177,7 +177,7 @@ describe('a screen held as it leaves', () => {
     unmarked();
   });
 
-  test('draws none of its links again but the one that was marked', async () => {
+  test('draws none of its links at rest again', async () => {
     /* Made once, as a leaving tree's children are: a draw is then the link's own. */
     const links = <><Link to="/t/a">First</Link><Link to="/t/b">Second</Link></>;
     function Leaving() {
