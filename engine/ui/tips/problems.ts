@@ -5,8 +5,10 @@
  * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`; and a card's `cue`, when it has one, has words of at most six, and a gesture the engine draws (`CUE_GESTURES`). Pure, so the self-test can plant each defect; the build runs it
  * against the real instance (instances/divided-world/ui/index.test.tsx). Every `{{icon:<name>}}` the front door's note or the Strategy Guide
  * names is one of the instance's `proseIcons`; every aside the Strategy Guide names is one of its `guide.asides`, each with alt text and
- * two positive widths; and every aside the welcome letter names is one of them too.
+ * two positive widths; and every aside the welcome letter names is one of them too. The application form, when given, has no
+ * problem against the instance's classes (engine/rules/application.ts).
  */
+import { applicationProblems } from '../../rules/application.ts';
 import type { Instance } from '../../rules/types.ts';
 import type { CardEffect, CardRules, CardTarget } from '../../rules/cards.ts';
 import { parse } from '../../bbcode/parse.ts';
@@ -53,8 +55,9 @@ function cardWordsProblems(card: CardUi, rules: CardRules | undefined, settings:
   return out;
 }
 
-export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds' | 'rowOrder' | 'proseIcons' | 'guide'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
+export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds' | 'rowOrder' | 'proseIcons' | 'guide' | 'application'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const out: string[] = [];
+  if (ui.application !== undefined) out.push(...applicationProblems(ui.application, instance.classes.map((c) => c.key)));
   /* A theme's `modes` and its preview's keys are one list (tools/theme-preview.mjs reads the keys from the theme's file). */
   for (const t of ui.themes ?? []) {
     const held = [t.preview?.light ? 'light' : '', t.preview?.dark ? 'dark' : ''].filter(Boolean);

@@ -7,6 +7,7 @@
  * Everything here a player reads out of character is plain and true ("The fiction may lie; the
  * log never does"). The System's in-character words are the rules' `Copy`.
  */
+import type { ApplicationForm } from '../rules/application.ts';
 import type { ComponentType, ReactNode } from 'react';
 import type { ConductMailOverride } from '../mail/conduct.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
@@ -678,6 +679,8 @@ export interface LicenseCredit {
 export interface GearViewArt extends GearViewShape { readonly art: string }
 
 export interface InstanceUi {
+  /** The application form: its questions, weights and words (engine/rules/application.ts); `applicationProblems` holds it to the classes. */
+  readonly application: ApplicationForm;
   /** The themes a player may pick; the first is the house theme, used when the account says "system". */
   readonly themes: readonly ThemeOption[];
   /** The sounds the instance supplies, each with its bus and caption (docs/plans/2026-11-11-laugh-track-plan.md); none means a silent instance. */
