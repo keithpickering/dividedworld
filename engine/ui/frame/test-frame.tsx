@@ -45,7 +45,7 @@ const accountListeners = new Set<AccountListener>();
 export function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id), settingsCap = 600, boot: Boot | null = null, wrap: (frame: ReactNode) => ReactNode = (frame) => frame) {
   const api = {
     now: () => Date.now(),
-    session: async () => ({ signedIn, account: signedIn ? 'acc' : null }),
+    session: async () => ({ signedIn, account: signedIn ? 'acc' : null, bar: null, conductAccepted: true }),
     onSession: () => () => {},
     myCharacters: async () => { if (characters === 'fails') throw new Error('down'); return characters; },
     wallet: async () => ({ balance, cap: 600 }),
