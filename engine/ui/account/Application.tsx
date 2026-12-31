@@ -23,12 +23,13 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
-import { Link, match, useLocation, useNavigate } from '../router.tsx';
+import { Link, match, useLocation } from '../router.tsx';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
 import { Barred } from './Barred.tsx';
 import { Honeypot } from './Honeypot.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
+import { useMoveOn } from './move-on.ts';
 import { useLinkHand } from './LinkHand.tsx';
 import { tokenHashOf } from './link.ts';
 import { safeNext } from './next.ts';
@@ -47,7 +48,6 @@ const article = (word: string) => (/^[aeiou]/iu.test(word) ? 'an' : 'a');
 export function AccountDoor({ mode }: { readonly mode: 'sign-in' | 'register' }) {
   const session = useSession();
   const { hash, path, query } = useLocation();
-  const navigate = useNavigate();
   const hand = useLinkHand();
   /* Whether an emailed link is in hand, decided as a page opens (the screen takes the fragment out of the address), and until the link is set aside. */
   const read = () => (hand ? hand.read(hash, path).tokenHash : tokenHashOf(hash)) !== null;
@@ -60,7 +60,10 @@ export function AccountDoor({ mode }: { readonly mode: 'sign-in' | 'register' })
   const asked = safeNext(query.get('next'));
   /* Register itself is nowhere to go on to: an open account would stand on this page for good. */
   const next = match('/register', asked.split(/[?#]/u)[0]!) ? '/' : asked;
-  useEffect(() => { if (open) navigate(next, { replace: true }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- once: the address moved to carries no `next`
+  /* The first `next` is the one gone to: the address moved to carries none. */
+  const goingTo = useRef<string | null>(null);
+  goingTo.current = open ? goingTo.current ?? next : null;
+  useMoveOn(open ? session.account : null, goingTo.current ?? next);
   if (mode === 'register' && (session === null || (open && !drawn.current))) return <div className="kb-acct" aria-busy="true" />;
   drawn.current = forms && (open || !session!.signedIn);
   if (drawn.current) return <Application />;

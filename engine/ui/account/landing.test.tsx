@@ -52,6 +52,20 @@ describe('useLanding', () => {
     answer();
     expect(busy()).toBe('false');
   });
+  test('goes on where the first word heard, after the press, is that no one is signed in; a later session that starts no arrival ends it', () => {
+    const s = start();
+    s.tell({ heard: { ...session, signedIn: false, account: null } });
+    answer();
+    expect(busy()).toBe('true');
+    s.tell({ heard: session });
+    expect(busy()).toBe('false');
+  });
+  test('ends where a session signed in at the press is heard to have ended', () => {
+    const s = start(session);
+    answer();
+    s.tell({ heard: { ...session, signedIn: false, account: null } });
+    expect(busy()).toBe('false');
+  });
   test('ends LOAD_LIMIT_MS after the answer where no session is heard, and not while one is arriving', () => {
     vi.useFakeTimers();
     const s = start();

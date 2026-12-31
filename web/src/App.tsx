@@ -5,7 +5,7 @@
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { failureKind, ReadFailure } from '../../engine/ui/data/api.ts';
-import { barHolds, destination } from '../../engine/ui/data/arrive.ts';
+import { barHolds, destination, playsNow, WELCOME_PATH, welcomeFirst } from '../../engine/ui/data/arrive.ts';
 import { safeNext } from '../../engine/ui/account/next.ts';
 import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
@@ -20,6 +20,7 @@ import { cryptoChance, fromAddress, type Chance } from '../../engine/ui/chance.t
 import { KayfaProvider } from '../../engine/ui/context.tsx';
 import { BoardScreen } from '../../engine/ui/board/Board.tsx';
 import { LinkHandProvider } from '../../engine/ui/account/LinkHand.tsx';
+import { BoardPaths } from '../../engine/ui/account/move-on.ts';
 import { AccountGate } from '../../engine/ui/account/OpenAccount.tsx';
 import { ProfileScreen } from '../../engine/ui/profile/Profile.tsx';
 import { RecordScreen } from '../../engine/ui/profile/Record.tsx';
@@ -546,7 +547,7 @@ function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: 
   return (
     <PlayerProvider api={api} initial={initial} arrive={arrive}>
       <Booted api={api} known={known} boot={boot} setBoot={setBoot}>
-        <Shell routes={routes} />
+        <BoardPaths.Provider value={isBoard}><Shell routes={routes} /></BoardPaths.Provider>
       </Booted>
     </PlayerProvider>
   );
@@ -593,14 +594,27 @@ export const THEME_WAIT_MS = 3000;
  * the slower of the two, never the two in a row. Once both are in it waits for the theme's stylesheet (`themeIn`), at most THEME_WAIT_MS. The
  * routes are handed to the router at once, which starts the first route's load; a route without a loader needs none. What draws in place of
  * the wait ends the first-load splash in the commit it mounts in.
+ *
+ * An account that has not seen the welcome (`newcomer`) and opens the app at a board's address is taken to the welcome within the same wait, so
+ * no board is drawn first (#3070). It ends: a welcome that fails, or has not come in LOAD_LIMIT_MS, lands its failure there, with Try again.
  */
-function Gate({ routes, ready, themeIn, children }: { readonly routes: readonly Route[]; readonly ready: boolean; readonly themeIn: (() => Promise<void>) | undefined; readonly children: ReactNode }) {
+function Gate({ routes, ready, newcomer, themeIn, children }: { readonly routes: readonly Route[]; readonly ready: boolean; readonly newcomer: string | null; readonly themeIn: (() => Promise<void>) | undefined; readonly children: ReactNode }) {
   const { shown, attach } = useRouterInternals();
   useLayoutEffect(() => { attach(routes); });
   const loads = routes.some((r) => r.load !== undefined && match(r.path, shown.location.path) !== null);
   /* Only the first draw waits for the route: a later load (a move, a switch of account) leaves the frame up and the router holds the old page. */
   const [opened, setOpened] = useState(false);
-  const waiting = loads && !shown.ready && !shown.failure;
+  const { prepare, landAs } = useArrivalRouter();
+  const toWelcome = !opened && newcomer !== null && isBoard(shown.location.path);
+  useEffect(() => {
+    if (!toWelcome) return;
+    const controller = new AbortController();
+    void within(prepare(WELCOME_PATH, controller.signal, routes, newcomer), LOAD_LIMIT_MS).then((page) => {
+      if (!controller.signal.aborted) landAs(newcomer, page === 'late' ? unreadPage(WELCOME_PATH, 'silent') : page);
+    });
+    return () => controller.abort();
+  }, [toWelcome, newcomer, routes, prepare, landAs]);
+  const waiting = toWelcome || (loads && !shown.ready && !shown.failure);
   const [themed, setThemed] = useState(themeIn === undefined);
   const dataIn = ready && !waiting;
   useEffect(() => {
@@ -649,6 +663,8 @@ export function App({ api, themeIn, stageIn }: { readonly api: KayfaApi; readonl
     return () => { live = false; clearTimeout(limit); };
   }, [api, attempt]);
   const retry = useCallback(() => { known.current.session = null; known.current.unread = null; known.current.boot = null; setFirst(null); setAttempt((n) => n + 1); }, []);
+  /* Only one the page is for: any other is shown its own screen (the bar, the code of conduct) first. */
+  const newcomer = first?.boot && first.boot.account === first.session.account && playsNow(first.session, api.now()) && welcomeFirst('/', first.boot.preferences, isBoard) !== '/' ? first.session.account : null;
   const initial: PlayerInitial | null = first ? { session: first.session, boot: first.boot, estimate: first.estimate, ...(first.estimateLater ? { estimateLater: first.estimateLater } : {}) } : null;
   return (
     <RouterProvider onMove={keepPlace}>
@@ -660,7 +676,7 @@ export function App({ api, themeIn, stageIn }: { readonly api: KayfaApi; readonl
           </KayfaProvider>
         )
         : (
-          <Gate routes={routes} ready={first !== null} themeIn={themeIn}>
+          <Gate routes={routes} ready={first !== null} newcomer={newcomer} themeIn={themeIn}>
             {first && initial && (
               <KayfaProvider value={{ api, instance, ui: instanceUi, settings: first.settings, chance: CHANCE }}>
                 <NavClick isGlass={isGlass} />
