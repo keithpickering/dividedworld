@@ -7,7 +7,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { PRONOUN_PRESETS, type PronounForms } from '../../rules/pronouns.ts';
 import { axeViolations, describeViolations } from '../a11y.ts';
-import { PronounPicker } from './PronounPicker.tsx';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { PronounPicker, type PronounPickerProps } from './PronounPicker.tsx';
 import { EMPTY_DRAFT, draftOf, setOfDraft, type PronounDraft } from './pronoun-draft.ts';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -16,9 +17,13 @@ const { she, they, he } = PRONOUN_PRESETS;
 const XE: PronounForms = { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false };
 const NONE = 'Check at least one.';
 
+/* The sentence names the role by the instance's word, here one no instance uses, so a name typed into the engine shows. */
+const KAYFA = { ui: { copy: { roleWord: 'The Champ' } } } as unknown as Kayfa;
+const Picker = (props: PronounPickerProps) => <KayfaProvider value={KAYFA}><PronounPicker {...props} /></KayfaProvider>;
+
 function Harness({ start = EMPTY_DRAFT, name = 'Gloomba', seen, look, labelledBy }: { readonly start?: PronounDraft; readonly name?: string; readonly seen?: (d: PronounDraft) => void; readonly look?: 'glass' | 'board'; readonly labelledBy?: string }) {
   const [v, setV] = useState(start);
-  return <PronounPicker name={name} value={v} look={look} labelledBy={labelledBy} onChange={(d) => { setV(d); seen?.(d); }} />;
+  return <Picker name={name} value={v} look={look} labelledBy={labelledBy} onChange={(d) => { setV(d); seen?.(d); }} />;
 }
 const group = () => screen.getByRole('group', { name: 'Pronouns' });
 const box = (name: string) => within(group()).getByRole('checkbox', { name });
@@ -67,7 +72,7 @@ describe.each(['glass', 'board'] as const)('the pronoun picker, %s look', (look)
     expect(seen).toHaveBeenLastCalledWith({ picks: ['she', 'they'], custom: EMPTY_DRAFT.custom });
     expect(rowNames()).toEqual(['they/them', 'she/her']);
     expect(rowRadio('she/her')).toBeChecked();
-    const sentence = 'Gloomba\'s profile says she/they. The game\'s own lines about Gloomba use the first. A Mod Bot or The System may use any.';
+    const sentence = 'Gloomba\'s profile says she/they. The game\'s own lines about Gloomba use the first. A Mod Bot or the Champ may use any.';
     expect(says(container)).toBe(sentence);
     expect(screen.getByRole('status')).toHaveTextContent(sentence);
   });
@@ -158,7 +163,7 @@ describe.each(['glass', 'board'] as const)('the pronoun picker, %s look', (look)
 
   test('with no name typed the sentence speaks of your character', async () => {
     const { container } = render(<Harness look={look} name="  " start={draftOf({ ...she, also: [they] })} />);
-    expect(says(container)).toBe('Your character\'s profile says she/they. The game\'s own lines about your character use the first. A Mod Bot or The System may use any.');
+    expect(says(container)).toBe('Your character\'s profile says she/they. The game\'s own lines about your character use the first. A Mod Bot or the Champ may use any.');
   });
 
   test('the status line is emptied once a name or a word changes what it said, and says nothing in its place', async () => {
@@ -203,8 +208,8 @@ describe.each(['glass', 'board'] as const)('the pronoun picker, %s look', (look)
   });
 
   test('typing a name or a word announces nothing', async () => {
-    const { rerender } = render(<PronounPicker name="G" look={look} value={{ picks: ['she', 'custom'], custom: XE }} onChange={() => {}} />);
-    rerender(<PronounPicker name="Gloomba" look={look} value={{ picks: ['she', 'custom'], custom: { ...XE, subject: 'ze' } }} onChange={() => {}} />);
+    const { rerender } = render(<Picker name="G" look={look} value={{ picks: ['she', 'custom'], custom: XE }} onChange={() => {}} />);
+    rerender(<Picker name="Gloomba" look={look} value={{ picks: ['she', 'custom'], custom: { ...XE, subject: 'ze' } }} onChange={() => {}} />);
     expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
