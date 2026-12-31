@@ -86,7 +86,7 @@ const picks = (() => { try { return JSON.parse(localStorage.getItem('deplatforme
 async function hear() {
   if (audio) { void audio.resume(); return; }
   try {
-    audio = new (window.AudioContext ?? window.webkitAudioContext)(); tune = band(audio); tune.lead = picks.lead ?? 3; score();
+    audio = new (window.AudioContext ?? window.webkitAudioContext)(); tune = band(audio); tune.lead = picks.doo ?? 2; score();
     await Promise.all([...Object.entries(data.sounds).map(([k, b]) => [k, b]), ...Object.entries(takes).flatMap(([k, l]) => l.map((b, i) => [`${k}-${i}`, b]))].map(async ([k, b]) => { buffers[k] = await audio.decodeAudioData(bytes(b).buffer); }));
     for (const k of Object.keys(buffers)) if (/^(hose|gears)-/.test(k)) buffers[k] = seamless(buffers[k]);
     score();
@@ -625,14 +625,14 @@ $('deal').onclick = () => { seed = Math.floor(Math.random() * 1e6); again(); };
 again();
 /* The sound board. Playing a take uses it from then on. */
 {
-  const board = $('takes'), show = () => { $('picks').textContent = `lead ${picks.lead ?? 3}, ` + Object.keys(NOISES).map((k) => `${k} ${(picks[k] ?? 0) + 1}`).join(', '); };
+  const board = $('takes'), show = () => { $('picks').textContent = `doo ${picks.doo ?? 2}, ` + Object.keys(NOISES).map((k) => `${k} ${(picks[k] ?? 0) + 1}`).join(', '); };
   const hush = () => { if (audio?.state === 'suspended') { tune.stop(0); keep('gears', false); } };
   for (const [k, [label]] of Object.entries(NOISES)) {
     const div = document.createElement('div'); div.setAttribute('role', 'group'); div.setAttribute('aria-label', label); div.innerHTML = `<span>${label}</span>`;
     takes[k].forEach((_, i) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = i + 1; x.setAttribute('aria-label', `${label}, take ${i + 1}`); x.setAttribute('aria-pressed', String((picks[k] ?? 0) === i)); x.onclick = async () => { hush(); await hear(); keep(k, false); picks[k] = i; try { localStorage.setItem('deplatformer-picks', JSON.stringify(picks)); } catch { /* this page's only */ } for (const y of div.querySelectorAll('button')) y.setAttribute('aria-pressed', String(y === x)); show(); play(k)?.stop(/^(hose|gears)$/.test(k) ? 2.5 : 4); }; div.append(x); });
     board.append(div);
   }
-  for (const x of $('lead').querySelectorAll('button')) { const n = +x.textContent; x.setAttribute('aria-pressed', String(n === (picks.lead ?? 3))); x.onclick = async () => { hush(); await hear(); picks.lead = tune.lead = n; try { localStorage.setItem('deplatformer-picks', JSON.stringify(picks)); } catch { /* this page's only */ } for (const y of $('lead').querySelectorAll('button')) y.setAttribute('aria-pressed', String(y === x)); show(); if (!tune.playing) { tune.play(); $('hear-tune').textContent = 'Stop the tune'; } }; }
+  for (const x of $('lead').querySelectorAll('button')) { const n = +x.textContent; x.setAttribute('aria-pressed', String(n === (picks.doo ?? 2))); x.onclick = async () => { hush(); await hear(); picks.doo = tune.lead = n; try { localStorage.setItem('deplatformer-picks', JSON.stringify(picks)); } catch { /* this page's only */ } for (const y of $('lead').querySelectorAll('button')) y.setAttribute('aria-pressed', String(y === x)); show(); if (!tune.playing) { tune.play(); $('hear-tune').textContent = 'Stop the tune'; } }; }
   show();
   $('hear-tune').onclick = async () => { hush(); await hear(); const on = tune.playing; if (on) tune.stop(); else tune.play(); $('hear-tune').textContent = on ? 'Play the tune' : 'Stop the tune'; };
   $('hear-star').onclick = async () => { hush(); await hear(); tune.stop(); $('hear-tune').textContent = 'Play the tune'; play('star'); tune.fanfare(audio.currentTime + 1.15); setTimeout(() => play('rise'), 2450); };

@@ -75,13 +75,18 @@ the normal post." What the bench does:
 The owner asked for noises from ElevenLabs rather than synthesis, chimes on the star with the music apart from them, and a collection song and a looping background tune that are programmed, not generated: "creating sm64-esque soundfonts via elevenlabs (generate a one
 note sample and play it as a midi on our end)", in "4/4 swing with a drum kit, electric piano, trumpets".
 
-- **The band** (`make-band.py`, `takes/`, `band.js`): seventeen voices and the four doos, each cut from one ElevenLabs Sound Effects v3 take at 22 kHz and 16 bits. The takes chosen are within 7 cents of the note asked for (the doos within 16), and the player corrects the rest. Held notes loop a short stretch of
+- **The band** (`make-band.py`, `takes/`, `band.js`): seventeen voices and the doo, each cut from one ElevenLabs Sound Effects v3 take at 22 kHz and 16 bits. The takes chosen are within 7 cents of the note asked for (the doo within 10), and the player corrects the rest. Held notes loop a short stretch of
   the sample, as the hardware of the time did. Half-second drum prompts came back faint or silent; three seconds of slow separate hits, cut to one, worked.
 - **The tune** (`song.js`) is original: 32 bars in F at 104, swung sixteenths, 74 seconds round. The first version gave the lead to a high trumpet. The owner: "the trumpet is a little high", and the piece he has in mind leads with "a punchy, midrangey sort of
-  'doo-doo-doo' voice", its brass "reserved for background stings until the bridge where it takes over". So the lead is now a doo, an octave down, in short repeated notes with holes the brass stabs into; a second doo joins for the second verse; trumpets and
+  'doo-doo-doo' voice", its brass "reserved for background stings until the bridge where it takes over". So the lead is now a doo in two parts, an octave down, in short repeated notes with holes the brass stabs into; trumpets and
   trombone take the tune at bar 17, over quiet doos; then electric piano and bells over the tower's own tick and tock. The top trumpet note went from F6 to B flat 5. `check-song.mjs` finds every bar whole; the few half steps it lists are major sevenths.
-- **The doo** is our own: the owner named the commercial sample the piece used, and it was not used or copied. Four voices were cut from ElevenLabs takes (1 a synth, 2 a singer, 3 and 4 hollow synths) and every note gets a hard front, a filter that shuts and an early
-  end. The bench has a picker and starts on 3, whose own filter closes on each note. Which is right is the owner's to hear.
+- **The doo** is our own voice, shaped after a reference. The owner named the commercial sample the piece used and sent an isolated track of it to listen against. That track was measured and nothing of it was sampled: it is in neither this folder nor the bench. The
+  source is the take the owner chose, one sung "doo" from ElevenLabs (`takes/doosung-1.mp3`), "if heavily filtered", with "a chorus effect at least".
+  - Measured in the reference: full from 200 to 800 Hz, scooped 10 to 15 dB from 1 to 1.6 kHz, open again from 2 to 6 kHz. A note starts nearly shut, opens over about a tenth of a second and holds. Copies sing up to about 45 cents sharp and flat, left and right hardly
+    match (0.23), it stays between G3 and D5, and it sings in two parts.
+  - Built (`make-band.py`, `music.js`): the voice's low half is kept and its top is made afresh from its own harmonics, since lifting the take's own top lifted its hiss; one broad tone curve; a filter that shuts and opens on each note; two copies 45 cents out; a stereo
+    chorus of four lines. The result is within about 5 dB of the reference's tone from 200 Hz to 10 kHz, and its left and right match 0.11.
+  - The bench offers three: 1 dark (its top turned down), 2 matched, where it starts, and 3 thick (more chorus).
 - **The star's tune** ("really nice", the owner) is original too: 3.8 seconds, three trumpets, trombones, strings, bells, timpani and drums, landing as the screen goes white.
 - `music.js` plays both in the page. The climb in words has the noises and the star's tune but no background tune, since a screen reader is talking.
 - **The noises** (`make-sounds.py`, `sounds.js`): seventeen kinds, two to four takes each, brought to one loudness. They start on takes picked by measurement, not by ear. The sound board on the bench is where the owner picks. The chair's hit, its clang and the tape's peel are the game's own.

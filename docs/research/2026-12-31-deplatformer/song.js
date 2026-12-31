@@ -43,8 +43,8 @@ export function arrange(song = SONG) {
     const names = b.c.split(' '), cs = names.map(chord), at = (step) => cs[names.length === 1 ? 0 : step < 8 ? 0 : 1], after = chord(song.bars[(i + 1) % song.bars.length].c.split(' ')[0]);
     if (b.lead) for (const n of line(b.lead).notes) {
       put(i, 'doo', n.at, n.long, n.note, n.long === 1 ? 0.9 : 1);
-      /* A second one joins for the second verse, on the chord's note at least a third below. */
-      if (b.part === 'b') { let h = n.note - 3; while (!at(n.at).tones.includes(h % 12)) h--; put(i, 'doo', n.at, n.long, h, 0.5); }
+      /* It sings in two parts, the lower on the chord's note at least a third below; nearly as loud in the second verse. */
+      { let h = n.note - 3; while (!at(n.at).tones.includes(h % 12)) h--; put(i, 'doo', n.at, n.long, h, b.part === 'b' ? 0.8 : 0.6); }
     }
     /* Stings: the chord, close and in the middle, top trumpet to trombone. */
     if (b.sting) for (const w of b.sting.split(' ')) { const [step, long] = w.split(':').map(Number), c = at(step), up = c.tones.map((pc) => near(pc, 62)).sort((x, y) => y - x), loud = long > 2 ? 0.9 : 0.75; put(i, 'trumpet', step, long, up[0], loud); put(i, 'trumpet', step, long, up[1], loud * 0.75); put(i, 'horn', step, long, up[2], loud * 0.85); put(i, 'trombone', step, long, near(c.root, 48), loud * 0.8); }
