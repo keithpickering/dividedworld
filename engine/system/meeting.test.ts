@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { systemSettings, testSystem } from '../rules/test-system.ts';
@@ -417,12 +418,14 @@ test('the ids the model may use write each character as Name (label)', () => {
   assert.ok(text.includes(`- Gloomba (she/her): ${ANN}`) && text.includes(`- Zed (they/them): ${BOB}`), text);
 });
 
-test('a prompt whose characters all have one set writes every line that names pronouns as it did before a character could have more', () => {
+test('a prompt whose characters all have one set is, byte for byte, what it was before a character could have more', () => {
   const mod = {
     key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.it, temperament: 'fussy', beats: [], petRules: [],
     career: { led: [], offices: [] }, day: null, mood: null, memory: null, granted: null, unspent: 0, boards: [], order: null,
   };
   const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [{ key: 'mod-x', name: 'Xe', pronouns: PRONOUN_PRESETS.he }], career: { led: [], offices: [] }, characterName: () => 'someone', mods: [mod], posting: [{ key: 'mod-one', name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, office: 'mod', temperament: 'fussy', day: null, mood: null, word: null }] };
+  /* Taken from the prompt before the change. A wording changed on purpose takes a new one; the lines below say what a pronoun change broke. */
+  assert.equal(createHash('sha256').update(meetingSystemPrompt(facts)).digest('hex'), '9349bf8cb415b712d60649e061ebfba77da7fb039864464d6dc1325ba7e26fa0');
   const lines = meetingSystemPrompt(facts).split('\n').filter((l) => /\b(it\/its|he\/him|she\/her|they\/them)\b/.test(l));
   assert.deepEqual(lines.map((l) => l.slice(l.indexOf('successor {') === -1 ? 0 : l.indexOf('successor {'))), [
     'Your pronouns are she/her (she, her, her, hers, herself).',
