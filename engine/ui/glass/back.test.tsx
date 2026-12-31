@@ -105,6 +105,10 @@ describe('the board place', () => {
     rememberBoard('//elsewhere.example/?page=2');
     expect(backHref(boardPlace())).toBe('/');
   });
+  it('keeps the address of a document with no window, at its top', () => {
+    rememberBoard('/t/abc', document.implementation.createHTMLDocument());
+    expect(boardPlace()).toEqual({ href: '/t/abc', post: null, scrollY: 0, thread: null });
+  });
   it('keeps a long address of this site', () => {
     const href = `/search?q=${'a'.repeat(900)}`;
     rememberBoard(href);

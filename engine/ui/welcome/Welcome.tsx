@@ -70,11 +70,9 @@ export function Welcome() {
   const place = boardPlace();
 
   /* It shows once whatever the player does next: seen when it opens. A refusal changes nothing; the page is still a way on. */
-  const marked = useRef<string | null>(null);
   useEffect(() => {
     const account = session.account;
-    if (account === null || marked.current === account) return;
-    marked.current = account;
+    if (account === null) return;
     /* The board the player goes to next reads its tips from what the page holds, so the tour starts there with no reload. An answer for an account the page no longer holds changes nothing. */
     api.seeWelcome().then(
       (a) => { if (a.ok) pagePreferences.setTips(account, { welcomedAt: a.value.welcomedAt }); },
