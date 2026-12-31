@@ -238,6 +238,8 @@ describe('the dialog', () => {
     await fill();
     await userEvent.click(screen.getByRole('button', { name: 'Review placement' }));
     const box = await screen.findByRole('dialog', { name: 'Your placement' });
+    /* The placement's card says so, and no other does. */
+    expect(within(box).getAllByRole<HTMLInputElement>('radio').filter((r) => /Placed/u.test(r.closest('label')!.textContent!)).map((r) => r.checked)).toEqual([true]);
     const other = within(box).getAllByRole<HTMLInputElement>('radio').find((r) => !r.checked)!;
     await userEvent.click(other);
     await keep();
