@@ -3143,6 +3143,7 @@ button.kb-hud-secret:hover {
 :where(:root[data-kb-hud='side']) .kb-hud.kb-hud {
   --kb-rail-pad: var(--kb-glass-space-xs);
   --kb-rail-tab: 12px;
+  --kb-rail-avatar: 44px;
   top: 0;
   right: auto;
   width: calc(72px + 3rem);
@@ -3208,8 +3209,8 @@ button.kb-hud-secret:hover {
   top: var(--kb-glass-space-xs);
   left: var(--kb-rail-pad);
   /* It keeps its size at every text size: what grows needs the rail's height, and the Aura is in view under it. */
-  width: 44px;
-  height: 44px;
+  width: var(--kb-rail-avatar);
+  height: var(--kb-rail-avatar);
   margin: 0;
 }
 
@@ -3223,8 +3224,9 @@ button.kb-hud-secret:hover {
 :where(:root[data-kb-hud='side']) .kb-hud.kb-hud .kb-hud-swap-label {
   display: flex;
   align-items: center;
-  min-height: 44px;
-  margin-inline-start: calc(44px + var(--kb-glass-space-xs));
+  min-height: var(--kb-rail-avatar);
+  /* Past the avatar's 44px and a gap of 8. */
+  margin-inline-start: calc(var(--kb-glass-space-2xl) + var(--kb-glass-space-2xs));
   line-height: var(--kb-glass-leading-snug);
 }
 
@@ -3245,7 +3247,8 @@ button.kb-hud-secret:hover {
 }
 
 :where(:root[data-kb-hud='side']:is([data-kb-text-size='150'], [data-kb-text-size='200'])) .kb-hud.kb-hud .kb-hud-swap {
-  padding-top: calc(44px + var(--kb-glass-space-2xs));
+  /* The avatar's 44px and a gap of 4. */
+  padding-top: var(--kb-glass-space-2xl);
 }
 
 /* The name is in the flow and the select lies over it, so the picker is as tall as the name's lines: a name is never cut. */
@@ -3337,7 +3340,7 @@ button.kb-hud-secret:hover {
 :where(:root[data-kb-hud='side']) .kb-hud.kb-hud .kb-hud-bar:has(.kb-hud-avatar--blank)::before {
   content: '';
   flex: none;
-  height: 44px;
+  height: var(--kb-rail-avatar);
 }
 
 :where(:root[data-kb-hud='side']) .kb-hud.kb-hud .kb-hud-make {

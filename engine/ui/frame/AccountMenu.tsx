@@ -135,11 +135,11 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again);
     for (const el of [region.current, popover.current]) if (el) watch?.observe(el);
     /* A rail scrolls the avatar; the popover's own scroll moves nothing it is placed against. */
-    const drawnIn = region.current;
+    const drawnIn = side ? region.current : null;
     const scrolled = (e: Event) => { if (e.target !== popover.current) again(); };
     drawnIn?.addEventListener('scroll', scrolled, true);
     return () => { window.removeEventListener('resize', again); watch?.disconnect(); drawnIn?.removeEventListener('scroll', scrolled, true); };
-  }, [drawn, region]);
+  }, [drawn, region, side]);
 
   /* Every opening starts on the first item (whose focus takes the roving tabindex), after it is placed (the effect above), without scrolling the page to it. */
   useLayoutEffect(() => { if (open) go(0); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps

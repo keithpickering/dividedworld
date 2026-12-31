@@ -75,4 +75,24 @@ describe('the account menu beside the rail', () => {
     await act(async () => { document.querySelector('.kb-hud-bar')!.dispatchEvent(new Event('scroll')); });
     expect(pop.style.bottom).toBe('180px');
   });
+
+  test('stops listening to the rail once it is closed', async () => {
+    const region = await open().then(() => screen.getByRole('region', { name: 'Game HUD' }));
+    const off = vi.spyOn(region, 'removeEventListener');
+    await userEvent.keyboard('{Escape}');
+    expect(off).toHaveBeenCalledWith('scroll', expect.any(Function), true);
+  });
+
+  test('above the avatar, where the HUD is at the foot, a scroll in the HUD places nothing again', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.stubGlobal('innerHeight', 844);
+    at.avatarTop = 300;
+    const pop = await open();
+    const before = pop.style.bottom;
+    at.avatarTop = 200;
+    await act(async () => { document.querySelector('.kb-hud-bar')!.dispatchEvent(new Event('scroll')); });
+    expect(pop.style.bottom).toBe(before);
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect(pop.style.bottom).not.toBe(before);
+  });
 });

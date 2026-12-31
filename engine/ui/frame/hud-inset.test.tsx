@@ -16,6 +16,11 @@ describe('the HUD inset', () => {
     expect(hudInset()).toBe(142);
   });
 
+  test('neither is read where there is no document', () => {
+    vi.stubGlobal('document', undefined);
+    try { expect([hudInset(), hudSide()]).toEqual([0, 0]); } finally { vi.unstubAllGlobals(); }
+  });
+
   test('tells each listener a change of height, and nothing for another property', async () => {
     const a = vi.fn(); const b = vi.fn();
     const offA = onHudInset(a); const offB = onHudInset(b);

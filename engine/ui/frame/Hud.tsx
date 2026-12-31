@@ -453,16 +453,12 @@ export function Hud() {
       const wordWidth = widest.getBoundingClientRect().width;
       const roomNow = choose.getBoundingClientRect().width - PICKER_CHEVRON;
       let kept = wordWidth > 0 && roomNow > 0 ? Math.min(1, roomNow / wordWidth) : 1;
+      /* On the rail the picker grows to the name's lines (frame.css), so only its width judges. */
+      if (side) { setFit(kept); return; }
       /*
        * The name's own lines, counted as drawn at each size (a range's rects, one or more per line): a step down is a tenth less, and frame.css floors the
        * size (at the floor three lines of 16px are 48 in a 47px box: the half pixel each side is spare leading, no glyph is cut).
        */
-      /* On the rail the picker grows to the name's lines (frame.css), so only its width judges. */
-      if (side) {
-        drawn.style.setProperty('--kb-hud-pick-fit', String(kept));
-        setFit(kept);
-        return;
-      }
       const lines = document.createRange();
       lines.selectNodeContents(drawn);
       const count = () => new Set([...lines.getClientRects()].map((r) => Math.round(r.top))).size;

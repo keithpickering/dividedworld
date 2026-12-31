@@ -64,7 +64,7 @@ const style = (name: string) => root.style.getPropertyValue(name);
 const hud = () => screen.findByRole('region', { name: 'Game HUD' });
 const section = () => document.querySelector<HTMLElement>('.kb-hud')!;
 let tell: () => void = () => {};
-const at = { railWidth: 120, auraTop: 100, auraHeight: 92, pinnedTop: 270, pinnedHeight: 120, note: 41.5 };
+const at = { railTop: 0, railWidth: 120, auraTop: 100, auraHeight: 92, pinnedTop: 270, pinnedHeight: 120, note: 41.5 };
 const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
 function win(width: number, height: number) {
   vi.stubGlobal('innerWidth', width);
@@ -73,7 +73,7 @@ function win(width: number, height: number) {
 const resize = (width: number, height: number) => act(async () => { win(width, height); globalThis.dispatchEvent(new Event('resize')); });
 
 beforeEach(() => {
-  Object.assign(at, { railWidth: 120, auraTop: 100, auraHeight: 92, pinnedTop: 270, pinnedHeight: 120, note: 41.5 });
+  Object.assign(at, { railTop: 0, railWidth: 120, auraTop: 100, auraHeight: 92, pinnedTop: 270, pinnedHeight: 120, note: 41.5 });
   settled = new Date().toISOString();
   win(844, 390);
   const told = new Set<() => void>();
@@ -84,7 +84,7 @@ beforeEach(() => {
     if (this.classList.contains('kb-hud-late')) return box(120, 0, 724, at.note);
     if (this.classList.contains('kb-hud-aura')) return rail ? box(8, at.auraTop, 104, at.auraHeight) : box(450, 0, 400, 100);
     if (this.classList.contains('kb-hud-side') || this.classList.contains('kb-button-row')) return box(0, at.pinnedTop, 120, at.pinnedHeight);
-    if (this.classList.contains('kb-hud') || this.classList.contains('kb-hud-glass')) return rail ? box(0, 0, at.railWidth, 390) : box(0, 0, 844, 190);
+    if (this.classList.contains('kb-hud') || this.classList.contains('kb-hud-glass')) return rail ? box(0, at.railTop, at.railWidth, 390) : box(0, 0, 844, 190);
     return box(0, 0, 0, 0);
   });
   window.history.replaceState(null, '', '/');
@@ -140,6 +140,47 @@ describe('the rail publishes', () => {
     at.auraHeight = 0;
     await act(async () => tell());
     expect(tab()).toEqual(['', '', '', '']);
+  });
+
+  test('the late note takes a tab stop only while it scrolls', async () => {
+    settled = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    setup();
+    const note = await within(await hud()).findByRole('note');
+    const heights = vi.spyOn(note, 'scrollHeight', 'get');
+    vi.spyOn(note, 'clientHeight', 'get').mockReturnValue(40);
+    heights.mockReturnValue(40);
+    await act(async () => tell());
+    expect(note.hasAttribute('tabindex')).toBe(false);
+    heights.mockReturnValue(41);
+    await act(async () => tell());
+    expect(note.getAttribute('tabindex')).toBe('0');
+    heights.mockReturnValue(40);
+    await act(async () => tell());
+    expect(note.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('what arrives in the rail is measured with it, and watched', async () => {
+    setup();
+    await hud();
+    await act(async () => tell());
+    const late = document.createElement('div');
+    late.className = 'kb-hud-late';
+    const seen = vi.spyOn(ResizeObserver.prototype, 'observe');
+    await act(async () => { document.querySelector('.kb-hud-glass')!.append(late); await Promise.resolve(); });
+    expect(style('--kb-hud-measured')).toBe('42px');
+    expect(seen).toHaveBeenCalledWith(late);
+    late.remove();
+  });
+
+  test('a HUD that does not stand at the window\'s top measures its tab from its own', async () => {
+    setup();
+    await hud();
+    at.railTop = 10;
+    await act(async () => tell());
+    expect(tab()).toEqual(['76px', '88px', '184px', '196px']);
+    at.auraTop = 240;
+    await act(async () => tell());
+    expect(tab()[3]).toBe('260px');
   });
 
   test('the tab follows the rail\'s own scroll', async () => {
