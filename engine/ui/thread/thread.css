@@ -2,7 +2,7 @@
  * A thread, as the Main board draws it. The head is the title with the pages beside it, then the
  * table: a column head over side-by-side posts, and each post a grid, the postbit in the left
  * column the post's full height and the post's line (when, and its permalink) over the words. Stacked
- * or on a phone (40em and under), the postbit heads the post and there is no column head.
+ * or in a narrow room (../room.ts), the postbit heads the post and there is no column head.
  */
 /* world: board */
 

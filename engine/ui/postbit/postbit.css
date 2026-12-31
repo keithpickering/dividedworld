@@ -1,7 +1,7 @@
 /*
  * The postbit. Side by side (the default on a wide screen): the name, the title and the rank over
  * a tall avatar slot, 1:2, as the Main board draws it, then the counts. Stacked: a band with a
- * square avatar beside the text, above the post. A phone (40em and under) is always the side markup,
+ * square avatar beside the text, above the post. A narrow room (../room.ts) is always the side markup,
  * whatever the reader chose: the whole portrait in a 3.6em slot beside the text, which reads name,
  * rank, title, group. Percentages and em throughout.
  *

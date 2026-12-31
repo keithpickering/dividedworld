@@ -29,7 +29,7 @@
   font-style: italic;
 }
 
-/* A phone (40em and under), as the mock: "Browsing this thread", and "(hidden)" alone. */
+/* A narrow room (../room.ts), as the mock: "Browsing this thread", and "(hidden)" alone. */
 .kb-presence-narrow {
   display: none;
 }

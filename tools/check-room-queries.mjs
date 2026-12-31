@@ -72,7 +72,7 @@ function main() {
   if (faults.length) {
     console.error(`  room-queries: ${faults.length} width query(ies) ask the window whether the page is narrow:`);
     for (const f of faults) console.error(`    ${f.file}:${f.line}  ${f.query}`);
-    console.error('  Drop the query and put `:where(:root[data-kb-room=\'narrow\']) ` (or `\'wide\'` for its inverse) before each of its selectors (engine/ui/room.ts).');
+    console.error('  Drop the width from the query, keeping any other condition, and put `:where(:root[data-kb-room=\'narrow\']) ` (or `\'wide\'` for its inverse) before each of its selectors (engine/ui/room.ts).');
     process.exit(1);
   }
   console.log(`  room-queries: ${Object.keys(files).length} stylesheet(s), no width query at the narrow layout's line`);

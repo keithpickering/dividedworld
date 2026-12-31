@@ -34,7 +34,7 @@ export function onRoom(listener: () => void): () => void {
 function start(doc: Document): () => void {
   const root = doc.documentElement;
   const query = typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia(NARROW) : null;
-  /* Paper is wider than the line, as the media query found when it measured the page being printed; the screen's own answer waits. */
+  /* A page being printed is taken as wide, which A4 and Letter are; the screen's own answer waits. */
   let printing = false;
   const read = (): void => {
     const narrow = !printing && roomNarrow({
