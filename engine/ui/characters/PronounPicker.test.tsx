@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,9 +11,9 @@ import { PronounPicker, pronounFieldProblems } from './PronounPicker.tsx';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-function Harness({ start = PRONOUN_PRESETS.it, name = 'Gloomba', seen }: { readonly start?: PronounSet; readonly name?: string; readonly seen?: (s: PronounSet) => void }) {
+function Harness({ start = PRONOUN_PRESETS.it, name = 'Gloomba', seen, look, labelledBy }: { readonly start?: PronounSet; readonly name?: string; readonly seen?: (s: PronounSet) => void; readonly look?: 'glass' | 'board'; readonly labelledBy?: string }) {
   const [v, setV] = useState(start);
-  return <PronounPicker name={name} value={v} onChange={(s) => { setV(s); seen?.(s); }} />;
+  return <PronounPicker name={name} value={v} look={look} labelledBy={labelledBy} onChange={(s) => { setV(s); seen?.(s); }} />;
 }
 const group = () => screen.getByRole('group', { name: 'Pronouns' });
 
@@ -132,5 +135,49 @@ describe('the pronoun picker', () => {
     expect(await axeViolations(container)).toEqual([]);
     const found = await axeViolations(container);
     expect(describeViolations(found)).toBe('');
+  });
+});
+
+describe('the pronoun picker, board look', () => {
+  const names = () => screen.getAllByRole('radio').map((r) => r.closest('label')?.textContent?.replace(/\s+/gu, ' ').trim());
+
+  test('offers he/him, she/her, they/them, it/its and Custom…, in that order, with no preview sentence', () => {
+    const { container } = render(<Harness look="board" />);
+    expect(names()).toEqual(['he/him', 'she/her', 'they/them', 'it/its', 'Custom…']);
+    expect(container.querySelector('.kb-pronouns')).toHaveClass('kb-pronouns-board');
+    expect(screen.queryByText(/posted\./u)).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(container.querySelector('.kb-choice, .kb-choice-option')).toBeNull();
+  });
+
+  test('takes the form\'s label when given one, and draws no legend of its own', () => {
+    const { container } = render(<><span id="pq">Main Character Pronouns</span><Harness look="board" labelledBy="pq" /></>);
+    expect(screen.getByRole('group', { name: 'Main Character Pronouns' })).toBeInTheDocument();
+    expect(container.querySelector('legend')).toBeNull();
+  });
+
+  test('Custom… opens the board\'s inputs and the verb pair, each problem said under its field', async () => {
+    const { container } = render(<Harness look="board" start={{ ...PRONOUN_PRESETS.he, determiner: 'abcdefghijklm' }} />);
+    await userEvent.click(within(group()).getByRole('radio', { name: 'Custom…' }));
+    for (const label of ['Subject', 'Object', 'Possessive adjective', 'Possessive', 'Reflexive']) {
+      expect(screen.getByLabelText(label)).toHaveClass('kb-input');
+    }
+    expect(container.querySelector('.kb-glass-field, .kb-glass-input')).toBeNull();
+    const field = screen.getByLabelText('Possessive adjective');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription('the possessive adjective has 13 characters; at most 12');
+    expect(screen.getByRole('radio', { name: 'Verbs like they are' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Verbs like it is' })).toBeChecked();
+  });
+
+  test('its stylesheet names no glass token', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'pronoun-board.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toContain('--kb-glass-');
+  });
+
+  test('passes the axe check', async () => {
+    const { container } = render(<Harness look="board" start={PRONOUN_PRESETS.they} />);
+    await userEvent.click(within(group()).getByRole('radio', { name: 'Custom…' }));
+    expect(describeViolations(await axeViolations(container))).toBe('');
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { Marks } from './ClassCards.tsx';
+import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
+import { ClassCards, Marks } from './ClassCards.tsx';
 
 describe('Marks', () => {
   test('a class with splits draws its two cells facing each other and one bar, named as one image', () => {
@@ -17,5 +18,21 @@ describe('Marks', () => {
   test('a class without splits has no bar', () => {
     render(<Marks id="m" marks={{ label: 'Earns from hype', earns: ['excitedPositive'] }} />);
     expect(screen.getByRole('img').querySelector('.kb-class-split-bar')).toBeNull();
+  });
+});
+
+describe('the placed class', () => {
+  test('one card is tagged Placed, stays a choice under its class name alone, and is described Placed first', () => {
+    const w = buildWorld();
+    const [first, second] = testInstance.classes;
+    const { container } = renderIn(w, <ClassCards legend="Class" value={null} onChange={() => {}} placed={second!.key} />, { path: '/characters/new' });
+    const radio = screen.getByRole('radio', { name: second!.name });
+    expect(radio).toHaveAccessibleDescription(/^Placed\b/u);
+    expect(radio).toBeEnabled();
+    expect(screen.getByRole('radio', { name: first!.name })).not.toHaveAccessibleDescription(/Placed/u);
+    const tags = container.querySelectorAll('.kb-class-now');
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toHaveTextContent('Placed');
+    expect(radio.closest('label')).toContainElement(tags[0] as HTMLElement);
   });
 });
