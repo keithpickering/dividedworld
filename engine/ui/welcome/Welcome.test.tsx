@@ -275,7 +275,7 @@ describe('the welcome page', () => {
     expect(pagePreferences.get(me)?.textSize).toBe(150);
   });
 
-  test('a second account signed in under the open welcome has seen it too, and the first one\'s answer is not given to it', async () => {
+  test('a second account signed in under the open welcome has it marked seen too, and the first one\'s answer is not given to it', async () => {
     const fake = buildWorld(undefined, instance);
     const [one, two] = [fake.seed.account('one'), fake.seed.account('two')];
     fake.signInAs(one);

@@ -78,6 +78,32 @@ test.each([['Got it', 1], ['Skip all tips', null]] as const)('%s, pressed with n
   if (next === null) expect(screen.queryByRole('dialog')).toBeNull();
 }, LIMIT);
 
+test('another account signed in under an open board is given its own tour, not the last account\'s seen tips', async () => {
+  const fake = createFake({ instance, settings: { ...fallbackSettings, registrationMode: 'open' } });
+  const demo = seedDemo(fake);
+  const fresh = fake.seed.account('fresh');
+  fake.signInAs(fresh);
+  const made = await fake.createCharacter('Gloomba', 'heel');
+  if (!made.ok) throw new Error(made.error);
+  await fake.seeWelcome();
+  await fake.setPreferences({ motion: 'reduce' });
+  fake.signInAs(demo.me);
+  await fake.setPreferences({ motion: 'reduce' });
+  await fake.seeWelcome();
+  await fake.skipTips();
+  render(<App api={fake} />);
+  await screen.findByRole('region', { name: 'Game HUD' }, WAIT);
+  await settle();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await act(async () => { fake.signInAs(fresh); });
+  expect(await step(0)).toBeInTheDocument();
+  await settle();
+  await act(async () => { window.history.pushState(null, '', '/settings'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await backToBoard();
+  await screen.findByRole('region', { name: 'Game HUD' }, WAIT);
+  expect(await step(0)).toBeInTheDocument();
+}, LIMIT);
+
 test('sent from a thread: Go to the board opens that thread, where the welcome\'s own Back to the board goes, and the tour starts there (#3020)', async () => {
   const { fake, demo } = await world(false);
   window.history.pushState(null, '', `/t/${demo.thread}?page=1`);
