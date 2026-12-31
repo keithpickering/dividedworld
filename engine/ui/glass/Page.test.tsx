@@ -556,6 +556,49 @@ describe('the page while a load is out', () => {
     } finally { vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); }
   });
 
+  test('a plate that changes place twice, or as it goes, is marked as kept until it is gone', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    const lands: Array<(doc: unknown) => void> = [];
+    const load = () => new Promise<unknown>((r) => { lands.push(r); });
+    const routes: Route[] = [
+      { path: '/', render: () => <p>start</p> },
+      { path: '/alerts', load, render: () => <p>alerts</p> },
+      { path: '/season', load, render: () => <p>arrived</p> },
+    ];
+    function At() { return <Page surface="log" menu={useLocation().path !== '/season'}><Link to="/season">to season</Link><Link to="/alerts">to alerts</Link><Routes routes={routes} /></Page>; }
+    const { container } = renderInWorld(<At />, { path: '/', seed: signedIn });
+    await screen.findByText('start');
+    const plate = () => container.querySelector('.kb-glass-menu-corner');
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const go = (name: string) => act(async () => { screen.getAllByRole('link', { name }).at(-1)!.click(); });
+    const land = () => act(async () => { lands.at(-1)!('doc'); });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await go('to season');
+      await tick(150);
+      await tick(50);
+      await land();
+      await go('to alerts');
+      await land();
+      expect(plate()).toHaveAttribute('data-kb-on');
+      expect(plate()).not.toHaveAttribute('data-kb-fixed');
+      expect(plate()).toHaveAttribute('data-kb-kept');
+      /* The 400 ms, then the slide out. */
+      await tick(400);
+      await tick(180);
+      expect(plate()).toBeNull();
+      /* Out for longer than its 400 ms: it changes place in the commit that ends it, and slides out from where it stood. */
+      await go('to season');
+      await tick(150);
+      expect(plate()).not.toHaveAttribute('data-kb-kept');
+      await tick(1000);
+      await land();
+      expect(plate()).toHaveAttribute('data-kb-fixed');
+      expect(plate()).not.toHaveAttribute('data-kb-on');
+      expect(plate()).toHaveAttribute('data-kb-kept');
+    } finally { vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); }
+  });
+
   test.each([['lit', 'dev', 1], ['dark', 'deployed', 0]] as const)('while the flag is %s a page with no menu bar draws the plate only if lit', async (_, value, plates) => {
     where.value = value;
     try {

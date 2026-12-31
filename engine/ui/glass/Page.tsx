@@ -102,10 +102,9 @@ export function Page({ surface, menu = true, children }: PageProps) {
   const shownWait = useShown(moving);
   const lit = waitsLit();
   const corner = useCorner(lit && moving);
-  /* A move between a page with the bar and one without draws the plate in its other place as it lands: `barred` is where it began. */
-  const [barred, setBarred] = useState(menu);
-  if (!corner.drawn && barred !== menu) setBarred(menu);
-  const kept = barred !== menu;
+  /* A move between a page with the bar and one without draws the plate in its other place as it lands: from then until it is gone it is `kept`. */
+  const [plateAt, setPlateAt] = useState({ menu, kept: false });
+  if (plateAt.menu !== menu || (plateAt.kept && !corner.drawn)) setPlateAt({ menu, kept: corner.drawn });
   const waited = useRef(false);
   const [landed, setLanded] = useState(false);
   useEffect(() => {
@@ -259,7 +258,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
     <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={moving ? '' : undefined} style={calm}>
       <ClaimsProvider>
         <Smoke surface={surface} loop layer={PAGE_LAYER}>
-          {menu && <MenuBar surface={surface} plate={<CornerMeter corner={corner} kept={kept} />} />}
+          {menu && <MenuBar surface={surface} plate={<CornerMeter corner={corner} kept={plateAt.kept} />} />}
           <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={moving ? true : undefined} onClick={tap}>
             <AnimatePresence initial={false} custom={dir}>
               <Leaving key={screenKey} custom={dir} className="kb-glass-screen" {...screen(feel)}>
@@ -267,7 +266,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
               </Leaving>
             </AnimatePresence>
           </main>
-          {!menu && <CornerMeter corner={corner} kept={kept} fixed />}
+          {!menu && <CornerMeter corner={corner} kept={plateAt.kept} fixed />}
           <div role="status" className="kb-visually-hidden">{lit && shownWait ? 'Loading' : landed && !moving ? 'Screen loaded' : ''}</div>
         </Smoke>
       </ClaimsProvider>
