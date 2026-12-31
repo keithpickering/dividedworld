@@ -556,7 +556,7 @@ const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gea
   );
 });
 
-/** The awards a mask can show on its posts: up to the most checked, saved with the awards' own button; no belt is a choice, and a held one shows without being chosen. */
+/** The awards a mask can show on its posts: up to the most checked, saved with the awards' own button; no belt is a choice, and a held one shows without being chosen. With no trophy to choose, only the words about belts. */
 const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id; readonly face: Character | null; readonly reload: () => Promise<void> }) {
   const { api, instance } = useKayfa();
   const most = instance.settings.cosmetics.trophies.shownMost;
@@ -606,18 +606,20 @@ const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id;
       <h2 className="kb-wardrobe-label">Shown on posts</h2>
       {page === null ? <p className="kb-wardrobe-note" aria-busy="true">Loading the trophies.</p> : page.awards.length === 0 ? <p className="kb-wardrobe-note">No trophies yet.</p> : (
         <>
-          <p className="kb-wardrobe-note">{chosen.length} of {most} checked. A belt shows on its own while it is held, and is not a choice.</p>
-          <fieldset className="kb-wardrobe-trophies" aria-label="Shown on posts">
-            {choices.map((a) => (
-              <label key={a.award} className="kb-wardrobe-trophy">
-                <input type="checkbox" checked={chosen.includes(a.award)} disabled={!chosen.includes(a.award) && chosen.length >= most} onChange={() => toggle(a.award)} />
-                <span>{a.name}</span>
-              </label>
-            ))}
-          </fieldset>
+          <p className="kb-wardrobe-note">{choices.length > 0 && `${chosen.length} of ${most} checked. `}A belt shows on its own while it is held, and is not a choice.</p>
+          {choices.length > 0 && (
+            <fieldset className="kb-wardrobe-trophies" aria-label="Shown on posts">
+              {choices.map((a) => (
+                <label key={a.award} className="kb-wardrobe-trophy">
+                  <input type="checkbox" checked={chosen.includes(a.award)} disabled={!chosen.includes(a.award) && chosen.length >= most} onChange={() => toggle(a.award)} />
+                  <span>{a.name}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           {belts.length > 0 && <p className="kb-wardrobe-note">Always shown: {belts.map((b) => b.name).join(', ')}.</p>}
           {page.more && <p className="kb-wardrobe-note">Only the newest awards are listed here.</p>}
-          <ButtonRow><GlassButton busy={busy} onClick={() => void save()}>Save shown trophies</GlassButton></ButtonRow>
+          {choices.length > 0 && <ButtonRow><GlassButton busy={busy} onClick={() => void save()}>Save shown trophies</GlassButton></ButtonRow>}
         </>
       )}
       <div role="status" aria-label="Trophy messages" className="kb-wardrobe-say">{saved}</div>

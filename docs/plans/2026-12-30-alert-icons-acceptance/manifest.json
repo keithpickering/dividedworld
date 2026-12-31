@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-30-alert-icons-plan.md",
+  "boundary": {
+    "1": ["engine/ui/alerts/icons.ts", "engine/ui/alerts/AlertIcon.tsx", "engine/ui/alerts/Alerts.tsx", "engine/ui/alerts/Toasts.tsx", "engine/ui/data/api.ts", "engine/ui/types.ts", "engine/rules/types.ts", "engine/rules/alerts.ts", "engine/ui/test-world.tsx", "engine/ui/context.tsx", "engine/ui/router.tsx"]
+  },
+  "files": [
+    { "source": "files/engine/ui/alerts/icons.ts", "target": "engine/ui/alerts/icons.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/alerts/AlertIcon.tsx.patch", "target": "engine/ui/alerts/AlertIcon.tsx", "task": "1", "kind": "stub-patch" },
+    { "source": "files/engine/ui/alerts/icons.acceptance.test.ts", "target": "engine/ui/alerts/icons.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/alerts/alert-icons.acceptance.test.tsx", "target": "engine/ui/alerts/alert-icons.acceptance.test.tsx", "task": "1", "kind": "test" }
+  ]
+}
