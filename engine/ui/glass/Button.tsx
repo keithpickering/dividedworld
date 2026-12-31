@@ -1,6 +1,6 @@
 import { useContext, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Link } from '../router.tsx';
-import { GlassWaits, swapAfter, useShown, waitsLit } from '../wait.ts';
+import { GlassWaits, useSwapShown, waitsLit } from '../wait.ts';
 import { usePendingControl } from './claims.tsx';
 import { plainClick } from './keys.ts';
 import { useInDialog } from './Overlay.tsx';
@@ -51,7 +51,7 @@ export function GlassButton(props: GlassButtonProps) {
   const busy = props.busy === true || pending;
   /* On the glass the router's Link says how its own load waits, and stops as its screen leaves; every other wait is said here. */
   const linkSays = useContext(GlassWaits) && waitsLit();
-  const shown = useShown(props.busy === true || (pending && !linkSays), { after: swapAfter() });
+  const shown = useSwapShown(props.busy === true || (pending && !linkSays));
   const cls = `kb-glass-button kb-glass-skew${className ? ` ${className}` : ''}`;
   const label = <span className="kb-glass-upright"><span className="kb-glass-label">{children}</span><Spinner /></span>;
   const play = useCue();

@@ -4,12 +4,12 @@
  * share one write, where the one pressed is `busy` and the rest are `held`.
  */
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { swapAfter, useShown } from '../wait.ts';
+import { useSwapShown } from '../wait.ts';
 import { Spinner } from './Spinner.tsx';
 
 /** Its children and the meter in one grid cell, so nothing changes size as the one gives way to the other (parts.css). Each child is an element: bare words have no box to fade. */
 export function WaitSwap({ on, className, children }: { readonly on: boolean; readonly className?: string; readonly children?: ReactNode }): ReactNode {
-  const shown = useShown(on, { after: swapAfter() });
+  const shown = useSwapShown(on);
   return <span className={`kb-wait-swap${className ? ` ${className}` : ''}`} data-kb-waiting={shown ? '' : undefined}>{children}<Spinner /></span>;
 }
 

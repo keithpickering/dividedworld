@@ -16,11 +16,6 @@ export function waitsLit(): boolean {
   return engineFlags.lit('glass-loading', WHERE);
 }
 
-/** How long a control that swaps its label for the meter waits before it does: none while the flag is dark, since that swap is older than the flag. */
-export function swapAfter(): number {
-  return waitsLit() ? WAIT_SHOW_MS : 0;
-}
-
 /** Whether links under it mark their own waits. False on the board. */
 export const GlassWaits: Context<boolean> = createContext<boolean>(false);
 
@@ -45,4 +40,9 @@ export function useShown(on: boolean, { after = WAIT_SHOW_MS, keep = 0 }: { read
     return () => clearTimeout(t);
   }, [phase, keep]);
   return phase === 'kept' || (phase === 'free' && on);
+}
+
+/** Whether a control that swaps its label for the meter shows it: `useShown`, but from the first render while the flag is dark, since that swap is older than the flag. */
+export function useSwapShown(on: boolean): boolean {
+  return useShown(on, { after: waitsLit() ? WAIT_SHOW_MS : 0 });
 }

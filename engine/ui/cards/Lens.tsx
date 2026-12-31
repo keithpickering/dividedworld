@@ -51,7 +51,7 @@ import { useHeard, useOnce, useWaiting } from '../useOnce.ts';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
 import type { Mine } from '../reactions/mine.ts';
 import { Link } from '../router.tsx';
-import { swapAfter, useShown } from '../wait.ts';
+import { useSwapShown } from '../wait.ts';
 import { spunCount, useSpunInto } from '../spin/spun.ts';
 import { day, when } from '../thread/lines.tsx';
 import type { Tallies } from '../thread/tallies.ts';
@@ -574,7 +574,7 @@ function AsItLanded({ play }: { readonly play: Id }) {
   const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
   /* The moment is read before it shows (the glass-load design, section 4): the button is busy over `playMoment`, and the post's body changes once it is in. */
   const read = usePrepared<true>(async () => { await store.readMoment(play, () => api.playMoment(play)); return true; }, () => play);
-  const shown = useShown(read.busy, { after: swapAfter() });
+  const shown = useSwapShown(read.busy);
   const rest = useRest(() => (!pressed && store.kept(play) === undefined ? read.early() : undefined));
   const cue = useCue();
   const press = () => {
@@ -722,7 +722,7 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   const once = useOnce();
   const waiting = useWaiting(TAKE_BACK_KIND, play.id);
   const [busy, setBusy] = useState(false);
-  const shown = useShown(busy, { after: swapAfter() });
+  const shown = useSwapShown(busy);
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = useId();
   const pressing = useRef(false);
