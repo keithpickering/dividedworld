@@ -17,8 +17,8 @@ branch to merge. Its bot checks (`trap`, `register_attempts`, the rate limits) a
 not carried. Nothing of profile fields, themes in the form, the scales or the forum checklist is carried.
 
 **Beside it:** #2988 is in main (the sign-in page comes back at the code after a reload; the 18 or older box on the
-conduct page), and every task keeps what it does. #2970, open as this is written, changes
-`engine/ui/account/OpenAccount.tsx`, `web/src/App.tsx` and the fake; a build that finds it merged keeps both.
+conduct page), and so is #2970 (the barred player's screen, in `engine/ui/account/OpenAccount.tsx`, `web/src/App.tsx` and
+the fake). Every task keeps what they do.
 
 **Migration numbers** 0930, 0940 and 0950 are free as this is written; a build that finds one taken renumbers it.
 
@@ -352,7 +352,7 @@ Acceptance: `web/src/App.name-taken.acceptance.test.tsx`
 ## Task 7. It lights
 
 Model: sonnet
-PR: 7, after 3, 4, 5, 6
+PR: 7, after 1, 3, 4, 5, 6
 Lifts: application-form
 
 **Files:**
@@ -366,10 +366,6 @@ Lifts: application-form
   modes' words stand.
 - `engine/mail/auth.ts` (`signUp`), and the two templates by `node tools/check-mail.mjs --write`.
 - `instances/divided-world/ui/onboarding.ts`: the letter's last paragraph (the Spec's words). Nothing else in it changes.
-- `instances/divided-world/guide/strategy-guide.md`, "Your first character", with the gabes-voice skill. Proposed: "To
-  [create your first](/characters/new), you need the holy trinity of personhood" becomes "Your first came from your
-  application. To [create another](/characters/new), you need the holy trinity of personhood"; and "When you create your
-  first character, you'll be given a **Starter Pack**" becomes "Your first character comes with a **Starter Pack**".
 - `README.md`, where it describes Sign in making an account, and the emails.
 - The front door's and the HUD's words about registering, read against the form and changed only where untrue.
 - **Laid tests that this makes wrong**, each amended (the PR then waits on the owner):

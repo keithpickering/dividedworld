@@ -2,6 +2,7 @@
 import { lazy } from 'react';
 import { alignmentTag } from '../../../../../engine/ui/cards/faces.ts';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { shareWords } from '../../../../../engine/ui/copy-words.ts';
 import { kickMe } from '../../../cards/kick-me.ts';
 import kickMeCanvas from './art.webp?url';
@@ -13,7 +14,7 @@ import { spanWords, earnWords } from '../words.ts';
 import { countWords } from '../../../../../engine/ui/number-words.ts';
 
 /* Loaded the first time a post wears it, as every card's effect is (engine/ui/cards/Effects.tsx draws it inside a Suspense). */
-const KickMeEffect = lazy(() => import('../../kick-me/Effect.tsx').then((m) => ({ default: m.KickMeEffect })));
+const KickMeEffect = lazy(() => loadTwice(() => import('../../kick-me/Effect.tsx').then((m) => ({ default: m.KickMeEffect }))));
 
 /*
  * Kick Me (docs/plans/2026-11-20-refund-outcome-plan.md, task 8): Pepperoni's colors, as Whoopee Cushion's. A Gimmick used on the player's own
