@@ -151,7 +151,7 @@ begin
 end $$;
 
 -- A busy player's newest 200 of each view, as a read of a whole view asks for them (the read 0805 dropped did; log_page asks by name, above): a stated bound for 3,000 lines of the kind. No index stops it early (the order is over all of the caller's stretches), so it
--- reads each line's row in `landed` and what decides or sorts it, by key. Since 0890 the views are security barriers, so what the answer only shows (names, mostly) is looked up for all of the caller's own lines before the cut to 200, where
+-- reads each line's row in `landed` and what decides or sorts it, by key. Since 0910 the views are security barriers, so what the answer only shows (names, mostly) is looked up for all of the caller's own lines before the cut to 200, where
 -- it was looked up for the 200 alone: seven of the bounds were raised for it, to the cost measured then (21,095 to 99,134 buffers) and about a sixth more. It grows with the caller's own lines and no one else's, and nothing in the game asks for this read.
 do $$
 declare r record; bad text := '';
