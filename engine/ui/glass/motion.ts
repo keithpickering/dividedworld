@@ -225,14 +225,17 @@ export function screen(feel: ActiveFeel): MotionProps {
 
 type Dir = 1 | -1;
 
-/** An overlay (Overlay, Float, the hand drawer): under Snappy it wipes in by a mask (`wipeMask`), so a dialog's chamfer stays; enters from its `anchor` (px from the element's own top-left), centered where none. */
-export function overlay(feel: ActiveFeel, anchor?: { readonly x: number; readonly y: number }): MotionProps {
+/**
+ * An overlay (Overlay, Float, the hand drawer): under Snappy it wipes in by a mask (`wipeMask`), so a dialog's chamfer stays; enters from its `anchor` (px
+ * from the element's own top-left), centered where none. Snappy's short slide comes from its foot, or with `from: 'left'` (the hand beside the rail) from the left.
+ */
+export function overlay(feel: ActiveFeel, anchor?: { readonly x: number; readonly y: number }, from?: 'left'): MotionProps {
   if (!feel) return {};
   const transformOrigin = anchor ? `${anchor.x}px ${anchor.y}px` : '50% 50%';
   if (feel.mask === 'skew') {
     return {
-      initial: { ...masked(MASK_HIDDEN), y: feel.distance / 2, transformOrigin },
-      animate: { ...masked(MASK_SHOWN), y: 0, transformOrigin, transition: landing(feel, feel.enter), transitionEnd: MASK_REST },
+      initial: { ...masked(MASK_HIDDEN), ...(from === 'left' ? { x: -feel.distance / 2 } : { y: feel.distance / 2 }), transformOrigin },
+      animate: { ...masked(MASK_SHOWN), ...(from === 'left' ? { x: 0 } : { y: 0 }), transformOrigin, transition: landing(feel, feel.enter), transitionEnd: MASK_REST },
       exit: { ...masked([MASK_SHOWN, MASK_HIDDEN]), opacity: 0, transformOrigin, transition: eased(feel) },
       ...KEPT,
     };

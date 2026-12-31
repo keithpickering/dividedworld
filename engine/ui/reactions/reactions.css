@@ -623,3 +623,29 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 .kb-picker[data-kb-place='sheet'] .kb-picker-kinds {
   --kb-picker-tile: 52px;
 }
+
+/*
+ * Beside the side HUD (the landscape phone plan, Task 5) the sheet has the window's whole height, which is under 390px: the frame's foot,
+ * the quadrants' padding and the axis words' room are drawn closer, so that all sixteen kinds and both words stand clear of the fade with
+ * nothing scrolled. The tiles keep the sheet's height. A quadrant's sides are 8px (layout.ts's guess at the width).
+ */
+:where(:root[data-kb-hud='side']) .kb-glass-dialog.kb-picker[data-kb-place='sheet'] {
+  --kb-dialog-pad-top: var(--kb-glass-space-xs);
+  --kb-dialog-pad-bottom: var(--kb-glass-space-2xs);
+}
+
+:where(:root[data-kb-hud='side']) .kb-picker .kb-picker-field {
+  margin-top: 0;
+  padding: max(var(--kb-glass-space-m), 1.2em) 0;
+}
+
+:where(:root[data-kb-hud='side']) .kb-picker .kb-picker-cross[data-kb-cross='down'] {
+  /* The line ends where the axis words' room does, so at a larger text size it never crosses a word. */
+  top: max(var(--kb-glass-space-m), 1.2em);
+  bottom: max(var(--kb-glass-space-m), 1.2em);
+}
+
+:where(:root[data-kb-hud='side']) .kb-picker .kb-picker-quad {
+  gap: var(--kb-glass-space-2xs);
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-xs);
+}
