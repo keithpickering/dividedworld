@@ -16,7 +16,7 @@
  *  - A bar is not refused by post, start thread or spin (the database's `barred()` does); `apologize` is, `barState` reads it, and `myCharacters` carries `bars`.
  *  - The Pound's files are ruled on by `closeFile` alone, at any time (the server waits for the close); a line left out is written empty (the server asks 1 to 280 characters), there is no sweep of stale files, no verdict `off` and no mail of a move.
  *  - After a move, the rows that were its old player's stay theirs by their moment (my_stretches).
- *  - A barred account's writes are not refused (the server's refuse_if_barred); the bar shows in the session and sets its letters aside.
+ *  - A barred account's writes are not refused (the server's refuse_if_barred), and of its reads only `boot` is; the bar shows in the session until its date, and sets its letters aside.
  *  - A month is thirty days (a cooldown, a lifetime); the server counts calendar months.
  *  - A name is taken by the engine's own `sameName` (case and look-alike folding, as the database's).
  *  - A new character is active at once and writes no Act (0436); `seed.character(..., { debuted: false })` still makes a waiting character of any kind, which the server makes only for a staff persona.
@@ -811,10 +811,16 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** Each account's bar (null `until` is a ban) and whether it has accepted the current code: a test sets them through the seed; an account has accepted by default. */
   const bars = new Map<Id, { until: number | null }>();
   const unaccepted = new Set<Id>();
+  /** The account's bar now, or null: a suspension whose date has passed is no bar (account_bar, 0340). */
+  const barNow = (account: Id | null): { until: string | null } | null => {
+    const bar = account === null ? undefined : bars.get(account);
+    if (!bar || (bar.until !== null && bar.until <= now())) return null;
+    return { until: bar.until === null ? null : iso(bar.until) };
+  };
   const sessionNow = (): Session => ({
     signedIn: session.email !== null,
     account: session.account,
-    bar: session.account !== null && bars.has(session.account) ? { until: bars.get(session.account)!.until === null ? null : iso(bars.get(session.account)!.until!) } : null,
+    bar: barNow(session.account),
     conductAccepted: session.account === null || !unaccepted.has(session.account),
   });
   const setSession = (next: typeof session) => {
@@ -6495,6 +6501,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* The screens' documents, each composed of the fake's own methods the document's types name, so a screen sees the same answers either way. */
     boot(): Boot {
       if (session.email === null) throw new Error('sign in first');
+      /* Refused with the bar's hint (refuse_if_barred), on which the adapter reads the session again and tells it. */
+      if (barNow(session.account)) { setSession(session); throw new ReadFailure('server'); }
       const mine = core.myCharacters();
       return {
         settings: core.settings(), account: session.account, preferences: core.preferences(), characters: mine, faces: core.characters(mine.map((c) => c.id)),
