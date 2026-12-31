@@ -58,7 +58,7 @@ import { GLASS, isGlass } from './glass-paths.ts';
  * only the net under that: an empty block marked aria-busy, inside the glass page's own `main`.
  */
 const screens: GlassScreens = {
-  signIn: lazyScreen(() => import('../../engine/ui/account/SignIn.tsx').then((m) => ({ default: m.SignInScreen }))),
+  signIn: lazyScreen(() => import('../../engine/ui/account/Application.tsx').then((m) => ({ default: m.AccountDoor }))),
   characters: lazyScreen(() => import('../../engine/ui/characters/Characters.tsx').then((m) => ({ default: m.Characters }))),
   newCharacter: lazyScreen(() => import('../../engine/ui/characters/NewCharacter.tsx').then((m) => ({ default: m.NewCharacter }))),
   profileEdit: lazyScreen(() => import('../../engine/ui/profile-edit/ProfileEdit.tsx').then((m) => ({ default: m.ProfileEdit }))),

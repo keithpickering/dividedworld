@@ -22,9 +22,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
-import { ReachAPerson } from '../contact/Contact.tsx';
 import { addressOf, Link, useLocation, useNavigate } from '../router.tsx';
-import { CodeStep, NO_ANSWER, sentence, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
+import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
 import { LinkPanel } from './LinkPanel.tsx';
 import { useLinkHand } from './LinkHand.tsx';
@@ -201,11 +200,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
         <p className="kb-door-text">{registering ? 'Sign in with the email you registered.' : howToRegister}</p>
         <GlassButton to={toOther(registering ? '/sign-in' : '/register')}>{registering ? 'Sign in' : 'Register'}</GlassButton>
       </section>
-      <section aria-labelledby="kb-door-stuck">
-        <h2 id="kb-door-stuck" className="kb-door-heading">Stuck?</h2>
-        <p className="kb-door-text">No code arrived, or the link has expired. The admins can help.</p>
-        <ReachAPerson />
-      </section>
+      <Stuck />
     </CalmRegion>
   );
 

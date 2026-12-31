@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { DEFAULT_DOOR } from '../../rules/instance.ts';
 import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER } from '../data/api.ts';
+import { ReachAPerson } from '../contact/Contact.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { deviceStorage, forgetAsked } from './asked.ts';
@@ -41,6 +42,17 @@ export const NO_ANSWER = 'No answer came back; ask again in a moment.';
 export function sentence(field: string | null | undefined, error: string): string {
   if (field !== 'email') return error;
   return error.startsWith('is ') ? `The address ${error}` : error.charAt(0).toUpperCase() + error.slice(1);
+}
+
+/** A person for the player who cannot get a code, in the aside of both pages. */
+export function Stuck() {
+  return (
+    <section aria-labelledby="kb-door-stuck">
+      <h2 id="kb-door-stuck" className="kb-door-heading">Stuck?</h2>
+      <p className="kb-door-text">No code arrived, or the link has expired. The admins can help.</p>
+      <ReachAPerson />
+    </section>
+  );
 }
 
 const errId = 'kb-sign-in-error';

@@ -1,0 +1,187 @@
+/*
+ * The application page (Application.tsx; the mock, docs/research/2026-12-30-fighter-application/mock.src.html): the glass around the
+ * sheet, then the sheet in the board's look, so it follows the player's light or dark board.
+ */
+/* world: glass */
+
+.kb-app {
+  min-width: 0;
+}
+
+.kb-app-invite {
+  padding-bottom: var(--kb-glass-space-l);
+}
+
+.kb-app-fine {
+  padding-top: var(--kb-glass-space-l);
+}
+
+.kb-app .kb-acct-refusal {
+  margin-top: var(--kb-glass-space-l);
+}
+
+/* The sheet is set in the glass on its own page: the seam's pale edge and a little glow, and it never grows past the column it stands in. */
+.kb-app-paper {
+  box-sizing: border-box;
+  max-width: 900px;
+  margin-top: var(--kb-glass-space-xl);
+  border: 1px solid var(--kb-glass-pale);
+  box-shadow: 0 0 0 1px var(--kb-glass-neon), 0 0 18px var(--kb-glass-neon);
+}
+
+/* The dialog is the Turn's frame at the width of a placement. */
+.kb-app-dialog {
+  width: min(100%, 980px);
+}
+
+.kb-app-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-l);
+  margin-top: var(--kb-glass-space-l);
+}
+
+/* world: board */
+
+/* The sheet: the board's paper. Its grid, head bars and rows are the board's table (.kb-table); only the cells are drawn here. */
+.kb-app-sheet {
+  box-sizing: border-box;
+  padding: 1.2em 1.6em 1.6em;
+  background: var(--kb-bg);
+  color: var(--kb-fg);
+  font: var(--kb-size-body) / var(--kb-line) var(--kb-font-body);
+}
+
+.kb-app-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1em;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.9em 1.1em;
+  background: var(--kb-banner-bg);
+  border: 1px solid var(--kb-frame);
+}
+
+.kb-app-logo {
+  margin: 0;
+  font: bold var(--kb-size-logo) / var(--kb-logo-leading) var(--kb-font-mono);
+  letter-spacing: var(--kb-logo-spacing);
+  color: var(--kb-logo-fg);
+}
+
+.kb-app-logo-sub {
+  font: bold var(--kb-size-small) var(--kb-font-mono);
+  color: var(--kb-muted);
+}
+
+.kb-app-table {
+  margin-top: 0.8em;
+}
+
+.kb-app-section {
+  margin: 0;
+  font: inherit;
+  letter-spacing: 0.08em;
+}
+
+.kb-app-q {
+  width: 38%;
+  font-weight: bold;
+  font-size: var(--kb-size-small);
+}
+
+.kb-app-hint {
+  display: block;
+  margin-top: 0.2em;
+  font-weight: normal;
+  color: var(--kb-muted);
+}
+
+.kb-app-a {
+  font-size: var(--kb-size-small);
+}
+
+.kb-app-text {
+  box-sizing: border-box;
+  width: min(100%, 22em);
+}
+
+.kb-app-options label {
+  display: block;
+  margin: 0.15em 0;
+}
+
+.kb-app-waiver {
+  font-size: var(--kb-size-fine);
+  line-height: 1.5;
+}
+
+.kb-app-sheet input[aria-invalid='true'] {
+  outline: 2px solid var(--kb-fg);
+  outline-offset: 1px;
+}
+
+.kb-app-sheet :focus-visible {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: 2px;
+}
+
+/* The placement row: the analysis's line in the mono face, under it the 2003 progress bar, then the summary and its button. */
+.kb-app-line {
+  min-height: 1.4em;
+  margin: 0;
+  font: bold var(--kb-size-small) var(--kb-font-mono);
+}
+
+.kb-app-bar {
+  box-sizing: border-box;
+  width: min(100%, 23em);
+  height: 0.9em;
+  margin: 0.4em 0;
+  padding: 1px;
+  border: 1px solid var(--kb-rule);
+  background: var(--kb-bg);
+}
+
+.kb-app-bar > i {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--kb-meter-fill) 0 0.5em, var(--kb-bg) 0.5em 0.625em);
+  transition: width 0.5s steps(6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-app-bar > i {
+    transition: none;
+  }
+}
+
+.kb-app-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em 1.2em;
+  margin: 0.4em 0;
+}
+
+/* The board's radio labels answer a pointer as its links do (the glass's hover check reads every radio label in the glass's page). */
+.kb-app-sheet label:has(> input[type="radio"]:not(:disabled)):hover {
+  text-decoration: underline;
+}
+
+/* On a phone the rows stack, and an input is 16px so that focusing it does not zoom the page. */
+@media (max-width: 640px) {
+  .kb-app-sheet {
+    padding: 0.8em 0.8em 1.2em;
+  }
+
+  .kb-app-table :is(tbody, tr, td, th) {
+    display: block;
+    width: auto;
+  }
+
+  .kb-app-sheet .kb-input {
+    width: 100%;
+    font-size: max(1rem, var(--kb-size-small));
+  }
+}
