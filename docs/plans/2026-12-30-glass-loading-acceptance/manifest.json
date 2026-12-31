@@ -1,0 +1,247 @@
+{
+  "plan": "docs/plans/2026-12-30-glass-loading-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/wait.ts",
+      "engine/ui/router.tsx",
+      "engine/ui/routes.tsx",
+      "engine/ui/context.tsx",
+      "engine/flags.ts"
+    ],
+    "2": [
+      "engine/ui/glass/Page.tsx",
+      "engine/ui/glass/MenuBar.tsx",
+      "engine/ui/router.tsx",
+      "engine/ui/routes.tsx",
+      "engine/ui/context.tsx",
+      "engine/ui/wait.ts",
+      "engine/ui/glass/Link.tsx",
+      "engine/ui/glass/Button.tsx"
+    ],
+    "3": [
+      "engine/ui/glass/Link.tsx",
+      "engine/ui/glass/Tabs.tsx",
+      "engine/ui/glass/WaitLine.tsx",
+      "engine/ui/wait.ts",
+      "engine/ui/router.tsx",
+      "engine/ui/routes.tsx",
+      "engine/ui/context.tsx"
+    ],
+    "4": [
+      "engine/ui/frame/Hud.tsx",
+      "engine/ui/frame/open-menu.ts",
+      "engine/ui/router.tsx"
+    ],
+    "5": [
+      "engine/ui/glass/Button.tsx",
+      "engine/ui/glass/press.tsx",
+      "engine/ui/wait.ts",
+      "engine/ui/router.tsx",
+      "engine/ui/routes.tsx",
+      "engine/ui/context.tsx"
+    ],
+    "6": [
+      "engine/ui/admin/Trophies.tsx",
+      "engine/ui/admin/Machine.tsx",
+      "engine/ui/account/Invites.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "engine/ui/context.tsx",
+      "engine/ui/router.tsx"
+    ],
+    "7": [
+      "engine/ui/cards/Hand.tsx",
+      "engine/ui/alerts/Alerts.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "engine/ui/context.tsx",
+      "engine/ui/router.tsx"
+    ],
+    "8": [
+      "engine/ui/glass/Reading.tsx",
+      "engine/ui/wait.ts",
+      "engine/ui/context.tsx",
+      "engine/ui/wardrobe/Wardrobe.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "engine/ui/router.tsx"
+    ],
+    "9": [
+      "engine/ui/glass/prepared.ts",
+      "engine/ui/glass/GlassCombobox.tsx",
+      "engine/ui/wait.ts",
+      "engine/ui/router.tsx"
+    ],
+    "10": [
+      "engine/ui/glass/Page.tsx",
+      "engine/ui/glass/Unavailable.tsx",
+      "engine/ui/routes.tsx",
+      "engine/ui/router.tsx",
+      "engine/ui/context.tsx",
+      "engine/ui/glass/prepared.ts"
+    ],
+    "11": [
+      "tools/check-waits.mjs"
+    ],
+    "12": [
+      "engine/ui/wait.ts",
+      "engine/ui/router.tsx",
+      "engine/ui/routes.tsx",
+      "engine/ui/context.tsx",
+      "engine/ui/glass/Page.tsx",
+      "engine/ui/glass/Link.tsx"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/ui/wait.ts",
+      "target": "engine/ui/wait.ts",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/wait.acceptance.test.tsx",
+      "target": "engine/ui/wait.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/link-wait.acceptance.test.tsx",
+      "target": "engine/ui/link-wait.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/corner.acceptance.test.tsx",
+      "target": "engine/ui/glass/corner.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/e2e/loading-corner.acceptance.spec.ts",
+      "target": "e2e/loading-corner.acceptance.spec.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/WaitLine.tsx",
+      "target": "engine/ui/glass/WaitLine.tsx",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/glass/wait-light.acceptance.test.tsx",
+      "target": "engine/ui/glass/wait-light.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/e2e/loading-light.acceptance.spec.ts",
+      "target": "e2e/loading-light.acceptance.spec.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/e2e/loading-hud.acceptance.spec.ts",
+      "target": "e2e/loading-hud.acceptance.spec.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/Button.tsx.patch",
+      "target": "engine/ui/glass/Button.tsx",
+      "task": "5",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/glass/press.tsx",
+      "target": "engine/ui/glass/press.tsx",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/glass/press.acceptance.test.tsx",
+      "target": "engine/ui/glass/press.acceptance.test.tsx",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/admin/writes-wait.acceptance.test.tsx",
+      "target": "engine/ui/admin/writes-wait.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/account/invites-wait.acceptance.test.tsx",
+      "target": "engine/ui/account/invites-wait.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/cards/pack-wait.acceptance.test.tsx",
+      "target": "engine/ui/cards/pack-wait.acceptance.test.tsx",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/alerts/unfollow-wait.acceptance.test.tsx",
+      "target": "engine/ui/alerts/unfollow-wait.acceptance.test.tsx",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/Reading.tsx",
+      "target": "engine/ui/glass/Reading.tsx",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/glass/reading.acceptance.test.tsx",
+      "target": "engine/ui/glass/reading.acceptance.test.tsx",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/wardrobe/trophies-failed.acceptance.test.tsx",
+      "target": "engine/ui/wardrobe/trophies-failed.acceptance.test.tsx",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/prepared-ends.acceptance.test.tsx",
+      "target": "engine/ui/glass/prepared-ends.acceptance.test.tsx",
+      "task": "9",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/combobox-wait.acceptance.test.tsx",
+      "target": "engine/ui/glass/combobox-wait.acceptance.test.tsx",
+      "task": "9",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/failed-screen.acceptance.test.tsx",
+      "target": "engine/ui/glass/failed-screen.acceptance.test.tsx",
+      "task": "10",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/check-waits.mjs",
+      "target": "tools/check-waits.mjs",
+      "task": "11",
+      "kind": "stub"
+    },
+    {
+      "source": "files/tools/check-waits.acceptance.test.ts",
+      "target": "tools/check-waits.acceptance.test.ts",
+      "task": "11",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/waits-lift.acceptance.test.tsx",
+      "target": "engine/ui/glass/waits-lift.acceptance.test.tsx",
+      "task": "12",
+      "kind": "test"
+    }
+  ]
+}

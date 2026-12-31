@@ -162,7 +162,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
     'Sorry about all that. Everyone on this forum is such a Character. Want to be one too?',
     '',
     '- {{icon:masks}} **{{Setting:charactersPerPlayer}} alts. Zero receipts.** Play up to {{setting:charactersPerPlayer}} secret identities, each with a class no other player can see.',
-    '- {{icon:megaphone}} **Find your bit and commit.** Every class thrives on a different posting style. Clock what gets the crowd going, and milk it for all it\'s worth.',
+    '- {{icon:megaphone}} **Find your bit and commit.** Every class thrives on a different posting style. Figure out what gets the crowd going, and milk it for all it\'s worth.',
     '- {{icon:cards}} **Stack Aura daily.** Reactions pay out as Aura at the daily settlement. Spend it on booster packs for Cards to add effects to posts and spark even bigger reactions.',
     '- {{icon:robot}} **Charm the powers that be.** Slip past Mod Bots and appease the almighty "Administrator". Learn what makes them tick, and you might even sweet-talk them onto your side.',
     '',
