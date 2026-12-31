@@ -52,6 +52,15 @@ test('a failed read is no answer, and is not tried again', async () => {
   expect(read).toHaveBeenCalledTimes(1);
 });
 
+test('an application whose class the instance no longer has is not said to have lost its name: the player starts afresh', async () => {
+  const { fake } = await taken();
+  const read = vi.spyOn(fake, 'myApplication').mockResolvedValue({ ...form, class: 'jobber' });
+  renderIn(fake, <Probe />);
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  await settle();
+  expect(shown()).toBe('none');
+});
+
 test('is not read for a player who has a character', async () => {
   const fake = buildWorld();
   const me = fake.seed.account('me');

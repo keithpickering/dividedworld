@@ -10,7 +10,7 @@ import { usePlayer } from '../player.tsx';
 import { WHERE } from '../where.ts';
 
 export function useTakenName(): MyApplication | null | undefined {
-  const { api } = useKayfa();
+  const { api, instance } = useKayfa();
   const { session, characters, loaded } = usePlayer();
   const account = session.account;
   /* Dark, nothing is asked: `my_application` is not granted until the flag lifts. */
@@ -28,6 +28,9 @@ export function useTakenName(): MyApplication | null | undefined {
       () => { if (asked.current === account) setHeld({ for: account, answer: null }); },
     );
   }, [api, account, wants]);
-  if (held !== null && held.for === account) return held.answer;
+  if (held !== null && held.for === account) {
+    /* The server keeps an application it refused for its class too (one the instance has dropped since). Its name was not what failed, so nothing is said of it. */
+    return held.answer !== null && instance.classes.some((c) => c.key === held.answer!.class) ? held.answer : null;
+  }
   return wants ? undefined : null;
 }
