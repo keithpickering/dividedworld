@@ -25,7 +25,7 @@
  *
  * Pure: nothing here reads a clock or a database; the caller passes `now`.
  */
-import { pronounLabel, selfPronounLine, taggedName, words as pronounWords, type PronounSet } from '../rules/pronouns.ts';
+import { pronounsInFull, selfPronounLine, taggedName, words as pronounWords, type PronounSet } from '../rules/pronouns.ts';
 import type { Persona, Settings, SystemContent } from '../rules/types.ts';
 import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { careerText, type Career } from './career.ts';
@@ -693,7 +693,7 @@ export function meetingSystemPrompt(f: PromptFacts): string {
     ...(f.successorAllowed
       ? [`The season is in its last week. ${f.nomination
         ? `You named ${f.nomination.name} on ${new Date(f.nomination.since).toISOString().slice(0, 10)}. That stands unless you name someone else; naming ${f.nomination.name} again changes nothing. To name someone else:`
-        : 'If you want, name your successor:'} successor {boss, why}, where boss is one of these keys and not your own: ${f.roster.map((r) => `${r.key} (${r.name}, ${pronounLabel(r.pronouns)})`).join('; ')}. An admin can hold or replace it.`]
+        : 'If you want, name your successor:'} successor {boss, why}, where boss is one of these keys and not your own: ${f.roster.map((r) => `${r.key} (${r.name}, ${pronounsInFull(r.pronouns)})`).join('; ')}. An admin can hold or replace it.`]
       : ['Do not answer with a successor.']),
     ...announcingText(f.boss),
     howYouAnswer(f, offered),
@@ -770,7 +770,7 @@ function modsText(f: PromptFacts): string {
     const w = pronounWords(mod.pronouns);
     out.push(
       '',
-      `## ${oneLineText(mod.name, 64)} (${pronounLabel(mod.pronouns)}, key ${mod.key})`,
+      `## ${oneLineText(mod.name, 64)} (${pronounsInFull(mod.pronouns)}, key ${mod.key})`,
       `Temperament: ${oneLineText(mod.temperament, TEMPERAMENT_MOST)}. Likes boards of: ${mod.beats.length ? mod.beats.map((b) => oneLineText(b, 40)).join(', ') : 'no kind in particular'}. Lobbies for rules: ${mod.petRules.length ? mod.petRules.map((r) => oneLineText(r, 40)).join(', ') : 'none'}.`,
       career.length ? `Career: ${career.join(' ')}` : `${w.They} ${w.has} held no office before.`,
       mod.granted === null
@@ -802,7 +802,7 @@ function pointsText(f: PromptFacts, talkingPointsHours: number): string {
   if (f.posting.length === 0) return 'No persona posts today. Do not answer with points.';
   return [
     `Your word to each persona that posts. One line in your voice, at most ${POINTS_MOST} characters, on what you want of it: your plot, an initiative you have announced, a board to watch. Its stance, its moods and its grudges are its own; do not write them for it. It stands until your next meeting, which may be days off. Whether it follows is up to it. It lapses by itself after ${talkingPointsHours} hours. Give it in "points": {staff (its key), line}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
-    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, TEMPERAMENT_MOST)}${p.day ? `. ${dayAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}${p.word ? `. Its answer to your last word: ${p.word.answer === null ? 'gave no answer' : `${p.word.answer}${p.word.reason ? `: ${oneLineText(p.word.reason, REASON_MOST)}` : ''}`}` : ''}`),
+    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounsInFull(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, TEMPERAMENT_MOST)}${p.day ? `. ${dayAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}${p.word ? `. Its answer to your last word: ${p.word.answer === null ? 'gave no answer' : `${p.word.answer}${p.word.reason ? `: ${oneLineText(p.word.reason, REASON_MOST)}` : ''}`}` : ''}`),
   ].join('\n');
 }
 

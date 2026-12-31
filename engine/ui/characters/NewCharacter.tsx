@@ -1,10 +1,10 @@
 /**
- * New character: a name, a class from the class cards and pronouns. The character is on the board
+ * New character: a name, a class from the class cards and pronouns, none checked until the player says. The character is on the board
  * as soon as it is made, and nothing announces it (0436). A full roster says so, and how a slot is
  * freed (pound.ts).
  *
  * A player with no character whose applied name was taken finds the application's class and pronouns filled in (takenName.ts). Only what
- * they have chosen is held; the rest is read from the application or the instance's default at each draw, so a late answer replaces no choice.
+ * they have chosen is held; the rest is read from the application at each draw, so a late answer replaces no choice.
  *
  * It is a glass page in the Roster board's look (My characters' own), and the menu bar's Back and
  * Cancel are its ways out. Its surface draws no class's large text (engine/ui/glass/apply.ts), so
@@ -21,8 +21,9 @@ import { SignInPrompt, useSignedIn } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
 import { usePendingFrom, useNavigate } from '../router.tsx';
 import { ClassCards } from './ClassCards.tsx';
-import { PronounPicker, pronounsHold } from './PronounPicker.tsx';
-import { words, type PronounSet } from '../../rules/pronouns.ts';
+import { PronounPicker } from './PronounPicker.tsx';
+import { EMPTY_DRAFT, draftOf, leadOfDraft, setOfDraft, type PronounDraft } from './pronoun-draft.ts';
+import { words } from '../../rules/pronouns.ts';
 import { newCharacterFooter } from './footers.ts';
 import { fullRosterWords, waits } from './pound.ts';
 import { useTakenName } from './takenName.ts';
@@ -44,9 +45,11 @@ export function NewCharacter() {
   const takenId = useId();
   const [chosenCls, setCls] = useState<string | null>(null);
   const cls = chosenCls ?? taken?.class ?? null;
-  /* Past the application, the instance's default (`Settings.pronouns`), which the screen settings carry. */
-  const [chosenPronouns, setPronouns] = useState<PronounSet | null>(null);
-  const pronouns = chosenPronouns ?? taken?.pronouns ?? settings.pronouns;
+  const [chosenDraft, setDraft] = useState<PronounDraft | null>(null);
+  const draft = chosenDraft ?? (taken ? draftOf(taken.pronouns) : EMPTY_DRAFT);
+  /* Null until the pronouns can be saved; the page's sentences are written with `lead` meanwhile. */
+  const pronouns = setOfDraft(draft);
+  const lead = leadOfDraft(draft);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   /* The create's move names this button as its source: the button stays busy through the move, and the menu bar draws no second wait. */
@@ -70,8 +73,9 @@ export function NewCharacter() {
     );
   }
 
+  const unfinished = !cls || name.trim() === '' || [...name].length > NAME_MAX || pronouns === null;
   const submit = async () => {
-    if (!cls || name.trim() === '' || [...name].length > NAME_MAX || !pronounsHold(pronouns) || busy) return;
+    if (!cls || pronouns === null || unfinished || busy) return;
     setBusy(true);
     setRefusal(null);
     try {
@@ -102,14 +106,14 @@ export function NewCharacter() {
         </div>
         <div className="kb-new-classes">
           <ClassCards legend="Class" value={cls} onChange={setCls} />
-          <p className="kb-roster-line">No other player will know {words(pronouns).their} class, unless you choose to reveal it.</p>
+          <p className="kb-roster-line">No other player will know {words(lead).their} class, unless you choose to reveal it.</p>
         </div>
-        <PronounPicker name={name} value={pronouns} onChange={setPronouns} />
+        <PronounPicker name={name} value={draft} onChange={setDraft} />
         {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
-        {/* In a calm, since "Make the character" waits drawn as text on a dashed edge until a name and a class are chosen. */}
-        <FormFoot line={newCharacterFooter({ name, pronouns })}>
+        {/* In a calm, since "Make the character" waits drawn as text on a dashed edge until a name, a class and pronouns are chosen. */}
+        <FormFoot line={newCharacterFooter({ name, pronouns: lead })}>
           <GlassButton to="/characters">Cancel</GlassButton>
-          <GlassButton type="submit" kind="primary" busy={busy || pendingFromMe} disabled={!cls || name.trim() === '' || [...name].length > NAME_MAX || !pronounsHold(pronouns)}>Make the character</GlassButton>
+          <GlassButton type="submit" kind="primary" busy={busy || pendingFromMe} disabled={unfinished}>Make the character</GlassButton>
         </FormFoot>
       </CalmRegion>
     </div>
