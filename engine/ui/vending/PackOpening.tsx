@@ -234,7 +234,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
       faced = true;
       soundFace(i);
     };
-    return go(r, flipNode(i), t.target, { ...t.transition, delay: delay + Number(t.transition.delay ?? 0), onUpdate });
+    return go(r, flipNode(i), t.target, { ...t.transition, delay, onUpdate });
   }
   /** The turn of card `i`, from the moment it stands in the spotlight: the hit pulses first; the card turns; the hit's halo, sparks and tag follow. */
   async function turnOver(r: Run, f: NonNullable<ActiveFeel>, i: number) {

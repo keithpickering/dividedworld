@@ -7,7 +7,7 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import { fakeSound } from '../audio/test-sound.ts';
-import { CUE_WORLD, heard, recorded } from '../glass/cue-recorder.ts';
+import { CUE_WORLD, heard, recorded, warmed } from '../glass/cue-recorder.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import type { TipKey } from './keys.ts';
 import { TipsProvider, useTip } from './Tips.tsx';
@@ -65,6 +65,12 @@ test.each(['Skip all tips', 'Escape'])('put away by %s it is the pane\'s close a
   if (by === 'Escape') { fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }); await settle(); } else await press(by);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(heard()).toEqual(['pane.close:smooth']);
+});
+
+test('a tip that is up has its next step\'s and its close\'s sounds ready', async () => {
+  warmed();
+  await draw(TOUR);
+  expect(warmed()).toEqual(expect.arrayContaining(['tab.minor:1', 'pane.close:smooth']));
 });
 
 test('under Off a tip is the pane\'s still sound, and no sound of a tip says a caption', async () => {

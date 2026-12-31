@@ -14,6 +14,7 @@ import { DEFAULT_FEELS } from '../glass/motion-tokens.ts';
 import { Layers } from '../glass/layer.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { PackOpening, useWarmOpening } from './PackOpening.tsx';
+import { Vending } from './Vending.tsx';
 
 vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
@@ -281,4 +282,9 @@ test('a screen that can open a pack has the reveal\'s sounds ready before it is 
   cleanup();
   renderIn(buildWorld(), <Screen when />, CUE_WORLD);
   expect(warmed()).toEqual(expect.arrayContaining(['dialog.open:smooth', 'dialog.close:smooth', 'pane.strip:smooth:right', 'card.arm:sweet', 'menu.open', 'btn.primary']));
+});
+
+test('the Vending Machine has them ready while nothing is bought', () => {
+  renderIn(buildWorld(), <Vending />, CUE_WORLD);
+  expect(warmed()).toEqual(expect.arrayContaining(['dialog.open:smooth', 'pane.strip:smooth:right', 'card.arm:sweet', 'menu.open']));
 });
