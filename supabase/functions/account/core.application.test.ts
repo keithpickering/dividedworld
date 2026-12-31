@@ -13,7 +13,7 @@ const application = { name: 'Gloomba', class: 'alpha', pronouns: HE };
 const form = (more: Record<string, unknown> = {}) => ({ action: 'requestCode', email: ADDRESS, conduct: 3, shownFor: 60_000, application, ...more });
 const signIn = (more: Record<string, unknown> = {}) => ({ action: 'requestCode', email: ADDRESS, ...more });
 
-function world(o: { applies?: boolean; mode?: 'open' | 'invite' | 'closed'; found?: string; attempt?: boolean; fails?: { fn: string; error: Error }; mail?: (address: string) => Promise<void> } = {}) {
+function world(o: { mode?: 'open' | 'invite' | 'closed'; found?: string; attempt?: boolean; fails?: { fn: string; error: Error }; mail?: (address: string) => Promise<void> } = {}) {
   let now = 0;
   const log: string[] = [];
   const rpcs: { fn: string; args: Record<string, unknown> }[] = [];
@@ -30,46 +30,21 @@ function world(o: { applies?: boolean; mode?: 'open' | 'invite' | 'closed'; foun
     },
   };
   const auth: Auth = { requestCode: async (_email, options) => { asked.push(options); }, verifyCode: async () => ({ refused: 'code' }), verifyLink: async () => ({ refused: 'link' }) };
-  const applies = 'applies' in o ? o.applies : true;
   const deps = {
     auth, service, site: SITE, mode, player: (): Db => ({ rpc: async <T>() => null as T }),
     clock: { now: () => now, sleep: async (ms: number) => { now += ms; } },
-    ...(applies === undefined ? {} : { applies }),
     classes: ['alpha', 'beta'],
     sendNoAccount: o.mail ?? (async (a: string) => { noAccounts.push(a); }),
   };
   return { answer: (request: unknown) => runAccount(deps, request), log, rpcs, asked, noAccounts, saved: () => rpcs.filter((r) => r.fn === 'save_application').map((r) => r.args.payload as Record<string, unknown>) };
 }
 
-test('where no application is taken, a form is refused with nothing saved, asked or sent', async () => {
-  for (const applies of [false, undefined]) {
-    for (const sent of [application, null, 'text']) {
-      const w = world({ applies });
-      const out = await w.answer(form({ application: sent }));
-      assert.deepEqual([out.status, out.body], [400, { field: 'application', error: 'applications are not taken here' }]);
-      assert.equal(out.later, undefined);
-      assert.deepEqual(w.log, []);
-    }
+test('an invite field left empty is no invite; one longer than any code, or not text, is asked as the empty one', async () => {
+  for (const [invite, code] of [[undefined, null], [null, null], ['', null], [' good ', 'good'], ['x'.repeat(65), ''], [42, ''], ['   ', '']] as const) {
+    const w = world({ mode: 'invite' });
+    await w.answer(form(invite === undefined ? {} : { invite }));
+    assert.deepEqual(w.rpcs.find((c) => c.fn === 'invite_open')!.args, { code }, JSON.stringify(invite));
   }
-});
-
-test('where no application is taken, a request without one asks Auth as before', async () => {
-  for (const applies of [false, undefined]) {
-    const w = world({ applies, found: 'none' });
-    const out = await w.answer(signIn({ shownFor: 60_000, next: '/thread/7' }));
-    assert.match((out.body as { message: string }).message, /^If this address can sign in here/);
-    await out.later!();
-    assert.deepEqual(w.log, ['register_attempt', 'invite_open', 'door_check']);
-    assert.deepEqual(w.asked, [{ create: true, invite: null, redirect: `${SITE}/register?next=%2Fthread%2F7` }]);
-    assert.deepEqual(w.noAccounts, []);
-  }
-});
-
-test('where no application is taken, an empty invite field is no invite: the answer says nothing of one', async () => {
-  const w = world({ applies: false, mode: 'invite' });
-  const out = await w.answer(signIn({ invite: '' }));
-  assert.deepEqual(Object.keys(out.body as object), ['message']);
-  assert.deepEqual(w.rpcs.find((c) => c.fn === 'invite_open')!.args, { code: null });
 });
 
 test('an application that is null or a list is refused on application', async () => {

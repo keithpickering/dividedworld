@@ -5,9 +5,9 @@
  * secret key that asks Auth for a code (its CAPTCHA skips that key alone, _shared/gotrue.ts) and
  * asks the database to count the ask, whether an invite opens anything, whether a name is open, to
  * hold an application and what the door makes of the address, a player's session for opening their
- * account, the clock, and the work handed on to run after the answer. It also says whether
- * applications are taken here (the application-form flag), with which classes. With either key missing,
- * environment() throws before any of it, so every posted request fails alike.
+ * account, the clock, and the work handed on to run after the answer. It also says which classes an
+ * application may name. With either key missing, environment() throws before any of it, so every
+ * posted request fails alike.
  *
  * This guards the client that uses it. Supabase Auth's own endpoints stay reachable with the
  * public key: no login holds a password (supabase/migrations/0012_passwordless.sql), so its
@@ -16,10 +16,8 @@
  * outright; its failures may differ in time) is Auth's, measured on the owner's test project (#3).
  */
 import { ipFrom, ipSecretOf, logged, noAccountSender, runAccount, variantMail, type DoorDeps } from './core.ts';
-import { engineFlags } from '../../../engine/flags.ts';
 import { DEFAULT_DOOR, doorOf } from '../../../engine/rules/instance.ts';
 import { chooseInstance, instance, mailTheme } from '../_shared/instance.ts';
-import { WHERE } from '../_shared/where.ts';
 import { resendMailer } from '../_shared/mail/resend.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { gotrue } from '../_shared/gotrue.ts';
@@ -60,12 +58,10 @@ Deno.serve(async (request) => {
     auth: gotrue({ url: env.url, publishable: env.publishable, secret: env.secret }),
     service,
     door,
-    ...(mode === undefined ? {} : { mode }),
     ip: ipFrom(door.ipHeader, request.headers),
     secret: ipSecretOf(Deno.env.get('DOOR_IP_SECRET'), env.secret),
     // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins; with no admin address the email is still sent, in the wording with no reply line; with the settings unread it is not sent.
     sendVariant: variantMail(replyTo, send, () => crypto.randomUUID(), mailTheme),
-    applies: engineFlags.lit('application-form', WHERE),
     classes: chosen.classes.map((c) => c.key),
     sendNoAccount: noAccountSender(replyTo, mode, send, () => crypto.randomUUID(), mailTheme),
     player: (token) => postgrest({ url: env.url, key: env.publishable, bearer: token }),
