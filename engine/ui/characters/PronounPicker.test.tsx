@@ -97,7 +97,8 @@ describe('the pronoun picker', () => {
     render(<Harness start={{ ...PRONOUN_PRESETS.he, plural: true }} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Verbs like it is' }));
     expect(screen.queryByLabelText('Subject')).toHaveValue('he');
-    expect(within(group()).getByRole('radio', { name: /^Custom/u })).toBeChecked();    expect(screen.getByRole('status')).toHaveTextContent('Verbs like it is. He is a Face.');
+    expect(within(group()).getByRole('radio', { name: /^Custom/u })).toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent('Verbs like it is. He is a Face.');
     await userEvent.click(screen.getByRole('radio', { name: 'Verbs like they are' }));
     expect(screen.getByRole('status')).toHaveTextContent('Verbs like they are. He are a Face.');
   });
