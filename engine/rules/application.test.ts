@@ -69,3 +69,7 @@ test('a class an option does not name was given 0, which is more than a penalty'
   const f = form([choice('q1', { alpha: -1 }), choice('q2', { alpha: 1 })]);
   assert.equal(place(f, CLASSES, { q1: 0, q2: 0 }), 'beta');
 });
+
+test('a form whose placement section asks nothing places nobody, rather than the first class', () => {
+  assert.equal(place(form([]), CLASSES, {}), null);
+});
