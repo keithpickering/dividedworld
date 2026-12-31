@@ -1,0 +1,192 @@
+/**
+ * What the HUD publishes and draws where it is the side HUD's rail (docs/plans/2026-12-30-landscape-phone-plan.md, Task 2): the
+ * rail's width as `--kb-hud-side`; a height of nothing for what clears the HUD's foot, or the late settlement's note's; the tab
+ * down the rail's right edge, from 14px above the aura to 14px below; and all of it put back where the window stands upright.
+ */
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { KayfaApi, MyCharacter } from '../data/api.ts';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { PlayerProvider } from '../player.tsx';
+import { RouterProvider } from '../router.tsx';
+import { testGlass } from '../test-world.tsx';
+import { forgetBoard } from '../glass/back.ts';
+import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
+import { Frame } from './Frame.tsx';
+import { seamPoints } from './Hud.tsx';
+
+const mine = (id: string, name: string): MyCharacter => ({
+  id, name, pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'heel', classSince: '2026-10-01T00:00:00Z', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00Z',
+  retiredAt: null, pendingTurn: null, presenceHidden: false,
+});
+
+let settled = '';
+function setup(signedIn = true) {
+  const api = {
+    now: () => Date.now(),
+    session: async () => (signedIn ? { signedIn: true, account: 'acc', bar: null, conductAccepted: true } : { signedIn: false, account: null, bar: null, conductAccepted: false }),
+    onSession: () => () => {},
+    myCharacters: async () => (signedIn ? [mine('a', 'Pipewrench')] : []),
+    wallet: async () => ({ balance: 240, cap: 600 }),
+    myCards: async () => [],
+    estimate: async () => ({ entries: [], lines: [], asOf: null, freshAfter: null }),
+    characters: vi.fn(async () => []),
+    boards: async () => [{ id: 'g', slug: 'general', name: 'General' }],
+    nextSettlementAt: async () => '2026-10-31T08:17:00Z',
+    jobStatus: async () => [{ job: 'kayfabb-settle', schedule: '0 * * * *', active: true, firstSeen: '2026-10-01T00:00:00Z', lastOkAt: settled, grace: null }],
+    preferences: async () => ({ tips: 'off', tipsSeen: [] }),
+    alertsUnread: async () => 0,
+    subscribeAccount: () => () => {},
+    subscribeReach: () => () => {},
+    actsById: async () => [],
+    thread: async () => null,
+    suggest: vi.fn(async () => ({ threads: [], characters: [], boards: [] })),
+  } as unknown as KayfaApi;
+  const kayfa = {
+    api,
+    instance: { cards: [], settings: { economy: {} }, classes: [{ key: 'heel', name: 'Heel' }] },
+    ui: { glass: testGlass, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game.' } } },
+    settings: { walletCap: 600, registrationMode: 'invite' },
+  } as unknown as Kayfa;
+  return render(
+    <RouterProvider>
+      <KayfaProvider value={kayfa}>
+        <PlayerProvider api={api}>
+          <Frame><p>page</p></Frame>
+        </PlayerProvider>
+      </KayfaProvider>
+    </RouterProvider>,
+  );
+}
+
+const root = document.documentElement;
+const style = (name: string) => root.style.getPropertyValue(name);
+const hud = () => screen.findByRole('region', { name: 'Game HUD' });
+const section = () => document.querySelector<HTMLElement>('.kb-hud')!;
+let tell: () => void = () => {};
+const at = { railWidth: 120, auraTop: 100, auraHeight: 92, pinnedTop: 270, pinnedHeight: 120, note: 41.5 };
+const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
+function win(width: number, height: number) {
+  vi.stubGlobal('innerWidth', width);
+  vi.stubGlobal('innerHeight', height);
+}
+const resize = (width: number, height: number) => act(async () => { win(width, height); globalThis.dispatchEvent(new Event('resize')); });
+
+beforeEach(() => {
+  Object.assign(at, { railWidth: 120, auraTop: 100, auraHeight: 92, pinnedTop: 270, pinnedHeight: 120, note: 41.5 });
+  settled = new Date().toISOString();
+  win(844, 390);
+  const told = new Set<() => void>();
+  tell = () => told.forEach((cb) => cb());
+  vi.stubGlobal('ResizeObserver', class { readonly cb: () => void; constructor(cb: () => void) { this.cb = cb; told.add(cb); } observe() {} unobserve() {} disconnect() { told.delete(this.cb); } });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const rail = root.getAttribute('data-kb-hud') === 'side';
+    if (this.classList.contains('kb-hud-late')) return box(120, 0, 724, at.note);
+    if (this.classList.contains('kb-hud-aura')) return rail ? box(8, at.auraTop, 104, at.auraHeight) : box(450, 0, 400, 100);
+    if (this.classList.contains('kb-hud-side') || this.classList.contains('kb-button-row')) return box(0, at.pinnedTop, 120, at.pinnedHeight);
+    if (this.classList.contains('kb-hud') || this.classList.contains('kb-hud-glass')) return rail ? box(0, 0, at.railWidth, 390) : box(0, 0, 844, 190);
+    return box(0, 0, 0, 0);
+  });
+  window.history.replaceState(null, '', '/');
+  forgetBoard();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const tab = () => ['a', 'b', 'c', 'd'].map((k) => section().style.getPropertyValue(`--tab-${k}`));
+
+describe('the rail publishes', () => {
+  test('its width, and no height for what stands on the HUD', async () => {
+    setup();
+    await hud();
+    await act(async () => tell());
+    expect(style('--kb-hud-side')).toBe('120px');
+    expect(style('--kb-hud-measured')).toBe('0px');
+    expect(style('--kb-hud-bar-measured')).toBe('0px');
+    expect(style('--kb-hud-band')).toBe('0px');
+    expect(section().style.getPropertyValue('--kb-hud-pinned')).toBe('120px');
+    at.railWidth = 168;
+    await act(async () => tell());
+    expect(style('--kb-hud-side')).toBe('168px');
+  });
+
+  test('the late note\'s height, rounded up, for all three, as soon as the note arrives', async () => {
+    settled = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    setup();
+    await within(await hud()).findByRole('note');
+    await act(async () => { await Promise.resolve(); });
+    expect(style('--kb-hud-measured')).toBe('42px');
+    expect(style('--kb-hud-bar-measured')).toBe('42px');
+    expect(style('--kb-hud-band')).toBe('42px');
+  });
+
+  test('the tab down the right edge, from 14px above the aura to 14px below, stopping at the pinned part', async () => {
+    setup();
+    await hud();
+    await act(async () => tell());
+    expect(tab()).toEqual(['86px', '98px', '194px', '206px']);
+    at.auraTop = 240;
+    at.auraHeight = 40;
+    await act(async () => tell());
+    expect(tab()).toEqual(['226px', '238px', '258px', '270px']);
+    at.auraTop = 265;
+    await act(async () => tell());
+    expect(tab()).toEqual(['', '', '', '']);
+    at.auraTop = 100;
+    at.auraHeight = 0;
+    await act(async () => tell());
+    expect(tab()).toEqual(['', '', '', '']);
+  });
+
+  test('the tab follows the rail\'s own scroll', async () => {
+    setup();
+    await hud();
+    await act(async () => tell());
+    at.auraTop = 60;
+    await act(async () => { document.querySelector('.kb-hud-bar')!.dispatchEvent(new Event('scroll')); });
+    expect(tab()[0]).toBe('46px');
+  });
+
+  test('signed out, the door\'s buttons are the pinned part', async () => {
+    setup(false);
+    await within(await hud()).findByRole('link', { name: 'Sign in' });
+    at.pinnedHeight = 104;
+    await act(async () => tell());
+    expect(section().style.getPropertyValue('--kb-hud-pinned')).toBe('104px');
+    expect(style('--kb-hud-side')).toBe('120px');
+  });
+
+  test('upright again, the width is gone and the HUD\'s own height is back; unmounted, nothing is left', async () => {
+    const view = setup();
+    await hud();
+    await act(async () => tell());
+    await resize(390, 844);
+    await act(async () => tell());
+    expect(style('--kb-hud-side')).toBe('');
+    expect(style('--kb-hud-measured')).toBe('190px');
+    expect(section().style.getPropertyValue('--kb-hud-pinned')).toBe('');
+    await resize(844, 390);
+    /* Already, before any box says it changed: what the upright HUD puts away on leaving must not be the rail's. */
+    expect(style('--kb-hud-measured')).toBe('0px');
+    expect(style('--kb-hud-bar-measured')).toBe('0px');
+    expect(style('--kb-hud-band')).toBe('0px');
+    await act(async () => tell());
+    expect(style('--kb-hud-side')).toBe('120px');
+    view.unmount();
+    expect(style('--kb-hud-side')).toBe('');
+    expect(style('--kb-room-foot')).toBe('');
+  });
+});
+
+describe('the seam on the rail', () => {
+  test('runs down the right edge, out along the tab', () => {
+    expect(seamPoints([86, 98, 194, 206], false, 120)).toBe('119,0 119,86 131,98 131,194 119,206 119,10000');
+  });
+  test('is straight where there is no tab', () => {
+    expect(seamPoints(null, false, 168)).toBe('167,0 167,10000');
+  });
+});

@@ -743,7 +743,7 @@
 /* The bar above the HUD: fixed, so the page never moves for it. */
 .kb-new-bar {
   position: fixed;
-  left: 0;
+  left: var(--kb-hud-side, 0px);
   right: 0;
   bottom: var(--kb-hud-measured, var(--kb-hud-height, 3.4em));
   display: flex;

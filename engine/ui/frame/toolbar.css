@@ -11,7 +11,7 @@
 .kb-tb {
   position: fixed;
   top: var(--kb-titlebar-height, 0px);
-  left: 0;
+  left: var(--kb-hud-side, 0px);
   right: 0;
   /*
    * Stacking, low to high: the page's own layers (a post's marks and fold layers, 1 to 9; the armed card's tag, 9); the vignette, 20; THE
