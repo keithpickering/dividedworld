@@ -18,11 +18,12 @@ function Harness({ start = PRONOUN_PRESETS.it, name = 'Gloomba', seen, look, lab
 const group = () => screen.getByRole('group', { name: 'Pronouns' });
 
 describe('the pronoun picker', () => {
-  test('offers it/its, he/him, she/her, they/them and Custom…, on the value chosen', () => {
+  test('offers it/its, they/them, she/her, he/him and Custom…, on the value chosen', () => {
     render(<Harness />);
     const names = within(group()).getAllByRole('radio').map((r) => r.getAttribute('aria-label') ?? r.closest('label')?.textContent);
-    expect(names.map((n) => n?.replace(/\s+/gu, ' ').trim())).toEqual(['it/its', 'he/him', 'she/her', 'they/them', 'Custom…']);
+    expect(names.map((n) => n?.replace(/\s+/gu, ' ').trim())).toEqual(['it/its', 'they/them', 'she/her', 'he/him', 'Custom…']);
     expect(within(group()).getByRole('radio', { name: /^it\/its/u })).toBeChecked();
+    expect(group()).toHaveClass('kb-choice kb-pronoun-cards', { exact: true });
   });
 
   test('choosing she/her sends she/her', async () => {
@@ -150,9 +151,9 @@ describe('the pronoun picker', () => {
   });
 
   test('is keyboard-operable: arrow keys move the choice, and the group passes the axe check', async () => {
-    const { container } = render(<Harness start={PRONOUN_PRESETS.he} />);
-    const he = within(group()).getByRole('radio', { name: /^he\/him/u });
-    he.focus();
+    const { container } = render(<Harness start={PRONOUN_PRESETS.they} />);
+    const they = within(group()).getByRole('radio', { name: /^they\/them/u });
+    they.focus();
     await userEvent.keyboard('{ArrowRight}');
     expect(within(group()).getByRole('radio', { name: /^she\/her/u })).toBeChecked();
     await userEvent.keyboard('{ArrowRight}{ArrowRight}');
@@ -166,13 +167,14 @@ describe('the pronoun picker', () => {
 describe('the pronoun picker, board look', () => {
   const names = () => screen.getAllByRole('radio').map((r) => r.closest('label')?.textContent?.replace(/\s+/gu, ' ').trim());
 
-  test('offers he/him, she/her, they/them, it/its and Custom…, in that order, with no preview sentence', () => {
+  test('offers the same choices in the same order, with no preview sentence', () => {
     const { container } = render(<Harness look="board" />);
-    expect(names()).toEqual(['he/him', 'she/her', 'they/them', 'it/its', 'Custom…']);
+    expect(names()).toEqual(['it/its', 'they/them', 'she/her', 'he/him', 'Custom…']);
     expect(container.querySelector('.kb-pronouns')).toHaveClass('kb-pronouns-board');
     expect(screen.queryByText(/posted\./u)).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     expect(container.querySelector('.kb-choice, .kb-choice-option')).toBeNull();
+    expect(screen.getByRole('radio', { name: 'it/its' }).closest('fieldset')).toHaveClass('kb-pronoun-cards', { exact: true });
   });
 
   test('takes the form\'s label when given one, and draws no legend of its own', () => {
