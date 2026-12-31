@@ -72,9 +72,9 @@ main{max-width:900px;margin:0 auto;padding:12px 10px 40px}
 .told .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sound details{flex-basis:100%;width:100%}.sound summary{cursor:pointer;padding:8px 0}
 #takes{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:4px 18px}
-#takes div,#lead{display:flex;align-items:center;gap:6px}#takes span{flex:1}#lead{flex-basis:100%}
-#takes button,#lead button{min-width:44px;min-height:44px;border:1px solid var(--line,#6f97c9);background:transparent;color:inherit;font:inherit;border-radius:4px;cursor:pointer}
-#takes button[aria-pressed=true],#lead button[aria-pressed=true]{background:#143e78;color:#fff;font-weight:bold}
+#takes div{display:flex;align-items:center;gap:6px}#takes span{flex:1}
+#takes button{min-width:44px;min-height:44px;border:1px solid var(--line,#6f97c9);background:transparent;color:inherit;font:inherit;border-radius:4px;cursor:pointer}
+#takes button[aria-pressed=true]{background:#143e78;color:#fff;font-weight:bold}
 #white,#card{position:absolute;inset:0;pointer-events:none;z-index:5}
 #white{background:#fff;opacity:0;z-index:6}#white.clears{transition:opacity .9s ease-out}
 :is(#white,#card).full{position:fixed;z-index:60}#white.full{z-index:61}
@@ -162,7 +162,6 @@ select,.act{font:16px Verdana,"DejaVu Sans",sans-serif;min-height:44px;padding:0
     <label><input type="checkbox" id="mute"> Mute</label>
     <button class="act" id="hear-tune" type="button">Play the tune</button>
     <button class="act" id="hear-star" type="button">Play the ending</button>
-    <div id="lead" role="group" aria-label="Doo"><span>Doo</span><button type="button" aria-label="Doo 1, still">1</button><small>still</small><button type="button" aria-label="Doo 2, sung">2</button><small>sung</small><button type="button" aria-label="Doo 3, last dark">3</button><small>last dark</small></div>
     <details><summary>Sound board</summary><p>Press a number to hear that take. The game uses the last one you pressed.</p><div id="takes"></div><p>Your picks: <span id="picks"></span></p></details>
   </fieldset>
   <section class="runs"><h2>Your runs</h2><ol id="runs"></ol><p id="diag"></p></section>

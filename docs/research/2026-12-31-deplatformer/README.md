@@ -77,23 +77,21 @@ note sample and play it as a midi on our end)", in "4/4 swing with a drum kit, e
 
 - **The band** (`make-band.py`, `takes/`, `band.js`): seventeen voices and the doo, each cut from one ElevenLabs Sound Effects v3 take at 22 kHz and 16 bits. The takes chosen are within 7 cents of the note asked for (the doo within 10), and the player corrects the rest. Held notes loop a short stretch of
   the sample, as the hardware of the time did. Half-second drum prompts came back faint or silent; three seconds of slow separate hits, cut to one, worked.
-- **The tune** (`song.js`): 32 bars in F at 104, swung sixteenths, 74 seconds round. It is a parody of a well-known level theme: "recognizable but distinct", the owner's words. What it takes is what a parody can: the feel, the kind of band and the owner's chord
-  progression, moved to F so that it leads into the star's tune. The melody is our own. Set against an isolated track of the original's lead, as interval steps in either of its two parts, no five notes in a row match; one run that did was changed.
-  - Two verses for the doo in two parts, sliding down in half steps and climbing back through the raised fourth, with brass stabbing into the holes. A chorus where the brass takes the tune, walking down from the fourth. A turnaround on two sevenths for electric piano
-    and bells over the tower's own tick and tock.
-  - How it got here: the first version was led by a high trumpet ("a little high"). The owner pointed out that the original leads with "a punchy, midrangey sort of 'doo-doo-doo' voice" and keeps its brass "for background stings until the bridge where it takes over".
-  - `check-song.mjs` finds every bar whole; the few half steps it lists are major sevenths.
-- **The doo** is our own voice. The owner named the commercial sample the original used and sent the isolated track to listen against. It was measured, nothing of it was sampled, and it is in neither this folder nor the bench. The source is the take the owner chose, one
-  sung "doo" from ElevenLabs (`takes/doosung-1.mp3`).
-  - The version before this matched the reference's measurements (hollow, airy on top, copies 45 cents out, a filter opening on each note). The owner liked its dark setting best and heard "quite a bit of wah/distortion", "more New Super Mario Bros.". Measured alone, 20 to 30
-    percent of its energy was off the note and its loudness wobbled by up to a fifth: the copies beating, and a top made by distortion. Matching the numbers was not matching the sound.
-  - Now all of that is out. Every note speaks quickly, drops a little and holds, dark, with one light chorus line in each ear. The bench offers three: 1 still, where it starts, the sung note's harmonics as one steady wave (nothing measurable off the note); 2 sung, the
-    take itself through the same dark tone; 3 the last dark, to compare.
+- **The tune** (`song.js`) is a parody of a well-known level theme, "recognizable but distinct": F at 104, swung sixteenths, a two-bar opening heard once and then 32 bars round, 74 seconds. The owner asked for it to lean closer, sent the lead sheet, and suggested to "copy
+  the first few notes exactly and then take it somewhere else".
+  - What is quoted: the lead's first six notes, two of them the pickup, moved to F. They open each half of a verse. Set against the sheet's lines as interval steps, that is the longest run the two share; elsewhere four notes at most.
+  - What is borrowed in kind: the chords and how fast they change, short figures with a rest after them, brass only stabbing in the verses, a chorus where it takes over in a dotted rhythm with a chromatic walk down underneath, and a short-long-short cell in the turnaround,
+    here for electric piano and bells over the tower's own tick and tock.
+  - The quote is the one part that is not ours. Taking it out is two bars of `VERSE` and the pickups. Whether it ships is the owner's decision, since this repository is to be published.
+  - `check-song.mjs` finds every bar whole and lists the few half steps, all inside sevenths.
+- **The doo** is our own voice, settled by the owner as "still". The owner named the commercial sample the original used and sent an isolated track to listen against; it was measured, nothing of it was sampled, and it is in neither this folder nor the bench. The source is
+  the take the owner chose, one sung "doo" from ElevenLabs (`takes/doosung-1.mp3`): the strength of each of its harmonics, played as one steady dark wave with one light chorus line in each ear.
+  - Two versions before it failed the ear. One was plucked. One matched the reference's measurements, with copies 45 cents out, a filter opening on each note and a top made by distortion; the owner heard "quite a bit of wah/distortion", "more New Super Mario Bros.".
 - **The star's tune** ("really nice", the owner) is original too: 3.8 seconds, three trumpets, trombones, strings, bells, timpani and drums, landing as the screen goes white.
 - `music.js` plays both in the page. The climb in words has the noises and the star's tune but no background tune, since a screen reader is talking.
 - **The noises** (`make-sounds.py`, `sounds.js`): seventeen kinds, two to four takes each, brought to one loudness. They start on takes picked by measurement, not by ear. The sound board on the bench is where the owner picks. The chair's hit, its clang and the tape's peel are the game's own.
 - The whole set cost about 440 ElevenLabs credits. `takes/ids.json` names each take's generation.
-- The bench carries 1.7 MB of sound because every take is in it. The card's share would be the picked takes and the band, about 0.75 MB of band with one doo, before any packing: to be brought down in the build.
+- The bench carries 1.7 MB of sound because every take is in it. The card's share would be the picked takes and the band, about 0.75 MB of band before any packing: to be brought down in the build.
 
 ## The climb in words
 
