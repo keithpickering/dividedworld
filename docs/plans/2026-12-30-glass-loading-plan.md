@@ -65,8 +65,9 @@ PR: 1
 
 **Files:** `engine/flags.ts` (the entry `'glass-loading'`, naming this plan), `engine/ui/wait.ts` (new),
 `engine/ui/router.tsx` (`Link`), `engine/ui/glass/Page.tsx`, `Overlay.tsx`, `engine/ui/frame/Hud.tsx` and
-`engine/ui/alerts/Toasts.tsx` (each provides `GlassWaits`), `Button.tsx` and the HUD's links that draw their own (`wait="own"`), and `engine/ui/glass/wait.css` (new; `.kb-wait-line` is
-`display: none` until Task 3).
+`engine/ui/alerts/Toasts.tsx` (each provides `GlassWaits`), `engine/ui/glass/Button.tsx` and the
+HUD's links that draw their own (`wait="own"`), and `engine/ui/glass/wait.css` (new; `.kb-wait-line` is `display: none`
+until Task 3).
 
 ```ts
 /** engine/ui/wait.ts */

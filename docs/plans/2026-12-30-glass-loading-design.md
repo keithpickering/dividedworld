@@ -57,7 +57,7 @@ corner says "the next screen is coming"**, always in the same place.
 
 A slanted plate slides in from the bar's upper right corner with the meter at about three times today's size: 190px wide
 with a 40px meter on the Main board's layout, 92px with a 24px meter on the Phone board's. It is as tall as the bar's top
-row, opaque, with a neon slanted edge, over the end of the tabs. It takes no press: one on a tab under it reaches the tab.
+row (on a phone, as Back's row, above the tabs), opaque, with a neon slanted edge, over whatever stands at the bar's end. It takes no press: one on a tab under it reaches the tab.
 With motion off it is there at once, and its meter stands still.
 
 Weighed: a light along the bar's whole foot (easy to miss, since the bar already has a lit seam) and a larger icon with no
