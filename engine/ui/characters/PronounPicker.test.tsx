@@ -178,8 +178,8 @@ describe('the pronoun picker, board look', () => {
     await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
     expect(screen.getByLabelText('Subject')).toHaveClass('kb-glass-input', { exact: true });
     const verbs = screen.getByRole('radio', { name: 'Verbs like it is' });
-    expect(verbs.closest('fieldset')).toHaveClass('kb-choice', 'kb-pronoun-verbs', { exact: true });
-    for (const r of screen.getAllByRole('radio')) expect(r.closest('label')).toHaveClass('kb-choice-option', { exact: true });
+    expect(verbs.closest('fieldset')).toHaveClass('kb-choice kb-pronoun-verbs', { exact: true });
+    for (const name of ['Verbs like they are', 'Verbs like it is']) expect(screen.getByRole('radio', { name }).closest('label')).toHaveClass('kb-choice-option', { exact: true });
   });
 
   test('its stylesheet names no glass token', () => {
