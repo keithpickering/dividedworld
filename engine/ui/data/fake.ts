@@ -4689,7 +4689,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return ok({ withdrawn: true });
   }
 
-  /** The SQL's words (pronouns_hold, 0124): a set is held and stored normalized (trimmed and lowercased), as the real client's setProfile sends it and the act function normalizes it. */
+  /** The SQL's words (pronouns_hold, 0124 and 0960): a set is held and stored normalized (trimmed and lowercased, a repeat left out), as the real client sends it. The set given replaces every set: this build's client says how many there are, so the database's keeping of the others for an old tab has nothing to stand in for here. */
   const PRONOUNS_REFUSAL = 'pronouns are five words of 1 to 12 letters';
   const pronounsHold = (set: PronounSet) => pronounProblems(normalizePronouns(set)).length === 0;
 

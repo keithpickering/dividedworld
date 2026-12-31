@@ -101,11 +101,11 @@ describe('profile edit', () => {
     await open(w);
     await screen.findByLabelText('Title');
     const group = screen.getByRole('group', { name: 'Pronouns' });
-    expect(within(group).getByRole('radio', { name: /^it\/its/u })).toBeChecked();
-    await userEvent.click(within(group).getByRole('radio', { name: /^Custom/u }));
+    expect(within(group).getByRole('checkbox', { name: 'it/its' })).toBeChecked();
     const save = screen.getByRole('button', { name: 'Save the profile' });
-    expect(save).toBeEnabled();
-    await userEvent.clear(screen.getByLabelText('Subject'));
+    await userEvent.click(within(group).getByRole('checkbox', { name: 'it/its' }));
+    expect(save).toBeDisabled();
+    await userEvent.click(within(group).getByRole('checkbox', { name: 'Custom…' }));
     expect(save).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Subject'), 'abcdefghijklm');
     expect(screen.getByText('the subject has 13 characters; at most 12')).toBeInTheDocument();
@@ -114,8 +114,33 @@ describe('profile edit', () => {
     for (const [label, v] of [['Subject', 'Xe'], ['Object', 'xem'], ['Possessive adjective', 'xyr'], ['Possessive', 'xyrs'], ['Reflexive', 'xemself']] as const) { await userEvent.clear(screen.getByLabelText(label)); await userEvent.type(screen.getByLabelText(label), v); }
     expect(save).toBeEnabled();
     await userEvent.click(save);
-    await waitFor(() => expect(setProfile).toHaveBeenCalledWith(w.pipe, '', '', 'default', { ...xe, subject: 'Xe' }));
+    await waitFor(() => expect(setProfile).toHaveBeenCalledWith(w.pipe, '', '', 'default', xe));
     expect((await w.fake.characters([w.pipe]))[0]!.pronouns).toEqual(xe);
+  });
+
+  test('saves two sets in the order of the row', async () => {
+    const w = world();
+    const setProfile = vi.spyOn(w.fake, 'setProfile');
+    await open(w);
+    await screen.findByLabelText('Title');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'she/her' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Which comes first?' })).getByRole('radio', { name: 'she/her' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save the profile' }));
+    await waitFor(() => expect(setProfile).toHaveBeenCalledWith(w.pipe, '', '', 'default', { ...PRONOUN_PRESETS.she, also: [PRONOUN_PRESETS.it] }));
+  });
+
+  test('choosing another character starts the picker on that one\'s pronouns', async () => {
+    const w = world();
+    w.fake.seed.character(w.me, 'Wrench Two', 'heel', { pronouns: { ...PRONOUN_PRESETS.she, also: [PRONOUN_PRESETS.they] } });
+    const setProfile = vi.spyOn(w.fake, 'setProfile');
+    await open(w);
+    await screen.findByLabelText('Title');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'he/him' }));
+    await userEvent.selectOptions(screen.getByLabelText('Character'), 'Wrench Two');
+    const checked = within(screen.getByRole('group', { name: 'Pronouns' })).getAllByRole<HTMLInputElement>('checkbox').filter((b) => b.checked);
+    expect(checked.map((b) => b.closest('label')?.textContent)).toEqual(['they/them', 'she/her']);
+    await userEvent.click(screen.getByRole('button', { name: 'Save the profile' }));
+    await waitFor(() => expect(setProfile).toHaveBeenCalledWith(expect.any(String), '', '', 'default', { ...PRONOUN_PRESETS.she, also: [PRONOUN_PRESETS.they] }));
   });
 
   test('a face whose read carried no set shows no picker, says so, disables Save, and a submit sends nothing', async () => {
@@ -142,7 +167,7 @@ describe('profile edit', () => {
     const setProfile = vi.spyOn(fake, 'setProfile');
     renderIn(fake, <LoadedCharacters />, { path: '/characters/edit' });
     expect(await screen.findByLabelText('Title')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /^Custom/u })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Custom…' })).toBeChecked();
     expect(screen.getByLabelText('Subject')).toHaveValue('xe');
     expect(screen.getByLabelText('Reflexive')).toHaveValue('xemself');
     await userEvent.click(screen.getByRole('button', { name: 'Save the profile' }));
@@ -161,7 +186,7 @@ describe('profile edit', () => {
     renderIn(w.fake, <Host />, { path: '/characters/edit', boot });
     expect(screen.getByRole('button', { name: 'Save the profile' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'read again' }));
-    expect(within(screen.getByRole('group', { name: 'Pronouns' })).getByRole('radio', { name: /^it\/its/u })).toBeChecked();
+    expect(within(screen.getByRole('group', { name: 'Pronouns' })).getByRole('checkbox', { name: 'it/its' })).toBeChecked();
     expect(screen.queryByText(/pronouns could not be loaded/u)).toBeNull();
     expect(screen.getByRole('button', { name: 'Save the profile' })).toBeEnabled();
   });

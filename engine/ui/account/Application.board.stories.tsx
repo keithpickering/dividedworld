@@ -28,13 +28,13 @@ const phone = { viewport: { value: 'glassPhone390', isRotated: false } } as cons
 const ANALYSIS = { timeout: 5_000 };
 const SENT = { timeout: 8_000 };
 
-/** Fills the two fields and takes the first option of every question, which opens the placement. */
+/** Fills the two fields, checks a set of pronouns and takes the first option of every question, which opens the placement. */
 async function answer(canvasElement: HTMLElement): Promise<void> {
   const sheet = within(canvasElement);
   const [email, name] = await sheet.findAllByRole('textbox');
   await userEvent.type(email!, 'fighter@example.com');
   await userEvent.type(name!, 'Gloomba');
-  /* The first group is the pronouns'. */
+  await userEvent.click(sheet.getByRole('checkbox', { name: 'she/her' }));
   for (const group of sheet.getAllByRole('radiogroup')) await userEvent.click(within(group).getAllByRole('radio')[0]!);
   await expect(await within(document.body).findByRole('dialog', { name: 'Your placement' }, ANALYSIS)).toBeInTheDocument();
 }
@@ -46,7 +46,7 @@ async function keep(canvasElement: HTMLElement): Promise<void> {
 async function send(canvasElement: HTMLElement): Promise<void> {
   await keep(canvasElement);
   const page = within(canvasElement);
-  for (const box of page.getAllByRole('checkbox')) await userEvent.click(box);
+  for (const name of [/I hereby certify/u, /18 or older/u, /code of conduct/u]) await userEvent.click(page.getByRole('checkbox', { name }));
   await userEvent.click(page.getByRole('button', { name: 'Submit application' }));
   await expect(await page.findByRole('textbox', { name: 'Code from the email' }, SENT)).toBeInTheDocument();
 }
