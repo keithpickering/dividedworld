@@ -51,7 +51,7 @@
   margin-top: 0;
 }
 
-/* The acknowledgement's note stands under its check, in line with the check's words, as Register's does (account.css, .kb-door-ack-note). */
-.kb-conduct-ack-note {
-  margin: var(--kb-glass-space-3xs) 0 var(--kb-glass-space-l) var(--kb-glass-space-2xl);
+/* The check ends the page's words, so it holds a step of room over the buttons, as Register's last check does (account.css, .kb-door .kb-button-row). */
+.kb-conduct .kb-acct-ack {
+  margin-bottom: var(--kb-glass-space-l);
 }

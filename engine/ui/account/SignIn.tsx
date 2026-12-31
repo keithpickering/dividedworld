@@ -286,9 +286,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
             {registering && (
               <>
                 <label className="kb-acct-ack">
-                  <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} {...tie('ack', 'kb-ack-note')} /> I am 18 or older.
+                  <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} {...tie('ack')} /> I am 18 or older.
                 </label>
-                <p id="kb-ack-note" className="kb-acct-row-sentence kb-door-ack-note">An acknowledgement, nothing legally binding.</p>
                 <label className="kb-acct-ack">
                   {/* The checkbox is the acceptance: its version rides with the login and open_account records it with the account (0341), only here. */}
                   <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} {...tie('conduct')} />
