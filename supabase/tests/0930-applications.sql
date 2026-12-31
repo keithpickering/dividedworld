@@ -156,13 +156,42 @@ begin
   perform pg_temp.expect((select to_jsonb(a) from applications a where a.address = 'apo-mine@test.invalid') = before, 'another''s save changed a waiting row');
 end $$;
 
+-- A later form replaces every part of the earlier one, the invite put right among them.
+do $$
+declare held applications;
+begin
+  perform pg_temp.apply('apo-later@test.invalid', 'Apo Sooner', 'alpha', 'apo-code-wrong', 1, pg_temp.words('she'));
+  perform pg_temp.apply('apo-later@test.invalid', 'Apo Later', 'beta', 'apo-code-right', 2, pg_temp.words('he'));
+  held := pg_temp.row_of('apo-later@test.invalid');
+  perform pg_temp.expect((held.name, held.class, held.invite_hash, held.conduct, held.pronouns) is not distinct from ('Apo Later', 'beta', invite_hash('apo-code-right'), 2, pg_temp.words('he')),
+    'the later form is not the one held: ' || to_jsonb(held)::text);
+end $$;
+
+-- A row marked with one account is never another login's application, though its address is now theirs.
+do $$
+declare
+  holder uuid := tests.account('apo-moved');
+  inviter uuid := tests.account('apo-inviter-e');
+  newcomer uuid := pg_temp.login('apo-reused@test.invalid');
+begin
+  insert into invites (code_hash, inviter) values (invite_hash('apo-code-reused'), inviter);
+  insert into applications (address, name, class, account, expires_at) values ('apo-reused@test.invalid', 'Apo Moved', 'beta', holder, now() + interval '7 days');
+  perform pg_temp.expect((pg_temp.opens(newcomer, 'apo-code-reused') ->> 'opened')::boolean, 'the newcomer''s account did not open');
+  perform pg_temp.expect(not exists (select 1 from characters where owner = newcomer), 'another account''s marked row made a character');
+  perform pg_temp.expect((pg_temp.row_of('apo-reused@test.invalid')).account = holder, 'another account''s marked row was taken');
+end $$;
+
 -- A retired character's name is still not open.
 do $$
 declare mask uuid := tests.character(tests.account('apo-retired'), 'Apo Retired');
 begin
   update characters set retired_at = now() where id = mask;
   perform pg_temp.expect(not name_open('apo retired'), 'a retired character''s name is open');
+  perform pg_temp.expect(not name_open(' Apo Retired '), 'spaces at a name''s ends make it open');
   perform pg_temp.expect(name_open('Apo Nobody'), 'a name nobody holds is not open');
+  -- A name that only looks like one held: create_character would refuse it, so it is not open.
+  perform tests.character(tests.account('apo-looks'), 'Apo Ian');
+  perform pg_temp.expect(not name_open('Apo lan'), 'a name that looks like a character''s is open');
 end $$;
 
 -- With no row, both functions do as before; and a player's New character touches no row that is not marked with their account.
