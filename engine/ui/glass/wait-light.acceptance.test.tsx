@@ -37,7 +37,7 @@ test('a GlassLink whose wait is shown holds no meter, and its children are as th
   expect(link.innerHTML).toBe(rest);
 });
 
-test('a tab whose load is out keeps its words, is busy, and once shown holds the wait line', async () => {
+test('[holds] a tab whose load is out keeps its words, is busy, and once shown holds the wait line', async () => {
   mount(<Tabs as="nav" label="Places" current="one" items={[{ id: 'one', label: 'One', to: '/' }, { id: 'two', label: 'Two', to: '/t/two' }]} />);
   const two = screen.getByRole('link', { name: 'Two' });
   await press(two);
