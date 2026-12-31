@@ -10,7 +10,7 @@
  *
  * Departures: the board draws a "?" mark in the mask panel and an AURA label over the sockets, and the build draws neither (the owner's door of 2026-12-12,
  * docs/plans/2026-12-12-phone-hud-tab-design.md, section 5): the prompt and the pitch are centered in the plate's block, where the board left-aligns them
- * beside the mark, and the aura's sockets and line stand where they did, the label's room kept as spacing (see the comment on the landmarks below). The prompt is the `title` role's 34px where the
+ * beside the mark, and the aura's sockets and line stand at the height they did, the label's room kept as spacing (see the comment on the landmarks below), and are centered in the tab where the board starts them at its left (#3072, e2e/hud-door-center.spec.ts). The prompt is the `title` role's 34px where the
  * board draws 30px, and the pitch is 20px where the board draws 19, which is under the glass's smallest size (its label step), so it is compared by its place
  * and its type is the build's by decision. The line under the sockets and the note stand on the line height the build gives its labels (29px to the board's
  * 24), so their boxes are compared by place; and Sign in and Register are GlassButtons, 48px tall where the board's are 54, at the glass's own width, so each is

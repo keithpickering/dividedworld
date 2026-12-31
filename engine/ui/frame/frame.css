@@ -1606,10 +1606,11 @@ button.kb-hud-secret:hover {
   color: var(--kb-glass-text-2);
 }
 
-/* The notch's sockets stand where the orbs will: empty, dashed, with the orbs' own gloss faint in them. */
+/* The notch's sockets stand where the orbs will: empty, dashed, with the orbs' own gloss faint in them, in the middle of the tab, as the line under them is (e2e/hud-door-center.spec.ts). */
 .kb-hud-sockets {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--kb-glass-space-m);
   margin-top: var(--kb-glass-space-s);
 }
@@ -1626,7 +1627,8 @@ button.kb-hud-secret:hover {
 
 .kb-hud-aura-line {
   max-width: 27.5rem;
-  margin: var(--kb-glass-space-s) 0 0;
+  margin: var(--kb-glass-space-s) auto 0;
+  text-align: center;
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-snug);
@@ -1641,6 +1643,16 @@ button.kb-hud-secret:hover {
   gap: var(--kb-glass-space-s);
   margin-top: var(--kb-glass-space-2xl);
   min-width: 0;
+}
+
+/*
+ * Where registration is open no note stands under the desk's buttons, so they stand level with the middle of the character plate beside them: centered in a
+ * box that starts where the plate does and is as tall as it is.
+ */
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-door-actions:where(:not(:has(.kb-hud-door-note))) {
+  justify-content: center;
+  min-height: 9.375rem;
+  margin-top: var(--kb-hud-plate-top);
 }
 
 .kb-hud-door-note {
