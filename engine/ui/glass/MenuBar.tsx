@@ -37,9 +37,10 @@
  * the current page's tab is scrolled into view as a page opens; with reduced motion it is there at
  * once. Back stays out of the strip, so no tab ever slides under it.
  *
- * A move shows the corner plate (CornerMeter.tsx), whatever began it; the tabs and Back keep their widths while it runs, and only mark
- * themselves `data-kb-pending`. While the `glass-loading` flag is dark the old corner stands in its place: one small Signal spinner, which
- * fades in and out, for a load a bar control started or no control claimed.
+ * A move shows the corner plate (CornerMeter.tsx), whatever began it; the tabs and Back keep their widths while it runs, mark themselves
+ * `data-kb-pending`, and take the wait's line along their foot (wait.css), which the router's `Link` draws. While the `glass-loading` flag is
+ * dark they take no line, and the old corner stands in the plate's place: one small Signal spinner, which fades in and out, for a load a bar
+ * control started or no control claimed.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion, type Transition } from 'motion/react';

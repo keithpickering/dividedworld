@@ -24,17 +24,20 @@
  * fill. The bar is an element of its own in the tab (`kb-glass-tab-bar`, in the tab's own ink), not a shadow: a shadow is dropped by forced
  * colors and cleared by the lit state, and the current tab, which the row's tab stop lands on first, must keep its mark under focus. Any tab is lit by the lit state parts.css draws on `.kb-glass-lit` (the light writes its place, light.ts reads `.kb-glass-tab`).
  * A link tab carries `data-kb-cue`: it sounds its own note, so the page's link tap (Page.tsx) leaves it alone.
- * A link tab waits as a button does: its label gives way to the spinner at its own width while the load it started is out.
+ * A link tab is busy from the press. Its words stay, and once the wait has lasted a moment the wait's line is along its foot (WaitLine.tsx).
+ * While the glass-loading flag is dark it waits as a button does: its label gives way to the spinner at its own width.
  * On the phone layout a row that does not fit scrolls sideways with the current tab in view, clear of the fade at the edge where more wait. The
  * row alone scrolls: never the page, which a scroll into view would move to the row's height as well.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { motionReduced } from '../appearance.ts';
 import { Link, useNavigate } from '../router.tsx';
+import { useShown, waitsLit } from '../wait.ts';
 import { usePendingControl } from './claims.tsx';
 import { plainClick } from './keys.ts';
 import { Spinner } from './Spinner.tsx';
 import { useCue } from './useCue.ts';
+import { WaitLine } from './WaitLine.tsx';
 import './tabs.css';
 
 /** One tab: its id, its words, and where it goes if it is a link. */
@@ -96,6 +99,8 @@ function Tab({ item, index, form, mark, current, rove, base, onSelect, onKeyDown
   const link = to !== undefined;
   const navigate = useNavigate();
   const { source, pending } = usePendingControl(link);
+  const lit = waitsLit();
+  const shown = useShown(lit && pending);
   /* Its note: a tab's step is its place in the row; a toggle says the state the press gives. A disabled tab sounds nothing. */
   const play = useCue();
   const sound = () => {
@@ -127,8 +132,9 @@ function Tab({ item, index, form, mark, current, rove, base, onSelect, onKeyDown
   };
   const face = (
     <>
-      <span className="kb-glass-upright"><span className="kb-glass-label">{item.label}</span><Spinner /></span>
+      <span className="kb-glass-upright"><span className="kb-glass-label">{item.label}</span>{lit ? null : <Spinner />}</span>
       {current ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
+      <WaitLine on={shown} />
     </>
   );
   /* Read as a link that is disabled (the APG's pattern); in a tab list it stays a tab and keeps the row's roving stop, in a nav it is no tab stop. */
@@ -139,7 +145,7 @@ function Tab({ item, index, form, mark, current, rove, base, onSelect, onKeyDown
       if (plainClick(e)) sound();
       onSelect?.(item.id);
     };
-    return <Link {...marks} data-kb-cue="" to={to} source={source} replace={tab ? true : undefined} onClick={press}>{face}</Link>;
+    return <Link {...marks} data-kb-cue="" wait="own" to={to} source={source} replace={tab ? true : undefined} onClick={press}>{face}</Link>;
   }
   return <button type="button" {...marks} onClick={() => { if (!item.disabled) { sound(); onSelect?.(item.id); } }}>{face}</button>;
 }

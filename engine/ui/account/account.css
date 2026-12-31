@@ -635,6 +635,11 @@
   height: var(--kb-glass-line-mark);
 }
 
+/* The wait's line stands above the bar again, as in a row. */
+:where(:root[data-kb-layout='phone']) .kb-tabs.kb-settings-nav[data-kb-direction='down'] .kb-glass-tab-bar + .kb-wait-line {
+  bottom: var(--kb-glass-line-mark);
+}
+
 /* A row's choices wrap onto lines on the phone, as the board draws them (a Choice's own row scrolls sideways, which is for a tab row, not for the words of a setting); Mode's stack, each the row's full width. */
 :where(:root[data-kb-layout='phone']) .kb-acct .kb-acct-choice > .kb-tabs {
   flex-wrap: wrap;

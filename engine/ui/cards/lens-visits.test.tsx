@@ -35,6 +35,11 @@ import type { Instance } from '../../rules/types.ts';
 import { lockOut, lockoutCards, lockoutInstance, lockoutWorld } from '../composer/lockout-world.tsx';
 import { lensHooks, width, instance, cards, world, open, article, markOf, lens, lensProblems, openWho, whoStartsOpen, unfold, pressTea } from './test-lens.tsx';
 
+/* The waits' flag is read from where the build runs: lit here, dark in the one case that says so. */
+const where = vi.hoisted(() => ({ value: 'dev' as 'dev' | 'deployed' }));
+vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
+beforeEach(() => { where.value = 'dev'; });
+
 lensHooks();
 
 /* An admin's End this card (docs/plans/2026-11-05-bot-card-options-plan.md, Task 6): on a face-up play still in force, to an admin alone. */
@@ -286,14 +291,29 @@ describe('a visit\'s tab', () => {
     const l = visitLens();
     expect(within(l).getByRole('tab', { name: /^On a visit/u })).toHaveAttribute('aria-busy', 'true');
     expect(l.querySelector('.kb-visit')).toBeNull();
-    /* The tab shows its spinner while it is busy, inside its face's words, and none once it is not. */
-    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-spinner')).not.toBeNull();
+    /* The tab shows the wait's line once the read has been out a moment, keeps its mark, and shows no spinner. */
+    const tab = within(l).getByRole('tab', { name: /^On a visit/u });
+    await waitFor(() => expect(tab.querySelector('.kb-wait-line')).not.toBeNull());
+    expect(tab.querySelector('.kb-spinner')).toBeNull();
+    expect(tab.querySelector('.kb-meta-tile-in')).not.toBeNull();
     await act(async () => { release(); });
     await waitFor(() => expect(l.querySelector('.kb-visit')).not.toBeNull());
     expect(l.querySelector('.kb-visit')).not.toHaveAttribute('aria-busy');
     expect(l.querySelector('[aria-busy="true"]')).toBeNull();
     expect(within(l).getByRole('tab', { name: /^On a visit/u })).not.toHaveAttribute('aria-busy');
-    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-spinner')).toBeNull();
+    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-wait-line')).toBeNull();
+  });
+
+  test('dark, the busy tab shows its spinner and no line', async () => {
+    where.value = 'deployed';
+    const w = visited();
+    openVisit(w);
+    vi.spyOn(w.fake, 'visitStory').mockImplementation(() => new Promise(() => undefined));
+    await userEvent.click(await visitMark(w.seq));
+    const tab = within(visitLens()).getByRole('tab', { name: /^On a visit/u });
+    expect(tab.querySelector('.kb-spinner')).not.toBeNull();
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+    expect(tab.querySelector('.kb-wait-line')).toBeNull();
   });
 
   /** The Lens opened on the card's tab, the visit's tab among the others. */
