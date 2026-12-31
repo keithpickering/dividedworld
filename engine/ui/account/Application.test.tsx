@@ -199,6 +199,28 @@ describe('a refusal from the server stands on its field', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Try later.');
   }, LIMIT);
 
+  test('an empty address is asked for, on its field', async () => {
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Submit application' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the email address your code is sent to.');
+    expect(email()).toHaveFocus();
+  });
+
+  test('pronouns with a fault take focus to the field at fault', async () => {
+    open();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Email' }), 'a@example.test');
+    await userEvent.type(name(), 'Gloomba');
+    await userEvent.click(screen.getByRole('radio', { name: /Custom/u }));
+    const possessive = screen.getAllByRole('textbox').filter((f) => f.closest('.kb-pronoun-field'))[2]!;
+    await userEvent.clear(possessive);
+    await userEvent.type(possessive, 'two words');
+    expect(possessive).toHaveAttribute('aria-invalid', 'true');
+    const first = screen.getAllByRole('textbox').find((f) => f.closest('.kb-pronoun-field') && f.getAttribute('aria-invalid') === 'true')!;
+    await submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fix the pronouns.');
+    expect(first).toHaveFocus();
+  }, LIMIT);
+
   test('no answer at all is said', async () => {
     const { fake } = open();
     vi.spyOn(fake, 'requestCode').mockRejectedValue(new Error('gone'));
@@ -210,6 +232,25 @@ describe('a refusal from the server stands on its field', () => {
 });
 
 describe('the dialog', () => {
+  test('an appealed class is what is sent, and stays through a changed answer', async () => {
+    const { fake } = open();
+    const asked = vi.spyOn(fake, 'requestCode');
+    await fill();
+    await userEvent.click(screen.getByRole('button', { name: 'Review placement' }));
+    const box = await screen.findByRole('dialog', { name: 'Your placement' });
+    const other = within(box).getAllByRole<HTMLInputElement>('radio').find((r) => !r.checked)!;
+    await userEvent.click(other);
+    await keep();
+    /* Changed and changed back, so the answers place the first class still: only the appeal says otherwise. */
+    await pick('first', 'Cheer');
+    await pick('first', 'Boo');
+    await settle(1_500);
+    waited();
+    await submit();
+    await codeField();
+    expect(asked.mock.calls[0]![5]!.class).toBe(other.value);
+  }, LIMIT);
+
   test('the browser\'s Back closes it, and the answers stand', async () => {
     open();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Email' }), 'a@example.test');
@@ -293,6 +334,13 @@ describe('who gets Register\'s own screen', () => {
     open('open', { fake, path: '/register?next=%2Fguide' });
     await waitFor(() => expect(window.location.pathname).toBe('/guide'));
     expect(application()).toBeNull();
+  });
+
+  test('a `next` that is Register itself goes on to the board', async () => {
+    const fake = buildWorld({ registrationMode: 'open' });
+    fake.signInAs(fake.seed.account('known', { email: 'known@example.test' }));
+    open('open', { fake, path: '/register?next=%2Fregister' });
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 
   test('dark, the screen of today', async () => {
