@@ -368,7 +368,7 @@
 }
 
 /*
- * Lit: what the next press does. A control under the keys or being pressed, or under a pointer that hovers, that is neither disabled nor busy (and any
+ * Lit: what the next press does. A control under the keys or being pressed, or under a pointer that hovers, that is not disabled, held or showing its wait (and any
  * element that says `.kb-glass-lit`) takes the line and the tint (the glass's flat controls design, section 4): the neon edge, the neon words and a faint tint of the neon over
  * the field, opaque, with the light's highlight (the sheen, the ::before) on it. No filter, no shadow, no bloom. A primary instead steps its flat fill to the lit-high color, with its
  * ink as it was. A press steps the tint from soft to mid, and a primary brighter again. The words inside a lit element keep their own colors, because the ground stays dark.

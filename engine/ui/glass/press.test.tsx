@@ -100,10 +100,13 @@ describe('a held button', () => {
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
   test('sounds nothing, not even the dead press', async () => {
-    renderInWorld(<GlassButton held>Send</GlassButton>, { path: '/', ...CUE_WORLD });
+    renderInWorld(<><GlassButton held>Send</GlassButton><GlassButton>Free</GlassButton></>, { path: '/', ...CUE_WORLD });
     await userEvent.click(button('Send'));
     await settle();
     expect(heard()).toEqual([]);
+    await userEvent.click(button('Free'));
+    await settle();
+    expect(heard()).toEqual(['btn.secondary']);
   });
 
   test('submits no form on Enter in a field', async () => {
