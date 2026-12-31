@@ -1,6 +1,6 @@
 /**
  * The carousel: one row of cards, as many as fit at the theme's card width, the next peeking under
- * a fade, with arrows and a count ("1–4 of 6") while the row overflows. How many show comes from
+ * a fade, with arrows and a count ("1–4 of 6", or "2 of 6" for one card) while the row overflows. How many show comes from
  * the width, never from how many items there are. The row scrolls the chosen card whole into view,
  * gliding, or at once under reduced motion. A card scrolled out of view is never hidden or inert,
  * so a screen reader reaches every one (docs/plans/2026-11-04-glass-polish-design.md, section 4).
@@ -221,7 +221,7 @@ export function Carousel<T extends { readonly key: string }>({ role, label, item
       </CalmRegion>
       {row.overflow && (
         <CalmRegion className="kb-class-nav">
-          <span className="kb-class-count" data-kb-enter="text">{`${row.first}–${row.last} of ${count}`}</span>
+          <span className="kb-class-count" data-kb-enter="text">{`${row.first === row.last ? row.first : `${row.first}–${row.last}`} of ${count}`}</span>
           <GlassButton ref={earlier} size="s" className="kb-class-arrow" aria-label={tabs ? 'Earlier characters' : 'Earlier classes'} disabled={!row.before} onClick={() => move(-1)}>
             <span aria-hidden="true">‹</span>
           </GlassButton>

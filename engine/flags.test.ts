@@ -14,8 +14,11 @@ test('a registry is frozen, so no caller can add a flag or light one past the fa
   assert.equal(r.lit('a', 'deployed'), false);
 });
 
-test('the engine\'s registry holds the flags its plans name: none now, so every name is unknown', () => {
-  assert.deepEqual([...engineFlags.names], []);
+test('the engine\'s registry holds the flags its plans name, each dark where deployed, and knows no other name', () => {
+  assert.deepEqual([...engineFlags.names], ['landscape-phone']);
+  assert.equal(engineFlags.planOf('landscape-phone'), 'docs/plans/2026-12-30-landscape-phone-plan.md');
+  assert.equal(engineFlags.lit('landscape-phone', 'deployed'), false);
+  assert.equal(engineFlags.lit('landscape-phone', 'dev'), true);
   for (const name of ['application-form', 'the-pound', 'moment-plate', 'window-toy']) {
     assert.throws(() => engineFlags.planOf(name as never), /not in this registry/);
     assert.throws(() => engineFlags.lit(name as never, 'dev'), /not in this registry/);

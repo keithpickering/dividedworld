@@ -1446,7 +1446,7 @@ describe('the Turn\'s classes, as a carousel', () => {
     expect(new Set(radios.map((r) => r.getAttribute('name'))).size).toBe(1);
   });
 
-  test('counts and fades by the cards\' real sub-pixel width: the phone\'s 291.375px cards, scrolled to the fifth, read "5–5" with no fade before it', async () => {
+  test('counts and fades by the cards\' real sub-pixel width: the phone\'s 291.375px cards, scrolled to the fifth, read "5 of 6" with no fade before it', async () => {
     const w = world({ instance: six });
     openSix(w);
     await ready();
@@ -1467,7 +1467,7 @@ describe('the Turn\'s classes, as a carousel', () => {
       return computed(el, pseudo);
     });
     const dialog = await openTurn('Mrs. Hooligan');
-    expect(await within(dialog).findByText(`5–5 of ${six.classes.length}`)).toBeInTheDocument();
+    expect(await within(dialog).findByText(`5 of ${six.classes.length}`)).toBeInTheDocument();
     expect(dialog.querySelector('.kb-class-grid')).not.toHaveAttribute('data-kb-peek-before');
   });
 

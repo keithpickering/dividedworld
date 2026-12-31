@@ -125,7 +125,7 @@ export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), STRIP);
  *    compared (`type: false`), and a part is compared by its place, x and y, at the shift the first run measured (`buildShift`).
  *  - The first screen is the page scrolled to its classes, with no head and no name field above them; the build's page starts at the top, so its parts are
  *    held from the CLASS label (`origin`), not from the menu. The board draws the class row as one card of 300px with the next peeking under the
- *    fade and "1 OF 5"; the build's carousel says "1–1 of 6" or "1–2 of 6" for the cards it shows whole, so the count is held by its place.
+ *    fade and "1 OF 5"; the build's carousel says "1 of 6" or "1–2 of 6" for the cards it shows whole, so the count is held by its place.
  *  - Edit profile on the board is the head, the lead, Title, Signature and the save button; the build adds the character's select above Title, and the pip style,
  *    the avatar and the preview under the save, so Title and what follows stand lower by the select's height.
  *  - The build's New character and Edit profile each carry the pronoun picker (the pronouns plan, docs/plans/2026-11-07-pronouns-plan.md), which the board
@@ -174,7 +174,7 @@ const phoneDrawn: BoardManifest = withMoves({
   press: [{ role: 'radio', name: 'Face' }, { role: 'checkbox', name: 'it/its' }],
   landmarks: [
     { id: 'class-label', role: 'text', name: 'CLASS', type: false, box: 'none' },
-    held('class-label', 'count', 'text', '1 OF 5', { x: -20 }, { buildName: '1–1 of 6' }),
+    held('class-label', 'count', 'text', '1 OF 5', { x: -6 }, { buildName: '1 of 6' }),
     { id: 'face-hurt', role: 'text', name: 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', buildName: 'Hurt by bored reactions, and by stealing a non-Salty post\'s thunder.', type: false, box: 'none' },
     { id: 'row', role: 'text', name: 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', buildRole: 'group', buildName: 'Class', type: false, box: 'none' },
     held('class-label', 'note', 'text', 'Only you will know its class, unless you choose to reveal it.', { x: 20, y: -20 }, { buildName: 'No other player will know its class, unless you choose to reveal it.', origin: 'row', originEdge: 'bottom' }),

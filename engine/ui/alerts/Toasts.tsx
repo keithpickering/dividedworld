@@ -1,8 +1,8 @@
 /**
  * The toasts (the alerts plan, Task 10; the alerts design, section 8; boards docs/research/2026-11-02-alerts/01-board-toasts.html and 05-phone.html): a
  * column above the HUD's seam, rising from Alerts, of the alerts that arrived live while the player is on the board. At most three show, oldest first
- * (the next rises as one goes); the rest fold into "+N more", which opens Alerts. Each holds its kind's icon in its ink, the line (the words of the Alerts
- * row, words.ts, so a toast and its row say the same thing), one link, when it arrived and a dismiss button.
+ * (the next rises as one goes); the rest fold into "+N more", which opens Alerts. Each holds its alert's icon in the ink of how it went, the line (the words of the Alerts
+ * row, words.ts, and its look, icons.ts, so a toast and its row say the same thing), one link, when it arrived and a dismiss button.
  *
  * It stays about six seconds, and the clock stops while the pointer is on it or focus is in it: the time it had left is what it keeps. Motion slides
  * and fades it; under reduced motion it appears and leaves without moving at all (a plain element, no transform). The column is a polite live region
@@ -35,7 +35,8 @@ import { GlassButton } from '../glass/Button.tsx';
 import { useModalOpen } from '../modal.tsx';
 import { useCue } from '../glass/useCue.ts';
 import { Pane } from '../glass/Pane.tsx';
-import { AlertIcon, type NoticeOutcome } from './AlertIcon.tsx';
+import { AlertIcon } from './AlertIcon.tsx';
+import { lookOf, type AlertLook } from './icons.ts';
 import { useToastKinds } from './toast-kinds.ts';
 import { toastsNow } from './toast-fresh.ts';
 import { remember, type Arrival } from './useAlertFeed.ts';
@@ -52,14 +53,26 @@ export const SAID_MS = 2500;
 interface Toast {
   readonly id: string;
   readonly order: number;
-  /** Whose icon and ink it wears: an alert's kind, or what became of a notice's press. */
+  /** An alert's kind, or what became of a notice's press. */
   readonly kind: Arrival['kind'] | NoticeOutcome;
+  /** Its icon and ink, worked out where its words are. */
+  readonly look: AlertLook;
   readonly line: string;
   readonly detail: string;
   readonly way: Way | null;
   /** When it arrived; null for a notice, which stays, so a time drawn once would go stale. */
   readonly at: string | null;
 }
+
+/** What became of the player's own press. */
+export type NoticeOutcome = 'worked' | 'didNot' | 'unknown';
+
+/** A notice's look says how the press went, in three drawings no alert has, so the shape tells them apart without the ink. */
+const OUTCOMES: Readonly<Record<NoticeOutcome, AlertLook>> = {
+  worked: { glyph: 'check-circle', ink: 'neon' },
+  didNot: { glyph: 'x-circle', ink: 'salty' },
+  unknown: { glyph: 'question', ink: 'ready' },
+};
 
 /** Something the page itself says, in the toasts' column. */
 export interface Notice {
@@ -74,7 +87,7 @@ export interface Notice {
 /** None: one array, so having none is never a change. */
 export const NO_NOTICES: readonly Notice[] = [];
 /** A notice as a toast. */
-const noticeToast = (n: Notice): Toast => ({ id: n.id, order: 0, kind: n.outcome, line: n.line, detail: n.detail, way: n.way ?? null, at: null });
+const noticeToast = (n: Notice): Toast => ({ id: n.id, order: 0, kind: n.outcome, look: OUTCOMES[n.outcome], line: n.line, detail: n.detail, way: n.way ?? null, at: null });
 
 /** How long ago, in the toast's own short words. */
 export function ago(at: string, now: number): string {
@@ -191,7 +204,7 @@ export function Toasts({ arrivals, hold, mark, returnFocus, notices = NO_NOTICES
       void read(api, a, { instance, ui, perPage: settings.postsPerPage }).then(({ row, ctx }) => {
         if (!live.current) return;
         const said = wordsFor(row, ctx);
-        const toast: Toast = { id: a.id, order: mine, kind: a.kind, line: plainText(said.line), detail: plainText(said.detail), way: said.ways[0] ?? null, at: a.at };
+        const toast: Toast = { id: a.id, order: mine, kind: a.kind, look: lookOf([row], { instance, ui, acts: ctx.acts }), line: plainText(said.line), detail: plainText(said.detail), way: said.ways[0] ?? null, at: a.at };
         left.current.set(toast.id, settings.toastMs ?? TOAST_MS);
         setQueue((q) => (q.some((t) => t.id === toast.id) ? q : [...q, toast].sort((x, y) => x.order - y.order)));
       });
@@ -307,6 +320,7 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
     solid: true,
     'data-kb-over': '',
     'data-kb-kind': toast.kind,
+    'data-kb-alert-ink': toast.look.ink,
     'aria-labelledby': lineId,
     /* Only a mouse holds a toast by hovering: a tap on a touch screen is not a pointer resting on it. */
     onPointerEnter: (e: React.PointerEvent<HTMLElement>) => { if (e.pointerType === 'mouse') setHovered(true); },
@@ -316,7 +330,7 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
   };
   const body = (
     <>
-      <AlertIcon kind={toast.kind} className="kb-toast-ico" />
+      <AlertIcon look={toast.look} className="kb-toast-ico" />
       <p className="kb-toast-said">
         <b id={lineId} className="kb-toast-line">{toast.line}</b>
         {toast.detail !== '' && <span className="kb-toast-detail">{toast.detail}</span>}
