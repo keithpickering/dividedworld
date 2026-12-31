@@ -31,8 +31,7 @@ const FIELDS: readonly { readonly key: FormKey; readonly label: string }[] = [
   { key: 'possessive', label: 'Possessive' },
   { key: 'reflexive', label: 'Reflexive' },
 ];
-const PRESET_ORDER: readonly PronounPreset[] = ['it', 'he', 'she', 'they'];
-const BOARD_ORDER: readonly PronounPreset[] = ['he', 'she', 'they', 'it'];
+const PRESET_ORDER: readonly PronounPreset[] = ['it', 'they', 'she', 'he'];
 
 /** The problems of a set (as it would be stored), by the field each belongs to; a field with none is absent. */
 export function pronounFieldProblems(set: PronounSet): Record<string, string[]> {
@@ -83,7 +82,7 @@ export function PronounPicker({ name, value, onChange, look = 'glass', labelledB
     <div className={board ? 'kb-pronouns kb-pronouns-board' : 'kb-pronouns'}>
       <fieldset className={board ? 'kb-pronoun-cards' : 'kb-choice kb-pronoun-cards'} aria-labelledby={labelledBy}>
         {labelledBy === undefined && <legend>Pronouns</legend>}
-        {(board ? BOARD_ORDER : PRESET_ORDER).map((k) => card(k, pronounLabel(PRONOUN_PRESETS[k]), () => { setCustom(false); onChange(PRONOUN_PRESETS[k]); announce(PRONOUN_PRESETS[k], `Pronouns ${pronounLabel(PRONOUN_PRESETS[k])}.`); }))}
+        {PRESET_ORDER.map((k) => card(k, pronounLabel(PRONOUN_PRESETS[k]), () => { setCustom(false); onChange(PRONOUN_PRESETS[k]); announce(PRONOUN_PRESETS[k], `Pronouns ${pronounLabel(PRONOUN_PRESETS[k])}.`); }))}
         {card('custom', 'Custom…', () => { setCustom(true); announce(value, 'Custom pronouns.'); })}
       </fieldset>
       {custom && (
