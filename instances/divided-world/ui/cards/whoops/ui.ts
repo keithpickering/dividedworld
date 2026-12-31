@@ -1,6 +1,7 @@
 /** Whoops!'s entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { ConfigForm as WhoopsConfigForm } from '../../../cards/whoops/ConfigForm.tsx';
 import { rgbOf } from '../../../cards/whoops/splat.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
@@ -15,7 +16,7 @@ import { orbs } from '../words.ts';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const WhoopsEffect = lazy(() => import('../../../cards/whoops/Effect.tsx').then((m) => ({ default: m.Effect })));
+const WhoopsEffect = lazy(() => loadTwice(() => import('../../../cards/whoops/Effect.tsx').then((m) => ({ default: m.Effect }))));
 
 export const ui: CardUi = {
   key: 'whoops',
@@ -24,6 +25,7 @@ export const ui: CardUi = {
   status: 'Ink on this post',
   summary: 'Splats a post with ink. Readers scrub it; only the author can wash it off for everyone.',
   Effect: WhoopsEffect,
+  coversWords: true,
   ConfigForm: WhoopsConfigForm,
   sounds: [
     'sponge.drag', 'sponge.pops', 'sponge.drips', 'whoops.goop', 'whoops.splat',

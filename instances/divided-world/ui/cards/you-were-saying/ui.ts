@@ -1,6 +1,7 @@
 /** You Were Saying?'s entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { ConfigForm as YouWereSayingConfigForm } from '../../../cards/you-were-saying/ConfigForm.tsx';
 import { mostSteps, youWereSaying } from '../../../cards/you-were-saying.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
@@ -15,7 +16,7 @@ import { orbs } from '../words.ts';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const YouWereSayingEffect = lazy(() => import('../../../cards/you-were-saying/Effect.tsx').then((m) => ({ default: m.YouWereSayingEffect })));
+const YouWereSayingEffect = lazy(() => loadTwice(() => import('../../../cards/you-were-saying/Effect.tsx').then((m) => ({ default: m.YouWereSayingEffect }))));
 
 /*
  * You Were Saying? (docs/plans/2026-11-07-you-were-saying-design.md): Pepperoni's color. Its face is a terminal with a blinking cursor, and

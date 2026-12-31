@@ -104,6 +104,9 @@ is decided from boot, which every page already holds.
 
 - The two emails sent outside Supabase's own (this one and the variant) do not count toward Supabase's hourly cap. They
   are held by the door's limits: ten asks an hour from one network, three for one address from it.
-- The guide's "Your first character" needs two sentences changed. The plan proposes them; the owner approves them in
-  the last PR.
-- The email for closed registration is new wording the owner has not seen; the plan has it.
+
+**Settled after the plan was written** (the owner, 2026-12-30):
+
+- The Strategy Guide keeps its words. "The strategy guide is publicly visible now, so it's possible somebody is reading
+  it without having created a character or filled the application at all."
+- The email for closed registration, and New character's line for a taken name, stand as the plan has them.

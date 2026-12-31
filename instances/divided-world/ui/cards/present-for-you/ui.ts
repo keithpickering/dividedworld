@@ -1,6 +1,7 @@
 /** Present For You's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { presentLingers } from '../../present-for-you/memory.ts';
 import { ConfigForm as PresentConfigForm } from '../../present-for-you/ConfigForm.tsx';
 import presentCanvas from './art.webp?url';
@@ -13,7 +14,7 @@ import presentArt from './art.json';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const PresentEffect = lazy(() => import('../../present-for-you/Effect.tsx').then((m) => ({ default: m.PresentEffect })));
+const PresentEffect = lazy(() => loadTwice(() => import('../../present-for-you/Effect.tsx').then((m) => ({ default: m.PresentEffect }))));
 
 /*
  * Present For You (docs/plans/2026-11-27-season-two-cards-design.md, section 6): Pepperoni's wrapped box under a post's words, with a second Move from the giver's hand inside. The
