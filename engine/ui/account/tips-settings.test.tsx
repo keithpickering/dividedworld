@@ -9,8 +9,9 @@ import { Frame } from '../frame/Frame.tsx';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { LoadedSettings } from '../loaded.tsx';
+import { pagePreferences } from './pagePreferences.ts';
 
-beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clear(); });
+beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clear(); pagePreferences.clear(); });
 afterEach(() => { cleanup(); });
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 25)); });
@@ -46,6 +47,22 @@ describe('Settings › Tips, and the next board page', () => {
     await inSettings(fake, () => userEvent.click(screen.getByRole('switch', { name: 'Tips' }).closest('label')!));
     board(fake);
     expect(await screen.findByRole('dialog', { name: 'Title of tour-plate' })).toBeInTheDocument();
+  });
+
+  test.each([
+    ['refuses', () => Promise.resolve({ ok: false as const, error: 'No.' })],
+    ['never hears', () => Promise.reject(new Error('offline'))],
+  ])('Skip all tips that the account %s: the board says no more, and Settings shows the tips on, as the account has them', async (_, answer) => {
+    const fake = await world();
+    const boot = await fake.boot();
+    vi.spyOn(fake, 'skipTips').mockImplementation(answer);
+    const view = renderIn(fake, <Frame><p>A board page.</p></Frame>, { boot });
+    await userEvent.click(await screen.findByRole('button', { name: 'Skip all tips' }));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    view.unmount();
+    renderIn(fake, <LoadedSettings />, { path: '/settings', boot });
+    expect(await screen.findByRole('switch', { name: 'Tips' })).toBeChecked();
   });
 
   test('the switch on forgets nothing: a tip already seen stays seen', async () => {

@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
 import { buildWorld, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
+import { forgetBoard, rememberBoard, returnOf } from '../glass/back.ts';
 import { pagePreferences } from '../account/pagePreferences.ts';
 import { Welcome, WelcomeScreen } from './Welcome.tsx';
 import { TEST_CODE } from '../data/fake.ts';
@@ -230,6 +231,20 @@ describe('the welcome page', () => {
     expect(within(next).queryByText('Your first character')).toBeNull();
     expect(within(next).getByText('A short tour')).toBeInTheDocument();
     expect(within(next).getByText('Change anything later')).toBeInTheDocument();
+  });
+
+  test('sent from a thread, the button goes back to the post in view and tells the thread what it had shown, so what came since waits behind its bar', async () => {
+    document.body.innerHTML = '<div data-kb-thread="abc" data-kb-known="14"><article id="post-12" data-kb-seq="12"></article></div>';
+    rememberBoard('/t/abc?page=2');
+    document.body.innerHTML = '';
+    try {
+      await withCharacter();
+      const go = await screen.findByRole('link', { name: 'Go to the board' });
+      expect(go).toHaveAttribute('href', '/t/abc?page=2');
+      await userEvent.click(go);
+      await waitFor(() => expect(window.location.pathname).toBe('/t/abc'));
+      expect(returnOf((window.history.state as { state: unknown }).state)).toEqual({ shown: 12, known: 14 });
+    } finally { forgetBoard(); }
   });
 
   test('a character that cannot post, being retired, is not called ready: New character is the way on', async () => {

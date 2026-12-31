@@ -56,7 +56,12 @@ export function TipsProvider({ children }: { readonly children: ReactNode }) {
     };
     return createTipsStore({
       see: (key) => { note((p) => ({ tipsSeen: [...p.tipsSeen, key] })); return apiRef.current.seeTip(key); },
-      skip: () => { note(() => ({ tips: 'off' })); return apiRef.current.skipTips(); },
+      skip: () => {
+        note(() => ({ tips: 'off' }));
+        /* A skip the account did not take is put back, so Settings shows the tips as the account has them. This page's own store stays quiet. */
+        const back = () => note(() => ({ tips: 'on' }));
+        return apiRef.current.skipTips().then((a) => { if (!a.ok) back(); }, back);
+      },
     });
   }, [reader]);
 
