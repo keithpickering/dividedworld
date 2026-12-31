@@ -13,7 +13,6 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import { useKayfa } from '../context.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
 import { SIGN_OUT_FAILED } from '../data/api.ts';
-import { barHolds } from '../data/arrive.ts';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './account.css';
@@ -24,9 +23,6 @@ const dateOf = (iso: string) => {
   const day = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(d);
   return `${day} at ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
 };
-
-/* Re-exported for the screens that ask; the predicate is pure and lives with the arrival (data/arrive.ts). */
-export { barHolds };
 
 export function Barred({ until, signedIn = true, onLeave }: { readonly until: string | null | undefined; readonly signedIn?: boolean; readonly onLeave?: () => void }) {
   const { api } = useKayfa();
