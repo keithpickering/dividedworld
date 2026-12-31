@@ -112,7 +112,7 @@ test('5. with a character, the page leads to the board and says the character is
 test('6. with no character, the page leads to New character [holds]', async () => {
   const { fake } = await newcomer(false);
   await welcome(fake);
-  const make = screen.getByRole('link', { name: 'Make your first character' });
+  const make = await screen.findByRole('link', { name: 'Make your first character' }, WAIT);
   expect(make).toHaveAttribute('href', '/characters/new');
   await userEvent.click(make);
   await waitFor(() => expect(at()).toBe('/characters/new'), WAIT);
