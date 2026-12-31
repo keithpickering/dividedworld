@@ -45,6 +45,26 @@
   margin-top: var(--kb-glass-space-l);
 }
 
+/*
+ * Its button stays in view: the dialog scrolls whole in its overlay, under the stuck title row, and over this foot stuck at the window's. The foot is on the ground, so the cards do not
+ * show through it, inside the pane's edge; at the dialog's end its ground stops above the frame's bottom left cut.
+ */
+.kb-app-dialog > .kb-glass-dialog-foot {
+  position: sticky;
+  /* At the window's own edge, past the overlay's padding, so no strip of the dialog shows under it. */
+  bottom: calc(-1 * var(--kb-glass-measure-pane-pad));
+  z-index: 2;
+  margin: 0 var(--kb-border) var(--kb-cut);
+  padding: var(--kb-glass-space-m) calc(var(--kb-dialog-pad-x) - var(--kb-border));
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+  background: var(--kb-glass-ground);
+}
+
+/* A focused card is scrolled clear of the foot (WCAG 2.4.11): its button at the largest text, and the room round it. */
+.kb-glass-overlay:has(> .kb-app-dialog) {
+  scroll-padding-bottom: calc(var(--kb-glass-measure-bar) + var(--kb-glass-space-2xl));
+}
+
 /* world: board */
 
 /* The sheet: the board's paper. Its grid, head bars and rows are the board's table (.kb-table); only the cells are drawn here. */

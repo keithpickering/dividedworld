@@ -18,7 +18,6 @@ import { PronounPicker, pronounsHold } from '../characters/PronounPicker.tsx';
 import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
-import { FormFoot } from '../glass/FormFoot.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -175,6 +174,13 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     const back = () => { if (!(window.history.state as { kbPlacement?: boolean } | null)?.kbPlacement) setDialogOpen(false); };
     window.addEventListener('popstate', back);
     return () => window.removeEventListener('popstate', back);
+  }, [dialogOpen]);
+
+  /* It opens at its first line: focus goes to the class placed, and the browser scrolls a tall card up past the sentence that says what it is. */
+  const placement = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scrolls = dialogOpen ? placement.current?.closest('.kb-glass-overlay') : null;
+    if (scrolls) scrolls.scrollTop = 0;
   }, [dialogOpen]);
 
   useLayoutEffect(() => {
@@ -433,13 +439,12 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
         </div>
       </form>
       {dialogOpen && chosen !== null && placed !== null && (
-        <Overlay title="Your placement" surface="turn" className="kb-app-dialog" onClose={closeDialog} returnFocusTo={() => review.current}>
-          <div className="kb-app-dialog-body">
+        <Overlay title="Your placement" surface="turn" className="kb-app-dialog" onClose={closeDialog} returnFocusTo={() => review.current}
+          foot={<ButtonRow><GlassButton kind="primary" onClick={closeDialog}>{`${chosen === placed ? 'Keep' : 'Choose'} ${nameOf(chosen)}`}</GlassButton></ButtonRow>}>
+          <div ref={placement} className="kb-app-dialog-body">
             <p className="kb-turn-line">Your answers place your main character as {article(nameOf(placed))} {nameOf(placed)}. Keep this class, or appeal by choosing another.</p>
             <ClassCards legend="Your class" value={chosen} onChange={choose} placed={placed} large />
-            <FormFoot line="No other player can see your class unless you reveal it. Your character can Turn to another class later.">
-              <GlassButton kind="primary" onClick={closeDialog}>{`${chosen === placed ? 'Keep' : 'Choose'} ${nameOf(chosen)}`}</GlassButton>
-            </FormFoot>
+            <p className="kb-turn-line">No other player can see your class unless you reveal it. Your character can Turn to another class later.</p>
           </div>
         </Overlay>
       )}
