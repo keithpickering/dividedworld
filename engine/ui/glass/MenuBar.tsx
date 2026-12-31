@@ -39,7 +39,8 @@
  *
  * A load a bar control started (a tab, Back) or no control claimed is shown by one Signal spinner in the bar's upper right corner, which
  * fades in and out; the tabs and Back keep their widths while it runs, mark themselves
- * `data-kb-pending`, and take the wait's line along their foot (wait.css), which the router's `Link` draws.
+ * `data-kb-pending` and, while the `glass-loading` flag is lit, take the wait's line along their foot (wait.css), which the router's
+ * `Link` draws.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, type Transition } from 'motion/react';
