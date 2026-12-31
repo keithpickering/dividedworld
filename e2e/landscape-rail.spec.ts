@@ -208,6 +208,21 @@ for (const window of [{ width: 560, height: 320 }, { width: 667, height: 375 }])
   });
 }
 
+for (const window of [{ width: 667, height: 375 }, A]) {
+  test(`an event band in a thread reaches no farther than the rail's tab, at ${window.width} wide`, async ({ page }) => {
+    await open(page, '/?fixture=boards&moment=03-react', 100, window);
+    const [rail, band] = await page.locator('.kb-page .kb-acts > .kb-act').first().evaluate((act) => {
+      act.setAttribute('data-kb-event', '');
+      const e = document.createElement('div');
+      e.className = 'kb-event-window';
+      e.style.height = '10px';
+      act.querySelector('.kb-act-main')!.append(e);
+      return [document.querySelector('.kb-hud')!.getBoundingClientRect().right, e.getBoundingClientRect().left];
+    });
+    expect(band).toBeGreaterThanOrEqual(rail! + 12);
+  });
+}
+
 test('a desktop window squashed flat stands its board window in the room beside the rail', async ({ page }) => {
   await open(page, '/b/general', 100, { width: 1600, height: 450 });
   const edge = (await box(page, '.kb-hud')).right;
