@@ -3,7 +3,7 @@
  * page under the menu bar for the player's own alerts and the two kinds every player gets (an update, season news), newest first. Filters: All and one
  * per character, as My log has them. A divider at the account's mark ("new since you last looked") with what arrived after it above and Earlier below;
  * the divider is drawn at the mark as it stood when the page opened, and stays there while the page is open though opening moves the mark. Each row is
- * an icon in its kind's ink, the line, its link or way out, the character it concerns (or whose it is) and when (UTC). Cards played on one target among
+ * its alert's icon in the ink of how it went (icons.ts), the line, its link or way out, the character it concerns (or whose it is) and when (UTC). Cards played on one target among
  * the new rows are one row. Older reads the next page.
  *
  * The tag of a row about one of the player's characters starts with that character's face, from the player's own faces
@@ -31,6 +31,7 @@ import { useOwnFaces } from '../own-faces.ts';
 import { usePlayer } from '../player.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
+import { lookOf, type AlertLook } from './icons.ts';
 import { ENTERING, useEnterAdded } from '../glass/enter.ts';
 import { rowKey, useAlerts, type AlertsRead } from './useAlerts.ts';
 import { batchWords, targetKey, wordsFor, type Part, type Said, type WordsContext } from './words.ts';
@@ -67,6 +68,7 @@ const Words = ({ parts }: { readonly parts: readonly Part[] }) => (
 interface RowProps {
   readonly item: Item;
   readonly said: Said;
+  readonly look: AlertLook;
   readonly fresh: boolean;
   /** The player's character the row is tagged with, or null for a row that is no character's. */
   readonly character: Id | null;
@@ -78,11 +80,11 @@ interface RowProps {
   readonly entering?: true;
 }
 
-function Row({ item, said, fresh, character, face, note, onUnfollow, entering }: RowProps) {
+function Row({ item, said, look, fresh, character, face, note, onUnfollow, entering }: RowProps) {
   const row = item.rows[0]!;
   return (
-    <li className="kb-alerts-row" tabIndex={-1} data-kb-kind={row.kind} data-kb-new={fresh ? '' : undefined} data-kb-key={item.key} {...(entering ? { [ENTERING]: '' } : {})}>
-      <AlertIcon kind={row.kind} className="kb-alerts-ico" />
+    <li className="kb-alerts-row" tabIndex={-1} data-kb-kind={row.kind} data-kb-ink={look.ink} data-kb-new={fresh ? '' : undefined} data-kb-key={item.key} {...(entering ? { [ENTERING]: '' } : {})}>
+      <AlertIcon look={look} className="kb-alerts-ico" />
       <div>
         <p className="kb-alerts-line"><Words parts={said.line} /></p>
         <p className="kb-alerts-detail">
@@ -187,7 +189,7 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
         const first = item.rows[0]!;
         const said = item.rows.length > 1 ? batchWords(item.rows, ctx) : wordsFor(first, ctx);
         const character = characterOf(first);
-        return <Row key={item.key} entering={added.entering(item.key)} item={item} said={said} fresh={fresh} character={character} face={character === null ? null : faceOf(character)} note={first.thread === null ? undefined : notes.get(first.thread)} onUnfollow={(t) => void unfollow(t)} />;
+        return <Row key={item.key} entering={added.entering(item.key)} item={item} said={said} look={lookOf(item.rows, { instance, ui, acts: data.acts })} fresh={fresh} character={character} face={character === null ? null : faceOf(character)} note={first.thread === null ? undefined : notes.get(first.thread)} onUnfollow={(t) => void unfollow(t)} />;
       })}
     </ul>
   );
