@@ -197,6 +197,16 @@ for (const window of [A, { width: 667, height: 375 }, { width: 1100, height: 450
   });
 }
 
+for (const window of [{ width: 560, height: 320 }, { width: 667, height: 375 }]) {
+  test(`the tab falls in the page's gutter and covers none of its words, at ${window.width} wide`, async ({ page }) => {
+    await open(page, '/b/general', 100, window);
+    const edge = (await box(page, '.kb-hud')).right;
+    for (const selector of ['.kb-banner', '.kb-nav', '.kb-page', '.kb-footer']) expect((await box(page, selector)).left, selector).toBeGreaterThanOrEqual(edge + 12);
+    const link = page.locator('.kb-crumb a').first();
+    expect(await link.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + 1, (r.top + r.bottom) / 2)); }), 'the link\'s first letter is pressed').toBe(true);
+  });
+}
+
 test('a desktop window squashed flat stands its board window in the room beside the rail', async ({ page }) => {
   await open(page, '/b/general', 100, { width: 1600, height: 450 });
   const edge = (await box(page, '.kb-hud')).right;

@@ -3475,6 +3475,11 @@ button.kb-hud-secret:hover {
 
 /* world: board */
 
+/* The page's gutters are wide enough for the rail's 12px tab, which would else lie on the first letters of a narrow room's lines. */
+:where(:root[data-kb-hud='side']) .kb-frame > :is(.kb-banner, .kb-nav, .kb-page, .kb-footer) {
+  width: min(96%, calc(100% - 28px), var(--kb-board-max));
+}
+
 /* The HUD is not at the foot, so its glow is not drawn there; the gutters are the room's. */
 :where(:root[data-kb-hud='side']) .kb-vignette {
   left: var(--kb-hud-side, 0px);
