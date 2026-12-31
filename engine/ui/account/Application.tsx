@@ -12,10 +12,11 @@
  */
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { place, type ApplicationForm, type Question } from '../../rules/application.ts';
-import { PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
+import type { PronounSet } from '../../rules/pronouns.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
 import { ClassCards } from '../characters/ClassCards.tsx';
-import { PronounPicker, pronounsHold } from '../characters/PronounPicker.tsx';
+import { PronounPicker } from '../characters/PronounPicker.tsx';
+import { EMPTY_DRAFT, setOfDraft, type PronounDraft } from '../characters/pronoun-draft.ts';
 import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
@@ -99,7 +100,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
   const [awaited] = useState(() => askedOn(deviceStorage(), api.now(), 'register'));
   const [step, setStep] = useState<'sheet' | 'code'>(awaited === null ? 'sheet' : 'code');
   const [texts, setTexts] = useState<Readonly<Record<string, string>>>({});
-  const [pronouns, setPronouns] = useState<PronounSet>(settings.pronouns ?? PRONOUN_PRESETS.they);
+  const [pronouns, setPronouns] = useState<PronounDraft>(EMPTY_DRAFT);
   const [picks, setPicks] = useState<Readonly<Record<string, number>>>({});
   const [waiver, setWaiver] = useState(false);
   const [invite, setInvite] = useState(query.get('invite') ?? '');
@@ -194,8 +195,10 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
   useEffect(() => {
     if (refusal?.field == null) return;
     const at = root.current?.querySelector<HTMLElement>(`[data-kb-field="${refusal.field}"]`);
-    /* The pronouns are a group of fields: focus goes to the one at fault, else to the choice made. */
-    (refusal.field === 'pronouns' ? at?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? at?.querySelector<HTMLElement>('input:checked') : at)?.focus();
+    /* The pronouns are a group of fields: focus goes to the one at fault, else the first word still empty, else the first box. */
+    (refusal.field === 'pronouns'
+      ? at?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? [...at?.querySelectorAll<HTMLInputElement>('.kb-pronoun-field input') ?? []].find((i) => i.value.trim() === '') ?? at?.querySelector('input')
+      : at)?.focus();
   }, [refusal]);
 
   /* Going back takes the pressed button away, so the keyboard goes to the address and not to the top of the page. */
@@ -237,7 +240,9 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     const unanswered = choices.find((q) => picks[q.key] === undefined);
     if (email === '') return refuse('Enter the email address your code is sent to.', keyOf('email'));
     if (name === '') return refuse('Enter a name for your main character.', keyOf('name'));
-    if (!pronounsHold(pronouns)) return refuse('Fix the pronouns.', 'pronouns');
+    const set = setOfDraft(pronouns);
+    if (pronouns.picks.length === 0) return refuse('Check at least one set of pronouns.', 'pronouns');
+    if (set === null) return refuse('Fix the pronouns.', 'pronouns');
     if (unanswered !== undefined) return refuse(`Answer the ${COUNTS[choices.length] ?? choices.length} placement question${choices.length === 1 ? '' : 's'}.`, `choice-${unanswered.key}`);
     const sendClass = appealed.current ? chosen : target;
     if (placed === null || sendClass === null) return refuse('Your placement is not ready yet. Review it, then submit.', 'placement');
@@ -250,7 +255,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     try {
       const r = await send({
         email, invite: asksInvite && invite.trim() !== '' ? invite.trim() : null, next: next === '/' ? null : next, website,
-        application: { name, class: sendClass, pronouns },
+        application: { name, class: sendClass, pronouns: set },
       });
       if (r === null) return;
       if (!r.ok) {

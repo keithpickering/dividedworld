@@ -42,7 +42,7 @@ export const fallbackSettings: ScreenSettings = Object.freeze({
   presencePollSeconds: defaults.presencePollSeconds,
   presenceWindow: defaults.presenceWindow,
   toastDefaults: defaults.toastDefaults,
-  /* Until the view holds the setting pronouns, a new character starts on the engine's it/its. */
+  /* Until the view holds the setting pronouns, a character nobody said them for reads the engine's it/its. */
   pronouns: ENGINE_DEFAULT_PRONOUNS,
   /* The groups' looks are the instance's too; the database holds them in group_kinds once seeded (0128 shows them to the screens). */
   groups: [...groups.ladder.map((g) => ({ key: g.key, name: g.name, ...(g.badge !== undefined ? { badge: g.badge } : {}), color: g.color, stripe: g.stripe === true, staff: g.when.kind === 'staff' })), ...groups.conferred.map((g) => ({ key: g.key, name: g.name, ...(g.badge !== undefined ? { badge: g.badge } : {}), color: g.color, stripe: g.stripe === true, staff: false }))],

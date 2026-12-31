@@ -5,176 +5,205 @@ import { useState } from 'react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
+import { PRONOUN_PRESETS, type PronounForms } from '../../rules/pronouns.ts';
 import { axeViolations, describeViolations } from '../a11y.ts';
-import { PronounPicker, pronounFieldProblems } from './PronounPicker.tsx';
+import { PronounPicker } from './PronounPicker.tsx';
+import { EMPTY_DRAFT, draftOf, setOfDraft, type PronounDraft } from './pronoun-draft.ts';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-function Harness({ start = PRONOUN_PRESETS.it, name = 'Gloomba', seen, look, labelledBy }: { readonly start?: PronounSet; readonly name?: string; readonly seen?: (s: PronounSet) => void; readonly look?: 'glass' | 'board'; readonly labelledBy?: string }) {
+const { she, they, he } = PRONOUN_PRESETS;
+const XE: PronounForms = { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false };
+const NONE = 'Check at least one.';
+
+function Harness({ start = EMPTY_DRAFT, name = 'Gloomba', seen, look, labelledBy }: { readonly start?: PronounDraft; readonly name?: string; readonly seen?: (d: PronounDraft) => void; readonly look?: 'glass' | 'board'; readonly labelledBy?: string }) {
   const [v, setV] = useState(start);
-  return <PronounPicker name={name} value={v} look={look} labelledBy={labelledBy} onChange={(s) => { setV(s); seen?.(s); }} />;
+  return <PronounPicker name={name} value={v} look={look} labelledBy={labelledBy} onChange={(d) => { setV(d); seen?.(d); }} />;
 }
 const group = () => screen.getByRole('group', { name: 'Pronouns' });
+const box = (name: string) => within(group()).getByRole('checkbox', { name });
+const press = (name: string) => userEvent.click(box(name));
+const order = () => within(group()).getAllByRole('checkbox').map((el) => el.closest('label')?.textContent?.trim());
+const row = () => screen.queryByRole('group', { name: 'Which comes first?' });
+const rowNames = () => within(row()!).getAllByRole('radio').map((el) => el.closest('label')?.textContent?.trim());
+const rowRadio = (name: string) => within(row()!).getByRole('radio', { name });
+/** The line that says what the profile will say, or null. */
+const says = (container: HTMLElement) => container.querySelector('.kb-pronoun-says')?.textContent ?? null;
+const preview = () => screen.queryByText(/posted\./u);
+const type = (label: string, value: string) => userEvent.type(screen.getByRole('textbox', { name: label }), value);
+async function typeXe(): Promise<void> {
+  for (const [label, v] of [['Subject', 'xe'], ['Object', 'xem'], ['Possessive adjective', 'xyr'], ['Possessive', 'xyrs'], ['Reflexive', 'xemself']] as const) await type(label, v);
+}
 
-describe('the pronoun picker', () => {
-  test('offers it/its, they/them, she/her, he/him and Custom…, on the value chosen', () => {
-    render(<Harness />);
-    const names = within(group()).getAllByRole('radio').map((r) => r.getAttribute('aria-label') ?? r.closest('label')?.textContent);
-    expect(names.map((n) => n?.replace(/\s+/gu, ' ').trim())).toEqual(['it/its', 'they/them', 'she/her', 'he/him', 'Custom…']);
-    expect(within(group()).getByRole('radio', { name: /^it\/its/u })).toBeChecked();
-    expect(group()).toHaveClass('kb-choice kb-pronoun-cards', { exact: true });
+describe.each(['glass', 'board'] as const)('the pronoun picker, %s look', (look) => {
+  test('five checkboxes in one order, none checked, no row, and the group is described by "Check at least one."', () => {
+    render(<Harness look={look} />);
+    expect(order()).toEqual(['it/its', 'they/them', 'she/her', 'he/him', 'Custom…']);
+    for (const el of within(group()).getAllByRole('checkbox')) expect(el).not.toBeChecked();
+    expect(row()).toBeNull();
+    expect(screen.getByText(NONE)).toBeInTheDocument();
+    expect(group()).toHaveAccessibleDescription(NONE);
+    expect(preview()).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
-  test('choosing she/her sends she/her', async () => {
+  test('one box: no row and no profile sentence; the group is described by nothing', async () => {
     const seen = vi.fn();
-    render(<Harness seen={seen} />);
-    await userEvent.click(within(group()).getByRole('radio', { name: /^she\/her/u }));
-    expect(seen).toHaveBeenLastCalledWith(PRONOUN_PRESETS.she);
+    const { container } = render(<Harness look={look} seen={seen} />);
+    await press('she/her');
+    expect(seen).toHaveBeenLastCalledWith({ picks: ['she'], custom: EMPTY_DRAFT.custom });
+    expect(row()).toBeNull();
+    expect(says(container)).toBeNull();
+    expect(screen.queryByText(NONE)).toBeNull();
+    expect(group()).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
-  test('the preview reads in the name: "She is", then "They are"; "Your character" without a name', async () => {
-    const { rerender } = render(<Harness />);
-    await userEvent.click(within(group()).getByRole('radio', { name: /^she\/her/u }));
-    const preview = screen.getByText(/posted\./u);
-    expect(preview.tagName).toBe('P');
-    expect(preview).not.toHaveAttribute('aria-live');
-    expect(preview).toHaveTextContent('Gloomba posted. She is a Face. The card is hers; she played it on her own post herself.');
-    await userEvent.click(within(group()).getByRole('radio', { name: /^they\/them/u }));
-    expect(preview).toHaveTextContent('They are a Face. The card is theirs; they played it on their own post themself.');
-    rerender(<Harness name="  " />);
-    expect(screen.getByText(/posted\./u)).toHaveTextContent(/^Your character posted\./u);
-  });
-
-  test('only a choice is announced: typing the name changes the polite status line never, choosing she/her does; the visible sentence is not live', async () => {
-    render(<Harness name="" />);
-    const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('');
-    expect(screen.getByText(/posted\./u)).not.toHaveAttribute('aria-live');
-    await userEvent.click(within(group()).getByRole('radio', { name: /^she\/her/u }));
-    expect(status).toHaveTextContent('Pronouns she/her. She is a Face.');
-    await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
-    const before = status.textContent;
-    await userEvent.clear(screen.getByLabelText('Subject'));
-    await userEvent.type(screen.getByLabelText('Subject'), 'x');
-    expect(status.textContent).toBe(before);
-  });
-
-  test('Custom… starts on the current set, and previews it as stored', async () => {
+  test('two: the row lists them in the form\'s order with the first checked, the sentence names both, and the status line says it', async () => {
     const seen = vi.fn();
-    render(<Harness start={PRONOUN_PRESETS.he} seen={seen} />);
-    await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
-    /* The parent is told the set it now edits, so a value that arrives late does not replace it. */
-    expect(seen).toHaveBeenCalledExactlyOnceWith(PRONOUN_PRESETS.he);
-    expect(screen.getByLabelText('Subject')).toHaveValue('he');
-    expect(screen.getByLabelText('Object')).toHaveValue('him');
-    expect(screen.getByLabelText('Possessive adjective')).toHaveValue('his');
-    expect(screen.getByLabelText('Possessive')).toHaveValue('his');
-    expect(screen.getByLabelText('Reflexive')).toHaveValue('himself');
-    expect(screen.getByRole('radio', { name: 'Verbs like it is' })).toBeChecked();
-    expect(screen.queryByText(/is empty/u)).toBeNull();
-    await userEvent.clear(screen.getByLabelText('Subject'));
-    await userEvent.clear(screen.getByLabelText('Subject'));
-    await userEvent.type(screen.getByLabelText('Subject'), 'XE');
-    expect(screen.getByText(/posted\./u)).toHaveTextContent('Xe is a Face.');
-    expect(screen.getByText(/posted\./u)).toHaveTextContent('xe played it');
+    const { container } = render(<Harness look={look} seen={seen} />);
+    await press('she/her');
+    await press('they/them');
+    expect(seen).toHaveBeenLastCalledWith({ picks: ['she', 'they'], custom: EMPTY_DRAFT.custom });
+    expect(rowNames()).toEqual(['they/them', 'she/her']);
+    expect(rowRadio('she/her')).toBeChecked();
+    const sentence = 'Gloomba\'s profile says she/they. The game writes about Gloomba with the first.';
+    expect(says(container)).toBe(sentence);
+    expect(screen.getByRole('status')).toHaveTextContent(sentence);
   });
 
-  const XE: PronounSet = { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false };
-
-  test('a custom set that arrives after it is drawn opens Custom… with its fields', () => {
-    const { rerender } = render(<PronounPicker name="" value={PRONOUN_PRESETS.it} onChange={() => {}} />);
-    rerender(<PronounPicker name="" value={XE} onChange={() => {}} />);
-    expect(screen.queryByLabelText('Subject')).toHaveValue('xe');
-    expect(within(group()).getByRole('radio', { name: /^Custom/u })).toBeChecked();
-  });
-
-  test('typing or changing the verbs through a preset keeps Custom… open, on a set that arrived custom', async () => {
-    render(<Harness start={{ ...PRONOUN_PRESETS.he, subject: 'h' }} />);
-    await userEvent.type(screen.getByLabelText('Subject'), 'e');
-    expect(screen.queryByLabelText('Subject')).toHaveValue('he');
-    expect(within(group()).getByRole('radio', { name: /^Custom/u })).toBeChecked();
-    cleanup();
-    render(<Harness start={{ ...PRONOUN_PRESETS.he, plural: true }} />);
-    await userEvent.click(screen.getByRole('radio', { name: 'Verbs like it is' }));
-    expect(screen.queryByLabelText('Subject')).toHaveValue('he');
-    expect(within(group()).getByRole('radio', { name: /^Custom/u })).toBeChecked();
-    expect(screen.getByRole('status')).toHaveTextContent('Verbs like it is. He is a Face.');
-    await userEvent.click(screen.getByRole('radio', { name: 'Verbs like they are' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Verbs like they are. He are a Face.');
-  });
-
-  test('a problem on the possessive adjective speaks in that field\'s words and marks the field', async () => {
-    render(<Harness start={{ ...PRONOUN_PRESETS.he, determiner: 'abcdefghijklm' }} />);
-    await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
-    expect(screen.getByText('the possessive adjective has 13 characters; at most 12')).toBeInTheDocument();
-    expect(screen.getByLabelText('Possessive adjective')).toHaveAttribute('aria-invalid', 'true');
-    expect(pronounFieldProblems({ ...PRONOUN_PRESETS.he, determiner: '' }).determiner).toEqual(['the possessive adjective is empty']);
-  });
-
-  test('Custom… shows five labeled fields with they-set placeholders, and the verbs pair', async () => {
+  test('a press in the row moves that set to the front and leaves the boxes', async () => {
     const seen = vi.fn();
-    render(<Harness seen={seen} />);
-    expect(screen.queryByLabelText('Subject')).toBeNull();
-    await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
+    const { container } = render(<Harness look={look} seen={seen} start={draftOf({ ...she, also: [they, he] })} />);
+    await userEvent.click(rowRadio('he/him'));
+    expect(seen).toHaveBeenLastCalledWith({ picks: ['he', 'she', 'they'], custom: EMPTY_DRAFT.custom });
+    expect(says(container)).toContain('says he/she/they.');
+    expect(screen.getByRole('status')).toHaveTextContent('says he/she/they.');
+    for (const name of ['they/them', 'she/her', 'he/him']) expect(box(name)).toBeChecked();
+  });
+
+  test('the arrow keys move the row', async () => {
+    render(<Harness look={look} start={draftOf({ ...she, also: [they] })} />);
+    rowRadio('she/her').focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(rowRadio('they/them')).toBeChecked();
+  });
+
+  test('unchecking the first of three makes the next one first, and unchecking all brings the line back and says it', async () => {
+    const seen = vi.fn();
+    render(<Harness look={look} seen={seen} start={draftOf({ ...she, also: [they, he] })} />);
+    await press('she/her');
+    expect(seen).toHaveBeenLastCalledWith({ picks: ['they', 'he'], custom: EMPTY_DRAFT.custom });
+    expect(rowRadio('they/them')).toBeChecked();
+    await press('they/them');
+    expect(row()).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('');
+    await press('he/him');
+    expect(screen.getByRole('status')).toHaveTextContent(NONE);
+    expect(group()).toHaveAccessibleDescription(NONE);
+  });
+
+  test('Custom… opens five empty labeled fields with they-set placeholders, "Fill in all five words." and no complaint', async () => {
+    render(<Harness look={look} />);
+    await press('Custom…');
     for (const [label, ph] of [['Subject', 'they'], ['Object', 'them'], ['Possessive adjective', 'their'], ['Possessive', 'theirs'], ['Reflexive', 'themself']] as const) {
-      expect(screen.getByLabelText(label)).toHaveAttribute('placeholder', ph);
+      const field = screen.getByRole('textbox', { name: label });
+      expect(field).toHaveValue('');
+      expect(field).toHaveAttribute('placeholder', ph);
+      expect(field).not.toHaveAttribute('aria-invalid');
     }
-    await userEvent.clear(screen.getByLabelText('Subject'));
-    await userEvent.type(screen.getByLabelText('Subject'), 'Xe');
-    await userEvent.clear(screen.getByLabelText('Object'));
-    await userEvent.type(screen.getByLabelText('Object'), 'xem');
-    await userEvent.clear(screen.getByLabelText('Possessive adjective'));
-    await userEvent.type(screen.getByLabelText('Possessive adjective'), 'xyr');
-    await userEvent.clear(screen.getByLabelText('Possessive'));
-    await userEvent.type(screen.getByLabelText('Possessive'), 'xyrs');
-    await userEvent.clear(screen.getByLabelText('Reflexive'));
-    await userEvent.type(screen.getByLabelText('Reflexive'), 'xemself');
-    expect(screen.getByRole('radio', { name: 'Verbs like they are' })).not.toBeChecked();
     expect(screen.getByRole('radio', { name: 'Verbs like it is' })).toBeChecked();
-    await userEvent.click(screen.getByRole('radio', { name: 'Verbs like they are' }));
-    expect(seen).toHaveBeenLastCalledWith({ subject: 'Xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: true });
-    expect(screen.getByText(/posted\./u)).toHaveTextContent('Xe are a Face.');
-    await userEvent.click(screen.getByRole('radio', { name: 'Verbs like it is' }));
-    expect(screen.getByText(/posted\./u)).toHaveTextContent('Xe is a Face.');
+    expect(screen.getByText('Fill in all five words.')).toBeInTheDocument();
+    await typeXe();
+    expect(screen.queryByText('Fill in all five words.')).toBeNull();
   });
 
-  test('a 13-letter custom subject shows its problem under it', async () => {
-    render(<Harness start={{ subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false }} />);
-    const subject = screen.getByLabelText('Subject');
-    expect(subject).toHaveValue('xe');
-    await userEvent.type(subject, 'abcdefghijkl');
-    expect(subject).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('the subject has 14 characters; at most 12')).toBeInTheDocument();
-    expect(subject).toHaveAccessibleDescription('the subject has 14 characters; at most 12');
-    expect(pronounFieldProblems({ ...PRONOUN_PRESETS.it, subject: 'abcdefghijklm' }).subject).toEqual(['the subject has 13 characters; at most 12']);
+  test('Custom… unchecked and checked again has its words', async () => {
+    render(<Harness look={look} />);
+    await press('Custom…');
+    await type('Subject', 'xe');
+    await press('Custom…');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await press('Custom…');
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveValue('xe');
   });
 
-  test('is keyboard-operable: arrow keys move the choice, and the group passes the axe check', async () => {
-    const { container } = render(<Harness start={PRONOUN_PRESETS.they} />);
-    const they = within(group()).getByRole('radio', { name: /^they\/them/u });
-    they.focus();
-    await userEvent.keyboard('{ArrowRight}');
-    expect(within(group()).getByRole('radio', { name: /^she\/her/u })).toBeChecked();
-    await userEvent.keyboard('{ArrowRight}{ArrowRight}');
-    expect(within(group()).getByRole('radio', { name: /^Custom/u })).toBeChecked();
-    expect(await axeViolations(container)).toEqual([]);
-    const found = await axeViolations(container);
-    expect(describeViolations(found)).toBe('');
+  test('a problem is said under its field and marks it', async () => {
+    render(<Harness look={look} start={{ picks: ['custom'], custom: { ...XE, determiner: 'abcdefghijklm' } }} />);
+    const field = screen.getByRole('textbox', { name: 'Possessive adjective' });
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription('the possessive adjective has 13 characters; at most 12');
+  });
+
+  test('beside a preset: the row says "Custom…" until the set is good, then its label; the sentence waits for it', async () => {
+    const { container } = render(<Harness look={look} />);
+    await press('they/them');
+    await press('Custom…');
+    expect(rowNames()).toEqual(['they/them', 'Custom…']);
+    expect(says(container)).toBeNull();
+    await typeXe();
+    expect(rowNames()).toEqual(['they/them', 'xe/xem']);
+    expect(says(container)).toContain('says they/xe.');
+  });
+
+  test('a custom set typed to equal a checked preset is that one set: no sentence', async () => {
+    let last = EMPTY_DRAFT;
+    const { container } = render(<Harness look={look} seen={(d) => { last = d; }} />);
+    await press('she/her');
+    await press('Custom…');
+    for (const [label, v] of [['Subject', 'She'], ['Object', 'her'], ['Possessive adjective', 'her'], ['Possessive', 'hers'], ['Reflexive', 'herself']] as const) await type(label, v);
+    expect(setOfDraft(last)).toEqual(she);
+    expect(says(container)).toBeNull();
+  });
+
+  test('with no name typed the sentence speaks of your character', async () => {
+    const { container } = render(<Harness look={look} name="  " start={draftOf({ ...she, also: [they] })} />);
+    expect(says(container)).toBe('Your character\'s profile says she/they. The game writes about your character with the first.');
+  });
+
+  test('typing a name or a word announces nothing', async () => {
+    const { rerender } = render(<PronounPicker name="G" look={look} value={{ picks: ['she', 'custom'], custom: XE }} onChange={() => {}} />);
+    rerender(<PronounPicker name="Gloomba" look={look} value={{ picks: ['she', 'custom'], custom: { ...XE, subject: 'ze' } }} onChange={() => {}} />);
+    expect(screen.getByRole('status')).toHaveTextContent('');
+  });
+
+  test('passes the axe check with two checked and with none', async () => {
+    const two = render(<Harness look={look} start={{ picks: ['they', 'custom'], custom: XE }} />);
+    expect(describeViolations(await axeViolations(two.container))).toBe('');
+    cleanup();
+    const none = render(<Harness look={look} />);
+    expect(describeViolations(await axeViolations(none.container))).toBe('');
   });
 });
 
-describe('the pronoun picker, board look', () => {
-  const names = () => screen.getAllByRole('radio').map((r) => r.closest('label')?.textContent?.replace(/\s+/gu, ' ').trim());
+describe('the glass look', () => {
+  test('wears the glass\'s own classes, and reads the first set in a sentence that is not live', async () => {
+    const { container } = render(<Harness />);
+    expect(group()).toHaveClass('kb-choice kb-pronoun-cards', { exact: true });
+    await press('she/her');
+    expect(preview()).toHaveTextContent('Gloomba posted. She is a Face. The card is hers; she played it on her own post herself.');
+    expect(preview()).not.toHaveAttribute('aria-live');
+    await press('they/them');
+    expect(preview()).toHaveTextContent('She is a Face.');
+    await userEvent.click(rowRadio('they/them'));
+    expect(preview()).toHaveTextContent('They are a Face. The card is theirs; they played it on their own post themself.');
+    await press('Custom…');
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveClass('kb-glass-input', { exact: true });
+    expect(screen.getByRole('radio', { name: 'Verbs like it is' }).closest('fieldset')).toHaveClass('kb-choice kb-pronoun-verbs', { exact: true });
+    expect(container.querySelectorAll('.kb-choice-option')).not.toHaveLength(0);
+  });
+});
 
-  test('offers the same choices in the same order, with no preview sentence', () => {
+describe('the board look', () => {
+  test('wears the board\'s own classes, with no preview sentence', async () => {
     const { container } = render(<Harness look="board" />);
-    expect(names()).toEqual(['it/its', 'they/them', 'she/her', 'he/him', 'Custom…']);
+    await press('she/her');
+    await press('Custom…');
+    expect(preview()).toBeNull();
     expect(container.querySelector('.kb-pronouns')).toHaveClass('kb-pronouns-board');
-    expect(screen.queryByText(/posted\./u)).toBeNull();
-    expect(screen.queryByRole('status')).toBeNull();
-    expect(container.querySelector('.kb-choice, .kb-choice-option')).toBeNull();
-    expect(screen.getByRole('radio', { name: 'it/its' }).closest('fieldset')).toHaveClass('kb-pronoun-cards', { exact: true });
+    expect(container.querySelector('.kb-choice, .kb-choice-option, .kb-glass-field, .kb-glass-input')).toBeNull();
+    for (const el of [...screen.getAllByRole('checkbox'), ...screen.getAllByRole('radio')]) expect(el.closest('label')).toHaveClass('kb-pronoun-opt', { exact: true });
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveClass('kb-input');
   });
 
   test('takes the form\'s label when given one, and draws no legend of its own', () => {
@@ -183,40 +212,8 @@ describe('the pronoun picker, board look', () => {
     expect(container.querySelector('legend')).toBeNull();
   });
 
-  test('Custom… opens the board\'s inputs and the verb pair, each problem said under its field', async () => {
-    const { container } = render(<Harness look="board" start={{ ...PRONOUN_PRESETS.he, determiner: 'abcdefghijklm' }} />);
-    await userEvent.click(within(group()).getByRole('radio', { name: 'Custom…' }));
-    for (const label of ['Subject', 'Object', 'Possessive adjective', 'Possessive', 'Reflexive']) {
-      expect(screen.getByLabelText(label)).toHaveClass('kb-input');
-    }
-    expect(container.querySelector('.kb-glass-field, .kb-glass-input')).toBeNull();
-    const field = screen.getByLabelText('Possessive adjective');
-    expect(field).toHaveAttribute('aria-invalid', 'true');
-    expect(field).toHaveAccessibleDescription('the possessive adjective has 13 characters; at most 12');
-    expect(screen.getByRole('radio', { name: 'Verbs like they are' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Verbs like it is' })).toBeChecked();
-    const verbs = screen.getByRole('radio', { name: 'Verbs like it is' });
-    expect(verbs.closest('fieldset')).toHaveClass('kb-pronoun-verbs', { exact: true });
-    for (const r of screen.getAllByRole('radio')) expect(r.closest('label')).toHaveClass('kb-pronoun-opt', { exact: true });
-  });
-
-  test('in the glass, the same fields wear the glass\'s own classes', async () => {
-    render(<Harness />);
-    await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
-    expect(screen.getByLabelText('Subject')).toHaveClass('kb-glass-input', { exact: true });
-    const verbs = screen.getByRole('radio', { name: 'Verbs like it is' });
-    expect(verbs.closest('fieldset')).toHaveClass('kb-choice kb-pronoun-verbs', { exact: true });
-    for (const name of ['Verbs like they are', 'Verbs like it is']) expect(screen.getByRole('radio', { name }).closest('label')).toHaveClass('kb-choice-option', { exact: true });
-  });
-
   test('its stylesheet names no glass token', () => {
     const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'pronoun-board.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toContain('--kb-glass-');
-  });
-
-  test('passes the axe check', async () => {
-    const { container } = render(<Harness look="board" start={PRONOUN_PRESETS.they} />);
-    await userEvent.click(within(group()).getByRole('radio', { name: 'Custom…' }));
-    expect(describeViolations(await axeViolations(container))).toBe('');
   });
 });

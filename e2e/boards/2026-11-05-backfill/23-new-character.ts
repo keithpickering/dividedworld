@@ -8,6 +8,7 @@
  * Departures by decision:
  *  - The board draws a "When it debuts" choice, "How loud" with Silent, Announced and Announced, with its class, and a "What everyone will see" preview; the build has
  *    none of them (a new character is on the board at once and nobody is told, 0436), so they are not compared, and the footer's one line is the build's words.
+ *  - No pronouns are checked until the player says (docs/plans/2026-12-30-multiple-pronouns-plan.md, Task 3), so it/its is pressed: the sentences here are written with it.
  *  - The page head (engine/ui/glass/PageHead.tsx) is the `display` role's 112px, as the board's is, and it leaves 32px under the lead
  *    (the glass polish, design section 2; the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), so everything under it is
  *    compared by its place from the form's own corner (`origin`), which the head's height does not move.
@@ -44,6 +45,7 @@ const manifest: BoardManifest = {
   press: [
     { role: 'textbox', name: 'Name', fill: 'Waiting Wanda' },
     { role: 'radio', name: 'Face' },
+    { role: 'checkbox', name: 'it/its' },
   ],
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
@@ -169,7 +171,7 @@ const phoneDrawn: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-00-new-character--new-character-phone' },
-  press: [{ role: 'radio', name: 'Face' }],
+  press: [{ role: 'radio', name: 'Face' }, { role: 'checkbox', name: 'it/its' }],
   landmarks: [
     { id: 'class-label', role: 'text', name: 'CLASS', type: false, box: 'none' },
     held('class-label', 'count', 'text', '1 OF 5', { x: -20 }, { buildName: '1–1 of 6' }),
