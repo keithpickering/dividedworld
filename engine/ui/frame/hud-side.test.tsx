@@ -92,6 +92,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  root.removeAttribute('data-kb-motion');
+  root.removeAttribute('data-kb-motion-feel');
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -240,5 +242,32 @@ describe('the seam on the rail', () => {
   });
   test('is straight where there is no tab', () => {
     expect(seamPoints(null, false, 168)).toBe('167,0 167,10000');
+  });
+});
+
+describe('the hand\'s sheet', () => {
+  const sheet = () => document.querySelector<HTMLElement>('.kb-hand-drawer')!;
+
+  test('takes no tab points beside the rail, and takes them again upright', async () => {
+    setup();
+    await hud();
+    await act(async () => tell());
+    expect(tab()).toEqual(['86px', '98px', '194px', '206px']);
+    for (const name of ['--tab-h', '--tab-a', '--tab-b', '--tab-c', '--tab-d']) expect(sheet().style.getPropertyValue(name), name).toBe('');
+    await resize(390, 844);
+    expect(sheet().style.getPropertyValue('--tab-h')).toBe('24px');
+  });
+
+  test.each([[844, 390, 'left of', /^translateX\(-\d/u], [390, 844, 'below', /^translateY\(\d/u]])('at %i by %i starts its opening %s its place, and lifts its cards in the feel\'s own ease', async (width, height, _side, from) => {
+    root.setAttribute('data-kb-motion', 'full');
+    root.setAttribute('data-kb-motion-feel', 'snappy');
+    win(width, height);
+    /* Under the Main board's least width, as a phone is; jsdom has no matchMedia, which reads as a desktop. */
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    setup();
+    await hud();
+    await act(async () => section().querySelector<HTMLElement>('.kb-hud-hand')!.click());
+    expect(sheet().style.getPropertyValue('--kb-hand-lift-ease')).toContain('cubic-bezier');
+    await vi.waitFor(() => expect(sheet().style.transform).toMatch(from), { interval: 5 });
   });
 });
