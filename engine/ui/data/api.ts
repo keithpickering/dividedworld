@@ -3328,6 +3328,13 @@ export interface LogPage {
   readonly newestSettlement?: { readonly endsAt: string; readonly from: string } | null;
 }
 
+/** An application's choices, as `my_application` answers them: the name that was taken, and what else was applied for. */
+export interface MyApplication {
+  readonly name: string;
+  readonly class: string;
+  readonly pronouns: PronounSet;
+}
+
 export interface KayfaApi {
   /**
    * Each press of an action in ONCE, handed over synchronously as it is made, before the method's first await, so it can be kept while
@@ -3660,6 +3667,11 @@ export interface KayfaApi {
   myBan(character: Id): Promise<MyBan | null>;
   /** The player's own characters in one read, with what the Characters and Edit profile screens draw of each. */
   myCharactersPage(): Promise<MyCharactersPage>;
+  /**
+   * The caller's own application whose name was taken by the time its code was used (`my_application`, 0930); null when there is none, it
+   * has lapsed (seven days), or a character has been made since. Granted only when the `application-form` flag lifts, so read the flag first.
+   */
+  myApplication(): Promise<MyApplication | null>;
   /** The season page in one read, by `tab` ('news', else the standings or a finished `season`'s table, at `page` or around `character`); null where the season does not exist. */
   seasonPage(tab: string | null, season: number | null, character: Id | null, page: number | null): Promise<SeasonPage | null>;
   /** The Alerts page in one read, the rows at or before `before`. */

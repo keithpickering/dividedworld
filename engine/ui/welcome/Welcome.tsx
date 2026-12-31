@@ -5,7 +5,7 @@
  * Guide's first section reads the same words) stands on a post, drawing the guide's asides it names (`InstanceUi.guide.asides`); under it,
  * Before you start (the theme tiles Settings › The board draws, without its preview, and the motion, text size, Brighter effects and sound
  * rows Settings draws, saved as they change); then the way on (Go to the board for a player with a character who can post, else Make your
- * first character) and a quieter link to the Strategy Guide. A column beside says what happens next, plainly.
+ * first character, or Choose another name where the one applied for was taken) and a quieter link to the Strategy Guide. A column beside says what happens next, plainly.
  *
  * It shows once. The page marks the welcome seen when it opens (`seeWelcome`), and `SendToWelcome` sends an account here only while it has
  * not been seen, so leaving by any way (the button, the guide, a menu tab, Back to the board) leaves it behind. The page is a glass page
@@ -20,10 +20,13 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { EffectsRow, MotionRow, SoundRow, TextSizeRow } from '../account/appearanceRows.tsx';
 import { ThemeRow } from '../account/ThemePicker.tsx';
+import { useTakenName } from '../characters/takenName.ts';
+import { pagePreferences } from '../account/pagePreferences.ts';
 import { usePreferenceSaves } from '../account/preferences.ts';
 import { useBoot } from '../boot.tsx';
 import { WELCOME_PATH } from '../data/arrive.ts';
 import { useKayfa } from '../context.tsx';
+import { backHref, boardPlace, returnState } from '../glass/back.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
@@ -43,6 +46,8 @@ export { WELCOME_PATH };
 const CHARACTER = {
   ready: { lede: 'You\'re in. One letter, a few settings, then the board.', title: 'Your main character', line: 'Ready to post.' },
   none: { lede: 'You\'re in. One letter, a few settings, then your first character.', title: 'Your first character', line: 'A name, a class, and when the character arrives on the board. Then it can post.' },
+  /* The application opened the account, and its name was taken by then (takenName.ts). */
+  taken: { lede: 'You\'re in. One letter, a few settings, then your first character.', title: 'Your main character', line: 'Its name was taken. Choose another, and it can post.' },
 } as const;
 const LATER: readonly { readonly title: string; readonly line: string }[] = [
   { title: 'A short tour', line: 'On the board, three short notes point out your mask, your orbs and your hand. Skip all tips ends them.' },
@@ -52,21 +57,28 @@ const LATER: readonly { readonly title: string; readonly line: string }[] = [
 export function Welcome() {
   const { api, ui, settings } = useKayfa();
   const { session, loaded, actingCharacters, charactersFailed } = usePlayer();
-  /* Nothing is claimed, and neither way on offered, until the roster is read: a roster unread or failed reads as empty. */
-  const character = actingCharacters.length > 0 ? CHARACTER.ready : session.account !== null && loaded && !charactersFailed ? CHARACTER.none : null;
+  /* Nothing is claimed, and neither way on offered, until the roster is read (a roster unread or failed reads as empty) and, for a player with no character, their application. */
+  const taken = useTakenName();
+  const none = taken === undefined ? null : taken === null ? CHARACTER.none : CHARACTER.taken;
+  const character = actingCharacters.length > 0 ? CHARACTER.ready : session.account !== null && loaded && !charactersFailed ? none : null;
   const { path } = useLocation();
   const boot = useBoot();
   /* The preferences are boot's (the page's start); none is read for them while boot has them. */
   const { prefs, refusal, saved, change } = usePreferenceSaves(session.account, boot ? boot.preferences : undefined);
   const setup = useId();
+  /* The page the player came for, where the menu's Back to the board goes too, or the index. */
+  const place = boardPlace();
 
   /* It shows once whatever the player does next: seen when it opens. A refusal changes nothing; the page is still a way on. */
-  const marked = useRef(false);
   useEffect(() => {
-    if (marked.current) return;
-    marked.current = true;
-    void api.seeWelcome().catch(() => { /* the next board page decides again from the account */ });
-  }, [api]);
+    const account = session.account;
+    if (account === null) return;
+    /* The board the player goes to next reads its tips from what the page holds, so the tour starts there with no reload. An answer for an account the page no longer holds changes nothing. */
+    api.seeWelcome().then(
+      (a) => { if (a.ok) pagePreferences.setTips(account, { welcomedAt: a.value.welcomedAt }); },
+      () => { /* the next board page decides again from the account */ },
+    );
+  }, [api, session.account]);
 
   /* The letter's first heading is the post's headline; the rest is its prose. A marker has no place in a letter, nor has a conditional passage: a letter is the same for every state of the switch. */
   const letter = useMemo(() => {
@@ -109,8 +121,9 @@ export function Welcome() {
 
           <div className="kb-welcome-go">
             <ButtonRow>
-              {character === CHARACTER.ready && <GlassButton to="/" kind="primary">Go to the board</GlassButton>}
+              {character === CHARACTER.ready && <GlassButton to={backHref(place)} state={place?.thread ? returnState(place.thread) : undefined} kind="primary">Go to the board</GlassButton>}
               {character === CHARACTER.none && <GlassButton to="/characters/new" kind="primary">Make your first character</GlassButton>}
+              {character === CHARACTER.taken && <GlassButton to="/characters/new" kind="primary">Choose another name</GlassButton>}
               <GlassButton to="/guide">Read the Strategy Guide first</GlassButton>
             </ButtonRow>
           </div>

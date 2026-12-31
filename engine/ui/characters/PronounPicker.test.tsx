@@ -64,7 +64,8 @@ describe('the pronoun picker', () => {
     const seen = vi.fn();
     render(<Harness start={PRONOUN_PRESETS.he} seen={seen} />);
     await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
-    expect(seen).not.toHaveBeenCalled();
+    /* The parent is told the set it now edits, so a value that arrives late does not replace it. */
+    expect(seen).toHaveBeenCalledExactlyOnceWith(PRONOUN_PRESETS.he);
     expect(screen.getByLabelText('Subject')).toHaveValue('he');
     expect(screen.getByLabelText('Object')).toHaveValue('him');
     expect(screen.getByLabelText('Possessive adjective')).toHaveValue('his');
@@ -77,6 +78,30 @@ describe('the pronoun picker', () => {
     await userEvent.type(screen.getByLabelText('Subject'), 'XE');
     expect(screen.getByText(/posted\./u)).toHaveTextContent('Xe is a Face.');
     expect(screen.getByText(/posted\./u)).toHaveTextContent('xe played it');
+  });
+
+  const XE: PronounSet = { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false };
+
+  test('a custom set that arrives after it is drawn opens Custom… with its fields', () => {
+    const { rerender } = render(<PronounPicker name="" value={PRONOUN_PRESETS.it} onChange={() => {}} />);
+    rerender(<PronounPicker name="" value={XE} onChange={() => {}} />);
+    expect(screen.queryByLabelText('Subject')).toHaveValue('xe');
+    expect(within(group()).getByRole('radio', { name: /^Custom/u })).toBeChecked();
+  });
+
+  test('typing or changing the verbs through a preset keeps Custom… open, on a set that arrived custom', async () => {
+    render(<Harness start={{ ...PRONOUN_PRESETS.he, subject: 'h' }} />);
+    await userEvent.type(screen.getByLabelText('Subject'), 'e');
+    expect(screen.queryByLabelText('Subject')).toHaveValue('he');
+    expect(within(group()).getByRole('radio', { name: /^Custom/u })).toBeChecked();
+    cleanup();
+    render(<Harness start={{ ...PRONOUN_PRESETS.he, plural: true }} />);
+    await userEvent.click(screen.getByRole('radio', { name: 'Verbs like it is' }));
+    expect(screen.queryByLabelText('Subject')).toHaveValue('he');
+    expect(within(group()).getByRole('radio', { name: /^Custom/u })).toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent('Verbs like it is. He is a Face.');
+    await userEvent.click(screen.getByRole('radio', { name: 'Verbs like they are' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Verbs like they are. He are a Face.');
   });
 
   test('a problem on the possessive adjective speaks in that field\'s words and marks the field', async () => {

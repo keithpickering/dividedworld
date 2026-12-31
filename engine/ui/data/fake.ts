@@ -6471,6 +6471,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     nextSettlementAt: () => takesEffectAt(),
 
+    myApplication() {
+      const account = me();
+      const row = account && [...applications.values()].find((r) => r.account === account.id && now() < r.expiresAt);
+      return row ? { name: row.name, class: row.class, pronouns: { ...row.pronouns } } : null;
+    },
+
     myCharacters() {
       const account = me();
       if (!account) return [];

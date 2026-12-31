@@ -1392,6 +1392,11 @@ label.kb-class-card .kb-class-title:has(> .kb-class-now) {
   margin-top: var(--kb-glass-space-xl);
 }
 
+/* The name that was taken (takenName.ts): the form's own gap spaces it. */
+.kb-glass .kb-notice.kb-new-taken {
+  margin: 0;
+}
+
 .kb-new-name {
   max-width: 680px;
 }
