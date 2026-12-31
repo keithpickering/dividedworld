@@ -6,7 +6,8 @@ import { pageViolations } from './axe.ts';
 /**
  * The account gate's screens in place of a page (engine/ui/account/OpenAccount.tsx, AccountGate): the bar, whose sign-in an emailed link was,
  * the code of conduct, and a sign-in with no account yet. Each is met wherever the player is, on the glass or on a board page, and each holds
- * the player's way on or out, so its words, its links and its focus rings are read on both, in the light theme and the dark. The colors are
+ * the player's way on or out, so its words, its links and its focus rings are read on both, in the light theme and the dark. The bar stands on
+ * the glass at every address (web/src/App.tsx, Shell); the others stand on a board page at a board's address. The colors are
  * the browser's to compute, so jsdom cannot hold this. The title's slab is a gradient, which axe does not judge: its contrast is #2998's.
  */
 test.use({ bypassCSP: true });
@@ -36,6 +37,10 @@ const failSignOut = (page: Page): Promise<void> => page.evaluate(() => { (global
 
 interface Screen {
   readonly name: string;
+  /** What it stands on at a board's address. */
+  readonly at: 'board' | 'glass';
+  /** Run before the page loads. */
+  readonly before?: (page: Page) => Promise<void>;
   /** Opens the screen with everything it can say showing: its refusal too, and a notice where it has one. */
   readonly open: (page: Page, path: string) => Promise<void>;
   /** The words of what Tab reaches in it, in order; a field and a checkbox have none of their own. */
@@ -45,6 +50,7 @@ interface Screen {
 const SCREENS: readonly Screen[] = [
   {
     name: 'the bar',
+    at: 'glass',
     open: async (page) => {
       await page.evaluate(() => { const { __kbFake: fake, __kbDemo: demo } = globalThis as unknown as Exposed; fake.seed.bar(demo.me, null); fake.signInAs(demo.me); });
       await expect(page.getByText('This account is banned. An admin may have emailed you the details.')).toBeVisible();
@@ -55,6 +61,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: 'whose sign-in a link was',
+    at: 'board',
     open: async (page, path) => {
       await landLink(page, 'someone-else@example.test', path);
       await expect(page.getByText(`You are signed in as ${NEWCOMER}.`)).toBeVisible();
@@ -65,21 +72,50 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: 'the code of conduct',
+    at: 'board',
     open: async (page) => {
       await page.evaluate(() => { const { __kbFake: fake, __kbDemo: demo } = globalThis as unknown as Exposed; fake.seed.unaccepted(demo.me); fake.signInAs(demo.me); });
       await page.getByRole('button', { name: 'I agree' }).click();
       await expect(page.getByRole('alert')).toHaveText('Check the box to say you are 18 or older; then agree.');
+      /* An instance's code is Markdown and may link; this one's does not, so a link is stood in it. */
+      await page.locator('.kb-conduct-text p').first().evaluate((el) => { const a = document.createElement('a'); a.href = '/guide'; a.textContent = 'the guide'; el.append(' ', a); });
     },
-    stops: ['', 'I agree', 'Sign out'],
+    stops: ['the guide', '', 'I agree', 'Sign out'],
   },
   {
     name: 'a sign-in with no account',
+    at: 'board',
     open: async (page, path) => {
       await landLink(page, NEWCOMER, path);
       await expect(page.locator('.kb-open-account .kb-acct-notice')).toBeVisible();
       await page.getByRole('button', { name: 'Open the account' }).click();
     },
     stops: ['', 'Open the account', 'Sign out', 'Use another address'],
+  },
+  {
+    name: 'a sign-in with no account while registration is closed',
+    at: 'board',
+    before: async (page) => { await page.addInitScript(() => {
+      let demo: Demo | undefined;
+      Object.defineProperty(globalThis, '__kbDemo', {
+        configurable: true,
+        get: () => demo,
+        set: (value: Demo) => {
+          demo = value;
+          const { __kbFake: fake } = globalThis as unknown as Exposed;
+          const [settings, boot] = [fake.settings.bind(fake), fake.boot.bind(fake)];
+          fake.settings = async () => ({ ...await settings(), registrationMode: 'closed' });
+          fake.boot = async (...args) => { const b = await boot(...args); return { ...b, settings: { ...b.settings, registrationMode: 'closed' } }; };
+        },
+      });
+    }); },
+    open: async (page, path) => {
+      await landLink(page, NEWCOMER, path);
+      await expect(page.getByText('Registration is closed. When an admin opens it, your next sign-in opens your account.')).toBeVisible();
+      await failSignOut(page);
+      await page.getByRole('button', { name: 'Sign out' }).click();
+    },
+    stops: ['Sign out', 'Use another address'],
   },
 ];
 
@@ -102,16 +138,17 @@ const ring = (page: Page): Promise<{ readonly words: string; readonly drawn: boo
   return { words: at.textContent!.trim(), drawn: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2, contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
 });
 
-for (const { name, open, stops } of SCREENS) {
+for (const { name, at, before, open, stops } of SCREENS) {
   for (const scheme of ['light', 'dark'] as const) {
-    for (const [where, path] of [['the board', '/'], ['the glass', '/settings']] as const) {
-      test(`${name}: its words, links and focus rings are legible on ${where}, ${scheme}`, async ({ page }) => {
+    for (const [where, path] of [['a board\'s address', '/'], ['the glass\'s', '/settings']] as const) {
+      test(`${name}: its words, links and focus rings are legible at ${where}, ${scheme}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+        await before?.(page);
         await page.goto(path);
-        await page.waitForFunction(() => '__kbDemo' in globalThis);
+        await page.waitForFunction(() => (globalThis as unknown as Partial<Exposed>).__kbDemo !== undefined);
         await open(page, path);
         await expect(page.locator('.kb-acct').getByRole('alert')).toBeVisible();
-        await expect(page.locator(`[data-kb-world="${path === '/' ? 'board' : 'glass'}"] .kb-acct`)).toBeVisible();
+        await expect(page.locator(`[data-kb-world="${path === '/' ? at : 'glass'}"] .kb-acct`)).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         expect.soft(await pageViolations(page, '.kb-acct'), 'at rest').toEqual([]);
 
