@@ -23,7 +23,7 @@ function setup(sealedPacks: () => Promise<unknown[]> = async () => []) {
   const api = {
     now: () => Date.now(),
     jobStatus: async () => [],
-    session: async () => ({ signedIn: true, account: 'acc' }),
+    session: async () => ({ signedIn: true, account: 'acc', bar: null, conductAccepted: true }),
     onSession: () => () => {},
     myCharacters: async () => [mine('a', 'Pipewrench')],
     wallet: async () => ({ balance: 240, cap: 600 }),
