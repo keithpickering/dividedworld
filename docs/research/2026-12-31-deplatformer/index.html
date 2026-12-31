@@ -53,6 +53,12 @@ main{max-width:900px;margin:0 auto;padding:12px 10px 40px}
 .fullb{position:absolute;right:8px;top:6px;width:44px;height:44px;background:rgb(0 0 0/.45);color:#fff;border:1px solid rgb(255 255 255/.6);font-size:20px!important}
 .press{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;background:rgb(0 0 0/.28);text-align:center;color:#fff;text-shadow:0 2px 3px #000;padding:16px}
 .press[hidden]{display:none}
+#title{position:absolute;inset:0;width:100%;height:100%;display:none}
+.stage.title #title{display:block}
+.stage.title .press{background:none;align-content:end;padding-bottom:9%}
+.stage.title .press strong{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.stage.title.coarse .press small{max-width:22ch}
+.stage.title :is(#at,#got,#pad,#leap){visibility:hidden}
 .press strong{font:900 clamp(30px,8vw,54px)/1 Impact,"Arial Black",sans-serif;letter-spacing:.02em}
 .press button{min-height:52px;padding:0 26px;font-size:18px!important;background:linear-gradient(#ffe27a,#ffb400);color:#2a1500;border:2px solid #fff;border-radius:6px}
 .press small{font-size:13px;max-width:36ch}
@@ -91,6 +97,7 @@ select,.act{font:16px Verdana,"DejaVu Sans",sans-serif;min-height:44px;padding:0
       <div class="hud"><div class="at" id="at"></div><div class="got" id="got"><button class="slot" type="button" tabindex="-1"><span></span></button><button class="slot" type="button" tabindex="-1"><span></span></button><button class="slot" type="button" tabindex="-1"><span></span></button></div><div class="say" id="say" role="status"></div></div>
       <div class="touch"><div class="pad" id="pad"><div class="nub" id="nub"><i></i></div></div><button class="leap" id="leap" type="button">Jump</button></div>
       <button class="fullb" id="full" type="button" aria-label="Fill the screen">⤢</button>
+      <canvas id="title" aria-hidden="true"></canvas>
       <div class="press" id="press"><strong>DEPLATFORMER</strong><button id="go" type="button">Loading…</button><small id="how"></small></div>
     </div>
   </div>
@@ -106,6 +113,7 @@ select,.act{font:16px Verdana,"DejaVu Sans",sans-serif;min-height:44px;padding:0
     <label><input type="checkbox" id="fog"> Hot Box</label>
     <label><input type="checkbox" id="tape" checked> Autocorrect</label>
     <label><input type="checkbox" id="ink"> Whoops!</label>
+    <label><input type="checkbox" id="ads"> AdFlock</label>
     <label><input type="checkbox" id="mute"> Mute</label>
   </fieldset>
   <section class="runs"><h2>Your runs</h2><ol id="runs"></ol><p id="diag"></p></section>

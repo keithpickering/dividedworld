@@ -4,7 +4,7 @@ Record, written 2026-12-31.
 
 The playable mockup for the Deplatformer card's design session: a post becomes a clockwork tower, and each reader climbs to the star
 to read it. `index.html` is the page, `bench.js` draws and plays it, `sim.js` is the tower and the body (no drawing), `snap.js`
-pictures the post, `ink.js` is Whoops!'s goop, and `data.js` holds the game's own chair, materials, faces and sounds (`make-data.mjs` writes it). It needs a web
+pictures the post, `ink.js` is Whoops!'s goop, `ads.js` is AdFlock's windows, and `data.js` holds the game's own chair, materials, faces and sounds (`make-data.mjs` writes it). It needs a web
 server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that climbs towers with no drawing.
 
 ## Settled with the owner
@@ -25,6 +25,27 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
   fall goes to the bottom, and reactions send. It serves a screen reader, a reader the motion makes ill, one who cannot work the
   controls, and a device with no 3D. Weighed: a slow elevator that reads the post on the way up, and the climb with the elevator
   offered after several falls. The owner: "The same climb in words".
+
+- **What each card on the post does.** The owner: "These sound good". Platforms show the post as the reader would see it at that moment, so whatever is not
+  named here is in the texture (Whodunnit?'s stand-in portrait, a rewound post's old words).
+  - In the world: Hot Box fog in its color, thinner as the smoke ages; Feelin' Fab and Glam as the sky, stronger with each level, and on the
+    texture; Steel Chair thrown, more often for two or three; Autocorrect tape to peel; Whoops! goop to slip on and wash; Glitter Bomb
+    falling; Laugh Track sounding when its phrase is landed on; THIS as an arrow standing on the platform; Heads Will Roll's reactions
+    circling their platforms; Overreaction's emoji among the ones to collect; AdFlock's windows standing in the way.
+  - Before the tower: Below the Fold, Tune It Out, It's Curtains, Cut to Pieces.
+  - After the climb: Console Slog (the platforms show its empty prompt), Stick Around, Present For You.
+  - Peeled tape and washed goop stay gone on the opened post, on the reader's own screen. Smoke and ads are still there.
+- **The title screen is what a cover over this one shows.** The owner: "you complete the puzzle. It's a puzzle of the title screen. Then you
+  get to start the game." Tune It Out's screen shows a cover shut under it and Cut to Pieces copies the live row, by their own code's
+  comments, so the row order gives this if the title is a still picture. The bench draws it once to a flat canvas. Not yet tried under the real cards.
+
+## The third round
+
+- The avatar is the whole of the ball's near side, with no border.
+- A reaction let go or knocked loose is thrown clear and flies back to its platform, moving or not.
+- Goop lies in wide spills with spatter round them, over about a third of the words' post.
+- An ad needs no button of its own: run into it and it slides the way the reader runs and falls off the edge, in about 0.6 seconds; land on it
+  and it shuts and bounces them; or press its X, which for one in three opens another, three at most. The bot, which knows nothing of ads, climbed 79 of 80 with them.
 
 ## The second round, from the owner's first play
 

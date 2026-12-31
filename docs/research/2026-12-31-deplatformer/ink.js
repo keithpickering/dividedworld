@@ -7,13 +7,14 @@ export const LINE = 0.42;
 export function goop(w, h, words, rnd) {
   const k = Math.min(1, 560 / w), cw = Math.round(w * k), ch = Math.round(h * k), f = new Float32Array(cw * ch);
   const blob = (x, y, r) => { x *= k; y *= k; r *= k; for (let j = Math.max(0, Math.floor(y - r * 2.2)); j < Math.min(ch, y + r * 2.2); j++) for (let i = Math.max(0, Math.floor(x - r * 2.2)); i < Math.min(cw, x + r * 2.2); i++) f[j * cw + i] += Math.exp((-1.1 * ((i - x) ** 2 + (j - y) ** 2)) / (r * r)); };
-  const n = Math.max(2, Math.round((words.w * words.h) / 20000));
+  /* Spills first: each a few deep places run together, wide enough to fill most of a platform. Then the spatter they threw. */
+  const n = Math.max(1, Math.round((words.w * words.h) / 27000));
   for (let i = 0; i < n; i++) {
-    const x = words.x + ((i + 0.2 + rnd() * 0.6) / n) * words.w, y = words.y + (((i * 0.618 + rnd() * 0.3) % 1) * 0.86 + 0.07) * words.h, r = 20 + rnd() * 17;
-    blob(x, y, r);
-    for (let j = 0; j < 7; j++) { const a = rnd() * 6.283, d = r * (0.9 + rnd() * 1.1); blob(x + Math.cos(a) * d, y + Math.sin(a) * d, r * (0.16 + rnd() * 0.4)); }
+    const x = words.x + ((i + 0.25 + rnd() * 0.5) / n) * words.w, y = words.y + (((i * 0.618 + rnd() * 0.3) % 1) * 0.7 + 0.15) * words.h, size = i % 3 === 2 ? 0.6 : 1, lie = rnd() * 6.283;
+    for (let j = 0; j < 6; j++) { const a = lie + (j % 2 ? Math.PI : 0) + (rnd() - 0.5) * 1.5, d = j ? (18 + rnd() * 40) * size : 0; blob(x + Math.cos(a) * d * 1.35, y + Math.sin(a) * d * 0.8, (25 + rnd() * 15) * size); }
+    for (let j = 0; j < 7; j++) { const a = rnd() * 6.283, d = (62 + rnd() * 55) * size; blob(x + Math.cos(a) * d * 1.3, y + Math.sin(a) * d, 4 + rnd() * rnd() * 14); }
   }
-  const bytes = new Uint8Array(cw * ch); for (let i = 0; i < f.length; i++) bytes[i] = Math.min(255, f[i] * 200);
+  const bytes = new Uint8Array(cw * ch); for (let i = 0; i < f.length; i++) bytes[i] = 255 * Math.min(1, f[i] < 0.8 ? f[i] * 0.78 : 0.624 + (1 - Math.exp(-(f[i] - 0.8) * 0.9)) * 0.37);
   const map = new T.DataTexture(bytes, cw, ch, T.RedFormat, T.UnsignedByteType); map.wrapS = T.RepeatWrapping; map.minFilter = map.magFilter = T.LinearFilter; map.unpackAlignment = 1; map.needsUpdate = true;
   let all = 0; for (const b of bytes) if (b > LINE * 255) all++;
   const at = (x, y) => { const i = Math.floor((((x * k) % cw) + cw) % cw), j = Math.floor(y * k); return j < 0 || j >= ch ? 0 : bytes[j * cw + i] / 255; };
@@ -42,10 +43,11 @@ export function sheet(goo, wide, tall, sky, front) {
     fragmentShader: `uniform sampler2D map; uniform vec2 px; uniform vec3 sky, down; uniform float time; uniform mat3 normalMatrix; varying vec2 p; varying vec3 at;
       float H(vec2 q){ return smoothstep(.3, .95, texture2D(map, q).r); }
       void main(){ float v = texture2D(map, p).r; if (v < ${LINE}) discard;
-        float w = sin(p.x * 90. + time * 1.7) * sin(p.y * 70. - time * 1.3) * .05;
-        float dx = H(p + vec2(px.x, 0.)) - H(p - vec2(px.x, 0.)), dy = H(p + vec2(0., px.y)) - H(p - vec2(0., px.y));
+                float dx = H(p + vec2(px.x, 0.)) - H(p - vec2(px.x, 0.)), dy = H(p + vec2(0., px.y)) - H(p - vec2(0., px.y));
+        /* A wide spill is flat in the middle, so slow waves cross it for the light to catch. */
+        vec2 g = p / px; float rx = (sin(g.x * .10 + g.y * .05 + time * 1.1) + sin(g.y * .13 - g.x * .04 - time * .8)) * .055, ry = (sin(g.y * .11 - g.x * .06 + time * .9) + cos(g.x * .12 + g.y * .03 + time * .7)) * .055;
         vec3 up = abs(down.z) > .5 ? vec3(0., 1., 0.) : vec3(0., 0., 1.);
-        vec3 n = normalize(normalMatrix * (up * .32 + vec3(1., 0., 0.) * (-dx + w * .12) + down * (-dy + w * .12)));
+        vec3 n = normalize(normalMatrix * (up * .32 + vec3(1., 0., 0.) * (-dx + rx) + down * (-dy + ry)));
         vec3 e = normalize(-at), l = normalize(vec3(-.35, .8, .5)), l2 = normalize(vec3(.7, .5, .3));
         float s = pow(max(dot(n, normalize(l + e)), 0.), 90.) * 1.3 + pow(max(dot(n, normalize(l2 + e)), 0.), 40.) * .35, f = pow(1. - max(dot(n, e), 0.), 3.);
         vec3 oil = .5 + .5 * cos(6.283 * (vec3(0., .33, .67) + f * 1.3 + v * .8));
