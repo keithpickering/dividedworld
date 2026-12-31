@@ -1,7 +1,7 @@
 /**
  * Board 19, Welcome (docs/research/2026-11-05-backfill/19-welcome.html, 1440 by 1720): a signed-in player with no character, as the story
  * `Boards/01 Welcome` (engine/ui/welcome/Welcome.board.stories.tsx) draws it. Compared: the menu bar, the page title, the column that says what
- * happens next, the letter's post (the persona's name, its headline as the instance writes it, Anton, on one line: the case the letter is written
+ * happens next, the letter's post (its headline as the instance writes it, Anton, on one line: the case the letter is written
  * in, not capitals), Before you start with its settings, and the two calls to action. The phone drawing of this page is board 22's.
  *
  * Record (docs/plans/2026-12-17-card-browser-plan.md, Task 1): the guide's lede is no longer a landmark of 'The guide' (the build's guide has no lede
@@ -22,7 +22,8 @@
  *    is 33.5px taller than the board's one-line call to action "Go make somebody." and 2px lower than it from the paragraph above, compared by
  *    its place and its height, and its words read "Have fun,Gabe" because the break holds no space), so the board's signature has no counterpart and is not compared. Measured from `p4`'s bottom, the parts
  *    under it stand 56.6px higher than before (`LETTER`) in place of 186.7px lower from the headline.
- *  - The post's top padding is 36px where the board draws 40, and the byline and the headline stand 12 and 9px higher.
+ *  - The post's top padding is 36px where the board draws 40, and the headline stands 9px higher. The board's byline (the persona's picture, name and tagline) is not on the page: the
+ *    letter's Polaroid stands beside the prose in its place, and the headline starts the post (`BYLINE`).
  *  - The calls to action are GlassButtons, 48px tall where the board's `.btn` is 54 (the same as boards 14 to 17), at the glass's own width, so
  *    each is compared by its y and height.
  *  - The Text size note is the copy pass's shorter sentence (docs/plans/2026-11-27-copy-pass-plan.md, Task 4), named by `buildName`.
@@ -49,6 +50,9 @@ const TILES = { y: 262.1 + LETTER } as const;
 /** Under the Brighter effects row: the TILES shift and that row's own height (178px, as the first run measured). */
 const EFFECTS = { y: 440.1 + LETTER } as const;
 
+/** The headline starts the post: the byline the board draws over it is gone with its gap (docs/plans/2026-12-30-short-application-design.md, section 2), so it stands this much higher (as the run measured). */
+const BYLINE = -104;
+
 const manifest: BoardManifest = {
   board: '2026-11-05-backfill/19-welcome',
   size: { width: 1440, height: 1720 },
@@ -59,8 +63,7 @@ const manifest: BoardManifest = {
     { id: 'rail', role: 'complementary', name: 'What happens next', type: false, box: 'across' },
     /* The page head leaves 32px under its title where it left 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), so the lede stands 9px higher than the board's. */
     { id: 'rail-lede', role: 'text', name: 'You\'re in. One letter, three settings, then your first character.', buildSize: 21, buildShift: { y: -9 } },
-    { id: 'by', role: 'text', name: 'GABE', nth: 0, box: 'position', buildShift: { y: -16 } },
-    { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi, I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -13 } },
+    { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi, I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -13 + BYLINE } },
     { id: 'p1', role: 'text', name: '...hopefully it would have been worth the wait.', buildName: 'You might know me as the creator of some of your favorite games, such as "Half-Life 1½". But I don\'t do that anymore: now, I live on a boat, and I make forums.', box: 'position', buildSize: 22, origin: 'headline', originEdge: 'bottom' },
     { id: 'p3', role: 'text', name: 'Everything anyone does here is public. Who\'s doing it isn\'t. Work it out, or don\'t.', buildName: 'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to make your first character.', box: 'none', type: false, origin: 'headline', originEdge: 'bottom' },
     { id: 'p4', role: 'text', name: 'Go make somebody.', buildName: 'Have fun,Gabe', type: false, buildSize: 22, buildShift: { y: 2, height: 33.5 }, origin: 'p3', originEdge: 'bottom' },
@@ -82,8 +85,8 @@ const manifest: BoardManifest = {
  *  - The theme tiles above the Motion and Text size rows are taller by the steps their rules take (measured element by element on this story before and after): a tile's three parts stand the xs step
  *    apart, 8px for 6px (+4px over its two gaps), and its note is a 24px line for 22px (the `open` leading, +2px), so each of the two rows of tiles is 6px taller, 12px in all.
  *  - The letter's headline is the `headline` role, 52px for the board's 64px (design section 17), 13.3px shorter; its box is 12px narrower and stands 8px further right: the grid's column gap is the 2xl step (48px for 44px, 4px)
- *    and the letter's side padding the 2xl step (48px for 44px, 4px each side). The letter's margin above (the l step, 24px for 20px, +4px) and its top padding (the xl step, 32px for 36px, -4px) cancel, so the byline stays
- *    and the headline's margin above, the l step (24px for 26px), puts it and the paragraphs 2px higher. The byline stands 6px further right: those 8px less 2px, its gap to the picture being the m step (16px for 18px).
+ *    and the letter's side padding the 2xl step (48px for 44px, 4px each side). The letter's margin above (the l step, 24px for 20px, +4px) and its top padding (the xl step, 32px for 36px, -4px) cancel,
+ *    and the headline and the paragraphs stand 2px higher.
  *    Before you start and its lede are 12px narrower by the same gap and padding.
  *    The Before you start rule and its title stand 8px lower and the rows under it 6px lower by the steps they take (the xl step of padding, 32px for 30px, and the 2xl step of margin, 48px for 42px).
  *  - The glass screens plan's Task 4 moves the rows of choices onto the glass's `Choice` (a fieldset whose legend is the row's label, a tab's face for each choice): Motion's sentence stands 10px nearer the tiles, Text size and its sentence 10px and 16px (the faces stand a step
@@ -98,7 +101,6 @@ const SCALES: Moves = {
   'size-note': { x: 70, y: 93.5, width: -16 },
   rail: { height: 25.7 },
   'rail-lede': { y: 4 },
-  by: { x: 6 },
   headline: { x: 8, y: -2, width: -12, height: -13.3, size: 52 },
   p1: { y: -2 },
   p4: { y: -2 },
@@ -125,7 +127,6 @@ const INK: Moves = {
 const LOCKUP: Moves = {
   title: { y: -15, width: 19.53, height: -6, color: TEXT_HI },
   'rail-lede': { y: -4 },
-  by: { y: -4.22 },
   headline: { y: -4 },
 };
 

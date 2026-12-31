@@ -217,7 +217,7 @@ type E2eWindow = typeof globalThis & { readonly __kbFake: Fake; readonly __kbDem
 
 /**
  * Signs in an account with no characters, so the reply box offers "Make a character". It is a seasoned one (it has seen the welcome): a new
- * account with no character is sent to /welcome from a board page, once (the onboarding plan's Task 7), and these tests are about Back
+ * account is sent to /welcome from a board page, once (the onboarding plan's Task 7), and these tests are about Back
  * from the glass page the reply box leads to, not the welcome.
  */
 async function signInWithNoCharacters(page: Page): Promise<void> {
