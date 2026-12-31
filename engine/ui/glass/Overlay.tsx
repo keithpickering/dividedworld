@@ -290,39 +290,39 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
 
   return createPortal(
     <GlassWaits value={true}>
-      <motion.div
-        ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined}
-        onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
+    <motion.div
+      ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
+    >
+      <Pane
+        as={motion.div} kind="pane" cut="dialog"
+        ref={box} className={`${FRAME}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" {...lifted.box}
+        aria-labelledby={label === undefined ? id : undefined} aria-label={label} aria-describedby={describedBy} tabIndex={-1} onFocus={toFrameScroll}
+        style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
+        {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >
-        <Pane
-          as={motion.div} kind="pane" cut="dialog"
-          ref={box} className={`${FRAME}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" {...lifted.box}
-          aria-labelledby={label === undefined ? id : undefined} aria-label={label} aria-describedby={describedBy} tabIndex={-1} onFocus={toFrameScroll}
-          style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
-          {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
-        >
-          <InDialog.Provider value>
-          <Smoke surface={surface} loop>
-            {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. It holds the scroll keys (Frame.tsx's `FRAME_SCROLLS`). */}
-            <div ref={scroller} className={FRAME_SCROLL} {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1}>
-              <DialogBar close={closeAt === 'bar' ? <CloseCross buttonRef={closeButton} onClick={onClose} /> : undefined}>
-                {kicker ? (
-                  <div className="kb-glass-dialog-titles">
-                    <p className="kb-glass-dialog-kicker">{kicker}</p>
-                    <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>
-                  </div>
-                ) : <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>}
-                {aside}
-              </DialogBar>
-              <CalmRegion className="kb-glass-dialog-body">{children}</CalmRegion>
-            </div>
-            {foot !== undefined && <CalmRegion className={FRAME_FOOT}>{foot}</CalmRegion>}
-          </Smoke>
-          </InDialog.Provider>
-          {onOver && <div ref={onOver} className="kb-glass-overlay-over" />}
-        </Pane>
-        {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
-      </motion.div>
+        <InDialog.Provider value>
+        <Smoke surface={surface} loop>
+          {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. It holds the scroll keys (Frame.tsx's `FRAME_SCROLLS`). */}
+          <div ref={scroller} className={FRAME_SCROLL} {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1}>
+            <DialogBar close={closeAt === 'bar' ? <CloseCross buttonRef={closeButton} onClick={onClose} /> : undefined}>
+              {kicker ? (
+                <div className="kb-glass-dialog-titles">
+                  <p className="kb-glass-dialog-kicker">{kicker}</p>
+                  <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>
+                </div>
+              ) : <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>}
+              {aside}
+            </DialogBar>
+            <CalmRegion className="kb-glass-dialog-body">{children}</CalmRegion>
+          </div>
+          {foot !== undefined && <CalmRegion className={FRAME_FOOT}>{foot}</CalmRegion>}
+        </Smoke>
+        </InDialog.Provider>
+        {onOver && <div ref={onOver} className="kb-glass-overlay-over" />}
+      </Pane>
+      {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
+    </motion.div>
     </GlassWaits>,
     document.body,
   );
