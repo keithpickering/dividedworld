@@ -83,9 +83,9 @@ key in `DIVIDED_ANTHROPIC_KEY` and no other, at most $1 over every run together 
 
 This is the first deploy of dw.gripe, from nothing: a Supabase project for the database, Auth, Storage, Realtime, the
 Edge Functions and the schedules; a Netlify site for the web app; and Resend for the emails, those that carry a code
-going through Supabase Auth's custom SMTP. It assumes a Pro plan on Supabase and on Netlify, a Resend account and a Cloudflare account (for
-its free Turnstile). Every step is the owner's to run, except what `CLAUDE.md` lets a session do on a new project that
-holds no season yet ("Preparing a new project", under "A standing permission is written down, or it is only
+going through Supabase Auth's custom SMTP. It assumes a Pro plan on Supabase and on Netlify, a Resend account and a
+Cloudflare account (for its free Turnstile). Every step is the owner's to run, except what `CLAUDE.md` lets a session do
+on a new project that holds no season yet ("Preparing a new project", under "A standing permission is written down, or it is only
 remembered").
 
 Before the first step, read the known problems at the end of this section.
