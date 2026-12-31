@@ -13,7 +13,7 @@ import { stageSound } from '../audio/sound.ts';
 import { KayfaProvider, useKayfa, type Kayfa } from '../context.tsx';
 import { PlayerProvider } from '../player.tsx';
 import { buildWorld, renderIn, renderInWorld } from '../test-world.tsx';
-import { Link, RouterProvider, useLocation } from '../router.tsx';
+import { Link, RouterProvider, useLocation, useRouterInternals } from '../router.tsx';
 import { createPortal } from 'react-dom';
 import { Leaving } from './Held.tsx';
 import { Routes, type Route } from '../routes.tsx';
@@ -459,7 +459,7 @@ describe('the page while a load is out', () => {
     expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy', 'true');
     await userEvent.click(screen.getByRole('link', { name: 'Open season' }));
     expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
-    expect(container.querySelector('.kb-glass-page')).toHaveAttribute('data-kb-pending');
+    expect(container.querySelector('.kb-glass-page')).toHaveAttribute('data-kb-pending', '');
     await land();
     expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy', 'true');
     expect(container.querySelector('.kb-glass-page')).not.toHaveAttribute('data-kb-pending');
@@ -495,6 +495,33 @@ describe('the page while a load is out', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Open season' }));
     await waitFor(() => expect(container.querySelector('.kb-glass-menu-corner[data-kb-on] .kb-spinner')).not.toBeNull());
     expect(screen.getByRole('status')).toHaveTextContent('Loading');
+  });
+
+  test.each([['lit', 'dev'], ['dark', 'deployed']] as const)('a silent re-read, while the flag is %s, leaves the page with no progress cursor, main at rest and no word said', async (_, value) => {
+    where.value = value;
+    try {
+      let retry: () => void = () => undefined;
+      function Retry() { retry = useRouterInternals().retry; return null; }
+      const loads: Array<(doc: unknown) => void> = [];
+      const routes: Route[] = [{ path: '/alerts', load: () => new Promise<unknown>((r) => { loads.push(r); }), render: () => <p>alerts</p> }];
+      const { container } = renderInWorld(<Page surface="log"><Retry /><Routes routes={routes} /></Page>, { path: '/alerts', seed: signedIn });
+      await waitFor(() => expect(loads).toHaveLength(1));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await act(async () => { loads[0]!('doc'); });
+      const rest = () => {
+        expect(container.querySelector('.kb-glass-page')).not.toHaveAttribute('data-kb-pending');
+        expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy');
+        expect(container.querySelector('.kb-glass-menu-corner')).toBeNull();
+      };
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      await act(async () => { retry(); });
+      expect(loads).toHaveLength(2);
+      rest();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      rest();
+      await act(async () => { loads[1]!('doc'); });
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    } finally { vi.useRealTimers(); where.value = 'dev'; }
   });
 
   test('while the flag is dark a claimed link draws no corner, and the status says nothing until it lands', async () => {

@@ -597,7 +597,7 @@ describe('a load the menu bar waits on, while the flag is dark', () => {
     renderInWorld(<><MenuBar /><Routes routes={routes} /></>, { path: '/alerts', seed: signedIn });
     const back = await within(bar()).findByRole('link', { name: 'Back to the board' });
     fireEvent.keyDown(document.body, { key: 'Escape' });
-    expect(back).toHaveAttribute('data-kb-pending');
+    expect(back).toHaveAttribute('data-kb-pending', '');
     expect(back.querySelector('.kb-spinner')).toBeNull();
     expect(spinners()).toHaveLength(1);
     expect(corner()).not.toBeNull();
@@ -643,7 +643,7 @@ describe('a load the menu bar waits on, while the flag is dark', () => {
     const { routes } = loading(['/']);
     renderInWorld(<><MenuBar /><Routes routes={routes} /></>, { path: '/alerts', seed: signedIn });
     await userEvent.click(await within(bar()).findByRole('link', { name: 'Back to the board' }));
-    expect(within(bar()).getByRole('link', { name: 'Back to the board' })).toHaveAttribute('data-kb-pending');
+    expect(within(bar()).getByRole('link', { name: 'Back to the board' })).toHaveAttribute('data-kb-pending', '');
     expect(spinners()).toHaveLength(1);
     expect(corner()).not.toBeNull();
   });
