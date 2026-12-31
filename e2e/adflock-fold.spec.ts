@@ -91,3 +91,21 @@ for (const { name, cards, reduced } of [
     expect(await places(page), 'opened again, every window is where it was').toEqual(stood);
   });
 }
+
+test('a fold shut while the flock is still arriving holds the rest of it, and opened again the rest arrives', async ({ page }) => {
+  test.slow();
+  await open(page, ['adflock', 'below-the-fold']);
+  await bar(page).click();
+  await expect.poll(() => windows(page).count(), { message: 'the first window lands', intervals: [30] }).toBeGreaterThan(0);
+  await shut(page);
+  const arriving = article(page).locator('.dw-adflock-layer[data-dw-arriving]');
+  await expect(arriving, 'some of the hand has yet to come').toHaveCount(1);
+  /* The watch that says a post is framed answers on the next frames; then nothing may land, however long the fold is shut. */
+  await page.waitForTimeout(200);
+  const held = await windows(page).count();
+  await page.waitForTimeout(2500);
+  expect(await windows(page).count(), 'a shut fold lands no window').toBe(held);
+  await unfold(page);
+  await landed(page);
+  expect(await windows(page).count()).toBeGreaterThan(held);
+});
