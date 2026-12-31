@@ -3558,7 +3558,7 @@ button.kb-hud-secret:hover {
   background: var(--kb-glass-ground);
 }
 
-/* Beside the line, or under the words of an empty hand in the middle of its own row. */
+/* Beside the line, and under the words of an empty hand in the middle of its own row. */
 :where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-vending {
   order: 5;
   flex: 0 1 auto;

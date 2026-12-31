@@ -480,7 +480,6 @@ describe('an overlay that comes from the left (the hand beside the rail)', () =>
 
   it('every other caller rises from below as before, and Smooth and Off do not change', () => {
     expect(overlay(snappy, anchor).initial).toMatchObject({ y: snappy.distance / 2 });
-    expect(overlay(snappy, anchor)).toEqual(overlay(snappy, anchor, 'foot'));
     expect(overlay(smooth, anchor, 'left')).toEqual(overlay(smooth, anchor));
     expect(overlay(null, anchor, 'left')).toEqual({});
   });

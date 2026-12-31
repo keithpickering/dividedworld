@@ -229,7 +229,7 @@ type Dir = 1 | -1;
  * An overlay (Overlay, Float, the hand drawer): under Snappy it wipes in by a mask (`wipeMask`), so a dialog's chamfer stays; enters from its `anchor` (px
  * from the element's own top-left), centered where none. Snappy's short slide comes from its foot, or with `from: 'left'` (the hand beside the rail) from the left.
  */
-export function overlay(feel: ActiveFeel, anchor?: { readonly x: number; readonly y: number }, from: 'foot' | 'left' = 'foot'): MotionProps {
+export function overlay(feel: ActiveFeel, anchor?: { readonly x: number; readonly y: number }, from?: 'left'): MotionProps {
   if (!feel) return {};
   const transformOrigin = anchor ? `${anchor.x}px ${anchor.y}px` : '50% 50%';
   if (feel.mask === 'skew') {
