@@ -9,6 +9,27 @@ begin
   if as_role <> 'postgres' then perform tests.unbecome(); end if;
   return got;
 end $$;
+-- What a caller asks of the list never runs on a persona it leaves out: `asked` raises on one, on every column of the list, of `staff_now`, which reads it, and of `characters_public`, which reads the offices of all.
+create function pg_temp.asked(v text) returns boolean language plpgsql stable cost 0.0001 as $$
+begin
+  if v like '%so-waits%' or v = 'waiting' then raise exception 'a caller''s predicate ran on a waiting persona'; end if;
+  return true;
+end $$;
+create function pg_temp.reached(as_role text, who uuid) returns text language plpgsql as $$
+declare q text; bad text := ''; n integer;
+begin
+  if as_role = 'anon' then perform tests.become_anon(); else perform tests.become(who); end if;
+  foreach q in array array['staff_office_now where pg_temp.asked(staff)', 'staff_office_now where pg_temp.asked(office)', 'staff_office_now where pg_temp.asked(staff || office)', 'staff_now where pg_temp.asked(staff)', 'staff_now where pg_temp.asked(staff || kind)',
+      'characters_public where pg_temp.asked(staff)', 'characters_public where pg_temp.asked(office)', 'characters_public where pg_temp.asked(staff || office)'] loop
+    continue when as_role = 'anon' and q like 'characters_public%'; -- not granted to it
+    begin
+      execute 'select count(*) from ' || q into n;
+    exception when raise_exception then bad := bad || E'\n  ' || q;
+    end;
+  end loop;
+  perform tests.unbecome();
+  return bad;
+end $$;
 do $$
 declare
   player uuid := tests.account('so-player'); adm uuid := tests.account('so-admin'); r text; names jsonb;
@@ -18,6 +39,11 @@ begin
   foreach r in array array['anon', 'authenticated'] loop
     if pg_temp.listed(r, player) is distinct from 'so-here=member' then raise exception '% reads a persona before its debut: %', r, pg_temp.listed(r, player); end if;
   end loop;
+  foreach r in array array['anon', 'authenticated'] loop
+    if pg_temp.reached(r, player) <> '' then raise exception 'a predicate of %''s ran on a persona before its debut, through:%', r, pg_temp.reached(r, player); end if;
+  end loop;
+  -- The offices of every persona are for the views that run as their owner, and no client's.
+  if has_any_column_privilege('anon', 'staff_offices_all', 'select') or has_any_column_privilege('authenticated', 'staff_offices_all', 'select') then raise exception 'a client may read staff_offices_all'; end if;
   -- An admin's own request is the same role, and reads them through the function made for it.
   if pg_temp.listed('authenticated', adm) is distinct from 'so-here=member' then raise exception 'an admin''s table read lists a waiting persona: %', pg_temp.listed('authenticated', adm); end if;
   perform tests.become(adm);

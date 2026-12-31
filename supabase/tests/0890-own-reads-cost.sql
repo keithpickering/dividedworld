@@ -64,3 +64,20 @@ begin
   end if;
   if n > 300 then raise exception 'log_page read % rows of ledger and wallet_events for a page of 20 lines', n; end if;
 end $$;
+
+-- One character asked for by id does not read the staff's roster: characters_public takes its office from staff_offices_all, for behind staff_office_now's barrier the join reads every persona.
+do $$
+declare was bigint; n bigint; one uuid; got text; fay uuid := tests.account('oc-fay');
+begin
+  set local session_replication_role = replica; -- a player runs few characters
+  insert into characters (owner, name, name_key, name_look, debuted_at) select fay, 'Oc filler ' || g, 'oc filler ' || g, 'oc filler ' || g, now() from generate_series(1, 5000) g;
+  set local session_replication_role = origin;
+  insert into characters (name, staff, staff_kind, debuted_at) select 'Oc persona ' || translate(g::text, '0123456789', 'abcdefghij'), 'oc-' || g, 'persona', now() from generate_series(1, 100) g;
+  analyze characters;
+  select c.id into one from characters c where c.staff = 'oc-50';
+  was := pg_temp.read_of('characters');
+  select p.office into got from characters_public p where p.id = one;
+  n := pg_temp.read_of('characters') - was;
+  if got is distinct from 'member' then raise exception 'characters_public gives the persona no office: %', got; end if;
+  if n > 10 then raise exception 'characters_public read % rows of characters for one persona', n; end if;
+end $$;

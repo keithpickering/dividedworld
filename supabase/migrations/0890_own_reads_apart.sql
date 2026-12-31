@@ -7,7 +7,8 @@
 --    thread_page my_latest_ballots); a cast of a whole array (`= any (array(select ...)::uuid[])`, as log_page named its ids, now cast one by one inside the subselect); and `order by ... limit 1` with nothing else to bound it
 --    (log_page's newest settlement, now asked of the tables). The functions that read these views were measured before and after for a player with a long history.
 --    A later `create or replace view` must say `with (security_barrier = true)` again, or it drops it: supabase/tests/0890-own-views-barrier.sql holds every my_* view to it.
--- 2. Issue #232, the owner's answer of 2026-11-11: staff_office_now leaves out a waiting persona for `anon` and `authenticated`. Admins read them through boss_roster_names() and admin_queue().
+-- 2. Issue #232, the owner's answer of 2026-11-11: staff_office_now leaves out a waiting persona for `anon` and `authenticated`. The view is a barrier too, so nothing a
+--    caller asks of it, or of staff_now, runs on one. Admins read them through boss_roster_names() and admin_queue().
 
 -- ---- 1. The caller's own reads ----
 
@@ -970,14 +971,28 @@ end $function$;
 
 -- ---- 2. The staff's offices ----
 
--- staff_office_now (0082), with the one condition added. The view is read by functions too, and those that seat, hire or nominate a waiting persona, or list the roster for an admin, need its row. Each of them runs as its owner,
--- so the condition is on the two roles the view is granted to: `current_user` is the role a client's request runs as, and the owner's inside such a function. The open season's Boss is shown whenever it is the Boss.
-create or replace view public.staff_office_now as
+-- Every persona's office, as staff_office_now had it (0082): for the views and functions that run as their owner, and granted to no client.
+create view public.staff_offices_all as
   select c.staff,
     case when c.staff = b.boss then 'boss' when c.debuted_at is null then 'waiting' else coalesce(l.office, 'member') end as office,
     case when c.staff = b.boss then b.starts_at when c.debuted_at is null then null else coalesce(l.at, c.debuted_at) end as since
   from characters c
   left join lateral (select s.boss, s.starts_at from seasons s where s.ends_at is null) b on true
   left join lateral (select o.office, o.at from staff_offices o where o.staff = c.staff order by o.id desc limit 1) l on true
-  where c.staff is not null and c.staff_kind = 'persona'
-    and (c.debuted_at is not null or c.staff is not distinct from b.boss or current_user not in ('anon', 'authenticated'));
+  where c.staff is not null and c.staff_kind = 'persona';
+revoke all on public.staff_offices_all from public, anon, authenticated;
+
+-- What a client reads leaves the waiting out, before anything the caller asks (the barrier; staff_now reads this view, so it holds there too). The view is read by functions too, and those that seat, hire or nominate a waiting
+-- persona, or list the roster for an admin, need its row. Each of them runs as its owner, so the condition is on the two roles the view is granted to: `current_user` is the role a client's request runs as, and the owner's inside
+-- such a function. The open season's Boss is shown whenever it is the Boss.
+create or replace view public.staff_office_now with (security_barrier = true) as
+  select o.staff, o.office, o.since from staff_offices_all o
+  where o.office <> 'waiting' or current_user not in ('anon', 'authenticated');
+
+-- characters_public (0553), reading the offices of all: it shows the debuted alone by its own condition, and a join to the view above would read every persona for each character asked for by id.
+create or replace view public.characters_public as
+  select c.id, c.name, date_trunc('month', c.debuted_at at time zone 'UTC')::date as joined, c.staff,
+    case when c.staff is null then null when c.staff_kind in ('developer', 'anonymous', 'agency') then c.staff_kind else o.office end as office,
+    warn_points(c.id) as warn_points, banned_until(c.id) as banned_until, group_now(c.id) as "group"
+  from characters c left join staff_offices_all o on o.staff = c.staff
+  where c.debuted_at is not null;
