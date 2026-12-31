@@ -65,7 +65,7 @@ PR: 1
 
 **Files:** `engine/flags.ts` (the entry `'glass-loading'`, naming this plan), `engine/ui/wait.ts` (new),
 `engine/ui/router.tsx` (`Link`), `engine/ui/glass/Page.tsx`, `Overlay.tsx`, `engine/ui/frame/Hud.tsx` and
-`engine/ui/alerts/Toasts.tsx` (each provides `GlassWaits`), and `engine/ui/glass/wait.css` (new; `.kb-wait-line` is
+`engine/ui/alerts/Toasts.tsx` (each provides `GlassWaits`), `Button.tsx` and the HUD's links that draw their own (`wait="own"`), and `engine/ui/glass/wait.css` (new; `.kb-wait-line` is
 `display: none` until Task 3).
 
 ```ts
@@ -124,8 +124,9 @@ PR: 2, after 1
 
 `CornerMeter` is `<span class="kb-glass-menu-corner" aria-hidden="true">` holding a plate and the meter. `data-kb-on` is
 on it while it is shown (`useShown(moving, { keep: CORNER_KEEP_MS })`), and it leaves the document when its slide out has
-ended, or at once with motion off. In the bar it is a child of the bar's top row, clipped by it, so nothing scrolls
-sideways. On a page with `menu={false}` it is fixed to the window's upper right corner. `pointer-events: none`.
+ended, or at once with motion off. In the bar it is as tall as the top row on the Main
+board's layout and as Back's own row on the Phone board's, where the tabs stand under it. It is clipped there, so nothing
+scrolls sideways. On a page with `menu={false}` it is fixed to the window's upper right corner. `pointer-events: none`.
 
 The slide is 220ms in and 180ms out. `silent` is left out of the plate, of `main`'s `aria-busy`, of the page's progress
 cursor and of the status, whether or not the flag is lit (#372 F6). `usePendingControl`'s claims are read only while the
@@ -149,11 +150,11 @@ Spec:
   move that is stopped, or fails, empties it.
 - In a browser at 1920×1080 on `/log`, pressing Season with an answer held for 3 seconds: the corner's right edge is the
   window's, it is 180 to 200 wide and as tall as `.kb-glass-menu-top`, and its meter is 38 to 42 tall. At 390×844 it is 88
-  to 96 wide and its meter 22 to 26 tall. At neither size does the menu bar's height change, and the page never scrolls
+  to 96 wide, starts at the bar's top, ends no lower than the tabs' top, and its meter is 22 to 26 tall. At neither size does the menu bar's height change, and the page never scrolls
   sideways, also at 200% text.
 - With it shown, a press at its middle at 390×844 reaches what is under it: `document.elementFromPoint` there is not in
-  the corner.
-- With motion off its `transition-duration` is `0s`, and the meter's bars have `animation-name: none`.
+  the corner `[holds]`.
+- With motion off its `transition-duration` is `0s`, and the meter's bars have `animation-name: none` `[holds]`.
 
 Acceptance: engine/ui/glass/corner.acceptance.test.tsx, e2e/loading-corner.acceptance.spec.ts
 
@@ -167,7 +168,7 @@ PR: 3, after 1
 
 **Files:** `engine/ui/glass/wait.css`, `engine/ui/glass/WaitLine.tsx` (new: the same element for a tab that is a
 button), `Link.tsx` and `Link.css` (no spinner while lit), `Tabs.tsx` and `tabs.css` (a waiting tab keeps its label and
-takes the line), `MenuBar.tsx` and `shell.css` (a tab, a strip link and Back take the line in place of today's pending
+draws `WaitLine` itself, its link `wait="own"`), `MenuBar.tsx` and `shell.css` (a tab, a strip link and Back take the line in place of today's pending
 tint), `engine/ui/cards/Lens.tsx` and `lens.css` (`PreparedTab`).
 
 The text's light is a background on the inline box, `box-decoration-break: slice`, 3px tall, running once in 0.95s, in the
@@ -187,8 +188,8 @@ Spec:
 - A `Tabs` link whose load is out keeps its label's words, is `aria-busy`, and once shown holds `.kb-wait-line`. It holds
   no visible meter (`Tabs` may drop it from the document).
 - `<WaitLine on />` is one `span.kb-wait-line` hidden from assistive technology; `<WaitLine on={false} />` is nothing.
-- In a browser, with an answer held for 3 seconds, the press of an inline link in the Strategy Guide's words (`/guide`,
-  the first `a.kb-glass-link` or plain link inside `main`'s paragraphs that leads to another screen) at 1920×1080 and
+- In a browser, with what its screen loads (an answer or a code file) held for 3 seconds, the press of the first
+  `a.kb-glass-link` in the Strategy Guide's paragraphs (`/guide`) that leads to another screen, at 1920×1080 and
   390×844, at 100% and 200% text: once shown, no element inside `main` has moved or changed size by more than 0.5px from
   before the press, and the link has a `background-image` other than `none`.
 - With motion off the same link has `animation-name: none` and still has its `background-image`.
@@ -223,11 +224,11 @@ Spec: in a browser on the board (`/`), signed in, with an answer held for 3 seco
   `.kb-orb` in it has an `animation-name` other than `none`; the orbs' `animation-delay`s are all different; and
   `.kb-wait-line` in it is not displayed.
 - Nothing in the HUD but an orb has moved or changed size by more than 0.5px, and the figures' words are as they were.
-- With motion off: no orb is animated, and `.kb-wait-line` in it is displayed at its foot.
+- With motion off: it holds no meter, no orb is animated, and `.kb-wait-line` in it is displayed at its foot.
 - After a press on `.kb-hud-menu` or `.kb-hud-alerts`: once shown its box is as it was, and one visible meter stands in it,
-  its center within 2px of the box's across.
+  its center within 2px of the box's across `[holds]`.
 - Two presses on Menu 300ms apart: the load's `startedAt` is the first's. (In a browser: with the answer held for 1
-  second, the glass is open 1.3 seconds after the first press at the latest, and no second load began.)
+  second, the glass is open 1.5 seconds after the first press at the latest, and no second load began.)
 
 Acceptance: e2e/loading-hud.acceptance.spec.ts
 
@@ -242,7 +243,8 @@ PR: 5, after 1
 `engine/ui/glass/press.tsx` (new: `WaitSwap`, `usePress`), and the tiles that copy the button's swap (`.kb-kit-tile` in `cards/lens.css`).
 
 ```ts
-/** GlassButton */ readonly held?: boolean; // another press of its group is out
+/** GlassButton, without `to` */ readonly held?: boolean; // another press of its group is out
+/** press.tsx */
 export function WaitSwap(p: { readonly on: boolean; readonly className?: string; readonly children?: ReactNode }): ReactNode;
 export interface Press<K extends string> {
   /** The key whose work is out, or null. */
@@ -253,6 +255,8 @@ export interface Press<K extends string> {
   readonly of: (key: K) => { readonly busy: boolean; readonly held: boolean };
 }
 export function usePress<K extends string>(): Press<K>;
+/** What a control or a region that is not a GlassButton says of its wait. `busy` wins over `held`. */
+export function waitAttrs(busy: boolean, held?: boolean): { readonly 'aria-busy'?: true; readonly 'aria-disabled'?: true; readonly 'data-kb-wait-held'?: '' };
 ```
 
 `WaitSwap` is the stack a tile or an icon button draws: its children and the meter in one grid cell. The wait and the
@@ -272,6 +276,8 @@ Spec:
   `busy` wins: `aria-busy`, no `aria-disabled`.
 - `<WaitSwap on>`: its children stay in the document with one meter beside them, and it has `data-kb-waiting=""` 150ms
   after `on`. With `on` false it has no `data-kb-waiting`.
+- `waitAttrs(true)` is `{ 'aria-busy': true }`, with `held` true too; `waitAttrs(false, true)` is
+  `{ 'aria-disabled': true, 'data-kb-wait-held': '' }`; `waitAttrs(false)` is `{}`.
 - `usePress`: at rest `out` is null and `of(k)` is `{ busy: false, held: false }`. While `run('a', w)` is out `out` is
   `'a'`, `of('a')` is `{ busy: true, held: false }` and `of('b')` is `{ busy: false, held: true }`. `run('b', w2)` then
   gives false and never calls `w2`; so does a second `run('a', …)`, also in the same tick as the first. When `w` resolves,
@@ -288,7 +294,8 @@ PR: 6, after 5
 **Files,** each press through `busy`, `held` or `usePress`, and none `disabled` by a wait:
 
 - `engine/ui/admin/Trophies.tsx` (Award, Grant, Make it, Reverse, the two that show more, and each character's own),
-  `Machine.tsx` (the moves, Save changes, Unpin; its "Saving…" goes and what the save came to stays), `Queue.tsx`,
+  `Machine.tsx` (Save changes and Unpin share one
+  `usePress`; Move up and Move down, which write nothing, are `disabled` at the ends and `held` while a write is out; its "Saving…" goes and what the save came to stays), `Queue.tsx`,
   `Reports.tsx` (Dismiss and Uphold: the one pressed alone).
 - `engine/ui/account/`: `Invites.tsx` (the others `held`; Copy), `SignIn.tsx`, `OpenAccount.tsx` and `engine/ui/conduct/Accept.tsx` (the one
   pressed alone), the sign-out's second button, `preferences.ts` and its rows (the tips' Restore and Replay), and
@@ -309,7 +316,7 @@ Spec: each screen drawn as its own test draws it, with the named call of the api
   held.
 - *Machine*, Save changes: the same. No element says "Saving…".
 - *Invites*, Make an invite with two unused ones listed: it is `aria-busy`, each Reissue is `aria-disabled` and not
-  `disabled`, and it has focus after.
+  `disabled`. After a refusal it has focus; made, the new link's field takes focus as it does now.
 
 Acceptance: engine/ui/admin/writes-wait.acceptance.test.tsx, engine/ui/account/invites-wait.acceptance.test.tsx
 
@@ -320,7 +327,8 @@ PR: 7, after 3, 5
 
 **Files:** `engine/ui/cards/PlayForm.tsx` (Play and Cancel's neighbors), `PlayActions.tsx` (the two ghost marks:
 `WaitSwap` over the mark), `Hand.tsx` (a sealed pack being opened: its button is `aria-busy` with the meter, and a second
-press on any pack does nothing), `Visit.tsx` (the tile pressed alone), `Forms.tsx`, `Lens.tsx` (its tiles on `WaitSwap`);
+press on any pack does nothing), `Visit.tsx` (the tile pressed alone), `Forms.tsx`, `Lens.tsx` (its tiles on `WaitSwap`; a raw button takes
+`waitAttrs`);
 `engine/ui/admin/Trades.tsx`; `engine/ui/trading/TradingPost.tsx`, `PostOffer.tsx`, `TakeOffer.tsx`; `engine/ui/wardrobe/Wardrobe.tsx`;
 `engine/ui/alerts/Alerts.tsx` (Unfollow, Show older); `engine/ui/log/Settlement.tsx` (Back); `engine/ui/account/LinkPanel.tsx`;
 the HUD's Try again; `engine/ui/profile-edit/Cropper.tsx` (Choose a file); and Divided World's
@@ -351,7 +359,8 @@ in `engine/ui/`, `account/SignIn.tsx`, `account/Settings.tsx`, `pound/Letter.tsx
 `characters/NewCharacter.tsx`; `admin/Machine.tsx`, `Trophies.tsx`, `Links.tsx`, `Jobs.tsx`, `Trades.tsx`;
 `trading/PostOffer.tsx`, `TakeOffer.tsx`, `vending/Vending.tsx`;
 `wardrobe/Wardrobe.tsx` (both, and the trophies' failure, which says "No trophies yet." today); `cards/RewindPoints.tsx`,
-`cards/Lens.tsx` (a form: the body, not the heading); `guide/CardBrowser.tsx`; `web/src/App.tsx`'s two glass blocks; and
+`cards/Lens.tsx` (a form: the meter is in the body, not the
+heading, and the body stays the busy region a laid test holds, by `waitAttrs`); `guide/CardBrowser.tsx`; `web/src/App.tsx`'s two glass blocks; and
 Present For You's `ConfigForm.tsx`. The board's own ("Loading the log…" on a profile, the spin form's list) stay.
 
 ```ts
@@ -419,7 +428,8 @@ Spec:
   as the read began is left alone the same way.
 - `GlassCombobox`: while its source is out for 150ms or more the field holds `.kb-wait-line` and the input is
   `aria-busy="true"`; the input keeps focus and what was typed. Neither is there once the source answers or rejects, or
-  the text is cleared. A newer query's wait is its own.
+  the text is cleared. An older query's answer does not end a newer one's wait, and
+  the line stays up from one to the next.
 - Season's "Show earlier news" and Updates' "Show earlier updates", refused: `PREPARED_FAILED` in a `role="alert"` beside
   the button, which is at rest with focus; the next press clears it. (The builder's own tests.)
 
@@ -488,7 +498,7 @@ Spec: `waitFaults` on a file `engine/ui/x/X.tsx` that holds the line, `exempt` e
 | `disabled={!chosen}`, `disabled={atCap}`, `disabled` | none |
 | `aria-disabled={busy}` | `disabled` |
 | `<div aria-busy="true">`, `aria-busy={busy}` | `aria-busy` |
-| `<GlassButton busy={sending}>`, `<WaitSwap on={busy}>` | none |
+| `<GlassButton busy={sending}>`, `<WaitSwap on={busy}>`, `<button {...waitAttrs(busy)}>` | none |
 | `<p>Loading the trophies.</p>`, `'Saving…'`, `'Working…'`, `"Loading…"` | `words` |
 | `<p>Loading a screen changes nothing.</p>`, `aria-label="Upload"` | none |
 | any of these in a comment | none |
