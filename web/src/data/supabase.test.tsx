@@ -840,6 +840,14 @@ describe('reads and their rows', () => {
     expect(mine[0]?.pendingTurn).toBeNull();
   });
 
+  it('reads the caller\'s own taken-name application from my_application, and none as null', async () => {
+    const h = harness(() => json({ name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he }));
+    expect(await h.api.myApplication()).toEqual({ name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
+    expect(h.rest().map((r) => r.url.pathname)).toEqual(['/rest/v1/rpc/my_application']);
+    expect(await harness(() => json(null)).api.myApplication()).toBeNull();
+    for (const bad of [() => json([]), () => json('Gloomba'), () => json({ message: 'no' }, 500)]) await expect(harness(bad).api.myApplication()).rejects.toMatchObject({ kind: 'server' });
+  });
+
   it('reads the wallet from my_wallet and the cap from settings when there is no row', async () => {
     expect(await harness(() => rows([{ balance: 250, cap: 500 }])).api.wallet()).toEqual({ balance: 250, cap: 500 });
     const h = harness((r) => (r.url.pathname.endsWith('/screen_settings') ? rows([{ settings: { walletCap: 700 } }]) : rows([])));

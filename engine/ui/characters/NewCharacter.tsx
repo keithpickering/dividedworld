@@ -3,6 +3,9 @@
  * as soon as it is made, and nothing announces it (0436). A full roster says so, and how a slot is
  * freed (pound.ts).
  *
+ * A player with no character whose applied name was taken finds the application's class and pronouns filled in (takenName.ts). Only what
+ * they have chosen is held; the rest is read from the application or the instance's default at each draw, so a late answer replaces no choice.
+ *
  * It is a glass page in the Roster board's look (My characters' own), and the menu bar's Back and
  * Cancel are its ways out. Its surface draws no class's large text (engine/ui/glass/apply.ts), so
  * the class cards name each class in the glass's text, the class's color on the card.
@@ -22,6 +25,7 @@ import { PronounPicker, pronounsHold } from './PronounPicker.tsx';
 import { words, type PronounSet } from '../../rules/pronouns.ts';
 import { newCharacterFooter } from './footers.ts';
 import { fullRosterWords, waits } from './pound.ts';
+import { useTakenName } from './takenName.ts';
 import './characters.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -36,9 +40,13 @@ export function NewCharacter() {
   const navigate = useNavigate();
   const signedIn = useSignedIn(api);
   const [name, setName] = useState('');
-  const [cls, setCls] = useState<string | null>(null);
-  /* The instance's default (`Settings.pronouns`), which the screen settings carry. */
-  const [pronouns, setPronouns] = useState<PronounSet>(settings.pronouns);
+  const taken = useTakenName();
+  const takenId = useId();
+  const [chosenCls, setCls] = useState<string | null>(null);
+  const cls = chosenCls ?? taken?.class ?? null;
+  /* Past the application, the instance's default (`Settings.pronouns`), which the screen settings carry. */
+  const [chosenPronouns, setPronouns] = useState<PronounSet | null>(null);
+  const pronouns = chosenPronouns ?? taken?.pronouns ?? settings.pronouns;
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   /* The create's move names this button as its source: the button stays busy through the move, and the menu bar draws no second wait. */
@@ -84,10 +92,11 @@ export function NewCharacter() {
     <div className="kb-new-character">
       <PageHead title="New character" lead="This page is out of character, and no other player can see it. No other player can tell who plays a character." leadUnder />
       <CalmRegion as="form" className="kb-new-form" aria-label="New character" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        {taken && <p id={takenId} className="kb-notice kb-new-taken">{taken.name} was taken. Choose another name; the rest is filled in from your application.</p>}
         <div className="kb-new-name">
           <label className="kb-glass-field">
             <span>Name</span>
-            <input className="kb-glass-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" aria-describedby="new-name-hint" />
+            <input className="kb-glass-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" aria-describedby={taken ? `${takenId} new-name-hint` : 'new-name-hint'} />
           </label>
           <FieldCount id="new-name-hint" hint="Letters, marks, digits and single spaces. Names are unique, look-alikes included." text={name} max={NAME_MAX} />
         </div>

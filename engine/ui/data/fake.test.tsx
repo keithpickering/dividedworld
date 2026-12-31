@@ -1118,6 +1118,41 @@ describe('the application', () => {
     await enter(fake, fake.emailOf(ana));
     expect((await mine(fake)).map(([name]) => name)).toEqual(['Ana Face', 'Ana Heel']);
   });
+  /** An application whose name is taken before its code is used. */
+  const taken = async (fake: Fake, bo: string) => {
+    await apply(fake);
+    fake.seed.character(bo, 'Gloomba', 'face');
+    await enter(fake);
+  };
+  test('a taken name\'s application is read by the account it opened, and no other', async () => {
+    const { fake, ana, bo } = out();
+    await taken(fake, bo);
+    expect(await fake.myApplication()).toEqual(form);
+    fake.signInAs(ana);
+    expect(await fake.myApplication()).toBeNull();
+    fake.signInAs(null);
+    expect(await fake.myApplication()).toBeNull();
+  });
+  test('an application still waiting, or none at all, reads as null', async () => {
+    const { fake, ana } = out();
+    await apply(fake, form, null, fake.emailOf(ana));
+    fake.signInAs(ana);
+    expect(await fake.myApplication()).toBeNull();
+  });
+  test('a taken name\'s application reads as null once it has lapsed', async () => {
+    const { fake, bo } = out();
+    await taken(fake, bo);
+    expect(await fake.myApplication()).toEqual(form);
+    fake.clock.advance(7 * DAY);
+    expect(await fake.myApplication()).toBeNull();
+  });
+  test('a taken name\'s application is over once a character is made', async () => {
+    const { fake, bo } = out();
+    await taken(fake, bo);
+    expect(await fake.myApplication()).toEqual(form);
+    must(await fake.createCharacter('Another', 'face'));
+    expect(await fake.myApplication()).toBeNull();
+  });
 });
 
 describe('the account', () => {
