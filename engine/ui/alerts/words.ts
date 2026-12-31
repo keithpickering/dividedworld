@@ -429,7 +429,7 @@ function conductWords(row: Alert, ctx: WordsContext, act: Act | undefined): Said
  * Whether a `quote` alert says the writer replied: its `sub` is `reply` (a staff post answered this character and did not quote it), or the post names the post it answers (its target) and its words hold no real quote at
  * all, as a staff reply was written before posts said which. The words are read as written, not as edited since. Where they are withheld (a hidden post's are null) they cannot say, so only a `reply` row stands.
  */
-const plainReply = (row: Alert, act: Act | undefined): boolean =>
+export const plainReply = (row: Alert, act: Act | undefined): boolean =>
   row.kind === 'quote' && (row.sub === 'reply'
     || (act !== undefined && act.targetActId !== null && typeof act.payload.body === 'string' && quotedActs(parse(act.payload.body)).length === 0));
 /** The character that wrote a plain reply (the post's public author, so a veiled one is its stand-in), whose name its alert says: what a reader of the page's names asks for. */
