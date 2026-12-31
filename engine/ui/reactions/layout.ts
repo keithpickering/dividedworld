@@ -31,7 +31,7 @@ function runs(count: number, size: number): number[] {
 }
 
 /** `houseKinds` and `cardKinds` count the kinds on offer; `width` is the px the quadrant's tiles share. */
-export function layQuadrant(houseKinds: number, cardKinds: number, width: number): QuadrantLayout {
+export function layQuadrant(houseKinds: number, cardKinds: number, width: number, _across?: number): QuadrantLayout {
   // With no house kinds the card kinds are laid as the house.
   const house = houseKinds === 0 ? cardKinds : houseKinds;
   const cards = houseKinds === 0 ? 0 : cardKinds;
