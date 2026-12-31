@@ -1802,6 +1802,16 @@ describe('signing in goes through the account function', () => {
     expect('shownFor' in bodies[1]! || 'website' in bodies[1]!).toBe(false);
   });
 
+  it('posts an application with a code request, and none without one', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
+    const application = { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he };
+    await h.api.requestCode('a@b.c', null, null, 3, undefined, application);
+    await h.api.requestCode('a@b.c', null, null);
+    const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
+    expect(bodies[0]).toEqual({ action: 'requestCode', email: 'a@b.c', invite: null, next: null, conduct: 3, application });
+    expect('application' in bodies[1]!).toBe(false);
+  });
+
   it('answers a sign-in Auth refused as barred with the barred answer, signed out, never "try again"', async () => {
     const barred = harness(() => json({ error: 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal', hint: 'kayfabb.barred' }, 403));
     expect(await barred.api.verifyCode('a@b.c', '123456')).toEqual({ ok: true, value: { account: false, barred: { until: undefined } } });

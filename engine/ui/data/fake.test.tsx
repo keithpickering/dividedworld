@@ -1003,6 +1003,123 @@ describe('reading', () => {
   });
 });
 
+describe('the application', () => {
+  const RECEIVED = 'Your application has been received. A code is on its way to the address you gave. Enter it here to open your account.';
+  const NEW = 'new@example.test';
+  const form = { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he };
+  /** Signed out, over the world's two players. */
+  const out = (overrides: Partial<Settings> = { registrationMode: 'open' }) => {
+    const w = world(overrides);
+    w.fake.signInAs(null);
+    return w;
+  };
+  type Fake = ReturnType<typeof out>['fake'];
+  const apply = (fake: Fake, application = form, invite: string | null = null, email = NEW) => fake.requestCode(email, invite, null, 3, undefined, application);
+  const enter = (fake: Fake, email = NEW) => fake.verifyCode(email, TEST_CODE);
+  const mine = async (fake: Fake) => (await fake.myCharacters()).map((c) => [c.name, c.class]);
+  const invited = async (fake: Fake, ana: string) => {
+    fake.signInAs(ana);
+    const { code } = must(await fake.createInvite());
+    fake.signInAs(null);
+    return code;
+  };
+
+  test('it is taken in the same words for every address, a waiting application\'s name too', async () => {
+    const { fake, ana } = out();
+    const answer = { ok: true, value: { message: RECEIVED } };
+    expect(await apply(fake)).toEqual(answer);
+    expect(await apply(fake, form, null, fake.emailOf(ana))).toEqual(answer);
+    expect(await apply(fake, form, null, 'third@example.test')).toEqual(answer);
+    expect(await apply(fake, form, null, 'not an address')).toEqual(refused('is not an email address', 'email'));
+  });
+  test('closed registration takes none', async () => {
+    const { fake } = out({ registrationMode: 'closed' });
+    expect(await apply(fake)).toEqual(refused('registration is closed, so no applications are taken', 'registration'));
+  });
+  test('invite mode wants an invite that opens', async () => {
+    const { fake } = out({ registrationMode: 'invite' });
+    for (const invite of [null, 'wrong']) expect(await apply(fake, form, invite)).toEqual(refused('that invite opens nothing', 'invite'));
+  });
+  test('what is refused, each on its field, and nothing held', async () => {
+    const { fake } = out();
+    expect(await apply(fake, { ...form, name: '   ' })).toEqual(refused('is empty', 'name'));
+    expect(await apply(fake, { ...form, name: 'n'.repeat(41) })).toEqual(refused('is longer than 40 characters', 'name'));
+    expect(await apply(fake, { ...form, name: 'Gloo  mba' })).toEqual(refused('can hold letters, marks, digits, symbols and single spaces, nothing hidden', 'name'));
+    expect(await apply(fake, { ...form, class: 'gamma' })).toEqual(refused('there is no class "gamma"', 'class'));
+    const { reflexive: _, ...missing } = PRONOUN_PRESETS.he;
+    expect(await apply(fake, { ...form, pronouns: missing as typeof form.pronouns })).toEqual(refused('the pronouns have no reflexive', 'pronouns'));
+    expect(await apply(fake, { ...form, name: ' ana face ' })).toEqual(refused('that name is taken', 'name'));
+    await enter(fake);
+    expect(await mine(fake)).toEqual([]);
+  });
+  test('the sign-in opens the account with the character, its name trimmed, and the listener hears it with the character made', async () => {
+    const { fake } = out();
+    await flush();
+    const heard: Promise<unknown>[] = [];
+    fake.onSession((s) => { if (s.account !== null) heard.push(mine(fake)); });
+    await apply(fake, { ...form, name: '  Gloomba  ' });
+    expect(await enter(fake)).toEqual({ ok: true, value: { account: true } });
+    await flush();
+    expect(await Promise.all(heard)).toEqual([[['Gloomba', 'heel']]]);
+  });
+  test('the latest application for an address wins, and a lapsed one makes nothing', async () => {
+    const { fake } = out();
+    await apply(fake);
+    await apply(fake, { ...form, name: 'Second' });
+    await enter(fake);
+    expect(await mine(fake)).toEqual([['Second', 'heel']]);
+    fake.signInAs(null);
+    await apply(fake, form, null, 'late@example.test');
+    fake.clock.advance(7 * DAY);
+    await enter(fake, 'late@example.test');
+    expect(await mine(fake)).toEqual([]);
+  });
+  test('the application\'s invite opens the account and is spent, before the typed one', async () => {
+    const { fake, ana } = out({ registrationMode: 'invite' });
+    const first = await invited(fake, ana);
+    const second = await invited(fake, ana);
+    await apply(fake, form, first);
+    await fake.requestCode(NEW, second, null);
+    expect(await enter(fake)).toEqual({ ok: true, value: { account: true } });
+    expect(await mine(fake)).toEqual([['Gloomba', 'heel']]);
+    fake.signInAs(null);
+    await fake.requestCode('other@example.test', second, null);
+    expect(await enter(fake, 'other@example.test')).toEqual({ ok: true, value: { account: true } });
+  });
+  test('where the application\'s invite was spent, a fresh one opens it; where neither does, the row waits', async () => {
+    const { fake, ana } = out({ registrationMode: 'invite' });
+    const spent = await invited(fake, ana);
+    await apply(fake, form, spent);
+    await fake.requestCode('quick@example.test', spent, null);
+    await enter(fake, 'quick@example.test');
+    fake.signInAs(null);
+    expect(await enter(fake)).toMatchObject({ ok: true, value: { account: false } });
+    expect(await fake.openAccount('wrong')).toEqual(refused('that invite opens nothing'));
+    const fresh = await invited(fake, ana);
+    await enter(fake);
+    expect(await fake.openAccount(fresh)).toEqual({ ok: true, value: { opened: true } });
+    expect(await mine(fake)).toEqual([['Gloomba', 'heel']]);
+  });
+  test('a name taken before the opening leaves the account with no character, until it makes one', async () => {
+    const { fake, bo } = out();
+    await apply(fake);
+    fake.seed.character(bo, 'Gloomba', 'face');
+    expect(await enter(fake)).toEqual({ ok: true, value: { account: true } });
+    expect(await mine(fake)).toEqual([]);
+    /* A stranger's form leaves the marked row alone, and the character the player makes clears it. */
+    await apply(fake, { ...form, name: 'Stranger' });
+    await enter(fake);
+    expect(await mine(fake)).toEqual([]);
+    expect(await fake.createCharacter('Another', 'face')).toMatchObject({ ok: true });
+  });
+  test('a stranger\'s form for an account that exists makes nothing', async () => {
+    const { fake, ana } = out({ registrationMode: 'open', charactersPerPlayer: 6 });
+    await apply(fake, form, null, fake.emailOf(ana));
+    await enter(fake, fake.emailOf(ana));
+    expect((await mine(fake)).map(([name]) => name)).toEqual(['Ana Face', 'Ana Heel']);
+  });
+});
+
 describe('the account', () => {
   test('the sign-in address is the signed-in login\'s own, and none signed out', async () => {
     const { fake, ana } = world();
