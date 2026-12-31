@@ -1,7 +1,8 @@
 /**
  * The reaction picker's layout as a pure module: how each quadrant of the 2x2 grid lays out its house kinds and card
  * kinds for the width its tiles share, the box of every tile in the whole grid, and which tile an arrow key moves to.
- * No DOM, no state; the picker draws what this says (docs/plans/2026-12-16-picker-stretch-design.md).
+ * No DOM, no state; the picker draws what this says (docs/plans/2026-12-16-picker-stretch-design.md). Beside the side HUD
+ * a quadrant is one row where its width has room (docs/plans/2026-12-30-landscape-phone-plan.md, Task 5).
  */
 export const MIN_TILE = 44; // px: the narrowest a tile may be
 export const TILE_GAP = 4; // px: between tiles (reactions.css, --kb-glass-space-2xs)
@@ -13,6 +14,8 @@ const POPOVER_QUADRANT_WIDTH = 222;
 const SHEET_SIDE_PADDING = 32;
 const SHEET_QUADRANT_GAP = 8;
 const QUADRANT_CHROME = 24;
+/* Beside the side HUD the quadrant spends 8px on each side of its tiles (reactions.css), and the sheet's padding and gap are as above. */
+const SIDE_QUADRANT_CHROME = 16;
 
 export interface QuadrantLayout {
   /** `columns`: card kinds stand in stacks beside the house block. `rows`: they stand in rows on the cross's side of it. */
@@ -30,11 +33,16 @@ function runs(count: number, size: number): number[] {
   return out;
 }
 
-/** `houseKinds` and `cardKinds` count the kinds on offer; `width` is the px the quadrant's tiles share. */
-export function layQuadrant(houseKinds: number, cardKinds: number, width: number, _across?: number): QuadrantLayout {
+/**
+ * `houseKinds` and `cardKinds` count the kinds on offer; `width` is the px the quadrant's tiles share. With `across`, the narrowest a
+ * tile may be for that, all the kinds stand in one row where they fit at it: the house block one run, each card kind a stack of 1.
+ */
+export function layQuadrant(houseKinds: number, cardKinds: number, width: number, across?: number): QuadrantLayout {
   // With no house kinds the card kinds are laid as the house.
   const house = houseKinds === 0 ? cardKinds : houseKinds;
   const cards = houseKinds === 0 ? 0 : cardKinds;
+  const all = house + cards;
+  if (across !== undefined && all >= 1 && (width - TILE_GAP * (all - 1)) / all >= across) return { mode: 'columns', house: [house], cards: runs(cards, 1) };
   const houseRows = runs(house, 2);
   if (cards === 0) return { mode: 'columns', house: houseRows, cards: [] };
   const stacks = runs(cards, houseRows.length);
@@ -56,7 +64,8 @@ function quadrantBoxes(layout: QuadrantLayout, ox: number, oy: number, outerRigh
   const out: Box[] = [];
   const { house, cards } = layout;
   if (layout.mode === 'columns') {
-    const hc = house.some((c) => c > 1) ? 2 : 1;
+    /* The house block is as many columns as its widest row. */
+    const hc = Math.max(1, ...house);
     const n = hc + cards.length;
     const colW = 1 / n;
     const houseX = outerRight ? ox + 1 - hc * colW : ox;
@@ -124,8 +133,8 @@ export function step(all: readonly Box[], at: number, key: 'ArrowLeft' | 'ArrowR
   return best === null ? null : best.i;
 }
 
-/** The width a quadrant's tiles share before the screen has been measured. */
-export function quadrantWidth(place: 'popover' | 'sheet', windowWidth: number): number {
+/** The width a quadrant's tiles share before the screen has been measured. `side` is the sheet beside the side HUD, and its `width` the room's: the window's less the rail's. */
+export function quadrantWidth(place: 'popover' | 'sheet' | 'side', width: number): number {
   if (place === 'popover') return POPOVER_QUADRANT_WIDTH;
-  return Math.floor((windowWidth - SHEET_SIDE_PADDING - SHEET_QUADRANT_GAP) / 2) - QUADRANT_CHROME;
+  return Math.floor((width - SHEET_SIDE_PADDING - SHEET_QUADRANT_GAP) / 2) - (place === 'side' ? SIDE_QUADRANT_CHROME : QUADRANT_CHROME);
 }

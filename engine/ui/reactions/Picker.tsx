@@ -10,13 +10,15 @@
  * Each quadrant is laid by `layQuadrant` (./layout.ts) from its instance kinds and its live card kinds: `columns`,
  * where card kinds stand in stacks beside the instance's block, or `rows` once the quadrant's measured width (a
  * ResizeObserver; `quadrantWidth` until it has been measured or where there is none) cannot hold the stacks. The
- * tiles are drawn at the boxes `boxes` gives them. A retired kind is not offered (`offeredReactions`).
+ * tiles are drawn at the boxes `boxes` gives them. A retired kind is not offered (`offeredReactions`). Beside the side
+ * HUD (glass/side.ts) a quadrant is one row where each tile keeps 44px, 60px from 150% text up, where the emoji have grown.
  *
  * One tab stop; the arrow keys call `step` over those boxes, so they move as the grid looks, into the quadrant
  * beside, above or below (the card kinds are reached like any kind), Home and End to the first and last. A held Enter
  * presses a kind once at most: its repeats do nothing until the key has been let go. Where the window has the popover's room (its
  * 540px with the phone's 16px gutters, and by its post the height for a whole row of reactions) the picker opens by its post; in a
- * narrower or shorter window (a phone, either way up) it is a sheet above the HUD, or over it where the room above it is too short as well. The overlay holds focus and Tab, closes on Esc, Close or a
+ * narrower or shorter window (a phone, either way up) it is a sheet above the HUD, or over it where the room above it is too short as well;
+ * beside the side HUD it is always a sheet, from the rail to the window's right edge. The overlay holds focus and Tab, closes on Esc, Close or a
  * press on the dimmed page, and returns focus to React; a choice made closes it at once (it starts the row's grace, which sends nothing yet).
  * A kind the player has already sent is aria-disabled and not disabled: the arrow keys reach it, and a press shows the glass tooltip
  * "Reactions can't be taken back." and leaves the picker open. A pending kind is drawn as theirs, and a press on it undoes it. The first time it opens, the grid tip is drawn over it (engine/ui/tips).
@@ -35,6 +37,8 @@ import { ControlHints, Tooltip, type ControlHint } from '../glass/index.ts';
 import type { LocalKind } from '../cards/plays.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { boxes, layQuadrant, quadrantWidth, step, type Box, type QuadrantLayout } from './layout.ts';
+import { useSideHud } from '../glass/side.ts';
+import { useTextSize } from '../appearance.ts';
 
 /** Top-left, top-right, bottom-left, bottom-right. */
 const GRID: readonly Quadrant[] = ['excitedNegative', 'excitedPositive', 'boredNegative', 'calmPositive'];
@@ -42,6 +46,10 @@ const GRID: readonly Quadrant[] = ['excitedNegative', 'excitedPositive', 'boredN
 export const POPOVER_WIDTH = 540;
 /** The room the popover needs: its width with the phone's 16px gutters either side. */
 export const POPOVER_ROOM = POPOVER_WIDTH + 2 * 16;
+/** The narrowest a tile may be for a quadrant to stand in one row beside the side HUD: at 100% text, and from LARGE_TEXT up. */
+const ACROSS = 44;
+const ACROSS_AT_LARGE_TEXT = 60;
+const LARGE_TEXT = 150;
 /** What the keys do here (the grid's `onKey`, and a button's own Enter). */
 const HINTS: readonly ControlHint[] = [{ keys: ['arrows'], label: 'Move' }, { keys: ['enter'], label: 'React' }];
 
@@ -115,7 +123,13 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
   const left = Math.max(0, cap - kinds.size);
   /* The width each quadrant's tiles share as drawn, once measured; until then, and where there is no ResizeObserver, the width the layout module guesses for the place. */
   const [measured, setMeasured] = useState<readonly (number | undefined)[]>([]);
-  const guess = quadrantWidth(placed === 'sheet' ? 'sheet' : 'popover', window.innerWidth);
+  const side = useSideHud();
+  const size = useTextSize();
+  const across = side ? (size >= LARGE_TEXT ? ACROSS_AT_LARGE_TEXT : ACROSS) : undefined;
+  /* Beside the side HUD the picker is a sheet from the start, over the room right of the rail (frame/Hud.tsx publishes its width), so the first draw already has its rows. */
+  const guess = side
+    ? quadrantWidth('side', window.innerWidth - (parseFloat(document.documentElement.style.getPropertyValue('--kb-hud-side')) || 0))
+    : quadrantWidth(placed === 'sheet' ? 'sheet' : 'popover', window.innerWidth);
   const buttons = () => [...(grid.current?.querySelectorAll<HTMLButtonElement>('button[data-kb-reaction]') ?? [])];
 
   useEffect(() => {
@@ -191,7 +205,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
   const layouts = GRID.map((_, qi) => {
     const list = lists[qi]!;
     const cards = list.filter((k) => 'card' in k).length;
-    return layQuadrant(list.length - cards, cards, measured[qi] ?? guess);
+    return layQuadrant(list.length - cards, cards, measured[qi] ?? guess, across);
   }) as [QuadrantLayout, QuadrantLayout, QuadrantLayout, QuadrantLayout];
   const placed4 = boxes(layouts).map((q, qi) => q.map((b) => ({ ...b, x: b.x - (qi % 2), y: b.y - Math.floor(qi / 2) })));
   return (

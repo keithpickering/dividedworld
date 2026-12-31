@@ -431,6 +431,107 @@ describe('placing a popover overlay', () => {
     });
   });
 
+  /* The side HUD's layout (the landscape phone plan, Task 5): the root is marked, and an anchored overlay is a sheet before any other rule. */
+  describe('where the HUD is a rail at the side', () => {
+    const mark = () => document.documentElement.setAttribute('data-kb-hud', 'side');
+    const unmark = () => document.documentElement.removeAttribute('data-kb-hud');
+    afterEach(() => { unmark(); document.documentElement.style.removeProperty('--kb-room-foot'); });
+    /* The observer that watches the mark tells after a microtask; the placement waits for a frame. */
+    const settle = async () => { await act(async () => {}); await frame(); };
+
+    test('is a sheet in a window wide enough for the popover, on the window\'s foot with 4px left above', async () => {
+      mark();
+      windowOf(1200, 700);
+      const d = await openIt();
+      expect(d).toHaveAttribute('data-kb-place', 'sheet');
+      expect([d.style.top, d.style.left, d.style.bottom, d.style.maxHeight]).toEqual(['', '', '0px', '696px']);
+    });
+    test('stands on the window\'s foot whatever a late settlement\'s note reaches to', async () => {
+      mark();
+      windowOf(844, 390);
+      const note = document.createElement('div');
+      note.className = 'kb-hud-late';
+      const hud = document.createElement('div');
+      hud.className = 'kb-hud';
+      hud.append(note);
+      document.body.prepend(hud);
+      vi.spyOn(note, 'getBoundingClientRect').mockReturnValue(rect(0, 300, 130, 40));
+      const d = await openIt();
+      expect([d.style.bottom, d.style.maxHeight]).toEqual(['0px', '386px']);
+      hud.remove();
+    });
+    test('stands clear of the height a keyboard covers', async () => {
+      mark();
+      windowOf(844, 390);
+      document.documentElement.style.setProperty('--kb-room-foot', '150px');
+      const d = await openIt();
+      expect([d.style.bottom, d.style.maxHeight]).toEqual(['150px', '236px']);
+    });
+    test('is placed again when the window leaves the layout or enters it while open, with no resize', async () => {
+      const d = await openIt();
+      expect(d).toHaveAttribute('data-kb-place', 'below');
+      mark();
+      await settle();
+      expect(d).toHaveAttribute('data-kb-place', 'sheet');
+      expect(d.style.bottom).toBe('0px');
+      unmark();
+      await settle();
+      expect(d).toHaveAttribute('data-kb-place', 'below');
+      expect(d.style.bottom).toBe('');
+    });
+    test('is placed again when a keyboard moves the visual viewport, in this layout alone', async () => {
+      const view = new EventTarget();
+      vi.stubGlobal('visualViewport', view);
+      windowOf(900, 700);
+      const d = await openIt();
+      anchorReads = 0;
+      view.dispatchEvent(new Event('resize'));
+      await frame();
+      expect(anchorReads).toBe(0);
+      mark();
+      await settle();
+      document.documentElement.style.setProperty('--kb-room-foot', '200px');
+      view.dispatchEvent(new Event('resize'));
+      await frame();
+      expect([d.style.bottom, d.style.maxHeight]).toEqual(['200px', '496px']);
+    });
+
+    describe('with a foot', () => {
+      let scroll = 300;
+      beforeEach(() => {
+        scroll = 300;
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+          return this.classList.contains('kb-glass-dialog-scroll') ? 300 : this.getAttribute('role') === 'dialog' ? 340 : 0;
+        });
+        vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+          return this.classList.contains('kb-glass-dialog-scroll') ? scroll : 0;
+        });
+      });
+      const Footed = () => {
+        const row = useRef<HTMLDivElement>(null);
+        return <><div ref={row} data-testid="row" /><Overlay title="React" label="React to Alex's post" surface="react" anchor={row} onClose={() => {}} foot={<p>The keys</p>}><button type="button">Fire</button></Overlay></>;
+      };
+      const shown = () => { renderInWorld(<Footed />, { path: '/t/1', seed: signedIn }); return dialog(); };
+      const replace = async () => { window.dispatchEvent(new Event('resize')); await frame(); };
+
+      test('lets it give way where the content would scroll, however much room is left, and keeps it where all is in view', async () => {
+        mark();
+        const d = shown();
+        expect(d).not.toHaveAttribute('data-kb-foot');
+        scroll = 301;
+        await replace();
+        expect(d).toHaveAttribute('data-kb-foot', 'yield');
+        scroll = 300;
+        await replace();
+        expect(d).not.toHaveAttribute('data-kb-foot');
+      });
+      test('outside the layout keeps it over scrolling content, while there is a row to scroll', () => {
+        scroll = 900;
+        expect(shown()).not.toHaveAttribute('data-kb-foot');
+      });
+    });
+  });
+
   test('tells the windows that it has placed itself, so its smoke reads where the box now stands (the field\'s windows)', async () => {
     const told = vi.fn();
     window.addEventListener('kb-field-placed', told);

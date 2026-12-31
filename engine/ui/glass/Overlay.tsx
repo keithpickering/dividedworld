@@ -21,9 +21,15 @@
  * out anew for that). It tells its opener which it took (`onPlace`), so what it holds can be laid
  * out for it. Each placement is measured from the box's unplaced state, never from the last one's.
  *
+ * Beside the side HUD (the root's mark, side.ts) an anchored overlay is a sheet before any of that, whatever the window's size: from the rail
+ * (shell.css) to the window's right edge, on the window's foot, or on a keyboard's top edge, and as tall as what it holds up to 4px under the
+ * window's top. The rail is dimmed under it, a late settlement's note with it. It is placed again when the mark comes or goes, and when a
+ * keyboard moves the visual viewport.
+ *
  * An overlay may have a foot (`foot`): what stays in view under the part that scrolls (the picker's control hints). One that draws nothing
  * takes no room. It counts toward the box's size, so it is placed for it, again when it comes; and where the room left to scroll beside it
  * is under FOOT_ROOM, the foot gives way (`data-kb-foot`): the box is laid as with none, and the foot is left to a screen reader alone.
+ * Beside the side HUD it gives way as soon as what the box holds would scroll with it, so that what fits without it is in view.
  *
  * Over a glass page it leaves the menu bar in view (the web plan's 2026-10-30 amendment to Task 9;
  * the Turn board draws it so): the overlay starts under the bar's foot, and the bar is dimmed
@@ -153,13 +159,17 @@ function sheetOn(box: HTMLElement, foot: number, viewportHeight: number): void {
   box.style.maxHeight = `${Math.max(0, foot - MARGIN)}px`;
 }
 
+/** Whether the HUD is a rail at the side: the root's mark, which useBoard.ts sets (side.ts). */
+const railed = (): boolean => document.documentElement.getAttribute('data-kb-hud') === 'side';
+
 /** Takes the foot's room back where `box`, as placed, leaves too little to scroll (the module comment). jsdom lays nothing out, so a box of no height is left alone. */
 function yieldFoot(box: HTMLElement): void {
   const part = box.querySelector<HTMLElement>(`:scope > .${FRAME_SCROLL}`);
   const foot = box.querySelector(`:scope > .${FRAME_FOOT}`);
   if (!part || !foot?.hasChildNodes() || box.clientHeight === 0) return;
   const s = getComputedStyle(part);
-  if (part.clientHeight - (parseFloat(s.scrollPaddingTop) || 0) - (parseFloat(s.scrollPaddingBottom) || 0) < FOOT_ROOM) box.setAttribute('data-kb-foot', 'yield');
+  const cut = railed() && part.scrollHeight > part.clientHeight;
+  if (cut || part.clientHeight - (parseFloat(s.scrollPaddingTop) || 0) - (parseFloat(s.scrollPaddingBottom) || 0) < FOOT_ROOM) box.setAttribute('data-kb-foot', 'yield');
 }
 
 /** What a placement writes on the box. */
@@ -171,6 +181,13 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   box.removeAttribute('data-kb-place');
   box.removeAttribute('data-kb-foot');
   const viewport = { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight };
+  if (railed()) {
+    /* The room's foot, not `hudTopOf`'s, which stops at a late settlement's note: the note is the HUD's, dimmed under this. */
+    const covered = parseFloat(document.documentElement.style.getPropertyValue('--kb-room-foot')) || 0;
+    box.setAttribute('data-kb-place', 'sheet');
+    sheetOn(box, viewport.height - covered, viewport.height);
+    return 'sheet';
+  }
   const hudTop = hudTopOf(viewport.height);
   const sheet = (): Placed => {
     for (const k of PLACED) box.style[k] = '';
@@ -276,7 +293,14 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     if (scroller.current) grown?.observe(scroller.current);
     /* The HUD can grow or shrink by itself (a settlement becomes late, frame/Hud.tsx), which moves the foot this stands on. */
     const unwatchHud = onHudInset(soon);
+    /* The side HUD's mark comes or goes with a turn or a text size, after the resize that brought it; a keyboard moves only the visual viewport. */
+    const marked = typeof MutationObserver === 'function' ? new MutationObserver(soon) : null;
+    marked?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-hud'] });
+    const covered = () => { if (railed()) soon(); };
+    window.visualViewport?.addEventListener('resize', covered);
     return () => {
+      marked?.disconnect();
+      window.visualViewport?.removeEventListener('resize', covered);
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', onScroll, true);
       grown?.disconnect();
