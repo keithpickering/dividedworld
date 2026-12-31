@@ -259,6 +259,12 @@ export interface DoorDeps {
   readonly secret?: string;
   /** Sends renderDoorMail('variantAddress') to the address. */
   readonly sendVariant?: (address: string) => Promise<void>;
+  /** True where an application is taken. */
+  readonly applies?: boolean;
+  /** The instance's class keys. */
+  readonly classes?: readonly string[];
+  /** Sends noAccountMail to the address. */
+  readonly sendNoAccount?: (address: string) => Promise<void>;
 }
 
 export async function runAccount(deps: Deps & { clock: Clock }, request: unknown): Promise<AccountAnswer> {
