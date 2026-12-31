@@ -146,22 +146,22 @@ describe('a boot that is not to be used again', () => {
     vi.spyOn(fake, 'onSession').mockImplementation((l) => { listeners.push(l); return real(l); });
     render(<App api={fake} />);
     await settle();
-    /* A barred account's session is taken at once, with no arrival to read its boot. */
+    /* The session of an account yet to agree to the code is taken at once, with no arrival to read its boot. */
     fake.signInAs(demo.me);
     await settle();
     const whole = await fake.boot();
     await act(async () => { await fake.signOut(); });
     await settle();
-    const barred: Session = { signedIn: true, account: demo.me, bar: { until: null }, conductAccepted: true };
+    const unagreed: Session = { signedIn: true, account: demo.me, bar: null, conductAccepted: false };
     const boot = vi.spyOn(fake, 'boot').mockResolvedValue(whole).mockResolvedValueOnce({ ...whole, account: null });
     const tell = (s: Session) => act(async () => { for (const l of listeners) l(s); });
-    await tell(barred);
+    await tell(unagreed);
     await settle();
     expect(boot).toHaveBeenCalledTimes(1);
-    await tell({ ...barred, account: null });
+    await tell({ ...unagreed, account: null });
     await settle();
     expect(boot).toHaveBeenCalledTimes(2);
-    await tell(barred);
+    await tell(unagreed);
     await settle();
     expect(boot).toHaveBeenCalledTimes(3);
   });
@@ -178,12 +178,12 @@ describe('a boot that is not to be used again', () => {
     const whole = await fake.boot();
     await act(async () => { await fake.signOut(); });
     await settle();
-    const barred = (account: string): Session => ({ signedIn: true, account, bar: { until: null }, conductAccepted: true });
+    const unagreed = (account: string): Session => ({ signedIn: true, account, bar: null, conductAccepted: false });
     let late = (_: Boot) => {};
     const boot = vi.spyOn(fake, 'boot').mockResolvedValue({ ...whole, account: 'another' }).mockImplementationOnce(() => new Promise<Boot>((resolve) => { late = resolve; }));
     const tell = (s: Session) => act(async () => { for (const l of listeners) l(s); });
-    await tell(barred(demo.me));
-    await tell(barred('another'));
+    await tell(unagreed(demo.me));
+    await tell(unagreed('another'));
     await settle();
     expect(boot).toHaveBeenCalledTimes(2);
     /* A page left without its account's boot reads the preferences for itself. */

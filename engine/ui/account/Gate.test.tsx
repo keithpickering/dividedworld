@@ -216,7 +216,10 @@ describe('A barred account (the conduct plan, Task 4)', () => {
   });
 
   test('a suspension whose date has passed shows the board: a stale bar is not trusted', async () => {
-    const fake = barredWorld({ until: null, fromNow: -DAY });
+    const fake = barredWorld(null);
+    const session = await fake.session();
+    /* A session read before the date and still held after it: the server itself answers no bar once the date has passed. */
+    vi.spyOn(fake, 'session').mockResolvedValue({ ...session, bar: { until: new Date(fake.clock.now() - DAY).toISOString() } });
     renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
     expect(await screen.findByText('The page')).toBeInTheDocument();
     expect(screen.queryByText(/suspended/u)).toBeNull();
