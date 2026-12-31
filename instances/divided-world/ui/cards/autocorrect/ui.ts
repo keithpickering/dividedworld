@@ -1,6 +1,7 @@
 /** Autocorrect's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
+import { loadTwice } from '../../../../../engine/ui/cards/effect-code.ts';
 import { ConfigForm as AutocorrectConfigForm } from '../../../cards/autocorrect/ConfigForm.tsx';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import autocorrectCanvas from './art.webp?url';
@@ -14,7 +15,7 @@ import { orbs, afterHours, hoursWords } from '../words.ts';
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
  * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
  */
-const AutocorrectEffect = lazy(() => import('../../../cards/autocorrect/Effect.tsx').then((m) => ({ default: m.AutocorrectEffect })));
+const AutocorrectEffect = lazy(() => loadTwice(() => import('../../../cards/autocorrect/Effect.tsx').then((m) => ({ default: m.AutocorrectEffect }))));
 
 /*
  * Autocorrect (docs/plans/2026-11-03-autocorrect-design.md): Pepperoni's color, as Glitter Bomb is. Its effect is masking
@@ -30,6 +31,7 @@ export const ui: CardUi = {
   cue: { words: 'Peel the tape!', gesture: 'peel' },
   status: 'Words taped over',
   Effect: AutocorrectEffect,
+  coversWords: true,
   sounds: [
     'autocorrect.peek-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
     'autocorrect.settle', 'autocorrect.corner', 'autocorrect.pick', 'autocorrect.peel', 'autocorrect.unroll', 'autocorrect.tear', 'autocorrect.pop',
