@@ -16,6 +16,7 @@
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
+import { GlassWaits } from '../wait.ts';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
 import { cameFromBoard, restoreScroll } from './back.ts';
@@ -36,6 +37,7 @@ import { useBoard } from './useBoard.ts';
 import { useCue, useFill, useWarmCues } from './useCue.ts';
 import { FILL_CUES } from './cues.ts';
 import './shell.css';
+import './wait.css';
 
 export interface PageProps {
   readonly surface: GlassSurface;
@@ -243,20 +245,22 @@ export function Page({ surface, menu = true, children }: PageProps) {
     if (el) cue('link');
   };
   return (
-    <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={pending ? '' : undefined} style={calm}>
-      <ClaimsProvider>
-        <Smoke surface={surface} loop layer={PAGE_LAYER}>
-          {menu && <MenuBar surface={surface} />}
-          <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined} onClick={tap}>
-            <AnimatePresence initial={false} custom={dir}>
-              <Leaving key={screenKey} custom={dir} className="kb-glass-screen" {...screen(feel)}>
-                <ScreenKeyContext.Provider value={{ key: now.key, popped, visited: visited.current }}>{children}</ScreenKeyContext.Provider>
-              </Leaving>
-            </AnimatePresence>
-          </main>
-          <div role="status" className="kb-visually-hidden">{landed && !pending ? 'Screen loaded' : ''}</div>
-        </Smoke>
-      </ClaimsProvider>
-    </div>
+    <GlassWaits value={true}>
+      <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={pending ? '' : undefined} style={calm}>
+        <ClaimsProvider>
+          <Smoke surface={surface} loop layer={PAGE_LAYER}>
+            {menu && <MenuBar surface={surface} />}
+            <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined} onClick={tap}>
+              <AnimatePresence initial={false} custom={dir}>
+                <Leaving key={screenKey} custom={dir} className="kb-glass-screen" {...screen(feel)}>
+                  <ScreenKeyContext.Provider value={{ key: now.key, popped, visited: visited.current }}>{children}</ScreenKeyContext.Provider>
+                </Leaving>
+              </AnimatePresence>
+            </main>
+            <div role="status" className="kb-visually-hidden">{landed && !pending ? 'Screen loaded' : ''}</div>
+          </Smoke>
+        </ClaimsProvider>
+      </div>
+    </GlassWaits>
   );
 }

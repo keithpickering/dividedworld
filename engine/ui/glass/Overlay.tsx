@@ -36,6 +36,7 @@ import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfa } from '../context.tsx';
 import { useModalLayer } from '../modal.tsx';
+import { GlassWaits } from '../wait.ts';
 import type { GlassSurface } from '../types.ts';
 import { onHudInset } from '../frame/hud-inset.ts';
 import { hudTopOf, placePopover } from './place.ts';
@@ -47,6 +48,7 @@ import { useDialogCues } from './useDialogCues.ts';
 import { useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
+import './wait.css';
 
 export interface OverlayProps {
   readonly title: ReactNode;
@@ -287,39 +289,41 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
   const lifted = useLayer({ box, kind: 'overlay', anchor, overrides: ui.glass.motion });
 
   return createPortal(
-    <motion.div
-      ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
-    >
-      <Pane
-        as={motion.div} kind="pane" cut="dialog"
-        ref={box} className={`${FRAME}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" {...lifted.box}
-        aria-labelledby={label === undefined ? id : undefined} aria-label={label} aria-describedby={describedBy} tabIndex={-1} onFocus={toFrameScroll}
-        style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
-        {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
+    <GlassWaits value={true}>
+      <motion.div
+        ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined}
+        onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
       >
-        <InDialog.Provider value>
-        <Smoke surface={surface} loop>
-          {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. It holds the scroll keys (Frame.tsx's `FRAME_SCROLLS`). */}
-          <div ref={scroller} className={FRAME_SCROLL} {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1}>
-            <DialogBar close={closeAt === 'bar' ? <CloseCross buttonRef={closeButton} onClick={onClose} /> : undefined}>
-              {kicker ? (
-                <div className="kb-glass-dialog-titles">
-                  <p className="kb-glass-dialog-kicker">{kicker}</p>
-                  <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>
-                </div>
-              ) : <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>}
-              {aside}
-            </DialogBar>
-            <CalmRegion className="kb-glass-dialog-body">{children}</CalmRegion>
-          </div>
-          {foot !== undefined && <CalmRegion className={FRAME_FOOT}>{foot}</CalmRegion>}
-        </Smoke>
-        </InDialog.Provider>
-        {onOver && <div ref={onOver} className="kb-glass-overlay-over" />}
-      </Pane>
-      {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
-    </motion.div>,
+        <Pane
+          as={motion.div} kind="pane" cut="dialog"
+          ref={box} className={`${FRAME}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" {...lifted.box}
+          aria-labelledby={label === undefined ? id : undefined} aria-label={label} aria-describedby={describedBy} tabIndex={-1} onFocus={toFrameScroll}
+          style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
+          {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
+        >
+          <InDialog.Provider value>
+          <Smoke surface={surface} loop>
+            {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. It holds the scroll keys (Frame.tsx's `FRAME_SCROLLS`). */}
+            <div ref={scroller} className={FRAME_SCROLL} {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1}>
+              <DialogBar close={closeAt === 'bar' ? <CloseCross buttonRef={closeButton} onClick={onClose} /> : undefined}>
+                {kicker ? (
+                  <div className="kb-glass-dialog-titles">
+                    <p className="kb-glass-dialog-kicker">{kicker}</p>
+                    <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>
+                  </div>
+                ) : <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>}
+                {aside}
+              </DialogBar>
+              <CalmRegion className="kb-glass-dialog-body">{children}</CalmRegion>
+            </div>
+            {foot !== undefined && <CalmRegion className={FRAME_FOOT}>{foot}</CalmRegion>}
+          </Smoke>
+          </InDialog.Provider>
+          {onOver && <div ref={onOver} className="kb-glass-overlay-over" />}
+        </Pane>
+        {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
+      </motion.div>
+    </GlassWaits>,
     document.body,
   );
 }
