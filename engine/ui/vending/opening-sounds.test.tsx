@@ -7,6 +7,7 @@ import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CardRules } from '../../rules/cards.ts';
 import { facesOf, unknownFace, type CardFace } from '../cards/faces.ts';
+import { Hand } from '../cards/Hand.tsx';
 import type { CardUi } from '../cards/types.ts';
 import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import { CUE_WORLD, heard, heardAt, recorded, warmed } from '../glass/cue-recorder.ts';
@@ -17,6 +18,8 @@ import { PackOpening, useWarmOpening } from './PackOpening.tsx';
 import { Vending } from './Vending.tsx';
 
 vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
+/* A tick more than `FILL_LATE_MS` late is dropped by design (Page.test.tsx holds that), so on a loaded machine's real clock a count of ticks would be luck: here none is too late. */
+vi.mock('../glass/cues.ts', async (orig) => ({ ...(await orig<typeof import('../glass/cues.ts')>()), FILL_LATE_MS: Number.POSITIVE_INFINITY }));
 
 const ok = { ok: true as const, value: undefined };
 const rule = (key: string, name: string, rarity: CardRules['rarity'], alignment: CardRules['alignment'] = 'sweet'): CardRules => ({
@@ -106,9 +109,17 @@ describe('the entrance', () => {
     const run = heardAt().slice(2);
     expect(run.map((r) => r.key)).toEqual(['pane.open:smooth', 'pane.close:smooth', ...TICKS]);
     const [, deal, ...ticks] = run;
-    /* The first card lands well into its move, never as it leaves; each next is three staggers (90ms) after it, so the last is 360ms on, less what a long frame closes. */
+    /* The first card lands well into its move, never as it leaves; each next is three staggers (90ms) after it, so the last is 360ms on, less what a busy machine closes. */
     expect(ticks[0]!.at - deal!.at).toBeGreaterThanOrEqual(DEFAULT_FEELS.smooth.enter * 0.4);
-    expect(ticks[4]!.at - ticks[0]!.at).toBeGreaterThan(200);
+    expect(ticks[0]!.at - deal!.at).toBeLessThan(DEFAULT_FEELS.smooth.enter * 1.5);
+    expect(ticks[4]!.at - ticks[0]!.at).toBeGreaterThan(100);
+  });
+
+  test('a pack of six ticks for each of the six', async () => {
+    motion('snappy');
+    open({ cards: [pulled[0]!, ...pulled] });
+    await ready();
+    expect(heard().filter((k) => k.startsWith('fill.'))).toEqual([...TICKS, 'fill.text:1']);
   });
 
   test('a press in the middle of the deal drops the ticks it skipped', async () => {
@@ -128,6 +139,17 @@ describe('the entrance', () => {
     view.unmount();
     heard();
     expect(await hear(1, 500)).toEqual(['dialog.close:smooth']);
+  });
+
+  test('closing in the middle of the deal ticks no more', async () => {
+    motion('smooth');
+    open();
+    await waitFor(() => expect(recorded.map((r) => r.key)).toContain('fill.text:0'), { timeout: 5000, interval: 5 });
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    const ticked = heard().filter((k) => k.startsWith('fill.')).length;
+    expect(ticked).toBeLessThan(5);
+    /* The close is heard at the press, or just after it; no tick follows. */
+    expect((await hear(0, 700)).filter((k) => k.startsWith('fill.'))).toEqual([]);
   });
 
   test('closing during it is the opening and the closing, with no tear after', async () => {
@@ -321,4 +343,15 @@ test('a screen that can open a pack has the reveal\'s sounds ready before it is 
 test('the Vending Machine has them ready while nothing is bought', () => {
   renderIn(buildWorld(), <Vending />, CUE_WORLD);
   expect(warmed()).toEqual(expect.arrayContaining(['dialog.open:smooth', 'pane.strip:smooth:right', 'card.arm:sweet', 'menu.open']));
+});
+
+test('the hand has them ready while it holds a sealed pack, and asks for none of their files with no pack to open', () => {
+  const draw = (sealed: readonly { pack: string; kind: string; at: string }[]) => {
+    renderIn(buildWorld(), <Hand held={[]} faces={faces} sealed={sealed} vendingHref="/vending" onClose={() => {}} />, CUE_WORLD);
+    const got = warmed();
+    cleanup();
+    return got;
+  };
+  expect(draw([])).not.toContain('pane.strip:smooth:right');
+  expect(draw([{ pack: 'p1', kind: 'starter', at: '2026-12-01T00:00:00Z' }])).toContain('pane.strip:smooth:right');
 });

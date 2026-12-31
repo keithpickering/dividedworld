@@ -39,7 +39,7 @@
  *    leave (`useDialogCues`), `pane.strip` as the top tears, the hand's own fan noises as the backs come out (`pane.open` as they rise and fan, `pane.close` as they
  *    are dealt down, and a `fill.text` tick as each lands in its place, `handTicks`), `card.arm` in the card's flavor as its face comes toward the reader (never before: a flavor heard
  *    early would say what the back hides), and `menu.open`, the deepest landing the glass has, as the hit's halo and tag land. A beat an input finishes makes no
- *    sound, so none plays late. The buttons whose press causes one of these make no click of their own. The turns and the hit's landing share the hand voice, so
+ *    sound, so none plays late. The buttons whose press causes one of these make no click of their own. The opening, the fan, the turns and the hit's landing share the hand voice, so
  *    each turn of Turn all takes over from the one before it. Under Off a press sounds at once, once: the hit's landing where it shows the hit, else the turn.
  *  - Under Off nothing moves: no wrapper, no rotation, no second piece of the pack. Each beat's end state is drawn at once.
  *
@@ -400,7 +400,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
       /* E5: the deal, from the fan into the row, as the emptied pack slides up and parks. E6: the head and the buttons land. */
       setHeadIn(true);
       cue('pane.close', { feel: f.name });
-      /* A card is in its place, to the eye, well before its move ends: half way through an ease, three quarters through the spring. */
+      /* A card is in its place, to the eye, well before its move ends: after half of `enter` on an ease, after three quarters of it on the spring. */
       const lands = (f.enter * (f.spring ? 0.75 : 0.5)) / 1000;
       stopTicks.current = playFills({ fills: handTicks(d.map((delay) => delay * 3 + lands)), ended: new Promise<void>(() => {}) }, fill);
       const parked = go(r, pack, { x: 0, y: 0, scale: 1 }, landing(f, f.screen, (d[2] ?? 0) * 3) as Beat);
