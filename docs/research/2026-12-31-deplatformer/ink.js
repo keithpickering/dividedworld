@@ -1,0 +1,58 @@
+/*
+ * Record, written 2026-12-31. The goop on a post: one field of how deep it lies, in the post's own space, so every platform that wears a piece of the post wears that piece's goop, and washing
+ * one place washes it wherever it shows. The drawing, the slip and the wash all read this one field.
+ */
+import * as T from 'three';
+export const LINE = 0.42;
+export function goop(w, h, words, rnd) {
+  const k = Math.min(1, 560 / w), cw = Math.round(w * k), ch = Math.round(h * k), f = new Float32Array(cw * ch);
+  const blob = (x, y, r) => { x *= k; y *= k; r *= k; for (let j = Math.max(0, Math.floor(y - r * 2.2)); j < Math.min(ch, y + r * 2.2); j++) for (let i = Math.max(0, Math.floor(x - r * 2.2)); i < Math.min(cw, x + r * 2.2); i++) f[j * cw + i] += Math.exp((-1.1 * ((i - x) ** 2 + (j - y) ** 2)) / (r * r)); };
+  const n = Math.max(2, Math.round((words.w * words.h) / 20000));
+  for (let i = 0; i < n; i++) {
+    const x = words.x + ((i + 0.2 + rnd() * 0.6) / n) * words.w, y = words.y + (((i * 0.618 + rnd() * 0.3) % 1) * 0.86 + 0.07) * words.h, r = 20 + rnd() * 17;
+    blob(x, y, r);
+    for (let j = 0; j < 7; j++) { const a = rnd() * 6.283, d = r * (0.9 + rnd() * 1.1); blob(x + Math.cos(a) * d, y + Math.sin(a) * d, r * (0.16 + rnd() * 0.4)); }
+  }
+  const bytes = new Uint8Array(cw * ch); for (let i = 0; i < f.length; i++) bytes[i] = Math.min(255, f[i] * 200);
+  const map = new T.DataTexture(bytes, cw, ch, T.RedFormat, T.UnsignedByteType); map.wrapS = T.RepeatWrapping; map.minFilter = map.magFilter = T.LinearFilter; map.unpackAlignment = 1; map.needsUpdate = true;
+  let all = 0; for (const b of bytes) if (b > LINE * 255) all++;
+  const at = (x, y) => { const i = Math.floor((((x * k) % cw) + cw) % cw), j = Math.floor(y * k); return j < 0 || j >= ch ? 0 : bytes[j * cw + i] / 255; };
+  return {
+    map, w, h, at,
+    wet: (x, y) => at(x, y) > LINE,
+    /** Washes a round place; answers whether there was goop in it. */
+    wash(x, y, r) {
+      let did = false; x = ((x % w) + w) % w * k; y *= k; r *= k;
+      for (let j = Math.max(0, Math.floor(y - r)); j < Math.min(ch, y + r); j++) for (let i = Math.max(0, Math.floor(x - r)); i < Math.min(cw, x + r); i++) { const d = Math.hypot(i - x, j - y) / r, o = j * cw + i; if (d >= 1 || !bytes[o]) continue; const keep = d < 0.55 ? 0.55 : 0.55 + 0.45 * ((d - 0.55) / 0.45); if (bytes[o] > LINE * 255) did = true; bytes[o] = bytes[o] < 24 ? 0 : bytes[o] * keep; }
+      if (did) map.needsUpdate = true; return did;
+    },
+    left() { let n = 0; for (const b of bytes) if (b > LINE * 255) n++; return all ? n / all : 0; },
+    /** What is left of it, for the post as the reader finds it. */
+    picture() { const c = document.createElement('canvas'); c.width = cw; c.height = ch; const x = c.getContext('2d'), d = x.createImageData(cw, ch); for (let i = 0; i < bytes.length; i++) { const v = bytes[i] / 255, up = i >= cw * 2 ? bytes[i - cw * 2] / 255 : v, lit = Math.max(0, Math.min(1, (v - up) * 7)); d.data[i * 4] = 28 + lit * 190; d.data[i * 4 + 1] = 18 + lit * 200; d.data[i * 4 + 2] = 46 + lit * 200; d.data[i * 4 + 3] = Math.max(0, Math.min(1, (v - LINE + 0.05) * 12)) * 255; } x.putImageData(d, 0, 0); return c; },
+  };
+}
+/** A sheet of goop over one face of a platform: domed where it is deep, with a wet shine and the sky in it. `reg` is the piece of the post under it, as shares of the post. */
+export function sheet(goo, wide, tall, sky, front) {
+  const g = new T.PlaneGeometry(wide, tall, Math.round(wide * 12), Math.max(4, Math.round(tall * 12))); if (!front) g.rotateX(-Math.PI / 2);
+  const m = new T.ShaderMaterial({
+    transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    uniforms: { map: { value: goo.map }, reg: { value: new T.Vector4() }, px: { value: new T.Vector2(1.5 / goo.map.image.width, 1.5 / goo.map.image.height) }, sky: { value: new T.Color(sky) }, down: { value: front ? new T.Vector3(0, -1, 0) : new T.Vector3(0, 0, 1) }, time: { value: 0 } },
+    vertexShader: `uniform sampler2D map; uniform vec4 reg; varying vec2 p; varying vec3 at;
+      void main(){ p = reg.xy + vec2(uv.x, 1. - uv.y) * reg.zw; float h = texture2D(map, p).r; vec3 q = position + normal * (smoothstep(.3, .95, h) * .15 + .012); vec4 v = modelViewMatrix * vec4(q, 1.); at = v.xyz; gl_Position = projectionMatrix * v; }`,
+    fragmentShader: `uniform sampler2D map; uniform vec2 px; uniform vec3 sky, down; uniform float time; uniform mat3 normalMatrix; varying vec2 p; varying vec3 at;
+      float H(vec2 q){ return smoothstep(.3, .95, texture2D(map, q).r); }
+      void main(){ float v = texture2D(map, p).r; if (v < ${LINE}) discard;
+        float w = sin(p.x * 90. + time * 1.7) * sin(p.y * 70. - time * 1.3) * .05;
+        float dx = H(p + vec2(px.x, 0.)) - H(p - vec2(px.x, 0.)), dy = H(p + vec2(0., px.y)) - H(p - vec2(0., px.y));
+        vec3 up = abs(down.z) > .5 ? vec3(0., 1., 0.) : vec3(0., 0., 1.);
+        vec3 n = normalize(normalMatrix * (up * .32 + vec3(1., 0., 0.) * (-dx + w * .12) + down * (-dy + w * .12)));
+        vec3 e = normalize(-at), l = normalize(vec3(-.35, .8, .5)), l2 = normalize(vec3(.7, .5, .3));
+        float s = pow(max(dot(n, normalize(l + e)), 0.), 90.) * 1.3 + pow(max(dot(n, normalize(l2 + e)), 0.), 40.) * .35, f = pow(1. - max(dot(n, e), 0.), 3.);
+        vec3 oil = .5 + .5 * cos(6.283 * (vec3(0., .33, .67) + f * 1.3 + v * .8));
+        vec3 c = vec3(.055, .03, .11) * (.6 + max(dot(n, l), 0.)) + sky * f * .55 + oil * .09 * (f + .25) + s;
+        gl_FragColor = vec4(c, smoothstep(${LINE}, ${LINE + 0.05}, v));
+        #include <colorspace_fragment>
+      }`,
+  });
+  return new T.Mesh(g, m);
+}

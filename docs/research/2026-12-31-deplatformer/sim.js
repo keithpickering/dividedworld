@@ -5,6 +5,8 @@
  */
 export const G = 30, JUMP = 11.6, RUN = 6.2, R = 0.42, TALL = 1.35, COLUMN = 3.2, PATH = 6.4, STEP = 1 / 120;
 export const FLOOR = 15;
+/** How much hold a foot has on goop: next to none, so it keeps the way it was going, and a third faster. */
+export const SLIP = 0.55, WHOOSH = 1.35;
 
 export function chance(seed) {
   let s = (seed * 2654435761) >>> 0;
@@ -64,16 +66,18 @@ export function step(w, b, t, want, opts = {}) {
     b.face += next[b.on].yaw - now[b.on].yaw;
     if (p.kind === 'belt') { const to = outOf(next[b.on], lx + p.dir * 2.0 * dt, lz); b.x = to[0]; b.z = to[1]; }
   }
-  for (const p of w.platforms) if (p.kind === 'sink') { const on = b.on === p.id; p.load = on ? p.load + dt : 0; p.sag = Math.max(0, p.sag + (on && p.load > 0.35 ? 1.5 : -2.2) * dt); }
+  for (const p of w.platforms) if (p.kind === 'sink') { const on = b.on === p.id; p.load = on ? p.load + dt : 0; /* Never into the floor: it stops with its underside just off it. */ p.sag = Math.min(Math.max(0, p.y - p.h - 0.1), Math.max(0, p.sag + (on && p.load > 0.35 ? 1.5 : -2.2) * dt)); }
 
   const grounded = b.on !== null;
   if (b.stun > 0) b.stun -= dt;
   const free = b.stun <= 0;
   const wx = free ? want.x : 0, wz = free ? want.z : 0;
-  const grip = !free ? (grounded ? 5 : 0) : grounded ? (b.slick ? 2.2 : 16) : 7;
+  const grip = !free ? (grounded ? 5 : 0) : grounded ? (b.slick ? SLIP : 16) : 7;
   const k = Math.min(1, grip * dt);
   b.vx += (wx * RUN - b.vx) * k; b.vz += (wz * RUN - b.vz) * k;
   if (Math.hypot(wx, wz) > 0.15) { let turn = Math.atan2(wx, wz) - b.face; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); b.face += turn * Math.min(1, 14 * dt); }
+
+  if (grounded && b.slick) { const v = Math.hypot(b.vx, b.vz); if (!b.was && v > 1) { const k = Math.min(WHOOSH, 9 / v); b.vx *= k; b.vz *= k; did.slipped = true; } b.was = true; b.face += dt * 7 * (v > 1 ? 1 : 0); } else if (grounded) b.was = false;
 
   b.coyote = grounded ? 0.1 : b.coyote - dt;
   if (want.jump && !b.held) b.buffer = 0.12;

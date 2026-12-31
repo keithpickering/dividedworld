@@ -4,7 +4,7 @@ Record, written 2026-12-31.
 
 The playable mockup for the Deplatformer card's design session: a post becomes a clockwork tower, and each reader climbs to the star
 to read it. `index.html` is the page, `bench.js` draws and plays it, `sim.js` is the tower and the body (no drawing), `snap.js`
-pictures the post, and `data.js` holds the game's own chair, materials, faces and sounds (`make-data.mjs` writes it). It needs a web
+pictures the post, `ink.js` is Whoops!'s goop, and `data.js` holds the game's own chair, materials, faces and sounds (`make-data.mjs` writes it). It needs a web
 server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that climbs towers with no drawing.
 
 ## Settled with the owner
@@ -14,13 +14,35 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
   the end, and sending on touch with no undo. The owner: "A sounds good".
 - The reactions are dealt a quadrant at a time, so no quadrant is rarer: which ones pay turns on the author's class.
 
-## Measured, all in headless Chromium with no GPU
+- **No checkpoints.** A hit or a miss can cost the whole climb. Weighed: a checkpoint every turn of the tower, and a tower that eases
+  after several falls. The owner: "Agreed no checkpoints".
+- **The length is right** at 18 platforms. The owner suggested the height follow the post's length, with long posts costing more to play.
+  The bench makes 8 platforms and one more for every 88 characters, 12 at the least and 36 at the most. No price is settled.
+
+## The second round, from the owner's first play
+
+- The head is a ball, and the avatar on it always faces the camera.
+- Goop is one field in the post's own space, so it lies on the words it covers wherever they show. It is a slide, not a patch of low
+  grip: it keeps the runner's way, a third faster, and stays on the shoes for 0.9 seconds of ground after. Of 40 runs into a wet spot
+  with no correction, 40 left the platform; before the shoes were oiled it was 3.
+- Dragging over the goop hoses it off from up to 12 units away, F on a keyboard. Washed places stay washed on the opened post.
+- A tap on a reaction in orbit or on its slot, or X, lets it go. It is not taken again until the reader has stepped away.
+- Tape is cut where a piece of the post ends, and the next platform wears the rest of the strip.
+- Mended: sinking platforms stop above the floor; a chair's ring goes out when the reader falls out of reach; a pause calls the chair off.
+
+## Measured in WebKitGTK 2.52, Linux
+
+- **A scale inside the SVG is not given to positioned, turned or filtered elements.** With a `viewBox` the bench's post was drawn at half
+  size in the corner of its picture, which put the tape over the wrong words and left most platforms blank. An SVG of the row's own size, drawn larger by
+  the canvas, came out sharp and in place. This is Safari's engine, and not Safari on a phone.
+
+## Measured in headless Chromium with no GPU
 
 - **A live post becomes a texture.** A copy of the row in an SVG's `foreignObject`, drawn to a canvas, is taken by WebGL. Under a copy
   of the main directives of the site's Content-Security-Policy (`style-src 'self'`, `img-src` with `data:` and `blob:`) it works from a `data:` URL; from
   a `blob:` URL the canvas is tainted and refused. Tried on two of the board's stories: one compared by eye with the live row matched but for where two lines
   wrapped. The bench's own post took 69 to 85 ms.
-- **Not tried:** Safari, Firefox, any phone, any real GPU.
+- **Not tried here:** Safari itself, Firefox, any real GPU. The owner has played the first round.
 - **Towers can be climbed.** The bot climbed 264 of 270 (12, 18 and 28 platforms), in a median of 13, 18 and 28 seconds. In the six it did not,
   the platform it stopped at came within a jump at some point of its swing, so the bot's timing is the likely cause. A person takes longer; nobody has been timed.
 - In a browser: keys, two thumbs at once, a reaction sent after 5 seconds, a chair knocking one loose, the star and the opened post.
@@ -28,11 +50,9 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
 ## The bench's own choices, none of them settled
 
 - The camera stays outside the tower and looks in, so a phone needs a stick and one button.
-- The character wears the reader's avatar. The column wears the author's.
+- The column wears the author's.
 - Six kinds of platform: still, a belt (its words scroll), a lift, a slider, one that sinks, one that turns.
-- Hot Box is fog, Feelin' Fab the sky and the texture, Autocorrect tape that peels off when stepped on, Whoops! ink that is slippery on
-  every third platform, and Steel Chair the game's own chair, thrown at the reader every 4 to 8 seconds.
-- A hit throws the reader off the tower. There are no checkpoints.
+- Hot Box is fog, Feelin' Fab the sky and the texture, Autocorrect tape that peels off when stepped on, Whoops! goop, and Steel Chair the game's own chair, thrown at the reader every 4 to 8 seconds.
 - The tower stands in the post's row, 600 px tall at most, with a button that fills the screen.
 
 ## For the design
