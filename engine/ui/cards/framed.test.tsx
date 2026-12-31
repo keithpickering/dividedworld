@@ -104,6 +104,23 @@ describe('watchFramed internals', () => {
     expect(frames.size).toBe(0);
   });
 
+  test('a row a fold is swinging open is judged as it lies at rest: the sliver it is drawn as is not the post in view (issue #3023)', () => {
+    const row = document.createElement('div');
+    row.setAttribute('data-kb-post-row', '');
+    row.style.transform = 'rotateX(-88deg)';
+    document.body.appendChild(row);
+    /* The post begins 200 px above the window's foot (1000) and is 600 px tall; turned nearly edge on it is drawn 20 px high. */
+    const area = makeEl({ top: 800, bottom: 1400 });
+    const flat = area.getBoundingClientRect;
+    area.getBoundingClientRect = () => { const r = flat(); return row.style.transform === 'none' ? r : { ...r, bottom: 820, height: 20 }; };
+    row.appendChild(area);
+    const onChange = vi.fn();
+    watch(area, onChange);
+    report([area, true]);
+    expect(onChange.mock.calls).toEqual([[false]]);
+    expect(row.style.transform, 'the turn is given back').toBe('rotateX(-88deg)');
+  });
+
   test('an area reported out is no longer resize-observed', () => {
     const area = makeEl({ top: 100, bottom: 500 });
     watch(area, vi.fn());

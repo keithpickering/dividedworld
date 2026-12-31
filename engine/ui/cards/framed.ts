@@ -30,6 +30,7 @@
  * an area counts as framed so the effect runs rather than never starting.
  */
 import { hudInset, onHudInset } from '../frame/hud-inset.ts';
+import { unturned } from './body.ts';
 
 /** The share of the content area, or of the clear view, that frames it. */
 export const FRAMED_SHARE = 0.85;
@@ -82,8 +83,9 @@ let stopHud: (() => void) | null = null;
 let listening = false;
 let frame: number | null = null;
 
+/** Where `el` is, with a row a fold is swinging laid flat (`unturned`): turned nearly edge on the area is drawn a sliver high, all of it in view however far down the page the post reaches, and the swing's end changes no size, so nothing would measure it again (issue #3023). */
 const span = (el: Element): Span => {
-  const r = el.getBoundingClientRect();
+  const r = unturned(el, () => el.getBoundingClientRect());
   return { top: r.top, bottom: r.bottom };
 };
 

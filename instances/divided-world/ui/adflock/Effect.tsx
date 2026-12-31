@@ -263,7 +263,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
 
   /* The first time the post is uncovered and has a size: the deal. Never while covered, never in a version's still, never twice. A row under a shut fold has no size, so its deal is not spent: it waits for the row to open (below). */
   useLayoutEffect(() => {
-    /* A version's still draws no flock (a load's deal is no part of the post as it was), but places the layer all the same, so its markup is the live one's. */
+    /* A version's still draws no flock (a load's deal is no part of the post as it was), but places the layer all the same where the post has a size, so its markup is the live one's. */
     const g = still || !covered ? measure() : null;
     if (still || covered || !g) return;
     geo.current = g;

@@ -1287,6 +1287,38 @@ describe('AdFlock: under a fold (issue #3023)', () => {
     expect(windows()).toEqual([]);
   });
 
+  test('an ORIGIN box in a post a fold is opening is dealt the overhang the post has at its full height', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const r = rectOf(this);
+      if (!this.hasAttribute('data-opening')) return r;
+      /* The opening post is as tall as its own row, which the fold has partway open. */
+      const own = this.firstElementChild as HTMLElement, height = own.style.height ? parseFloat(own.style.height) : 800;
+      return { ...r, top: 0, height, bottom: height };
+    });
+    renderInWorld(<article data-opening><div data-kb-post-row="" style={{ height: '100px' }}><Row props={propsOf([])} klass="kb-origin-row" /></div></article>, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
+    expect(layer().style.height, 'the row, and the 14 px there is room for under it').toBe('434px');
+  });
+
+  test('where there is no row, a content area with no size waits for one too', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    let size = { width: 0, height: 0 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return { ...rectOf(this), ...size, right: size.width, bottom: size.height }; });
+    mountArea();
+    resized();
+    settle();
+    expect(windows()).toEqual([]);
+    size = { width: 300, height: 200 };
+    resized();
+    settle();
+    expect(windows().length).toBeGreaterThan(0);
+    const stood = places();
+    size = { width: 0, height: 0 };
+    resized();
+    expect(places()).toEqual(stood);
+    expect([layer().style.width, layer().style.height], 'and with none again the layer stays as it was').toEqual(['300px', '200px']);
+  });
+
   test('where a cover is shut too, the flock waits for both', () => {
     const ctl: { set: (c: boolean) => void } = { set: () => {} };
     pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));

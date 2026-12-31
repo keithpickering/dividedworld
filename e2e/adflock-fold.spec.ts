@@ -109,3 +109,34 @@ test('a fold shut while the flock is still arriving holds the rest of it, and op
   await landed(page);
   expect(await windows(page).count()).toBeGreaterThan(held);
 });
+
+test('a fold opened low in the window lands no window until the post is framed', async ({ page }) => {
+  test.slow();
+  /* The clock the swing runs on, which the case slows, so that the browser's first report of the post in view comes while the row is nearly edge on. At full speed the swing is past that in some runs and the fault is not met. */
+  await page.addInitScript(() => {
+    const real = performance.now.bind(performance), frame = requestAnimationFrame.bind(window);
+    let rate = 1, since = 0, was = 0;
+    const now = (): number => was + (real() - since) * rate;
+    performance.now = now;
+    window.requestAnimationFrame = (cb) => frame(() => cb(now()));
+    (window as unknown as { __pace: (r: number) => void }).__pace = (r) => { was = now(); since = real(); rate = r; };
+  });
+  const pace = (r: number) => page.evaluate((to) => (window as unknown as { __pace: (r: number) => void }).__pace(to), r);
+  await open(page, ['adflock', 'below-the-fold']);
+  /* The bar stands 260 px above the window's foot, so most of the post opens under it. */
+  await page.locator('.kb-acts').first().evaluate((el: HTMLElement) => { el.style.marginTop = '1200px'; el.style.marginBottom = '1500px'; });
+  await bar(page).evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - (window.innerHeight - 260), behavior: 'instant' }));
+  await pace(0.02);
+  await bar(page).click();
+  await expect(article(page).locator('.dw-adflock-layer[data-dw-arriving]'), 'the flock is dealt').toHaveCount(1);
+  await page.waitForTimeout(500);
+  expect(await row(page).evaluate((el) => Number(/rotateX\((-?[\d.]+)deg\)/.exec(el.style.transform)?.[1])), 'the row is still nearly edge on').toBeLessThan(-70);
+  await pace(1);
+  await settled(page, { loops: true });
+  await expect(page.locator('[data-kb-fold-perspective]')).toHaveCount(0);
+  await expect(article(page).locator('.dw-adflock-layer[data-dw-arriving]'), 'the flock is dealt').toHaveCount(1);
+  await page.waitForTimeout(1500);
+  expect(await windows(page).count(), 'and none of it lands on a post mostly out of sight').toBe(0);
+  await article(page).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await expect.poll(() => windows(page).count()).toBeGreaterThan(0);
+});
