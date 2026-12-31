@@ -358,7 +358,7 @@ describe('from PR #49\'s fifth review: what the provider holds is the account\'s
       'acc-b': { chars: [char('z')], wallet: { balance: 500, cap: 600 } },
     } as const;
     const api = {
-      session: async () => ({ signedIn: true, account }),
+      session: async () => ({ signedIn: true, account, bar: null, conductAccepted: true }),
       now: () => Date.now(),
       onSession: (l: (s: Session) => void) => { listener = l; return () => {}; },
       subscribeAccount: () => () => {},
@@ -500,6 +500,27 @@ describe('an account the session lost for a moment still leaves the device (#265
     expect(w.forget).not.toHaveBeenCalled();
     w.emit(told(null, false));
     expect(left()).toEqual([]);
+  });
+  test.each([['at once', []], ['after the session lost its account for a moment', [told(null)]]])('an account the first load found barred: what it held is taken by a sign-out %s', async (_, between) => {
+    let listener: (s: Session) => void = () => {};
+    const { api } = stubApi({ onSession: ((l: (s: Session) => void) => { listener = l; return () => {}; }) as KayfaApi['onSession'] });
+    localStorage.setItem('kb-draft:acc-1:t1', JSON.stringify({ text: 'unsent', as: 'a' }));
+    localStorage.setItem(hudKey('acc-1'), 'a');
+    localStorage.setItem('kb-ban-stamps', JSON.stringify(['a|2099-01-01T00:00:00Z']));
+    render(<PlayerProvider api={api} initial={{ session: { ...told('acc-1'), bar: { until: null } }, boot: null, estimate: null }}><Probe /></PlayerProvider>);
+    for (const s of between) act(() => listener(s));
+    expect(left()).toEqual(HELD);
+    act(() => listener(told(null, false)));
+    expect(left()).toEqual([]);
+  });
+  test('an account barred while its page is open: what it held stays, and a sign-out after the session lost it takes it', async () => {
+    const w = await lost();
+    w.emit({ ...told('acc-1'), bar: { until: null } });
+    w.emit(told(null));
+    expect(left()).toEqual(HELD);
+    w.emit(told(null, false));
+    expect(left()).toEqual([]);
+    expect(w.forget.mock.calls).toEqual([['acc-1']]);
   });
 });
 
@@ -917,6 +938,17 @@ describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md se
     expect(w.reads.wallet).not.toHaveBeenCalled();
     expect(w.reads.myCards).not.toHaveBeenCalled();
     expect(w.estimate).not.toHaveBeenCalled();
+  });
+
+  test('rows the first load brought are not kept past a bar: let back in to a code it has not agreed to, the account\'s are read afresh', async () => {
+    const w = world(IN());
+    render(<PlayerProvider api={w.api} initial={{ session: IN(), boot: boot('acc-1'), estimate: null }} arrive={w.arrive}><See /></PlayerProvider>);
+    expect(who()).toBe('acc-1 still a 5');
+    await w.tell(IN({ bar: { until: null } }));
+    expect(w.reads.wallet).not.toHaveBeenCalled();
+    await w.tell(IN({ conductAccepted: false }));
+    expect(w.arrive).not.toHaveBeenCalled();
+    expect(who()).toBe('acc-1 still a 240');
   });
 
   test('whether the session plays is worked out once for a session, not on each render: what a screen asks of the backend does not turn on how often it draws', async () => {
