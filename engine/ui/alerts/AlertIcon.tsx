@@ -7,6 +7,7 @@
  */
 import type { ReactNode } from 'react';
 import type { AlertKind } from '../../rules/alerts.ts';
+import type { AlertLook } from './icons.ts';
 
 export const SHAPES: Readonly<Record<AlertKind, ReactNode>> = {
   followed: <><path d="M6 7h20M6 13h20M6 19h13" strokeWidth="2.2" strokeLinecap="round" fill="none" /><circle cx="24" cy="22" r="4" fill="currentColor" stroke="none" /></>,
@@ -51,6 +52,7 @@ const OUTCOMES: Readonly<Record<NoticeOutcome, ReactNode>> = {
 };
 const DRAWN: Readonly<Record<AlertKind | NoticeOutcome, ReactNode>> = { ...SHAPES, ...OUTCOMES };
 
-export function AlertIcon({ kind, className }: { readonly kind: AlertKind | NoticeOutcome; readonly className?: string }) {
+/** Stub: `look` is taken and not yet drawn. */
+export function AlertIcon({ kind = 'ruling', className }: { readonly kind?: AlertKind | NoticeOutcome; readonly look?: AlertLook; readonly className?: string }) {
   return <svg className={className} aria-hidden="true" focusable="false" viewBox="0 0 32 32" stroke="currentColor">{DRAWN[kind]}</svg>;
 }
