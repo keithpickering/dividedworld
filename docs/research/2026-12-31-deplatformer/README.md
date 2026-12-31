@@ -39,6 +39,10 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
   get to start the game." Tune It Out's screen shows a cover shut under it and Cut to Pieces copies the live row, by their own code's
   comments, so the row order gives this if the title is a still picture. The bench draws it once to a flat canvas. Not yet tried under the real cards.
 
+- **It plays in the post on a computer and fills the screen on a phone.** The title screen always sits in the thread; on a phone Start
+  fills the screen, and finishing or leaving goes back to the post. Weighed: in the post everywhere with a button to fill the screen,
+  and always filling the screen. The owner: "C works".
+
 ## The third round
 
 - The avatar is the whole of the ball's near side, with no border.
