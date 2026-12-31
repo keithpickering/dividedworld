@@ -591,6 +591,37 @@ describe('refit and re-attach', () => {
     } finally { delete (de as { clientWidth?: number }).clientWidth; }
   });
 
+  it('a page that got shorter hides the tiles past its foot, whatever scroll height those tiles still hold, and one that grows back shows them again', () => {
+    const de = document.documentElement;
+    /* The page's own box, and a scroll height and a scroll that its old tiles hold up, as a browser's do (#3048). */
+    let tall = 5000;
+    de.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1024, bottom: tall, width: 1024, height: tall, x: 0, y: 0, toJSON() {} });
+    Object.defineProperty(de, 'scrollHeight', { configurable: true, get: () => 5000 });
+    vi.stubGlobal('scrollY', 4000);
+    try {
+      keep(landPage());
+      drop(300, 300);
+      settle();
+      /* Document y about 4,300: the tile from 4,096 to 4,352. */
+      const tile = pageTiles().find((t) => t.style.top === '4096px')!;
+      FakeObserver.report(tile, true);
+      expect([tile.style.display, tile.style.height]).toEqual(['', '256px']);
+      tall = 4200.6;
+      FakeResize.fire(de);
+      /* Cut to the page's foot, never a part of a px past it. */
+      expect([tile.style.display, tile.style.height]).toEqual(['', '104px']);
+      tall = 1500;
+      FakeResize.fire(de);
+      expect([tile.style.display, tile.style.height, tile.height]).toEqual(['none', '0px', 0]);
+      tall = 5000;
+      FakeResize.fire(de);
+      expect([tile.style.display, tile.style.height, tile.height]).toEqual(['', '256px', 256]);
+    } finally {
+      delete (de as { getBoundingClientRect?: unknown }).getBoundingClientRect;
+      delete (de as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
   it('a zero or NaN rect gives a tile that takes no room, never a NaN size, and never throws', () => {
     const { article, main } = post();
     keep(landPost(article));
