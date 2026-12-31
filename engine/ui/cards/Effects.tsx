@@ -761,7 +761,7 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const undrawn = useCallback(() => undrawnOf(store).add(post, card), [store, post, card]);
   /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. One that cannot load is the guard's (unloaded.tsx). */
   const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} {...(brought ? { brought } : {})} /></Suspense>;
-  return <EffectGuard ui={ui} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children} undrawn={own ? undrawn : undefined}>{drawn}</EffectGuard>;
+  return <EffectGuard ui={ui} plays={props.plays} released={props.released} reach={props.reach} covers={covers} slot={card} obscure={obscure} show={show} words={props.children} undrawn={own ? undrawn : undefined}>{drawn}</EffectGuard>;
 }
 
 /**
@@ -1166,7 +1166,8 @@ function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, se
   const own = props.reach === 'post';
   const show = useCallback((view: CardView | null) => { if (own) latest.current(card, view); }, [card, own]);
   useEffect(() => () => { if (own) latest.current(card, null); }, [card, own]);
-  const obscure = useObscure(covers, slot === undefined ? card : `${PAST_SLOT}${card}`, own);
+  const coverSlot = slot === undefined ? card : `${PAST_SLOT}${card}`;
+  const obscure = useObscure(covers, coverSlot, own);
   const undrawn = useCallback(() => (on === undefined ? () => {} : undrawnOf(store).add(on, card)), [on, store, card]);
   const settling = useSettle(settles, slot ?? `${props.reach}:${card}`);
   const shown = ui.cards.find((c) => c.key === card);
@@ -1176,7 +1177,7 @@ function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, se
   /* The moment's own play lands on it as it does live ("As it landed"), so an effect that draws its own arrival is told where that run is. */
   const { landing } = useEntrance({ store, post: props.post.id, card, plays: props.plays, own, covered });
   const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} {...holds} /></Suspense>;
-  return <EffectGuard ui={shown} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children} undrawn={on !== undefined && own ? undrawn : undefined}>{drawn}</EffectGuard>;
+  return <EffectGuard ui={shown} plays={props.plays} released={props.released} reach={props.reach} covers={covers} slot={coverSlot} obscure={obscure} show={show} words={props.children} undrawn={on !== undefined && own ? undrawn : undefined}>{drawn}</EffectGuard>;
 }
 
 /** What a takeover of the picture is given that no other card of it is. */
@@ -1206,7 +1207,7 @@ function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectPro
   const obscure = useObscure(covers, card, true);
   const settling = useSettle(settles, `post:${card}`);
   const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
-  return <EffectGuard ui={ui.cards.find((c) => c.key === card)} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={nothing} words={props.children}>{drawn}</EffectGuard>;
+  return <EffectGuard ui={ui.cards.find((c) => c.key === card)} plays={props.plays} released={props.released} reach={props.reach} covers={covers} slot={card} obscure={obscure} show={nothing} words={props.children}>{drawn}</EffectGuard>;
 }
 
 export { useNarrow, useSheet } from '../media.ts';
