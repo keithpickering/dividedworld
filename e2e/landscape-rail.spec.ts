@@ -181,6 +181,22 @@ test('the new posts bar, a sheet, a modal, a float\'s sheet, the taskbar item, t
   expect((await box(page, '.kb-footer')).left).toBeGreaterThanOrEqual(edge);
 });
 
+for (const window of [A, { width: 667, height: 375 }, { width: 1100, height: 450 }]) {
+  test(`a closed board's desktop icon stands in the room, where a press opens the board again, at ${window.width} wide`, async ({ page }) => {
+    await open(page, '/b/general', 100, window);
+    const edge = (await box(page, '.kb-hud')).right;
+    const bar = await box(page, '.kb-titlebar');
+    const zoom = await box(page, '.kb-zoom-probe');
+    expect.soft([zoom.left, zoom.right], 'the zoom is measured from the window in the room').toEqual([bar.left, bar.right]);
+    await page.locator('.kb-titlebar').getByRole('button', { name: 'Close' }).click();
+    const icon = page.locator('.kb-desktop-icon');
+    await expect(icon).toBeVisible();
+    expect((await box(page, '.kb-desktop-icon')).left).toBeGreaterThanOrEqual(edge);
+    await icon.dblclick({ timeout: 5_000 });
+    await expect(page.locator('.kb-tb')).toBeVisible();
+  });
+}
+
 test('a desktop window squashed flat stands its board window in the room beside the rail', async ({ page }) => {
   await open(page, '/b/general', 100, { width: 1600, height: 450 });
   const edge = (await box(page, '.kb-hud')).right;

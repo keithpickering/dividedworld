@@ -3482,7 +3482,15 @@ button.kb-hud-secret:hover {
     radial-gradient(ellipse var(--kb-gutter) 40vh at 100% 100%, var(--kb-vignette-full), transparent);
 }
 
-/* A desktop window squashed flat is windowed: the board's window is as wide as the room at most, and centered in it. These set the root's own values, so they name the mark at its own weight. */
+/*
+ * The board's window is the room while maximized: the desktop's icon stands off its left edge and a zoom starts from it. A desktop
+ * window squashed flat is windowed, as wide as the room at most and centered in it. These set the root's own values, so they name the
+ * mark at its own weight.
+ */
+:root[data-kb-hud='side']:has(.kb-tb) {
+  --kb-window-width: calc(100% - var(--kb-hud-side, 0px));
+  --kb-window-left: var(--kb-hud-side, 0px);
+}
 @media (min-width: 1281px) {
   :root[data-kb-hud='side']:has(.kb-tb) {
     --kb-window-width: min(var(--kb-window-max), calc(100vw - var(--kb-hud-side, 0px)));
