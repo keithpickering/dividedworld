@@ -12,6 +12,7 @@ import { useKayfa } from '../context.tsx';
 import type { Id } from '../data/api.ts';
 import { welcomeFirst } from '../data/arrive.ts';
 import { useNavigate, usePrefetch } from '../router.tsx';
+import { decidedFor } from '../welcome/decided.ts';
 
 /** Which paths are board pages: the app's word (engine code names no glass list). With none given no page is, and every move is made at once. */
 export const BoardPaths = createContext<(path: string) => boolean>(() => false);
@@ -30,6 +31,8 @@ export function useMoveOn(account: Id | null, next: string): void {
     const move = `${account} ${next}`;
     if (moved.current === move) return;
     const go = (to: string) => { moved.current = move; navigate(to, { replace: true }); };
+    /* Decided already on this page (it was shown, or was not due): boot does not know, and the welcome shows once. */
+    if (decidedFor(api).has(account)) { go(next); return; }
     if (boot) { go(welcomeFirst(next, boot.preferences, isBoard)); return; }
     /* No answer could send this move elsewhere. */
     if (welcomeFirst(next, { welcomedAt: null }, isBoard) === next) { go(next); return; }

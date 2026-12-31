@@ -220,6 +220,23 @@ describe('a load of a board\'s address by an account that has not seen the welco
   });
 });
 
+test.each(['/sign-in', '/register'])('the welcome shows once: %s come back to on the same page goes to the board', async (path) => {
+  const { fake, fresh } = world();
+  fake.signInAs(fresh);
+  render(<App api={fake} />);
+  await welcomed();
+  await userEvent.click(screen.getByRole('link', { name: /Back to the board/u }));
+  await screen.findByRole('heading', { level: 1, name: 'Index' }, WAIT);
+  /* The glass has closed: the welcome it held is not one shown again. */
+  await waitFor(() => expect(document.querySelector('[data-kb-world="glass"]')).toBeNull(), WAIT);
+  const seen = watch();
+  await act(async () => { window.history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await waitFor(() => expect(at()).not.toBe(path), WAIT);
+  await settle(500);
+  expect(at()).toBe('/');
+  expect(seen.headings.has('Welcome')).toBe(false);
+});
+
 test('a code typed at Register over no account still goes straight to the welcome', async () => {
   const { fake } = world();
   await fake.signOut();
