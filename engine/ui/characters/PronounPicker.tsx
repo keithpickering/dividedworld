@@ -45,7 +45,7 @@ export function PronounPicker({ name, value, onChange, look = 'glass', labelledB
   const sentence = says(value);
   const spoken = (draft: PronounDraft) => {
     const said = says(draft);
-    return draft.picks.length === 0 ? NONE : said ? `${said.of}'s profile says ${said.label}. The game writes about ${said.about} with the first.` : '';
+    return draft.picks.length === 0 ? NONE : said ? `${said.of}'s profile says ${said.label}. The game's own lines about ${said.about} use the first. A Mod Bot or The System may use any.` : '';
   };
   /* A press of a box or of the row, and what it changed elsewhere on the form. */
   const press = (draft: PronounDraft) => { setAnnounced(spoken(draft)); onChange(draft); };
@@ -125,7 +125,7 @@ export function PronounPicker({ name, value, onChange, look = 'glass', labelledB
       )}
       {sentence && (
         <p className={board ? 'kb-pronoun-says' : 'kb-pronoun-says kb-roster-line'}>
-          {sentence.of}&apos;s profile says <b>{sentence.label}</b>. The game writes about {sentence.about} with the first.
+          {sentence.of}&apos;s profile says <b>{sentence.label}</b>. The game&apos;s own lines about {sentence.about} use the first. A Mod Bot or The System may use any.
         </p>
       )}
       {!board && picks.length > 0 && (

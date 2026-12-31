@@ -67,7 +67,7 @@ describe.each(['glass', 'board'] as const)('the pronoun picker, %s look', (look)
     expect(seen).toHaveBeenLastCalledWith({ picks: ['she', 'they'], custom: EMPTY_DRAFT.custom });
     expect(rowNames()).toEqual(['they/them', 'she/her']);
     expect(rowRadio('she/her')).toBeChecked();
-    const sentence = 'Gloomba\'s profile says she/they. The game writes about Gloomba with the first.';
+    const sentence = 'Gloomba\'s profile says she/they. The game\'s own lines about Gloomba use the first. A Mod Bot or The System may use any.';
     expect(says(container)).toBe(sentence);
     expect(screen.getByRole('status')).toHaveTextContent(sentence);
   });
@@ -158,7 +158,7 @@ describe.each(['glass', 'board'] as const)('the pronoun picker, %s look', (look)
 
   test('with no name typed the sentence speaks of your character', async () => {
     const { container } = render(<Harness look={look} name="  " start={draftOf({ ...she, also: [they] })} />);
-    expect(says(container)).toBe('Your character\'s profile says she/they. The game writes about your character with the first.');
+    expect(says(container)).toBe('Your character\'s profile says she/they. The game\'s own lines about your character use the first. A Mod Bot or The System may use any.');
   });
 
   test('the status line is emptied once a name or a word changes what it said, and says nothing in its place', async () => {
