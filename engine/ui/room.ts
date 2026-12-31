@@ -23,7 +23,9 @@ const listeners = new Set<() => void>();
 const tell = (): void => { for (const l of [...listeners]) l(); };
 
 /** Whether the page is narrow, or null where no watch runs. */
-export const watchedNarrow = (): boolean | null => answer;
+export function watchedNarrow(): boolean | null {
+  return answer;
+}
 
 /** Calls `listener` when what `watchedNarrow` answers changes; the returned function stops. */
 export function onRoom(listener: () => void): () => void {
@@ -50,23 +52,23 @@ function start(doc: Document): () => void {
     tell();
   };
   /* Each of these reports before the paint of the frame that changed what it watches. */
-  query?.addEventListener?.('change', read);
-  globalThis.addEventListener?.('resize', read);
+  query?.addEventListener('change', read);
+  globalThis.addEventListener('resize', read);
   const print = (): void => { printing = true; read(); };
   const printed = (): void => { printing = false; read(); };
-  globalThis.addEventListener?.('beforeprint', print);
-  globalThis.addEventListener?.('afterprint', printed);
+  globalThis.addEventListener('beforeprint', print);
+  globalThis.addEventListener('afterprint', printed);
   const offRail = onHudInset(read);
-  const marks = typeof MutationObserver === 'function' ? new MutationObserver(read) : null;
-  marks?.observe(root, { attributes: true, attributeFilter: ['data-kb-hud', 'data-kb-text-size'] });
+  const marks = new MutationObserver(read);
+  marks.observe(root, { attributes: true, attributeFilter: ['data-kb-hud', 'data-kb-text-size'] });
   read();
   return () => {
-    query?.removeEventListener?.('change', read);
-    globalThis.removeEventListener?.('resize', read);
-    globalThis.removeEventListener?.('beforeprint', print);
-    globalThis.removeEventListener?.('afterprint', printed);
+    query?.removeEventListener('change', read);
+    globalThis.removeEventListener('resize', read);
+    globalThis.removeEventListener('beforeprint', print);
+    globalThis.removeEventListener('afterprint', printed);
     offRail();
-    marks?.disconnect();
+    marks.disconnect();
     answer = null;
     root.removeAttribute('data-kb-room');
     tell();

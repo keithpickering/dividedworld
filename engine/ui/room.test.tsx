@@ -2,10 +2,11 @@
  * The page's room (engine/ui/room.ts): what wakes the root's `data-kb-room`, that it is written only when the answer changes, that two
  * starts are one watch, and `useNarrow` answering from the watch while one runs and from the media query while none does.
  */
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { useNarrow } from './media.ts';
-import { roomNarrow, watchRoom } from './room.ts';
+import { onRoom, roomNarrow, watchRoom } from './room.ts';
 
 const root = document.documentElement;
 const mark = () => root.getAttribute('data-kb-room');
@@ -15,14 +16,22 @@ const watch = () => { const stop = watchRoom(); stops.push(stop); return stop; }
 /** A window whose media query answers `matches`, with its listeners counted; `set` turns the answer and says so. */
 function window_(width: number, matches = false) {
   const listeners = new Set<() => void>();
-  const query = { matches, media: '', addEventListener: (_: string, l: () => void) => listeners.add(l), removeEventListener: (_: string, l: () => void) => listeners.delete(l) };
+  let now = matches;
+  const reads = vi.fn();
+  const query = {
+    get matches() { reads(); return now; },
+    media: '',
+    addEventListener: (type: string, l: () => void) => { if (type === 'change') listeners.add(l); },
+    removeEventListener: (type: string, l: () => void) => { if (type === 'change') listeners.delete(l); },
+  };
   const asked: string[] = [];
   vi.stubGlobal('matchMedia', (media: string) => { asked.push(media); return query as unknown as MediaQueryList; });
   vi.stubGlobal('innerWidth', width);
   return {
     listeners,
     asked,
-    set: (now: boolean) => { query.matches = now; for (const l of [...listeners]) l(); },
+    reads,
+    set: (answer: boolean) => { now = answer; for (const l of [...listeners]) l(); },
   };
 }
 const resize = (width: number) => { vi.stubGlobal('innerWidth', width); globalThis.dispatchEvent(new Event('resize')); };
@@ -31,6 +40,8 @@ const settle = () => act(async () => { await Promise.resolve(); });
 const rail = (width: number) => { root.setAttribute('data-kb-hud', 'side'); root.style.setProperty('--kb-hud-side', `${width}px`); };
 
 afterEach(async () => {
+  /* The readers go before the watch, so that its stop asks nothing of them. */
+  cleanup();
   for (const stop of stops.splice(0)) stop();
   root.removeAttribute('data-kb-hud');
   root.removeAttribute('data-kb-text-size');
@@ -168,9 +179,35 @@ test('two starts are one watch, and the mark goes with the last stop, each stop 
   resize(500);
   await settle();
   expect(mark()).toBeNull();
+  for (const type of ['beforeprint', 'afterprint']) {
+    globalThis.dispatchEvent(new Event(type));
+    expect(mark(), type).toBeNull();
+  }
   /* Started afresh, it reads afresh. */
   watch();
   expect(mark()).toBe('narrow');
+});
+
+test('a listener hears each change of the answer until it stops', () => {
+  const w = window_(900);
+  const heard = vi.fn();
+  const off = onRoom(heard);
+  watch();
+  w.set(true);
+  expect(heard).toHaveBeenCalledTimes(2);
+  off();
+  w.set(false);
+  expect(heard).toHaveBeenCalledTimes(2);
+});
+
+test('a listener that adds another as it hears does not have it called for the same change', () => {
+  const w = window_(900);
+  watch();
+  const late = vi.fn();
+  const offs = [onRoom(() => { offs.push(onRoom(late)); })];
+  w.set(true);
+  expect(late).not.toHaveBeenCalled();
+  for (const off of offs) off();
 });
 
 describe('useNarrow', () => {
@@ -205,6 +242,31 @@ describe('useNarrow', () => {
     act(() => { resize(700); });
     expect(shown()).toBe('narrow');
     expect(renders).toBe(2);
+  });
+
+  test('a reader that has gone is no longer asked', () => {
+    const w = window_(900);
+    const { unmount } = render(<Probe />);
+    unmount();
+    w.reads.mockClear();
+    act(() => { w.set(true); });
+    expect(w.reads).not.toHaveBeenCalled();
+  });
+
+  test('nor by a watch that stops after it has gone', () => {
+    const w = window_(900);
+    const stop = watch();
+    const { unmount } = render(<Probe />);
+    unmount();
+    w.reads.mockClear();
+    stop();
+    expect(w.reads).not.toHaveBeenCalled();
+  });
+
+  test('drawn with no window it is wide', () => {
+    window_(300, true);
+    const Said = () => <i>{String(useNarrow())}</i>;
+    expect(renderToString(<Said />)).toBe('<i>false</i>');
   });
 
   test('with no watch it follows the query', () => {
