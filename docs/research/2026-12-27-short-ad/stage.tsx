@@ -170,9 +170,9 @@ const world: World = (fake, instance) => {
     walls = RUN.flatMap((p, n) => {
       const at = now - 2 * DAY + n * 60_000, opened = seed.thread('general', staffed[p.by] ?? cast[p.by]!.character, 'Divided we stand', p.words, { at });
       runs[`run:${n}`] = opened.thread;
-      /* Reactions: a few on any post, and a crowd of them where Heads Will Roll sets them loose. */
-      const kinds = ['laughing', 'fire', 'x-1f480', 'heart', 'hundred-points', 'thumbs-down', 'facepalm', 'light-bulb'], loose = p.cards.some(([card]) => card === 'heads-will-roll');
-      seed.tally(opened.act, Object.fromEntries(Array.from({ length: loose ? 8 : 3 }, (_, k) => [kinds[(n * 3 + k) % 8]!, 1 + ((n + k * 5) % 7)])));
+      /* Reactions: its own crowd of them, or a few. */
+      const kinds = ['laughing', 'fire', 'x-1f480', 'heart', 'hundred-points', 'thumbs-down', 'facepalm', 'light-bulb'];
+      seed.tally(opened.act, p.crowd ?? Object.fromEntries(Array.from({ length: 3 }, (_, k) => [kinds[(n * 3 + k) % 8]!, 1 + ((n + k * 5) % 7)])));
       const layers: Record<string, number> = {};
       return p.cards.flatMap(([card, config = {}, marks], k) => {
         const by = casters[(n + k) % casters.length]!, layer = (layers[card] = (layers[card] ?? 0) + 1), id = `00000000-0000-4000-8ad0-${String(++nth).padStart(12, '0')}`;

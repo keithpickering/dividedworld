@@ -60,13 +60,14 @@ const wideOf = async ({ cam, box }, seq, { near }) => {
 };
 /** How many frames after a post is opened its first, second and third steel chairs hit it. */
 const HITS = [84, 109, 134];
+const inPieces = ({ cards }) => cards.some(([card]) => card === 'cut-to-pieces');
 let ran = 0;
 const storm = (at, count) => {
   const posts = RUN.slice(ran, ran + count).map((p, n) => ({ ...p, view: `run:${ran + n}` }));
   ran += count;
   return {
-    /* It opens on the second post, so that the first is cut to like the rest. */
-    at, length: BAR, posts, stage: { view: posts[1].view, look: posts[0].look, mode: posts[0].mode, as: 'Hotel Mario' },
+    /* It opens on a later post, so that the first is cut to like the rest: one that is in no pieces, since a puzzle is seen cut only the first time it is opened. */
+    at, length: BAR, posts, stage: { view: posts.find((p, n) => n > 0 && !inPieces(p)).view, look: posts[0].look, mode: posts[0].mode, as: 'Hotel Mario' },
     run: (page) => running(page, { at, posts }, wideOf, 110),
   };
 };
@@ -96,6 +97,8 @@ async function running(page, { at, posts }, frame, top, quake = 1) {
     /* The last chair hits as the picture cuts to the post. */
     const since = Math.round(await cam.evaluate('(performance.now() - window.__shown) * 0.06'));
     await tick(Math.max(0, (chairs > 0 ? HITS[chairs - 1] - 2 : 54) - since));
+    /* A post in pieces is cut to as they burst apart. */
+    if (inPieces(posts[n])) await wait(`${post(1)}.querySelector('.dw-cut')?.dataset.phase === 'burst'`, `the pieces of ${view}`);
     from = await frame(page, 1, posts[n], n);
   });
 }
