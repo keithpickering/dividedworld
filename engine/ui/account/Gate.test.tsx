@@ -291,13 +291,14 @@ describe('An account that has not accepted the code (the conduct plan, Task 4)',
     renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
     const box = await screen.findByRole('checkbox', { name: 'I am 18 or older.' });
     expect(box).not.toBeChecked();
-    expect(box).toHaveAccessibleDescription('An acknowledgement, nothing legally binding.');
+    expect(box).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/legally binding/u)).toBeNull();
     expect(box).not.toHaveAttribute('aria-invalid');
     await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Check the box to say you are 18 or older; then agree.');
     expect(spy).not.toHaveBeenCalled();
     expect(box).toHaveAttribute('aria-invalid', 'true');
-    expect(box).toHaveAccessibleDescription('An acknowledgement, nothing legally binding. Check the box to say you are 18 or older; then agree.');
+    expect(box).toHaveAccessibleDescription('Check the box to say you are 18 or older; then agree.');
     await userEvent.click(box);
     await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
     expect(await screen.findByText('The page')).toBeInTheDocument();

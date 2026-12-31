@@ -9,10 +9,10 @@ export const NEXT_MAX = 512;
 
 /**
  * `next` as a path, query and fragment on `origin`, or null. A string that starts with `/`, is at most
- * NEXT_MAX characters and resolves against `origin` to that same origin, as does the path it resolves to; anything else is null.
+ * `max` characters (NEXT_MAX, for one that travels) and resolves against `origin` to that same origin, as does the path it resolves to; anything else is null.
  */
-export function sameSitePath(next: unknown, origin: string): string | null {
-  if (typeof next !== 'string' || !next.startsWith('/') || next.length > NEXT_MAX) return null;
+export function sameSitePath(next: unknown, origin: string, max = NEXT_MAX): string | null {
+  if (typeof next !== 'string' || !next.startsWith('/') || next.length > max) return null;
   // Resolve it as the browser would: the URL parser drops tabs and newlines and reads a backslash as a
   // slash, so "/\t/evil.example" is another site however the string looks. Only the same origin is followed.
   let url: URL;

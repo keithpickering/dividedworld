@@ -1,0 +1,1 @@
+-- A stub for the acceptance tests of docs/plans/2026-12-30-multiple-pronouns-plan.md, Task 2: the build writes this migration.

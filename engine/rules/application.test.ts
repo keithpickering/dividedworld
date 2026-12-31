@@ -32,6 +32,7 @@ test('each problem is said in full', () => {
   assert.deepEqual(problems(form([])), ['the placement section "PLACING" has no choice question']);
   assert.deepEqual(problems(form([...sound, choice('q2')])), ['the placement choice "q2" has no options']);
   assert.deepEqual(problems(form([choice('q1', { alpha: 1 }, { beta: 1, omega: 1 })])), ['the question "q1" option 2 weighs the class "omega", which the instance does not have']);
+  assert.deepEqual(problems(form(sound, [EMAIL, NAME, choice('elsewhere', { omega: 1 })])), ['the question "elsewhere" option 1 weighs the class "omega", which the instance does not have'], 'a choice outside the placement section');
   assert.deepEqual(problems(form(sound, [EMAIL, NAME], { splitRoom: { between: ['alpha', 'beta'], goesTo: 'sigma' } })), ['the split room names the class "sigma", which the instance does not have']);
   assert.deepEqual(problems(form(sound), [...CLASSES, 'gamma']), ['no set of answers places the class "gamma"']);
 });
@@ -67,4 +68,8 @@ test('a class an option does not name was given 0, which is more than a penalty'
   /* Level on 0 overall: question 1 takes a point from alpha, so beta, which it does not name, stays. */
   const f = form([choice('q1', { alpha: -1 }), choice('q2', { alpha: 1 })]);
   assert.equal(place(f, CLASSES, { q1: 0, q2: 0 }), 'beta');
+});
+
+test('a form whose placement section asks nothing places nobody, rather than the first class', () => {
+  assert.equal(place(form([]), CLASSES, {}), null);
 });

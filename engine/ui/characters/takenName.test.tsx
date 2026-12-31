@@ -23,7 +23,8 @@ async function taken() {
 }
 
 function Probe() {
-  return <p data-testid="taken">{useTakenName()?.name ?? 'none'}</p>;
+  const taken = useTakenName();
+  return <p data-testid="taken">{taken === undefined ? 'waiting' : taken?.name ?? 'none'}</p>;
 }
 const shown = () => screen.getByTestId('taken').textContent;
 
@@ -46,6 +47,15 @@ test('a failed read is no answer, and is not tried again', async () => {
   await settle();
   expect(shown()).toBe('none');
   expect(read).toHaveBeenCalledTimes(1);
+});
+
+test('an application whose class the instance no longer has is not said to have lost its name: the player starts afresh', async () => {
+  const { fake } = await taken();
+  const read = vi.spyOn(fake, 'myApplication').mockResolvedValue({ ...form, class: 'jobber' });
+  renderIn(fake, <Probe />);
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  await settle();
+  expect(shown()).toBe('none');
 });
 
 test('is not read for a player who has a character', async () => {
@@ -83,4 +93,24 @@ test('an answer that lands after a switch is dropped', async () => {
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   await act(async () => { land(form); });
   expect(shown()).toBe('none');
+});
+
+test('the last account\'s answer is not shown while the next one\'s is read, and its late failure takes nothing from it', async () => {
+  const { fake, account } = await taken();
+  const other = fake.seed.account('other');
+  let fail!: (e: Error) => void;
+  let land!: (v: typeof form) => void;
+  const read = vi.spyOn(fake, 'myApplication');
+  renderIn(fake, <Probe />);
+  await waitFor(() => expect(shown()).toBe('Gloomba'));
+  read.mockImplementationOnce(() => new Promise((_, r) => { fail = r; }));
+  act(() => fake.signInAs(other));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(shown()).toBe('waiting');
+  read.mockImplementationOnce(() => new Promise((r) => { land = r; }));
+  act(() => fake.signInAs(account));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+  await act(async () => { land(form); });
+  await act(async () => { fail(new Error('down')); });
+  expect(shown()).toBe('Gloomba');
 });

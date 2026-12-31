@@ -50,7 +50,7 @@ import { watchInView } from '../shine/inView.ts';
 import { hudInset, onHudInset } from '../frame/hud-inset.ts';
 import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from './context.ts';
-import { moveLabel, moveOffice, officeRole, UNINTRODUCED } from '../board/move-words.ts';
+import { moveLabel, moveOffice, NOMINEE_UNREAD, officeRole, UNINTRODUCED } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
 import { ConcealingLate, ConcealingNote, HiddenNoEdit, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
 import { AnnounceLine, LastEdited, PoundPost, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
@@ -343,9 +343,9 @@ function DebutBand({ act, person, again }: { readonly act: Act; readonly person:
 
 /** The move's sentence, as the thread names its boards, the character a group move names and the nominee of a nomination, with its full stop. */
 function MoveLine({ move }: { readonly move: MoveNow }) {
-  const { boardNames, staffNames, nameOf } = useThread();
-  /* A nomination says nothing until the staff's names are read: "not introduced" may be false of its nominee, and the key is never shown. */
-  if (move.kind === 'nameSuccessor' && staffNames === undefined) return null;
+  const { boardNames, staffNames, staffUnread, nameOf } = useThread();
+  /* A nomination names no one until the staff's names are read: "not introduced" may be false of its nominee, and the key is never shown. It says nothing while they are first asked for. */
+  if (move.kind === 'nameSuccessor' && staffNames === undefined) return staffUnread ? NOMINEE_UNREAD : null;
   const who = typeof move.params['character'] === 'string' ? nameOf(move.params['character']) : undefined;
   return <><MoveSentence kind={move.kind} params={move.params} boards={boardNames ?? []} {...(staffNames ? { bosses: staffNames } : {})} unnamed={UNINTRODUCED} tense="done" act={move.act} {...(who !== undefined ? { character: who } : {})} />.</>;
 }

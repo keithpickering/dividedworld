@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
@@ -335,6 +335,18 @@ describe('New character after the applied name was taken', () => {
     try {
       open(world());
       await userEvent.click(within(await form()).getByRole('radio', { name: 'Heel' }));
+      expect(row.sent).not.toHaveBeenCalled();
+    } finally { row.undo(); }
+  });
+
+  test('a pick that takes no focus, as Safari\'s takes none, is left to its own glide too', async () => {
+    const row = phoneRow();
+    try {
+      open(world());
+      const heel = within(await form()).getByRole('radio', { name: /^Heel/u });
+      fireEvent.click(heel);
+      expect(heel).toBeChecked();
+      expect(heel).not.toHaveFocus();
       expect(row.sent).not.toHaveBeenCalled();
     } finally { row.undo(); }
   });

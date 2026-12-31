@@ -18,6 +18,7 @@ import { motionReduced } from '../appearance.ts';
 import { watchShinyInView } from '../shine/loop.ts';
 import { allowTilt, subscribeTilt, tiltAnswered, tiltState, tiltSupported } from '../shine/tilt.ts';
 import type { Preferences } from '../data/api.ts';
+import { pagePreferences } from '../account/pagePreferences.ts';
 import { usePreferenceSaves } from '../account/preferences.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { Pane } from '../glass/Pane.tsx';
@@ -47,24 +48,44 @@ export function TipsProvider({ children }: { readonly children: ReactNode }) {
    */
   const reader = session.account;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the account is what a store is for, not something it reads
-  const store = useMemo(() => createTipsStore({ see: (key) => apiRef.current.seeTip(key), skip: () => apiRef.current.skipTips() }), [reader]);
+  const store = useMemo(() => {
+    /* The page is told as the button is pressed, not when the account answers, so a tip closed here is still closed when the board is drawn again. */
+    const note = (now: (p: Preferences) => Parameters<typeof pagePreferences.setTips>[1]) => {
+      const known = reader === null ? undefined : pagePreferences.get(reader);
+      if (reader !== null && known) pagePreferences.setTips(reader, now(known));
+    };
+    return createTipsStore({
+      see: (key) => { note((p) => ({ tipsSeen: [...p.tipsSeen, key] })); return apiRef.current.seeTip(key); },
+      skip: () => {
+        note(() => ({ tips: 'off' }));
+        /* A skip the account did not take is put back, so Settings shows the tips as the account has them. This page's own store stays quiet. */
+        const back = () => note(() => ({ tips: 'on' }));
+        return apiRef.current.skipTips().then((a) => { if (!a.ok) back(); }, back);
+      },
+    });
+  }, [reader]);
 
-  /* The account's own state, read once for the page: a visitor, or a failed read, has none and nothing shows. */
-  const [account, setAccount] = useState<Preferences | null>(null);
+  /* The account's own state, read once for the page: a visitor, or a failed read, has none and nothing shows. It says whose it is, since on the
+     render that changes the session it is still the last account's, which must not be given to the page as the new one's. */
+  const [account, setAccount] = useState<{ readonly of: string | null; readonly prefs: Preferences } | null>(null);
   useEffect(() => {
     let live = true;
     store.load(null);
     setAccount(null);
-    /* Boot's preferences are the account's as the page loaded, for the tips: a session that changed after boot reads its own. The tilt choice and
+    /* Boot's preferences are the account's as the page loaded. The frame is drawn again each time the player comes back from the glass, so what the
+       page has heard since (the welcome seen, a tip closed) comes first; a session that changed after boot reads its own. The tilt choice and
        every other setting come from the page's holder of the account's choices (account/pagePreferences.ts), which boot only seeds when it holds nothing. */
-    if (boot) { store.load({ tips: boot.preferences.tips, seen: boot.preferences.tipsSeen, welcomedAt: boot.preferences.welcomedAt }); setAccount(boot.preferences); }
-    else if (session.signedIn) { store.wait(); void api.preferences().then((p) => { if (live) { store.load({ tips: p.tips, seen: p.tipsSeen, welcomedAt: p.welcomedAt }); setAccount(p); } }, () => {}); }
-    return () => { live = false; };
-  }, [api, store, session.signedIn, boot]);
+    const load = (p: Preferences) => { store.load({ tips: p.tips, seen: p.tipsSeen, welcomedAt: p.welcomedAt }); };
+    if (boot) { load((reader === null ? undefined : pagePreferences.get(reader)) ?? boot.preferences); setAccount({ of: reader, prefs: boot.preferences }); }
+    else if (session.signedIn) { store.wait(); void api.preferences().then((p) => { if (live) { load(p); setAccount({ of: reader, prefs: p }); } }, () => {}); }
+    /* The welcome's answer may land after the board is drawn: the tour waits on it. */
+    const unsubscribe = pagePreferences.subscribe((who, p) => { if (who === reader && p.welcomedAt !== null && !store.welcomed()) load(p); });
+    return () => { live = false; unsubscribe(); };
+  }, [api, store, reader, session.signedIn, boot]);
 
   /* The tilt choice is saved the way Settings saves it (a refusal puts it back), merged onto the choices the page holds now, so a setting changed
      in Settings after the page loaded is never put back to boot's; and the account's choice is read for the tilt state with it. */
-  const { prefs, change, refusal } = usePreferenceSaves(session.account, account);
+  const { prefs, change, refusal } = usePreferenceSaves(reader, account !== null && account.of === reader ? account.prefs : null);
   /* Whether the tip's own tilt save was made: only its refusal is said here, never a settings read that failed. */
   const [tiltAsked, setTiltAsked] = useState(false);
   /* The refusal line ends with its Dismiss, which clears the flag; this provider's hook makes no other save (the tip is seen as it is tapped), so a refusal read later is never taken for the tilt's. If the refusal clears another way, the flag goes with it. */

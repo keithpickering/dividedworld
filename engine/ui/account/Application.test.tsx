@@ -201,6 +201,28 @@ describe('a refusal from the server stands on its field', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Try later.');
   }, LIMIT);
 
+  test('an empty address is asked for, on its field', async () => {
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Submit application' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the email address your code is sent to.');
+    expect(email()).toHaveFocus();
+  });
+
+  test('pronouns with a fault take focus to the field at fault', async () => {
+    open();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Email' }), 'a@example.test');
+    await userEvent.type(name(), 'Gloomba');
+    await userEvent.click(screen.getByRole('radio', { name: /Custom/u }));
+    const possessive = screen.getAllByRole('textbox').filter((f) => f.closest('.kb-pronoun-field'))[2]!;
+    await userEvent.clear(possessive);
+    await userEvent.type(possessive, 'two words');
+    expect(possessive).toHaveAttribute('aria-invalid', 'true');
+    const first = screen.getAllByRole('textbox').find((f) => f.closest('.kb-pronoun-field') && f.getAttribute('aria-invalid') === 'true')!;
+    await submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fix the pronouns.');
+    expect(first).toHaveFocus();
+  }, LIMIT);
+
   test('no answer at all is said', async () => {
     const { fake } = open();
     vi.spyOn(fake, 'requestCode').mockRejectedValue(new Error('gone'));
@@ -212,6 +234,30 @@ describe('a refusal from the server stands on its field', () => {
 });
 
 describe('the dialog', () => {
+  test('an appealed class is what is sent, and stays through a changed answer', async () => {
+    const { fake } = open();
+    const asked = vi.spyOn(fake, 'requestCode');
+    await fill();
+    await userEvent.click(screen.getByRole('button', { name: 'Review placement' }));
+    const box = await screen.findByRole('dialog', { name: 'Your placement' });
+    /* The placement's card says so, and no other does. */
+    expect(within(box).getAllByRole<HTMLInputElement>('radio').filter((r) => /Placed/u.test(r.closest('label')!.textContent!)).map((r) => r.checked)).toEqual([true]);
+    const other = within(box).getAllByRole<HTMLInputElement>('radio').find((r) => !r.checked)!;
+    await userEvent.click(other);
+    await keep();
+    /* Changed and changed back, so the answers place the first class still: only the appeal says otherwise. */
+    await pick('first', 'Cheer');
+    await pick('first', 'Boo');
+    await settle(1_500);
+    waited();
+    await submit();
+    await codeField();
+    expect(asked.mock.calls[0]![5]!.class).toBe(other.value);
+    /* No `next` where there is nowhere to go on to, and the field no player sees is sent empty. */
+    expect(asked.mock.calls[0]![2]).toBeNull();
+    expect(asked.mock.calls[0]![4]).toMatchObject({ website: '' });
+  }, LIMIT);
+
   test('the browser\'s Back closes it, and the answers stand', async () => {
     open();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Email' }), 'a@example.test');
@@ -274,6 +320,33 @@ describe('who gets something other than the form', () => {
     expect(await screen.findByRole('button', { name: 'Submit application' })).toBeInTheDocument();
   });
 
+  test('a good code moves on with the step still drawn, never an empty page', async () => {
+    open('open', { path: '/register?next=/guide' });
+    await toCode();
+    vi.restoreAllMocks();
+    const field = await codeField();
+    await userEvent.type(field, `${TEST_CODE}{Enter}`);
+    await waitFor(() => expect(window.location.pathname).toBe('/guide'), WAIT);
+    expect(field).toBeInTheDocument();
+  }, LIMIT);
+
+  test('a code that opened no account, then an invite that does: no empty form on the way out', async () => {
+    const fake = buildWorld({ registrationMode: 'invite' });
+    const host = fake.seed.account('host', { email: 'host@example.test' });
+    fake.signInAs(host);
+    const made = await fake.createInvite();
+    if (!made.ok) throw new Error(made.error);
+    await fake.signOut();
+    open('invite', { fake, path: '/register?next=%2Fguide' });
+    await waitFor(() => expect(application()).not.toBeNull());
+    fake.seed.login('new@example.test');
+    await act(async () => { await fake.verifyCode('new@example.test', TEST_CODE); });
+    await screen.findByRole('button', { name: 'Open the account' });
+    await act(async () => { const r = await fake.openAccount(made.value.code); expect(r).toMatchObject({ ok: true }); });
+    await waitFor(() => expect(window.location.pathname).toBe('/guide'));
+    expect(application()).toBeNull();
+  });
+
   test('a signed-in account goes on to `next`, and no form is drawn', async () => {
     const fake = buildWorld({ registrationMode: 'open' });
     fake.seed.account('known', { email: 'known@example.test' });
@@ -282,6 +355,13 @@ describe('who gets something other than the form', () => {
     open('open', { fake, path: '/register?next=%2Fguide' });
     await waitFor(() => expect(window.location.pathname).toBe('/guide'));
     expect(application()).toBeNull();
+  });
+
+  test.each(['/register', '/register/', '/register?invite=x', '//register'])('a `next` that is Register itself goes on to the board: %s', async (next) => {
+    const fake = buildWorld({ registrationMode: 'open' });
+    fake.signInAs(fake.seed.account('known', { email: 'known@example.test' }));
+    open('open', { fake, path: `/register?next=${encodeURIComponent(next)}` });
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 });
 

@@ -146,7 +146,8 @@ export function Carousel<T extends { readonly key: string }>({ role, label, item
   /*
    * It opens on the chosen item (a pending Turn's, the page's selection), or else at the start, without motion. A first choice that
    * arrives after that (New character's, filled in from an application) is brought into view too, by the row alone: the page stays where
-   * the player is reading. A choice made in the row has focus there, and follows itself.
+   * the player is reading. A choice the player makes in the row follows itself, and one that arrives
+   * while they are in the row moves nothing.
    */
   const mounted = useRef(false);
   const chosen = useRef(false);
@@ -235,7 +236,8 @@ export function Carousel<T extends { readonly key: string }>({ role, label, item
   return tabs ? (
     <div className={['kb-carousel', 'kb-class-cards', className].filter(Boolean).join(' ')} data-kb-role="tablist" data-kb-overflow={row.overflow || undefined}>{body}</div>
   ) : (
-    <fieldset className={['kb-class-cards', className].filter(Boolean).join(' ')} data-kb-overflow={row.overflow || undefined}>
+    /* The player's own pick, marked before it is drawn: a press does not always take focus (Safari's radios). */
+    <fieldset className={['kb-class-cards', className].filter(Boolean).join(' ')} data-kb-overflow={row.overflow || undefined} onChangeCapture={() => { chosen.current = true; }}>
       <legend>{label}</legend>
       {body}
     </fieldset>

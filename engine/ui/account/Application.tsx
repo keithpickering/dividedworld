@@ -19,13 +19,13 @@ import { PronounPicker, pronounsHold } from '../characters/PronounPicker.tsx';
 import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
-import { FormFoot } from '../glass/FormFoot.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
-import { Link, useLocation, useNavigate } from '../router.tsx';
+import { Link, match, useLocation, useNavigate } from '../router.tsx';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
 import { Barred } from './Barred.tsx';
+import { Honeypot } from './Honeypot.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
@@ -53,12 +53,16 @@ export function AccountDoor({ mode }: { readonly mode: 'sign-in' | 'register' })
   const [link, setLink] = useState(() => ({ path, held: read() }));
   if (link.path !== path) setLink({ path, held: read() });
   const forms = mode === 'register' && !link.held;
-  /* A code that signed in moves on from here, so no form is drawn between the code and the board. */
+  /* An open account moves on: one that arrives sees no form, and one a code just opened keeps the step until the page has gone. */
   const open = forms && !!session?.account;
-  const next = safeNext(query.get('next'));
+  const drawn = useRef(false);
+  const asked = safeNext(query.get('next'));
+  /* Register itself is nowhere to go on to: an open account would stand on this page for good. */
+  const next = match('/register', asked.split(/[?#]/u)[0]!) ? '/' : asked;
   useEffect(() => { if (open) navigate(next, { replace: true }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- once: the address moved to carries no `next`
-  if (mode === 'register' && (session === null || open)) return <div className="kb-acct" aria-busy="true" />;
-  if (forms && !session!.signedIn) return <Application />;
+  if (mode === 'register' && (session === null || (open && !drawn.current))) return <div className="kb-acct" aria-busy="true" />;
+  drawn.current = forms && (open || !session!.signedIn);
+  if (drawn.current) return <Application />;
   return <SignInScreen mode={mode} onLinkLeft={() => setLink({ path, held: false })} />;
 }
 
@@ -189,7 +193,9 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
   };
   useEffect(() => {
     if (refusal?.field == null) return;
-    root.current?.querySelector<HTMLElement>(`[data-kb-field="${refusal.field}"]`)?.focus();
+    const at = root.current?.querySelector<HTMLElement>(`[data-kb-field="${refusal.field}"]`);
+    /* The pronouns are a group of fields: focus goes to the one at fault, else to the choice made. */
+    (refusal.field === 'pronouns' ? at?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? at?.querySelector<HTMLElement>('input:checked') : at)?.focus();
   }, [refusal]);
 
   /* Going back takes the pressed button away, so the keyboard goes to the address and not to the top of the page. */
@@ -322,7 +328,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
           <tr key={q.key}>
             <td className="kb-app-q"><span id={id}>{q.label}</span>{hint(q)}</td>
             <td className="kb-app-a">
-              <div data-kb-field="pronouns" tabIndex={-1} {...bad('pronouns', hintId(q))}>
+              <div data-kb-field="pronouns">
                 <PronounPicker name={texts[keyOf('name')] ?? ''} value={pronouns} onChange={(p) => { settle('pronouns'); setPronouns(p); }} look="board" labelledBy={id} />
               </div>
             </td>
@@ -419,10 +425,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
               <span>I&apos;ve read and agree to the <Link to="/conduct" target="_blank" rel="noopener">code of conduct</Link>.</span>
             </label>
             <p className="kb-acct-row-sentence">We email a code to the address above.</p>
-            {/* The honeypot, as Sign in's: off-screen, out of Tab and reading order, and named so that no autofill matches it (SignIn.tsx). */}
-            <div aria-hidden="true" className="kb-door-pot">
-              <input type="text" name="kb_xq7" tabIndex={-1} autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="true" data-form-type="other" value={website} onChange={(e) => setWebsite(e.target.value)} />
-            </div>
+            <Honeypot value={website} onChange={setWebsite} />
             <RefusalLine id={errId} className="kb-acct-refusal">{refusal?.text ?? null}</RefusalLine>
             <ButtonRow><GlassButton type="submit" kind="primary" busy={busy || landing.busy}>Submit application</GlassButton></ButtonRow>
             <p className="kb-acct-row-sentence">Already playing? <Link to={signInTo}>Sign in</Link></p>
@@ -430,13 +433,13 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
         </div>
       </form>
       {dialogOpen && chosen !== null && placed !== null && (
-        <Overlay title="Your placement" surface="turn" className="kb-app-dialog" onClose={closeDialog} returnFocusTo={() => review.current}>
+        <Overlay title="Your placement" surface="turn" className="kb-app-dialog" onClose={closeDialog} returnFocusTo={() => review.current}
+          focusFirst="close" describedBy={`${uid}-placement`}
+          foot={<ButtonRow><GlassButton kind="primary" onClick={closeDialog}>{`${chosen === placed ? 'Keep' : 'Choose'} ${nameOf(chosen)}`}</GlassButton></ButtonRow>}>
           <div className="kb-app-dialog-body">
-            <p className="kb-turn-line">Your answers place your main character as {article(nameOf(placed))} {nameOf(placed)}. Keep this class, or appeal by choosing another.</p>
+            <p id={`${uid}-placement`} className="kb-turn-line">Your answers place your main character as {article(nameOf(placed))} {nameOf(placed)}. Keep this class, or appeal by choosing another.</p>
             <ClassCards legend="Your class" value={chosen} onChange={choose} placed={placed} large />
-            <FormFoot line="No other player can see your class unless you reveal it. Your character can Turn to another class later.">
-              <GlassButton kind="primary" onClick={closeDialog}>{`${chosen === placed ? 'Keep' : 'Choose'} ${nameOf(chosen)}`}</GlassButton>
-            </FormFoot>
+            <p className="kb-turn-line">No other player can see your class unless you reveal it. Your character can Turn to another class later.</p>
           </div>
         </Overlay>
       )}

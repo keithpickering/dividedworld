@@ -9,6 +9,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
 import { buildWorld, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
+import { forgetBoard, rememberBoard, returnOf } from '../glass/back.ts';
+import { pagePreferences } from '../account/pagePreferences.ts';
 import { Welcome, WelcomeScreen } from './Welcome.tsx';
 import { TEST_CODE } from '../data/fake.ts';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
@@ -17,7 +19,7 @@ import { resetSound } from '../audio/sound.ts';
 import { captions } from '../audio/captions.ts';
 import type { SoundsUi } from '../audio/types.ts';
 
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); pagePreferences.clear(); });
 afterEach(() => { resetSound(); captions.reset(); });
 
 const instance: Instance = { ...testInstance, developer: { name: 'Gabe', tagline: 'Made this. Sorry.', avatar: 'gabe' } };
@@ -225,17 +227,32 @@ describe('the welcome page', () => {
     const next = screen.getByRole('complementary');
     expect(within(next).getByText('You\'re in. One letter, a few settings, then the board.')).toBeInTheDocument();
     expect(within(next).getByText('Your main character')).toBeInTheDocument();
-    expect(next).toHaveTextContent('Made from your application, and ready to post.');
+    expect(next).toHaveTextContent('Ready to post.');
     expect(within(next).queryByText('Your first character')).toBeNull();
     expect(within(next).getByText('A short tour')).toBeInTheDocument();
     expect(within(next).getByText('Change anything later')).toBeInTheDocument();
+  });
+
+  test('sent from a thread, the button goes back to the post in view and tells the thread what it had shown, so what came since waits behind its bar', async () => {
+    document.body.innerHTML = '<div data-kb-thread="abc" data-kb-known="14"><article id="post-12" data-kb-seq="12"></article></div>';
+    rememberBoard('/t/abc?page=2');
+    document.body.innerHTML = '';
+    try {
+      await withCharacter();
+      const go = await screen.findByRole('link', { name: 'Go to the board' });
+      expect(go).toHaveAttribute('href', '/t/abc?page=2');
+      await userEvent.click(go);
+      await waitFor(() => expect(window.location.pathname).toBe('/t/abc'));
+      expect(returnOf((window.history.state as { state: unknown }).state)).toEqual({ shown: 12, known: 14 });
+    } finally { forgetBoard(); }
   });
 
   test('a character that cannot post, being retired, is not called ready: New character is the way on', async () => {
     await withCharacter(true);
     expect(await screen.findByRole('link', { name: 'Make your first character' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Go to the board' })).toBeNull();
-    expect(screen.queryByText('Made from your application, and ready to post.')).toBeNull();
+    expect(screen.queryByText('Ready to post.')).toBeNull();
+    expect(screen.getByText('You\'re in. One letter, a few settings, then your first character.')).toBeInTheDocument();
   });
 
   /** Signed in to the account an application opened after its name was taken. */
@@ -255,6 +272,56 @@ describe('the welcome page', () => {
     const first = within(screen.getByRole('complementary')).getAllByRole('listitem')[0]!;
     expect(first).toHaveTextContent('Your main characterIts name was taken. Choose another, and it can post.');
     expect(screen.queryByText('Your first character')).toBeNull();
+  });
+
+  test('the page is told the welcome is seen, and what is chosen on it meanwhile stays', async () => {
+    const fake = buildWorld(undefined, instance);
+    const me = fake.seed.account('me');
+    fake.signInAs(me);
+    const boot = await fake.boot();
+    let answer!: () => void;
+    const see = fake.seeWelcome.bind(fake);
+    vi.spyOn(fake, 'seeWelcome').mockImplementation(() => new Promise((r) => { answer = () => { void see().then(r); }; }));
+    renderIn(fake, <WelcomeScreen />, { path: '/welcome', boot });
+    await waitFor(() => expect(pagePreferences.get(me)?.welcomedAt).toBeNull());
+    const seen = { ...pagePreferences.get(me)!, textSize: 150 as const };
+    act(() => { pagePreferences.set(me, seen); });
+    await act(async () => { answer(); });
+    expect(pagePreferences.get(me)?.welcomedAt).toEqual(expect.any(String));
+    expect(pagePreferences.get(me)?.textSize).toBe(150);
+  });
+
+  test('a second account signed in under the open welcome has it marked seen too, and the first one\'s answer is not given to it', async () => {
+    const fake = buildWorld(undefined, instance);
+    const [one, two] = [fake.seed.account('one'), fake.seed.account('two')];
+    fake.signInAs(one);
+    let answer!: () => void;
+    const see = fake.seeWelcome.bind(fake);
+    const held = vi.spyOn(fake, 'seeWelcome').mockImplementationOnce(async () => {
+      const a = await see();
+      return new Promise((r) => { answer = () => { r(a); }; });
+    }).mockImplementationOnce(() => new Promise(() => {}));
+    renderIn(fake, <WelcomeScreen />, { path: '/welcome' });
+    await waitFor(() => expect(held).toHaveBeenCalledTimes(1));
+    act(() => fake.signInAs(two));
+    await waitFor(() => expect(held).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(pagePreferences.get(two)?.welcomedAt).toBeNull());
+    await act(async () => { answer(); });
+    expect(pagePreferences.get(two)?.welcomedAt).toBeNull();
+  });
+
+  test('until the application is read, neither way on is offered and nothing is said of the character', async () => {
+    const fake = await nameTaken();
+    let land!: (a: null) => void;
+    const read = vi.spyOn(fake, 'myApplication').mockImplementation(() => new Promise((r) => { land = r; }));
+    renderIn(fake, <WelcomeScreen />, { path: '/welcome' });
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(screen.getByRole('link', { name: 'Read the Strategy Guide first' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Make your first character' })).toBeNull();
+    expect(screen.queryByText(/Your (first|main) character/u)).toBeNull();
+    await act(async () => { land(null); });
+    expect(screen.getByRole('link', { name: 'Make your first character' })).toBeInTheDocument();
   });
 
   test('an application that cannot be read leaves the page as it is for a player who never applied', async () => {
