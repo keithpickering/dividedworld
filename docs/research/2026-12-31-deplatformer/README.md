@@ -77,16 +77,18 @@ note sample and play it as a midi on our end)", in "4/4 swing with a drum kit, e
 
 - **The band** (`make-band.py`, `takes/`, `band.js`): seventeen voices and the doo, each cut from one ElevenLabs Sound Effects v3 take at 22 kHz and 16 bits. The takes chosen are within 7 cents of the note asked for (the doo within 10), and the player corrects the rest. Held notes loop a short stretch of
   the sample, as the hardware of the time did. Half-second drum prompts came back faint or silent; three seconds of slow separate hits, cut to one, worked.
-- **The tune** (`song.js`) is original: 32 bars in F at 104, swung sixteenths, 74 seconds round. The first version gave the lead to a high trumpet. The owner: "the trumpet is a little high", and the piece he has in mind leads with "a punchy, midrangey sort of
-  'doo-doo-doo' voice", its brass "reserved for background stings until the bridge where it takes over". So the lead is now a doo in two parts, an octave down, in short repeated notes with holes the brass stabs into; trumpets and
-  trombone take the tune at bar 17, over quiet doos; then electric piano and bells over the tower's own tick and tock. The top trumpet note went from F6 to B flat 5. `check-song.mjs` finds every bar whole; the few half steps it lists are major sevenths.
-- **The doo** is our own voice, shaped after a reference. The owner named the commercial sample the piece used and sent an isolated track of it to listen against. That track was measured and nothing of it was sampled: it is in neither this folder nor the bench. The
-  source is the take the owner chose, one sung "doo" from ElevenLabs (`takes/doosung-1.mp3`), "if heavily filtered", with "a chorus effect at least".
-  - Measured in the reference: full from 200 to 800 Hz, scooped 10 to 15 dB from 1 to 1.6 kHz, open again from 2 to 6 kHz. A note starts nearly shut, opens over about a tenth of a second and holds. Copies sing up to about 45 cents sharp and flat, left and right hardly
-    match (0.23), it stays between G3 and D5, and it sings in two parts.
-  - Built (`make-band.py`, `music.js`): the voice's low half is kept and its top is made afresh from its own harmonics, since lifting the take's own top lifted its hiss; one broad tone curve; a filter that shuts and opens on each note; two copies 45 cents out; a stereo
-    chorus of four lines. The result is within about 5 dB of the reference's tone from 200 Hz to 10 kHz, and its left and right match 0.11.
-  - The bench offers three: 1 dark (its top turned down), 2 matched, where it starts, and 3 thick (more chorus).
+- **The tune** (`song.js`): 32 bars in F at 104, swung sixteenths, 74 seconds round. It is a parody of a well-known level theme: "recognizable but distinct", the owner's words. What it takes is what a parody can: the feel, the kind of band and the owner's chord
+  progression, moved to F so that it leads into the star's tune. The melody is our own. Set against an isolated track of the original's lead, as interval steps in either of its two parts, no five notes in a row match; one run that did was changed.
+  - Two verses for the doo in two parts, sliding down in half steps and climbing back through the raised fourth, with brass stabbing into the holes. A chorus where the brass takes the tune, walking down from the fourth. A turnaround on two sevenths for electric piano
+    and bells over the tower's own tick and tock.
+  - How it got here: the first version was led by a high trumpet ("a little high"). The owner pointed out that the original leads with "a punchy, midrangey sort of 'doo-doo-doo' voice" and keeps its brass "for background stings until the bridge where it takes over".
+  - `check-song.mjs` finds every bar whole; the few half steps it lists are major sevenths.
+- **The doo** is our own voice. The owner named the commercial sample the original used and sent the isolated track to listen against. It was measured, nothing of it was sampled, and it is in neither this folder nor the bench. The source is the take the owner chose, one
+  sung "doo" from ElevenLabs (`takes/doosung-1.mp3`).
+  - The version before this matched the reference's measurements (hollow, airy on top, copies 45 cents out, a filter opening on each note). The owner liked its dark setting best and heard "quite a bit of wah/distortion", "more New Super Mario Bros.". Measured alone, 20 to 30
+    percent of its energy was off the note and its loudness wobbled by up to a fifth: the copies beating, and a top made by distortion. Matching the numbers was not matching the sound.
+  - Now all of that is out. Every note speaks quickly, drops a little and holds, dark, with one light chorus line in each ear. The bench offers three: 1 still, where it starts, the sung note's harmonics as one steady wave (nothing measurable off the note); 2 sung, the
+    take itself through the same dark tone; 3 the last dark, to compare.
 - **The star's tune** ("really nice", the owner) is original too: 3.8 seconds, three trumpets, trombones, strings, bells, timpani and drums, landing as the screen goes white.
 - `music.js` plays both in the page. The climb in words has the noises and the star's tune but no background tune, since a screen reader is talking.
 - **The noises** (`make-sounds.py`, `sounds.js`): seventeen kinds, two to four takes each, brought to one loudness. They start on takes picked by measurement, not by ear. The sound board on the bench is where the owner picks. The chair's hit, its clang and the tape's peel are the game's own.

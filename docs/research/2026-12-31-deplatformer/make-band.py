@@ -28,6 +28,16 @@ def doo(x):
     """A sung note into a doo: its low half kept, its top made afresh from its own harmonics so there is no hiss to lift, then the tone."""
     z = x / abs(x).max(); low = band(z, 0, 1100); low /= abs(low).max(); t = np.tanh(25 * (low + 0.15)); w = band(z, 0, 1500) + 0.5 * band(t - t.mean(), 1500, 1e9)
     n = 2 * len(w); f = np.fft.rfftfreq(n, 1 / RATE); g = np.interp(np.log2(np.maximum(f, 20)), np.log2([100 * 2 ** (k / 3) for k in range(21)]), TONE); return np.fft.irfft(np.fft.rfft(w, n) * 10 ** (g / 20), n)[:len(w)]
+# The dark tone: the sung note's own sound and nothing made up. A little less at the bottom, a scoop at 1 to 1.6 kHz, and gone by 6 kHz.
+DARK = [-12, -9, -6, -3, -1, 0, 0, 1, 2, 2, -3, -6, -7, -6, -8, -10, -14, -20, -26, -30, -36]
+def dark(x):
+    n = 2 * len(x); f = np.fft.rfftfreq(n, 1 / RATE); g = np.interp(np.log2(np.maximum(f, 20)), np.log2([100 * 2 ** (k / 3) for k in range(21)]), DARK); return np.fft.irfft(np.fft.rfft(x, n) * 10 ** (g / 20), n)[:len(x)]
+def still(name, midi):
+    """The same note held perfectly still: how strong each of its harmonics is, averaged over the take, played as one steady wave. No breath, no waver."""
+    x = dark(load(name)); f = pitch(x[int(0.12 * RATE):int(0.7 * RATE)], 440 * 2 ** ((midi - 69) / 12)); y = x[int(0.15 * RATE):int(0.6 * RATE)]; S = abs(np.fft.rfft(y * np.hanning(len(y)), 1 << 16)); fr = np.fft.rfftfreq(1 << 16, 1 / RATE)
+    level = [np.sqrt((S[abs(fr - k * f) < 25] ** 2).sum()) for k in range(1, 25)]; n = 84; t = np.arange(n * 40); w = sum(a * np.sin(2 * math.pi * k * t / n - math.pi * k * (k - 1) / 24) for k, a in enumerate(level, 1)); w *= 0.89 / abs(w).max(); w[:44] *= np.linspace(0, 1, 44)
+    print(f'{name} held still: harmonics', ' '.join(f'{20 * math.log10(a / max(level)):.0f}' for a in level[:14])); w = np.append(w, w[n * 10])
+    return {'hz': RATE / n, 'loop': [n * 10, n * 40], 'pcm': base64.b64encode((w * 32767).round().astype('<i2').tobytes()).decode()}
 def cut(name, midi=None, at=0.0, long=1.0, loop=None, out=0.05, hz=None, shape=None):
     x = load(name); a = int(at * RATE); x = x[a:]; f = hz; info = ''
     if midi is not None:
@@ -40,7 +50,7 @@ def cut(name, midi=None, at=0.0, long=1.0, loop=None, out=0.05, hz=None, shape=N
     print(f'{name}: {len(y) / RATE:.2f} s {info}')
     return {'hz': round(f, 3) if f else None, 'loop': [s, e] if loop else None, 'pcm': base64.b64encode((y * 32767).round().astype('<i2').tobytes()).decode()}
 out = {
-    'doo': cut('doosung-1', 60, loop=(0.2, 0.25, 0.06), shape=doo),
+    'doo1': cut('doosung-1', 60, loop=(0.2, 0.25, 0.06), shape=dark), 'doo2': still('doosung-1', 60), 'doo3': cut('doosung-1', 60, loop=(0.2, 0.25, 0.06), shape=doo),
     'trumpet': cut('trumpethi-3', 72, loop=(0.4, 0.2)), 'horn': cut('trumpet-3', 60, loop=(0.4, 0.2)), 'trombone': cut('trombone-2', 60, loop=(0.45, 0.2)), 'strings': cut('strings-2', 60, loop=(0.6, 0.6, 0.2)),
     'piano': cut('epiano-2', 60, long=1.4, out=0.5), 'bass': cut('bass-3', 36, long=1.1, out=0.2), 'bell': cut('glock-4', 96, long=1.0, out=0.4), 'timpani': cut('timpani-4', long=1.2, out=0.4, hz=110),
     'kick': cut('kickb-2', at=0.566, long=0.24), 'snare': cut('snareb-3', long=0.3, out=0.1), 'hat': cut('hatb-3', at=0.41, long=0.12), 'ride': cut('ride-3', long=0.8, out=0.4), 'open': cut('open-3', long=0.4, out=0.2),
