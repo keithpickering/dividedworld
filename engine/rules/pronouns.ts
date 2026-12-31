@@ -3,13 +3,17 @@
  * shape, the four presets, the check every writer of a set shares, and the words copy and staff stock lines are written
  * with. The default is an instance's (`Settings.pronouns`); the engine's own fallback is it/its.
  */
-export interface PronounSet {
+export interface PronounForms {
   readonly subject: string;     // they
   readonly object: string;      // them
   readonly determiner: string;  // their (card)
   readonly possessive: string;  // theirs
   readonly reflexive: string;   // themself
   readonly plural: boolean;     // verbs agree like "they are"
+}
+
+export interface PronounSet extends PronounForms {
+  readonly also?: readonly PronounForms[];
 }
 
 export type PronounPreset = 'it' | 'he' | 'she' | 'they';
@@ -73,6 +77,11 @@ export function normalizePronouns(set: PronounSet): PronounSet {
 /** The label a player reads: `subject/object`, or `subject/determiner` when object equals subject (it/its). */
 export function pronounLabel(set: PronounSet): string {
   return set.object === set.subject ? `${set.subject}/${set.determiner}` : `${set.subject}/${set.object}`;
+}
+
+/** Every set's label in full. A stub until the build writes it. */
+export function pronounsInFull(_set: PronounSet): string {
+  return '';
 }
 
 /** Which preset a set is, after normalizing; null for a custom set. */
