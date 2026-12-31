@@ -59,6 +59,23 @@ describe('what the watch wakes on', () => {
     expect(mark()).toBe('wide');
   });
 
+  test('printing: the page is laid out for the paper, which is wide, and the screen\'s answer comes back after it', () => {
+    const w = window_(390, true);
+    watch();
+    expect(mark()).toBe('narrow');
+    globalThis.dispatchEvent(new Event('beforeprint'));
+    expect(mark()).toBe('wide');
+    w.set(false);
+    w.set(true);
+    expect(mark(), 'the window turning while it prints').toBe('wide');
+    globalThis.dispatchEvent(new Event('afterprint'));
+    expect(mark()).toBe('narrow');
+    w.set(false);
+    globalThis.dispatchEvent(new Event('beforeprint'));
+    globalThis.dispatchEvent(new Event('afterprint'));
+    expect(mark(), 'a wide window prints wide and stays wide').toBe('wide');
+  });
+
   test('a resize alone, beside the rail: 640 of room is narrow and 641 wide', () => {
     window_(900);
     rail(120);

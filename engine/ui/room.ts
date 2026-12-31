@@ -2,7 +2,7 @@
  * The page's room: whether the page is laid out narrow (docs/plans/2026-12-30-landscape-phone-plan.md, Task 3). Every narrow rule
  * of the stylesheets hangs on the root's `data-kb-room`, which `watchRoom` keeps, and `useNarrow` (media.ts) answers from here.
  * With no side HUD it is the window's own answer, the media query's, so a browser's own font size counts in it. Beside the side
- * HUD (side.ts) it is the room the rail leaves, against the same 40em at the player's text size.
+ * HUD (side.ts) it is the room the rail leaves, against the same 40em at the player's text size. A page being printed is wide.
  */
 import { textSize } from './appearance.ts';
 import { hudSide, onHudInset } from './frame/hud-inset.ts';
@@ -34,8 +34,10 @@ export function onRoom(listener: () => void): () => void {
 function start(doc: Document): () => void {
   const root = doc.documentElement;
   const query = typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia(NARROW) : null;
+  /* Paper is wider than the line, as the media query found when it measured the page being printed; the screen's own answer waits. */
+  let printing = false;
   const read = (): void => {
-    const narrow = roomNarrow({
+    const narrow = !printing && roomNarrow({
       side: root.getAttribute('data-kb-hud') === 'side',
       window: query?.matches ?? false,
       /* What the rail leaves of the window. Whatever else comes to stand beside the page comes off here too. */
@@ -50,6 +52,10 @@ function start(doc: Document): () => void {
   /* Each of these reports before the paint of the frame that changed what it watches. */
   query?.addEventListener?.('change', read);
   globalThis.addEventListener?.('resize', read);
+  const print = (): void => { printing = true; read(); };
+  const printed = (): void => { printing = false; read(); };
+  globalThis.addEventListener?.('beforeprint', print);
+  globalThis.addEventListener?.('afterprint', printed);
   const offRail = onHudInset(read);
   const marks = typeof MutationObserver === 'function' ? new MutationObserver(read) : null;
   marks?.observe(root, { attributes: true, attributeFilter: ['data-kb-hud', 'data-kb-text-size'] });
@@ -57,6 +63,8 @@ function start(doc: Document): () => void {
   return () => {
     query?.removeEventListener?.('change', read);
     globalThis.removeEventListener?.('resize', read);
+    globalThis.removeEventListener?.('beforeprint', print);
+    globalThis.removeEventListener?.('afterprint', printed);
     offRail();
     marks?.disconnect();
     answer = null;
