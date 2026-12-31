@@ -70,7 +70,7 @@ export function GlassButton(props: GlassButtonProps) {
       if (plainClick(e)) sound();
       onClick?.(e);
     };
-    return <Link {...anchor} {...busyAttr} data-kb-cue="" to={to} source={source} state={state} replace={replace} early={early} onClick={press} className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}>{label}</Link>;
+    return <Link {...anchor} {...busyAttr} data-kb-cue="" wait="own" to={to} source={source} state={state} replace={replace} early={early} onClick={press} className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}>{label}</Link>;
   }
   const { kind: _k, size: _s, tone: _o, children: _c, className: _n, busy: _b, cue: _q, to: _t, type, onClick, ...rest } = props;
   const press = (e: MouseEvent<HTMLButtonElement>) => {

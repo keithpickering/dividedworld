@@ -105,6 +105,7 @@ import { motionReduced, useTextSize } from '../appearance.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
 import { useWordNotices } from '../data/once-page.tsx';
+import { GlassWaits } from '../wait.ts';
 import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
 import { Seam } from '../glass/Seam.tsx';
@@ -129,6 +130,7 @@ import { useOpenThread } from '../thread/open.tsx';
 import { useOpenMenu } from './open-menu.ts';
 import { AccountMenu } from './AccountMenu.tsx';
 import { LateNote } from '../jobs/LateNote.tsx';
+import '../glass/wait.css';
 
 /** The tab's slopes: 28px across, 24px tall, its top 20px wider than the aura each side, as the Main board draws them. */
 const SLOPE = 28;
@@ -795,7 +797,7 @@ export function Hud() {
   const plain = signedIn && !wide && player.wallet === null;
 
   return (
-    <>
+    <GlassWaits value={true}>
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
         <Pane ref={drawer} id={drawerId} solid cut="none" live={!wide && (handOpen || drawerLeaving)} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, ...tabVars, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
@@ -976,6 +978,7 @@ export function Hud() {
                   <Link
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}
+                    wait="own"
                     data-kb-pending={alertsWait.pending ? '' : undefined}
                     className="kb-hud-alerts kb-glass-skew kb-glass-lit"
                     inert={modal || undefined}
@@ -1054,6 +1057,6 @@ export function Hud() {
           returnFocus={() => section.current?.querySelector<HTMLElement>('.kb-hud-alerts')?.focus()}
         />
       )}
-    </>
+    </GlassWaits>
   );
 }
