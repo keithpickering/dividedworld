@@ -242,3 +242,17 @@ describe('the seam on the rail', () => {
     expect(seamPoints(null, false, 168)).toBe('167,0 167,10000');
   });
 });
+
+describe('the hand\'s sheet', () => {
+  const sheet = () => document.querySelector<HTMLElement>('.kb-hand-drawer')!;
+
+  test('takes no tab points beside the rail, and takes them again upright', async () => {
+    setup();
+    await hud();
+    await act(async () => tell());
+    expect(tab()).toEqual(['86px', '98px', '194px', '206px']);
+    for (const name of ['--tab-h', '--tab-a', '--tab-b', '--tab-c', '--tab-d']) expect(sheet().style.getPropertyValue(name), name).toBe('');
+    await resize(390, 844);
+    expect(sheet().style.getPropertyValue('--tab-h')).toBe('24px');
+  });
+});

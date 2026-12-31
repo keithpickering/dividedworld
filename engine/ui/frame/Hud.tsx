@@ -659,7 +659,7 @@ export function Hud() {
     if (!wide) {
       /* The sheet's own stop, like each card's, gives the committed pose back to the stylesheet. */
       /* On a close the sheet's exit is held back by the last card's gather delay, so it ends with the last card: the cards gather while the sheet is whole, the sheet leaves as the last lands, and it is never back at full opacity for the stagger's tail. */
-      const sheet = overlayPreset(feel, place());
+      const sheet = overlayPreset(feel, place(), side ? 'left' : 'foot');
       const hold = delays[delays.length - 1] ?? 0;
       const exit = sheet.exit && typeof sheet.exit !== 'string' && hold > 0 ? { ...sheet.exit, transition: { ...(sheet.exit as { transition?: object }).transition, delay: hold } } : sheet.exit;
       /* The exit is held: its values stay on the sheet until the close hides it (`gone`), so no frame draws it open between the two. */
@@ -800,7 +800,7 @@ export function Hud() {
     <GlassWaits value={true}>
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
-        <Pane ref={drawer} id={drawerId} solid cut="none" live={!wide && (handOpen || drawerLeaving)} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, ...tabVars, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
+        <Pane ref={drawer} id={drawerId} solid cut="none" live={!wide && (handOpen || drawerLeaving)} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, ...(side ? undefined : tabVars), '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
           <Smoke surface="hand" loop>
             <Hand
               held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
