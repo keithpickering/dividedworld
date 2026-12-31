@@ -942,6 +942,11 @@
   width: auto;
 }
 
+/* Beside a HUD that stands at the side (side.ts) the sheet starts at the rail, which stays in view, dimmed. */
+:where(:root[data-kb-hud='side']) .kb-glass-dialog[data-kb-place='sheet'] {
+  left: var(--kb-hud-side, 0px);
+}
+
 /*
  * A float (Float.tsx): placed fixed in the window by the float itself. The wrapper is unclipped and draws nothing: no glow, since the pane's edge
  * is what parts a float from the board (the glass screens plan, Task 7). It takes no pointer of its own, so only the dialog is in the page's way.

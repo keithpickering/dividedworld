@@ -138,6 +138,14 @@ for (const [width, height, sizes] of [[844, 390, [100, 150, 200]], [568, 320, [1
       const [box, close] = [(await picker.boundingBox())!, picker.getByRole('button', { name: 'Close' })];
       expect(box.y).toBeGreaterThanOrEqual(-1);
       expect(box.y + box.height).toBeLessThanOrEqual(height + 1);
+      /* Under 480px tall these windows are wide as well: the HUD is a rail, and the sheet stands from it to the window's right edge and foot. */
+      if (height < 480) {
+        await expect(page.locator(':root')).toHaveAttribute('data-kb-hud', 'side');
+        await expect.poll(async () => {
+          const [p, h] = [(await picker.boundingBox())!, (await page.locator('.kb-hud').boundingBox())!];
+          return [Math.abs(p.x - (h.x + h.width)) <= 1, Math.abs(p.x + p.width - width) <= 1, Math.abs(p.y + p.height - height) <= 1, p.y >= 3];
+        }).toEqual([true, true, true, true]);
+      }
       await expect.poll(() => picker.locator('.kb-picker-kind:focus').evaluate(covered)).toBeNull();
       for (const kind of await picker.locator('.kb-picker-kind').all()) {
         await kind.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));

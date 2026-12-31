@@ -1049,6 +1049,42 @@ describe('in the glass', () => {
   });
 });
 
+/* The side HUD's layout (the landscape phone plan, Task 5): a group of reactions is one row where each tile keeps 44px, 60px from 150% text up. */
+describe('beside the side HUD', () => {
+  /* A phone held sideways, its rail 300px: each group's tiles share a width between four 44px tiles and four 60px ones. */
+  const sideways = () => {
+    vi.stubGlobal('innerWidth', 844);
+    vi.stubGlobal('innerHeight', 390);
+    document.documentElement.style.setProperty('--kb-hud-side', '300px');
+  };
+  const rows = () => [...picker().querySelectorAll<HTMLElement>('.kb-picker-kinds')].map((e) => e.style.getPropertyValue('--kb-picker-units'));
+  /* Four kinds in every group, as the instance has them; the test instance has one. */
+  const four = { ...testInstance, reactions: (['excitedNegative', 'excitedPositive', 'boredNegative', 'calmPositive'] as const).flatMap((quadrant) => [1, 2, 3, 4].map((n) => ({ key: `${quadrant}${n}`, emoji: 'F', quadrant }))) };
+  const openFour = async () => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    renderIn(w.fake, <Reactions act={w.theirs} author={w.spritey} authorName="Spritey" tallies={tallies} mine={mine} />, { instance: four });
+    await open();
+  };
+  afterEach(() => { document.documentElement.style.removeProperty('--kb-hud-side'); document.documentElement.removeAttribute('data-kb-text-size'); });
+
+  test('is one row in every group at 100% text, two from 150% up, kept current while open', async () => {
+    sideways();
+    await openFour();
+    expect(rows()).toEqual(['1', '1', '1', '1']);
+    for (const [size, want] of [['125', '1'], ['150', '2'], ['200', '2'], ['100', '1']] as const) {
+      await act(async () => { document.documentElement.setAttribute('data-kb-text-size', size); });
+      await waitFor(() => expect(rows()).toEqual([want, want, want, want]));
+    }
+  });
+  test('is the two rows it has upright outside the layout, however wide the window', async () => {
+    vi.stubGlobal('innerHeight', 900);
+    await openFour();
+    expect(rows()).toEqual(['2', '2', '2', '2']);
+  });
+});
+
 /* The room the picker asks the overlay for is its stylesheet's width with the phone's gutters, so the two cannot drift apart. */
 describe('the popover\'s room', () => {
   test('is reactions.css\'s picker width and 16px either side', () => {
@@ -1573,6 +1609,16 @@ describe('a post-local reaction and a blind post', () => {
       expect(tea).toHaveFocus();
       await userEvent.keyboard('{ArrowRight}');
       expect(tea).toHaveFocus();
+    });
+
+    test('a sheet in a narrow window guesses its own width before it is measured: three card kinds are rows there', async () => {
+      vi.stubGlobal('innerWidth', 400);
+      const w = world();
+      const three = ['\u{1F480}', '\u{1F389}', '\u{1F921}'].map((e) => play(w.theirs, 'overreaction', w.spritey, { config: { emoji: e, quadrant: 'calmPositive' } }));
+      row(w, w.theirs, w.spritey, three);
+      await open();
+      expect(picker()).toHaveAttribute('data-kb-place', 'sheet');
+      expect(picker().querySelector('[data-kb-quadrant="calmPositive"]')).toHaveAttribute('data-kb-layout', 'rows');
     });
 
     test('five card kinds in one quadrant lay it as rows, the card kinds after the instance\'s in the page', async () => {
