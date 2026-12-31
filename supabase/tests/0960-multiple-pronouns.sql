@@ -128,6 +128,11 @@ begin
   perform set_profile(one, '', '', 'default', pair);
   got := set_profile(one, '', '', 'default', pg_temp.they()) -> 'pronouns';
   if got is distinct from pg_temp.they() then raise exception '4: a set that was listed second did not replace: %', got; end if;
+  begin
+    perform set_profile(one, '', '', 'default', pg_temp.many(pg_temp.she(), pg_temp.she() || '{"subject": "SHE"}'));
+    raise exception '4: the first set again, in capitals, was taken';
+  exception when invalid_parameter_value then null; -- the refusal, and not the column's check
+  end;
   perform tests.unbecome();
 end $$;
 

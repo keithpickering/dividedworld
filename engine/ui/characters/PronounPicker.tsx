@@ -12,8 +12,8 @@
  */
 import { useId, useState } from 'react';
 import './pronoun-board.css';
-import { PRONOUN_PRESETS, normalizePronouns, pronounLabel, pronounProblems, words, type PronounPreset } from '../../rules/pronouns.ts';
-import { FIELDS, leadOfDraft, pronounFieldProblems, setOfDraft, type PronounDraft, type PronounPick } from './pronoun-draft.ts';
+import { PRONOUN_PRESETS, normalizePronouns, presetOf, pronounLabel, pronounProblems, words, type PronounPreset } from '../../rules/pronouns.ts';
+import { FIELDS, leadOfDraft, pronounFieldProblems, setOfDraft, type FormKey, type PronounDraft, type PronounPick } from './pronoun-draft.ts';
 
 export interface PronounPickerProps {
   /** The character's name, for the sentences; blank reads "Your character". */
@@ -43,12 +43,14 @@ export function PronounPicker({ name, value, onChange, look = 'glass', labelledB
     return set?.also ? { label: pronounLabel(set), of: who || 'Your character', about: who || 'your character' } : null;
   };
   const sentence = says(value);
-  /* A press of a box or of the row, and what it changed elsewhere on the form. */
-  const press = (draft: PronounDraft) => {
+  const spoken = (draft: PronounDraft) => {
     const said = says(draft);
-    setAnnounced(draft.picks.length === 0 ? NONE : said ? `${said.of}'s profile says ${said.label}. The game writes about ${said.about} with the first.` : '');
-    onChange(draft);
+    return draft.picks.length === 0 ? NONE : said ? `${said.of}'s profile says ${said.label}. The game writes about ${said.about} with the first.` : '';
   };
+  /* A press of a box or of the row, and what it changed elsewhere on the form. */
+  const press = (draft: PronounDraft) => { setAnnounced(spoken(draft)); onChange(draft); };
+  /* What typing has since made untrue is taken back, which a screen reader does not announce. */
+  if (announced !== '' && announced !== spoken(value)) setAnnounced('');
 
   const labelOf = (pick: PronounPick) => {
     if (pick !== 'custom') return pronounLabel(PRONOUN_PRESETS[pick]);
@@ -61,7 +63,13 @@ export function PronounPicker({ name, value, onChange, look = 'glass', labelledB
       <span>{label}</span>
     </label>
   );
+  /* A custom set typed to equal a checked preset is that preset, so the row lists it once. */
+  const preset = picks.includes('custom') ? presetOf(custom) : null;
+  const twin = preset !== null && picks.includes(preset) ? preset : null;
+  const row = PICK_ORDER.filter((k) => picks.includes(k) && !(k === 'custom' && twin));
+  const first = picks[0] === 'custom' && twin ? twin : picks[0];
   const cards = board ? 'kb-pronoun-cards' : 'kb-choice kb-pronoun-cards';
+  const empty = (k: FormKey) => custom[k].trim() === '';
   const lead = words(leadOfDraft(value));
 
   return (
@@ -78,6 +86,7 @@ export function PronounPicker({ name, value, onChange, look = 'glass', labelledB
         <div className="kb-pronoun-custom">
           {FIELDS.map((f) => {
             const mine = problems[f.key] ?? [];
+            const describedBy = mine.length > 0 ? `${id}-${f.key}-problem` : empty(f.key) ? `${id}-fill` : undefined;
             return (
               <div key={f.key} className="kb-pronoun-field">
                 <label className={board ? 'kb-field' : 'kb-glass-field'}>
@@ -85,7 +94,7 @@ export function PronounPicker({ name, value, onChange, look = 'glass', labelledB
                   <input
                     className={board ? 'kb-input' : 'kb-glass-input'} value={custom[f.key]} placeholder={PRONOUN_PRESETS.they[f.key]}
                     autoComplete="off" autoCapitalize="none" spellCheck={false}
-                    aria-invalid={mine.length > 0 || undefined} aria-describedby={mine.length > 0 ? `${id}-${f.key}-problem` : undefined}
+                    aria-invalid={mine.length > 0 || undefined} aria-describedby={describedBy}
                     onChange={(e) => onChange({ picks, custom: { ...custom, [f.key]: e.target.value } })}
                   />
                 </label>
@@ -93,7 +102,7 @@ export function PronounPicker({ name, value, onChange, look = 'glass', labelledB
               </div>
             );
           })}
-          {FIELDS.some((f) => custom[f.key].trim() === '') && <p className="kb-pronoun-problem kb-pronoun-fill">Fill in all five words.</p>}
+          {FIELDS.some((f) => empty(f.key)) && <p id={`${id}-fill`} className="kb-pronoun-problem kb-pronoun-fill">Fill in all five words.</p>}
           <fieldset className={board ? 'kb-pronoun-verbs' : 'kb-choice kb-pronoun-verbs'}>
             <legend>Verbs</legend>
             {([[true, 'they are'], [false, 'it is']] as const).map(([plural, like]) => (
@@ -105,11 +114,11 @@ export function PronounPicker({ name, value, onChange, look = 'glass', labelledB
           </fieldset>
         </div>
       )}
-      {picks.length >= 2 && (
+      {row.length >= 2 && (
         <fieldset className={cards}>
           <legend>Which comes first?</legend>
-          {PICK_ORDER.filter((k) => picks.includes(k)).map((k) => option(k, labelOf(k), {
-            type: 'radio', name: `${id}-first`, checked: picks[0] === k,
+          {row.map((k) => option(k, labelOf(k), {
+            type: 'radio', name: `${id}-first`, checked: first === k,
             onChange: () => press({ picks: [k, ...picks.filter((p) => p !== k)], custom }),
           }))}
         </fieldset>

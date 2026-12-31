@@ -294,6 +294,7 @@ describe('a refusal from the server stands on its field', () => {
     await pronoun('she/her');
     await pronoun('Custom…');
     await userEvent.type(screen.getByRole('textbox', { name: 'Subject' }), 'xe');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Object' }), '  ');
     await submit();
     expect(await screen.findByRole('alert')).toHaveTextContent('Fix the pronouns.');
     expect(screen.getByRole('textbox', { name: 'Object' })).toHaveFocus();

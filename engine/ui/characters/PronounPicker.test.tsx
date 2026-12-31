@@ -161,6 +161,47 @@ describe.each(['glass', 'board'] as const)('the pronoun picker, %s look', (look)
     expect(says(container)).toBe('Your character\'s profile says she/they. The game writes about your character with the first.');
   });
 
+  test('the status line is emptied once a name or a word changes what it said, and says nothing in its place', async () => {
+    const start: PronounDraft = { picks: ['they'], custom: XE };
+    const { rerender } = render(<Harness start={start} />);
+    await press('she/her');
+    expect(screen.getByRole('status')).toHaveTextContent('Gloomba\'s profile says they/she.');
+    rerender(<Harness start={start} name="Bob" />);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await press('Custom…');
+    expect(screen.getByRole('status')).toHaveTextContent('Bob\'s profile says they/she/xe.');
+    await type('Subject', 'r');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  test('a custom set typed to equal a checked preset is not listed in the row beside it', async () => {
+    const { rerender, container } = render(<Harness key="a" start={{ picks: ['custom', 'she'], custom: she }} />);
+    expect(row()).toBeNull();
+    expect(says(container)).toBeNull();
+    rerender(<Harness key="b" start={{ picks: ['custom', 'they', 'she'], custom: { ...she, subject: ' She ' } }} />);
+    expect(rowNames()).toEqual(['they/them', 'she/her']);
+    expect(rowRadio('she/her')).toBeChecked();
+    rerender(<Harness key="c" start={{ picks: ['they', 'custom'], custom: she }} />);
+    expect(rowNames()).toEqual(['they/them', 'she/her']);
+  });
+
+  test('a press in the row keeps the custom set\'s words', async () => {
+    render(<Harness start={{ picks: ['she', 'custom'], custom: XE }} />);
+    await userEvent.click(rowRadio('xe/xem'));
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveValue('xe');
+  });
+
+  test('an empty word, spaces included, is described by "Fill in all five words."', async () => {
+    render(<Harness start={{ picks: ['custom'], custom: { ...XE, object: '' } }} />);
+    const object = screen.getByRole('textbox', { name: 'Object' });
+    expect(object).toHaveAccessibleDescription('Fill in all five words.');
+    await type('Object', '  ');
+    expect(object).toHaveAccessibleDescription('Fill in all five words.');
+    expect(screen.getByRole('textbox', { name: 'Subject' })).not.toHaveAccessibleDescription();
+    await type('Object', 'xem');
+    expect(screen.queryByText('Fill in all five words.')).toBeNull();
+  });
+
   test('typing a name or a word announces nothing', async () => {
     const { rerender } = render(<PronounPicker name="G" look={look} value={{ picks: ['she', 'custom'], custom: XE }} onChange={() => {}} />);
     rerender(<PronounPicker name="Gloomba" look={look} value={{ picks: ['she', 'custom'], custom: { ...XE, subject: 'ze' } }} onChange={() => {}} />);
