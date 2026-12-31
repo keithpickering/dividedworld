@@ -71,7 +71,7 @@ vi.mock('../../../../engine/ui/cards/framed.ts', () => ({
     return () => { framing.stops++; framing.says = framing.says.filter((x) => x !== say); };
   },
 }));
-import { AdFlockEffect, ToyOf } from './Effect.tsx';
+import { AdFlock, AdFlockEffect, ToyOf } from './Effect.tsx';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
 import { ALERT_GROUP, ALERT_VOICES, ALERTS, DODGE_RATE, LANDING_CAPTION, LANDING_MS, alertKey } from './sounds.ts';
 import { ARRIVAL_GAP } from './arrival.ts';
@@ -157,6 +157,18 @@ afterEach(() => {
 });
 
 describe('AdFlock: the flock', () => {
+  test('the windows are dealt over the words, not over the rest of the content area, and the effect says whether it is in a row', () => {
+    pool.ads = [ad('a', null)];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.hasAttribute('data-kb-words-box') ? { ...rectOf(this), left: 700, width: 100, right: 800 } : rectOf(this); });
+    const { unmount } = mountRow();
+    /* A window's center is a quarter of the words' width from their middle at most (deal.ts), and the layer starts 14 px left of the row. */
+    expect(Math.abs(leftOf(windows()[0]!) + 115 - 14 - 750)).toBeLessThanOrEqual(25);
+    expect(document.querySelector('.dw-adflock')!.hasAttribute('data-dw-in-row')).toBe(true);
+    unmount();
+    mountArea();
+    expect(document.querySelector('.dw-adflock')!.hasAttribute('data-dw-in-row')).toBe(false);
+  });
+
   test('a load deals windows over the row, each a dialog labelled by its title, and the layer is the row plus the overhang, clipped', () => {
     pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
     mountRow({ settings: { 'adFlock.cover': 0.5 } });
@@ -1287,6 +1299,20 @@ describe('AdFlock: under a fold (issue #3023)', () => {
     expect(windows()).toEqual([]);
   });
 
+  test('the flock is dealt from what the card is given when the fold opens, not when the page loaded', () => {
+    const ctl: { set: (a: Ad[]) => void } = { set: () => {} };
+    function Held() {
+      const [ads, set] = useState<Ad[]>([ad('early', null)]);
+      ctl.set = set;
+      return <article><div data-kb-post-row="" className="kb-act-grid" hidden><div data-kb-content-area><div data-kb-words-box /></div><div className="kb-row-layer"><AdFlock {...propsOf([])} ads={ads}>{null}</AdFlock></div></div></article>;
+    }
+    renderInWorld(<Held />, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
+    act(() => ctl.set([ad('late', null)]));
+    opens();
+    settle();
+    expect(windows().map((w) => w.querySelector('.dw-ad-title')!.textContent)).toEqual(['Title late']);
+  });
+
   test('an ORIGIN box in a post a fold is opening is dealt the overhang the post has at its full height', () => {
     pool.ads = [ad('a', null), ad('b', null)];
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -1294,10 +1320,11 @@ describe('AdFlock: under a fold (issue #3023)', () => {
       if (!this.hasAttribute('data-opening')) return r;
       /* The opening post is as tall as its own row, which the fold has partway open. */
       const own = this.firstElementChild as HTMLElement, height = own.style.height ? parseFloat(own.style.height) : 800;
-      return { ...r, top: 0, height, bottom: height };
+      return { ...r, left: -5, top: 0, height, bottom: height };
     });
     renderInWorld(<article data-opening><div data-kb-post-row="" style={{ height: '100px' }}><Row props={propsOf([])} klass="kb-origin-row" /></div></article>, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
     expect(layer().style.height, 'the row, and the 14 px there is room for under it').toBe('434px');
+    expect(layer().style.left, 'and at the side the 5 px there is to the post\'s edge').toBe('-5px');
   });
 
   test('where there is no row, a content area with no size waits for one too', () => {
