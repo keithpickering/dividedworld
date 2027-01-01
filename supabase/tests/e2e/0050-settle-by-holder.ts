@@ -77,7 +77,7 @@ test('an adopted mask pays its next player from the adoption on, its first playe
     assert.equal(second.status, 'applied', JSON.stringify(second));
     assert.deepEqual(lines().slice(1), [{ account: who.next, reason: 'heel.drewHeat', amount: 40 }], 'the heat after the adoption on the old post, and on the new one, to the next player');
     assert.equal(balance('next') - before.next, 40);
-    assert.equal(balance('first') - before.first, 2, 'the first player has crowd pay for the one reaction to another player\'s post, and nothing of the mask');
+    assert.equal(balance('first') - before.first, 4, 'the first player has crowd pay for the one reaction to another player\'s post, and nothing of the mask');
 
     // The third day is settled as any other: the mask that moved stops nothing.
     react('Later', 50);
