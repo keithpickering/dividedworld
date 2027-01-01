@@ -47,3 +47,16 @@ describe('the build', () => {
     expect(built().emptyOutDir).toBe(true);
   });
 });
+
+describe('a moving avatar and its still', () => {
+  const named = (name: string) => (built() as unknown as { rolldownOptions: { output: { assetFileNames: (a: { names: string[] }) => string } } }).rolldownOptions.output.assetFileNames({ names: [name] });
+  test('are never inlined, since a data: URL has no name to pair them by', () => {
+    for (const f of ['a.moves.webp', 'a.moving.webp']) expect(limit(`/repo/engine/ui/postbit/${f}`), f).toBe(false);
+    expect(limit('/repo/engine/ui/postbit/a.webp')).toBeUndefined();
+  });
+  test('keep their names, and every other asset is hashed', () => {
+    for (const f of ['a.moves.webp', 'a.moving.webp']) expect(named(f), f).toBe('assets/[name][extname]');
+    expect(named('a.webp')).toBe('assets/[name]-[hash][extname]');
+    expect(named('a.moving.png')).toBe('assets/[name]-[hash][extname]');
+  });
+});

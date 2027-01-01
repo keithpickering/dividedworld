@@ -1,7 +1,12 @@
 /** The browser's side of cropping: decoding a picture, drawing a crop on a canvas, encoding it as a WebP. Tested in a real browser (e2e/avatar.spec.ts); jsdom has no canvas. */
-import { CropError, type Picture, type PictureIo } from './crops.ts';
+import { CropError, type Picture, type PictureIo, type Rect } from './crops.ts';
 import { bitmapIsAsked, fitsWithoutShrinking, NOT_A_PICTURE, planDecode, TOO_LARGE, webpFrom } from './decode.ts';
-import { encodeWebpWasm } from './wasm-webp.ts';
+import type { Size } from './frames.ts';
+import { encodeFrames, type Stage } from './moving/encode.ts';
+import { fitsMotion, motionOfFile, motionOfStored, UNREADABLE } from './moving/load.ts';
+import type { Motion } from './moving/motion.ts';
+import type { SplitFrame } from './moving/split.ts';
+import { encodeWebpPixels, encodeWebpWasm } from './wasm-webp.ts';
 
 const STORED_UNREADABLE = 'Your stored portrait could not be read back into this browser to cut a new square from it. Upload a picture again to set both.';
 
@@ -88,13 +93,130 @@ async function open(src: string, crossOrigin: boolean, blob: Blob | null, failur
   return showing(canvas, () => {});
 }
 
+interface Opened { readonly source: CanvasImageSource; readonly close: () => void }
+
+/** A one-frame file of a moving picture, opened as any picture is: as a bitmap, or an <img> where that fails. */
+async function openFrame({ file, type }: SplitFrame): Promise<Opened> {
+  const blob = new Blob([file as BlobPart], { type });
+  const bitmap = await createImageBitmap(blob).catch(() => null);
+  if (bitmap) return { source: bitmap, close: () => bitmap.close() };
+  const url = URL.createObjectURL(blob);
+  const img = await load(url, false);
+  const close = () => URL.revokeObjectURL(url);
+  if (!img) { close(); throw new Error('a frame could not be opened'); }
+  return { source: img, close };
+}
+
+/** A canvas that is read back from. */
+function surface(width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('no 2d context');
+  ctx.imageSmoothingQuality = 'high';
+  return { canvas, ctx };
+}
+
+/**
+ * The first frame as a PNG's object URL, for a reader with motion reduced: drawn from the split's first frame, or, for a
+ * picture kept still, what the browser itself draws of it (its first frame).
+ */
+async function firstFrame(motion: Motion, picture: Picture): Promise<string> {
+  const size = motion.kind === 'moves' ? motion : picture;
+  const { canvas, ctx } = surface(size.width, size.height);
+  if (motion.kind === 'moves') {
+    const frame = motion.frames[0]!;
+    const opened = await openFrame(frame);
+    ctx.drawImage(opened.source, frame.x, frame.y);
+    opened.close();
+  } else {
+    ctx.drawImage(picture.source, 0, 0, size.width, size.height);
+  }
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
+  if (!blob) throw new Error('no first frame');
+  return URL.createObjectURL(blob);
+}
+
+/** The picture with what it does over time. Whatever fails here, the picture itself still loads. */
+async function withMotion(picture: Picture, read: () => Promise<Motion | undefined>, by: 'size' | 'shape'): Promise<Picture> {
+  let motion = await read().catch(() => undefined);
+  if (!motion) return picture;
+  if (motion.kind === 'still') return { ...picture, motion };
+  const held: Motion = { kind: 'held', why: UNREADABLE };
+  if (motion.kind === 'moves' && !fitsMotion(picture, motion, by)) motion = held;
+  let still: string | null = null;
+  try {
+    still = await firstFrame(motion, picture);
+  } catch {
+    if (motion.kind === 'moves') {
+      /* The split gave no first frame, so it will give no others: held, with what the browser draws of the picture. */
+      motion = held;
+      still = await firstFrame(motion, picture).catch(() => null);
+    }
+  }
+  if (still === null) return { ...picture, motion };
+  const url = still;
+  return { ...picture, motion, stillUrl: url, release: () => { URL.revokeObjectURL(url); picture.release(); } };
+}
+
+/** A turn for the page: a message, which a browser does not slow in a hidden tab as it does a timer. */
+const pause = () => new Promise<void>((resolve) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => { port1.close(); resolve(); };
+  port2.postMessage(null);
+});
+
+/** The side of the square a cut is read at for flashing. */
+const CELLS = 24;
+
+/** The browser's canvases and encoder, for one pass at a moving file. */
+function stage(motion: Size, cut: Rect, out: Size, quality: number): Stage<Opened> {
+  const whole = surface(motion.width, motion.height);
+  const cropped = surface(out.width, out.height);
+  const cells = surface(CELLS, CELLS);
+  return {
+    open: openFrame,
+    close: (image) => image.close(),
+    draw: (image, x, y) => whole.ctx.drawImage(image.source, x, y),
+    clear: ({ x, y, width, height }) => whole.ctx.clearRect(x, y, width, height),
+    save: ({ x, y, width, height }) => {
+      const kept = whole.ctx.getImageData(x, y, width, height);
+      return () => whole.ctx.putImageData(kept, x, y);
+    },
+    cut: () => {
+      cropped.ctx.clearRect(0, 0, out.width, out.height);
+      cropped.ctx.drawImage(whole.canvas, cut.x, cut.y, cut.width, cut.height, 0, 0, out.width, out.height);
+      return cropped.ctx.getImageData(0, 0, out.width, out.height);
+    },
+    cells: () => {
+      cells.ctx.fillStyle = '#fff';
+      cells.ctx.fillRect(0, 0, CELLS, CELLS);
+      cells.ctx.drawImage(cropped.canvas, 0, 0, CELLS, CELLS);
+      return cells.ctx.getImageData(0, 0, CELLS, CELLS).data;
+    },
+    encode: async ({ data, width, height }) => {
+      const blob = await encodeWebpPixels(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, width, height), { quality });
+      return new Uint8Array(await blob.arrayBuffer());
+    },
+    pause,
+  };
+}
+
 export const browserIo: PictureIo = {
-  loadFile(file) {
+  async loadFile(file) {
     const url = URL.createObjectURL(file);
-    return open(url, false, file, NOT_A_PICTURE, () => URL.revokeObjectURL(url));
+    const picture = await open(url, false, file, NOT_A_PICTURE, () => URL.revokeObjectURL(url));
+    return withMotion(picture, () => motionOfFile(file), 'size');
   },
-  loadUrl(url) {
-    return open(url, true, null, STORED_UNREADABLE, () => {});
+  async loadUrl(url) {
+    const picture = await open(url, true, null, STORED_UNREADABLE, () => {});
+    return withMotion(picture, () => motionOfStored(url), 'shape');
+  },
+  async encodeMoving(motion, cut, out, quality, limit, onFrame) {
+    if (motion.kind !== 'moves') throw new Error('nothing moves');
+    const { file, flashes } = await encodeFrames(stage(motion, cut, out, quality), motion, out, limit, onFrame);
+    return { file: file && new Blob([file as BlobPart], { type: 'image/webp' }), flashes };
   },
   async encode(picture, cut, out, quality) {
     const canvas = document.createElement('canvas');
