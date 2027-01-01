@@ -5,6 +5,7 @@ import { holds, quoteHeld, quoteSource } from '../bbcode/quoted.ts';
 import { coveredBody } from './cover.ts';
 import type { ReadPlay } from './extras.ts';
 import { placeQuotes, type QuotablePost } from './quotes.ts';
+import { pictureNotes } from './pictures.ts';
 
 const act = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const post = (seq: number, own: string, body: string = own): QuotablePost => ({ act: act(seq), seq, own, body });
@@ -648,4 +649,17 @@ test('a word a card covers is not let through because a picture\'s file is named
   const shown: QuotablePost = { ...post(1, own, covered.replace(/\[img\].*\[\/img\]/, '[picture, which you cannot see: wiggler.gif from i.example.com]')), unnoted: covered };
   assert.deepEqual(written(place('[quote #1]wiggler[/quote] ha', [shown]).body), []);
   assert.deepEqual(written(place('[quote #1]is here[/quote] ha', [shown]).body), ['is here']);
+});
+
+test('a player\'s words for a picture are never quoted as the post\'s words', () => {
+  const own = 'Look here [img=the two headed wiggler]https://x.example/a.png[/img] friends';
+  const posts = [post(12, own, pictureNotes(own))];
+  for (const shown of [posts, [{ ...posts[0]!, unnoted: own }]]) {
+    for (const passage of ['the two headed wiggler', 'two headed', 'The player\'s own words for it']) {
+      const r = place(`[quote #12]${passage}[/quote] ok`, shown);
+      assert.deepEqual(r.quoted, [], passage);
+      assert.equal(r.body, 'ok', passage);
+    }
+    assert.deepEqual(place('[quote #12]Look here[/quote] ok', shown).quoted, [act(12)]);
+  }
 });

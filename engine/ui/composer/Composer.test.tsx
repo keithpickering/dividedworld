@@ -584,6 +584,19 @@ describe('the new tools, the shortcuts and the paste offer', () => {
       expect(offer()).toBeNull();
     });
 
+    test('describing another picture dismisses it: its place in the draft has moved', async () => {
+      const w = threadWorld();
+      openThread(w);
+      const box = await say('');
+      await userEvent.paste('[img]https://x.example/a.png[/img] ');
+      await userEvent.paste(YT);
+      await screen.findByText('Embed this video?');
+      await userEvent.click(screen.getByText('Describe your pictures'));
+      await userEvent.type(screen.getByRole('textbox', { name: 'Picture 1: a.png' }), 'my son');
+      expect(offer()).toBeNull();
+      expect(box).toHaveValue(`[img=my son]https://x.example/a.png[/img] ${YT}`);
+    });
+
     test('typing dismisses it, and nothing is converted', async () => {
       const w = threadWorld();
       openThread(w);

@@ -24,8 +24,11 @@
  * - `[video]` and `[youtube]` are taken the same way as `[img]`; the contents must be an address
  *   engine/bbcode/video.ts has a player for (`[youtube]` also takes a bare id), else only the opener is text.
  * - `[code]` and `[img]` take their contents raw up to the closing tag. With no closing tag,
- *   an attribute, or (for an image) contents that are not an http or https address, only the
+ *   an attribute on `[code]`, or (for an image) contents that are not an http or https address, only the
  *   opening tag is text, and what follows parses as usual.
+ * - `[img=words]` is the player's own words for the picture, on the node as `words` and in no visible text: a pair of quote marks around them comes off, they are trimmed and cut to
+ *   `MAX_PICTURE_WORDS`. An empty value, one that draws nothing (`saysNothing`), or one that is only a size (`isSizeOnly`; old forums wrote `[img=200x100]`), gives a picture with no `words` at all;
+ *   so does one inside a quote of a post, since the quote check reads no picture's words and they would be read out as the quoted author's.
  * - A link opened while another link is open closes the open one first, with whatever was
  *   opened inside it, so no anchor nests (that is not valid markup). Nothing is lost: a forgotten
  *   `[/url]` costs nothing, and a properly nested pair costs only the outer link's stray closer,
@@ -88,7 +91,8 @@ export type BbNode =
   | { readonly type: 'color'; readonly color: string; readonly children: readonly BbNode[] }
   | { readonly type: 'size'; readonly size: number; readonly children: readonly BbNode[] }
   | { readonly type: 'url'; readonly href: string; readonly children: readonly BbNode[] }
-  | { readonly type: 'img'; readonly src: string }
+  /** `words`: the player's own words for the picture, absent where there are none. */
+  | { readonly type: 'img'; readonly src: string; readonly words?: string }
   | { readonly type: 'video'; readonly video: Video }
   | { readonly type: 'quote'; readonly act: string; readonly children: readonly BbNode[] }
   /** Real quotes nested past `MAX_DEPTH`, not shown: the Acts they quote, the outermost first, in the order their openers stand. Nothing inside is kept. */
@@ -114,6 +118,19 @@ export const MAX_QUOTE_NAME = 80;
 export const MAX_SPOILER_TITLE = 80;
 /** The title of a spoiler that was given none. */
 export const DEFAULT_SPOILER_TITLE = 'Spoiler';
+
+/** The most UTF-16 units of the words a player gives a picture. */
+export const MAX_PICTURE_WORDS = 300;
+/** Whether an `[img=…]` value says only how big the picture is (`200`, `200x100`, `200 × 100`, `200px`, `50%`), as old forums wrote it: it is no words. */
+export const isSizeOnly = (value: string): boolean => /^\d+(?:px|%)?(?:\s*[x×]\s*\d+(?:px|%)?)?$/i.test(value);
+/** Whether `words` hold nothing a reader could be told: blanks, and characters that draw nothing. */
+export const saysNothing = (words: string): boolean => /^[\s\p{Cc}\p{Cf}\u034f\u115f\u1160\u2800\u3164\uffa0]*$/u.test(words);
+/** `text` cut to `most` UTF-16 units, never through a surrogate pair, with no blank left at the cut. */
+export function cutPictureWords(text: string, most: number = MAX_PICTURE_WORDS): string {
+  if (text.length <= most) return text;
+  const last = text.charCodeAt(most - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? most - 1 : most).trimEnd();
+}
 
 /**
  * Deepest nesting of tags, one number for every tag; past it a tag is text, except a real quote, which is cut (a `cut` node, its words not kept). Deep enough
@@ -278,6 +295,8 @@ interface Frame {
   /** Where this frame's content goes now. */
   out: Out;
   build?: (children: Out) => BbNode;
+  /** A quote of a post, true or forged: what stands in it is another player's. */
+  quotesPost?: true;
   /** For a real quote: the Act it names, and where its contents begin in the input (the first character after its opener). */
   quoteAct?: string;
   contentFrom?: number;
@@ -632,6 +651,12 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
     if (name === 'ispoiler') openISpoilers++;
   };
 
+  /** Whether a quote of a post is open around `f`. At most `MAX_DEPTH` frames are. */
+  const inQuoteOfPost = (f: Frame): boolean => {
+    for (let at: Frame | null = f; at !== null; at = at.parent) if (at.quotesPost) return true;
+    return false;
+  };
+
   /* A new link while a real one is open closes the open one first (with whatever was opened
      inside it and never closed), so no link nests in another. That turns the fewest words and
      tags into text: a forgotten closer costs nothing, and a properly nested pair costs only the
@@ -746,7 +771,8 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
       const end = rawEnds[name] as { re: RegExp; missing: boolean; at: number };
       const home = top().home;
       let found = -1;
-      if (value === undefined && !end.missing) {
+      /* A picture takes a value, its words. */
+      if ((value === undefined || name === 'img') && !end.missing) {
         /* The first closer after a point stays the first closer for every later opener up to
            it, so it is looked up again only once the parser has passed it. */
         if (end.at < close + 1) {
@@ -780,7 +806,12 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
            would rescan the same long stretch for every opener in front of one closer. */
         found - close - 1 <= MAX_URL_LENGTH + 64 && safeImageSrc(input.slice(close + 1, found)) !== null
       ) {
-        const node: BbNode = { type: 'img', src: safeImageSrc(input.slice(close + 1, found)) as string };
+        const src = safeImageSrc(input.slice(close + 1, found)) as string;
+        /* Trimmed first: a pair of quote marks comes off whatever blanks stand around it. */
+        const given = value === undefined ? '' : unquote(body.slice(body.indexOf('=') + 1).trim()).trim();
+        const none = isSizeOnly(given) || saysNothing(given) || inQuoteOfPost(home);
+        const words = none ? '' : cutPictureWords(given);
+        const node: BbNode = words === '' ? { type: 'img', src } : { type: 'img', src, words };
         home.out.push(node);
         textStart = pos = found + '[/img]'.length;
         // A cut frame's contents are in no tree.
@@ -823,8 +854,8 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
         if (forgedLower?.has(act)) {
           /* A forged quote (an Act's verdict, docs/plans/2026-11-20-forged-quotes-design.md): its words are not in the post it names, so it is a counterfeit that says which post it falsely names. It records no span, so no layer
              that empties what a post quotes reaches it, and past the cap it is text as any counterfeit is. */
-          openReal(name, raw, 'simple', { build: (children) => ({ type: 'counterfeit', name: null, user: null, act, children }) });
-        } else openReal(name, raw, 'simple', { build: (children) => ({ type: 'quote', act, children }), quoteAct: act, contentFrom: close + 1 });
+          openReal(name, raw, 'simple', { build: (children) => ({ type: 'counterfeit', name: null, user: null, act, children }), quotesPost: true });
+        } else openReal(name, raw, 'simple', { build: (children) => ({ type: 'quote', act, children }), quotesPost: true, quoteAct: act, contentFrom: close + 1 });
       } else {
         const { name: typed, user } = head;
         openReal(name, raw, 'simple', { build: (children) => ({ type: 'counterfeit', name: typed, user, act: null, children }) });
@@ -875,7 +906,8 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
   while (stack.length > 1) {
     const f = pop();
     if (f.kind !== 'literal') {
-      unclosed?.push(f.name);
+      // A bare link with no closer is its words as text, so a closer written for it would be words too.
+      if (f.kind !== 'bareurl') unclosed?.push(f.name);
       finish(f, null);
     }
   }

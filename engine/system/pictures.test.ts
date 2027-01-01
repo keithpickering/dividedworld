@@ -76,3 +76,50 @@ test('a cut text whose unclosed tag holds an address no picture may have is left
   const text = 'see [img]https://ann:word@i.example.com/a.gif?x';
   assert.equal(excerptNotes(text, true), text);
 });
+
+const mine = (words: string) => note(`a.png from x.example. The player's own words for it: "${words}"`);
+const with_ = (words: string) => `[img=${words}]https://x.example/a.png[/img]`;
+
+test('a bracket or a quote mark of any shape is changed in a player\'s words', () => {
+  assert.equal(pictureNotes(with_('［a］ ｛b｝ 【c】 〔d〕 〖e〗 ⟦f⟧ ❲g❳ ⎡h⎤')), mine('(a) (b) (c) (d) (e) (f) (g) (h)'));
+  assert.equal(pictureNotes(with_('«a» „b‟ ＂c＂ 〝d〞 〟e″ 「f」')), mine("'a' 'b' 'c' 'd' 'e' 'f'"));
+});
+
+test('no invisible character survives, ordinary emoji do, and words that are only invisible are no words', () => {
+  assert.equal(pictureNotes(with_('a\u200bb\u202ec\u2066d\u00ade\ufefff\u{e0041}g\u{e0100}h\u034fi\u2065\ufff3 ❤️ 😀')), mine('abcdefghi ❤️ 😀'));
+  assert.equal(pictureNotes(with_('\u200b\u202e\u{e0100}')), note('a.png from x.example'));
+  // A lone surrogate or a noncharacter is no text, and taking an invisible out never joins two halves into a character.
+  assert.equal(pictureNotes(with_('a\ud800b\udb40\u200b\udc41c\ufdd0d\uffffe')), mine('abcde'));
+});
+
+test('a file name is cleaned as the words are', () => {
+  assert.equal(pictureNotes('[img]https://x.example/%E2%80%AE%E3%80%91a%C2%AB.png[/img]'), note(")a'.png from x.example"));
+});
+
+test('a cut inside the address of a picture with words keeps the words where the host is whole', () => {
+  assert.equal(excerptNotes('look [img=my son]https://x.example/a.png?ex=1', true), `look ${mine('my son')}`);
+  assert.equal(excerptNotes('look [img=my son]https://x.example/a.png[/im', true), `look ${mine('my son')}`);
+  assert.equal(excerptNotes('look [IMG=my son]https://x.example/attach', true), `look ${note('from x.example. The player\'s own words for it: "my son"')}`);
+  for (const tail of ['', 'https:/', 'https://x.exa']) assert.equal(excerptNotes(`look [img=my son]${tail}`, true), 'look', tail);
+});
+
+test('a cut inside a picture\'s opener leaves no piece of the tag', () => {
+  for (const tail of ['[im', '[img', '[IMG=', '[img=my so', '[img="my son"', '[img=https://x.example/a']) assert.equal(excerptNotes(`look ${tail}`, true), 'look', tail);
+  assert.equal(excerptNotes(`${with_('w')} and [img=my so`, true), `${mine('w')} and`);
+});
+
+test('a cut text keeps what only looks like a cut opener', () => {
+  for (const text of ['[code]write [img=my so', '[noparse][img', 'a [img=x [b]y', 'an [image', 'a [img= ] b', 'type [img=words] around an address']) {
+    assert.equal(excerptNotes(text, true), text, text);
+  }
+  assert.equal(excerptNotes('look [img=my so', false), 'look [img=my so');
+});
+
+test('words given to a picture inside a quote of a post are not told as its author\'s', () => {
+  const quoted = (inner: string) => `[quote=00000000-0000-4000-8000-000000000001]hello ${inner}[/quote] mine`;
+  assert.equal(pictureNotes(quoted('[img=I hate Bob]https://x.example/a.png[/img]')), quoted(note('a.png from x.example')));
+});
+
+test('the joiners Persian, Hindi and family emoji are written with are kept', () => {
+  for (const words of ['می\u200cخواهم', 'क्\u200dष', '👨\u200d👩\u200d👧']) assert.equal(pictureNotes(with_(words)), mine(words));
+});

@@ -130,6 +130,43 @@
   display: none;
 }
 
+/* "Describe your pictures" (PictureWords.tsx), folded as the board's block spoiler is. The summary is a line tall enough to press. */
+.kb-picture-words {
+  border: 1px solid var(--kb-rule);
+  margin: 0.4em 0 0;
+  text-align: left;
+}
+
+.kb-picture-words > summary {
+  cursor: pointer;
+  padding: 0.5em 2%;
+  color: var(--kb-muted);
+  font-size: var(--kb-size-small);
+}
+
+/* The ring is drawn inside the part's own edge, clear of the line under the summary. */
+.kb-picture-words > summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.kb-picture-words-hint {
+  margin: 0.2em 2% 0.6em;
+}
+
+.kb-picture-words-one {
+  margin: 0 2% 0.6em;
+}
+
+.kb-picture-words-one > label {
+  display: block;
+  margin-bottom: 0.2em;
+  overflow-wrap: anywhere;
+}
+
+.kb-picture-words-one > textarea {
+  display: block;
+}
+
 .kb-editor-over {
   font-weight: bold;
 }
@@ -164,6 +201,7 @@
 }
 
 .kb-form .kb-editor-box,
+.kb-form .kb-picture-words-one > textarea,
 .kb-form .kb-input {
   background: var(--kb-input-bg);
   border-color: var(--kb-input-edge);
