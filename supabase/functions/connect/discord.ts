@@ -22,8 +22,8 @@ export function discordProvider(options: {
   // Discord asks this form of every client, and may block one without it.
   const headers = { accept: 'application/json', 'user-agent': `DiscordBot (${options.site}, 1.0)` };
 
-  /** One request's JSON object, or why there is none. Of what Discord answered, nothing is logged. */
-  async function ask(url: string, init: RequestInit): Promise<Record<string, unknown> | 'failed' | 'noAnswer'> {
+  /** What one request was given, with nothing in it for a refusal. */
+  async function ask(url: string, init: RequestInit): Promise<Record<string, unknown> | 'noAnswer'> {
     let response: Response;
     try {
       response = await get(url, init);
@@ -31,10 +31,11 @@ export function discordProvider(options: {
       return 'noAnswer';
     }
     if (response.status >= 500 || response.status === 429) return 'noAnswer';
-    const body: unknown = response.ok ? await response.json().catch(() => null) : null;
-    return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : 'failed';
+    const body = response.ok ? await response.json().catch(() => null) : null;
+    return (body ?? {}) as Record<string, unknown>;
   }
 
+  /** Of what Discord answered, nothing is logged. */
   const failed = (step: 'token' | 'me') => {
     console.warn('connect: discord', step);
     return { refused: 'failed' } as const;
@@ -75,13 +76,13 @@ export function discordProvider(options: {
       const token = await ask(`${API}/oauth2/token`, { method: 'POST', headers, body: form, signal });
       if (token === 'noAnswer') return { refused: token };
       // Visible ASCII: anything else would throw as a header and read as no answer.
-      const access = token === 'failed' ? undefined : token.access_token;
+      const access = token.access_token;
       if (typeof access !== 'string' || !/^[\x21-\x7e]+$/.test(access)) return failed('token');
 
       const me = await ask(`${API}/users/@me`, { headers: { ...headers, authorization: `Bearer ${access}` }, signal });
       if (me === 'noAnswer') return { refused: me };
       // A JSON number has lost digits by now.
-      const id = me === 'failed' ? undefined : me.id;
+      const { id } = me;
       return typeof id === 'string' && /^\d{1,20}$/.test(id) ? { subject: id } : failed('me');
     },
   };
