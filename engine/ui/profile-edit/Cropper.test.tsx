@@ -146,6 +146,25 @@ describe('the avatar cropper', () => {
       expect(size(portrait())).toEqual([70, 80]);
     });
 
+    test('a finger inside a square that fills its portrait moves the portrait, and the square with it', async () => {
+      await stage();
+      const grip = corner(portrait());
+      fireEvent.pointerDown(grip, { pointerId: 1, clientX: 200, clientY: 200 });
+      fireEvent.pointerMove(grip, { pointerId: 1, clientX: 100, clientY: 100 });
+      fireEvent.pointerUp(grip, { pointerId: 1 });
+      const place = (frame: HTMLElement) => [Number.parseFloat(frame.style.left), Number.parseFloat(frame.style.top)].map(Math.round);
+      fireEvent.pointerDown(square(), { pointerId: 1, clientX: 50, clientY: 50 });
+      fireEvent.pointerMove(square(), { pointerId: 1, clientX: 90, clientY: 70 });
+      expect([place(portrait()), place(square())]).toEqual([[20, 10], [20, 10]]);
+      fireEvent.pointerMove(square(), { pointerId: 1, clientX: 190, clientY: 70 });
+      expect([place(portrait()), place(square())]).toEqual([[50, 10], [50, 10]]);
+      fireEvent.pointerUp(square(), { pointerId: 1 });
+      square().focus();
+      await userEvent.keyboard('{ArrowLeft}{ArrowDown}');
+      expect([place(portrait()), place(square())]).toEqual([[49, 11], [49, 11]]);
+      expect(size(portrait())).toEqual([50, 50]);
+    });
+
     test('the square\'s handle is at its left, clear of the portrait\'s, and pulling it out makes the square bigger', async () => {
       await stage();
       const grip = corner(square());

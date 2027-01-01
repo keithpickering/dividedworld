@@ -201,7 +201,7 @@ for (const orientation of [6, 8]) {
 }
 
 /* A square or a wide picture's portrait starts filled by its square, edge to edge, and so does any portrait dragged to a square. */
-test('the portrait\'s corner is the one picked up where the square fills it, and follows a drag to a square, past it and out again', async ({ page }) => {
+test('the portrait\'s corner is the one picked up where the square fills it, and follows a drag to a square, past it and out again; a drag inside moves the two together', async ({ page }) => {
   await page.goto('/characters');
   await pipewrench(page);
   await page.evaluate(async () => {
@@ -234,6 +234,14 @@ test('the portrait\'s corner is the one picked up where the square fills it, and
   await drag(0.6, 0.4);
   await expect.poll(sides).toEqual([50, 50]);
   await page.mouse.up();
+  /* Its square fills it, and a drag inside moves both. */
+  await page.mouse.move(start.x + side * 0.25, start.y + side * 0.25);
+  await page.mouse.down();
+  await page.mouse.move(start.x + side * 0.45, start.y + side * 0.35, { steps: 12 });
+  await page.mouse.up();
+  const place = async (name: string) => { const b = (await page.getByRole('group', { name }).boundingBox())!; return [Math.round(((b.x - start.x) / side) * 100), Math.round(((b.y - start.y) / side) * 100)]; };
+  await expect.poll(() => place('Portrait frame')).toEqual([20, 10]);
+  await expect.poll(() => place('Square frame')).toEqual([20, 10]);
   /* Let go at a square, and picked up again by the same corner. */
   const again = await box();
   await page.mouse.move(again.x + again.width - 2, again.y + again.height - 2);

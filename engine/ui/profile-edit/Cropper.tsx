@@ -14,7 +14,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useKayfa } from '../context.tsx';
 import type { Character, Frame } from '../data/api.ts';
 import { cutAvatar, type Picture, type PictureIo } from './crops.ts';
-import { composeFrames, defaultPortrait, defaultSquare, dragCorner, framePixels, moveFrame, portraitProblem, reshapeSquare, scaleFrame, stepSide, tallness } from './frames.ts';
+import { composeFrames, defaultPortrait, defaultSquare, dragCorner, framePixels, moveFrame, moveInside, portraitProblem, reshapeSquare, scaleFrame, stepSide, tallness } from './frames.ts';
 import { browserIo } from './picture.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 
@@ -153,12 +153,10 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
   const scalePortrait = (k: number) => update((c) => (c.kind === 'new' ? withPortrait(c, scaleFrame(c.portrait, k)) : c));
   const shapePortrait = (side: 'w' | 'h', by: number) => update((c) => (c.kind === 'new' ? withPortrait(c, stepSide(c.portrait, side, by, c.picture)) : c));
   const cornerPortrait = (_dx: number, corner: { readonly x: number; readonly y: number }) => update((c) => (c.kind === 'new' ? withPortrait(c, dragCorner(c.portrait, corner, c.picture)) : c));
-  /* The square's frame is in the portrait: a move on the picture is a smaller move in the portrait. */
-  const unit = (c: Cutting) => (c.kind === 'new' ? { w: c.portrait.w, h: c.portrait.h } : { w: 1, h: 1 });
-  const moveSquare = (dx: number, dy: number) => update((c) => ({ ...c, square: moveFrame(c.square, dx / unit(c).w, dy / unit(c).h) }));
+  const moveSquare = (dx: number, dy: number) => update((c) => (c.kind === 'new' ? { ...c, ...moveInside(c.portrait, c.square, dx, dy) } : { ...c, square: moveFrame(c.square, dx, dy) }));
   const scaleSquare = (k: number) => update((c) => ({ ...c, square: scaleFrame(c.square, k) }));
-  /* Its handle is at its left (profile-edit.css), so a pull to the left makes it bigger. */
-  const cornerSquare = (dx: number) => update((c) => ({ ...c, square: scaleFrame(c.square, 1 - dx / (unit(c).w * c.square.w)) }));
+  /* Its handle is at its left (profile-edit.css), so a pull to the left makes it bigger. Its frame is in the portrait, where a pull on the picture is a longer one. */
+  const cornerSquare = (dx: number) => update((c) => ({ ...c, square: scaleFrame(c.square, 1 - dx / ((c.kind === 'new' ? c.portrait.w : 1) * c.square.w)) }));
 
   const shapeProblem = cutting?.kind === 'new' ? portraitProblem(cutting.portrait, cutting.picture) : null;
 

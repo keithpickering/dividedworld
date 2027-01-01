@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  composeFrames, cutRect, defaultPortrait, defaultSquare, dragCorner, framePixels, moveFrame, outputSize, portraitProblem, reshapeSquare, scaleFrame, stepSide, tallness,
+  composeFrames, cutRect, defaultPortrait, defaultSquare, dragCorner, framePixels, moveFrame, moveInside, outputSize, portraitProblem, reshapeSquare, scaleFrame, stepSide, tallness,
   type Size,
 } from './frames.ts';
 import type { Frame } from '../data/api.ts';
@@ -67,7 +67,11 @@ describe('the square frame', () => {
 describe('moving and resizing', () => {
   test('a move stays inside the picture', () => {
     expect(moveFrame({ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, 0.3, 0.3)).toEqual({ x: 0.4, y: 0.4, w: 0.5, h: 0.5 });
-    expect(moveFrame({ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, 0.9, 0.9)).toEqual({ x: 0.5, y: 0.5, w: 0.5, h: 0.5 });
+    const far = moveFrame({ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, 0.9, 0.9);
+    expect(far).toMatchObject({ w: 0.5, h: 0.5 });
+    expect(far.x).toBeCloseTo(0.5, 9);
+    expect(far.y).toBeCloseTo(0.5, 9);
+    expect(moveFrame({ x: 0, y: 0, w: 1, h: 0.5 }, 0.3, 0)).toEqual({ x: 0, y: 0, w: 1, h: 0.5 });
     expect(moveFrame({ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, -1, -1)).toEqual({ x: 0, y: 0, w: 0.5, h: 0.5 });
   });
 
@@ -317,4 +321,57 @@ describe('no path of a pointer ever makes a frame that is refused', () => {
       else expect(squares).toBeGreaterThan(0);
     });
   }
+});
+
+describe('a frame moved or scaled against any edge', () => {
+  test('is one the server takes, to the last decimal', () => {
+    const roll = dice(3084);
+    const wrong: string[] = [];
+    for (let i = 0; i < 3000; i++) {
+      const [w, h] = [0.05 + roll() * 0.95, 0.05 + roll() * 0.95];
+      const f = { x: roll() * (1 - w) * 0.9, y: roll() * (1 - h) * 0.9, w, h };
+      const moved = moveFrame(f, roll() < 0.5 ? 2 : -2, roll() < 0.5 ? 2 : -2);
+      const grown = scaleFrame(moved, 1 + roll() * 3);
+      const shrunk = scaleFrame(moved, roll());
+      for (const [how, made] of Object.entries({ moved, grown, shrunk })) if (!serverHolds(made)) wrong.push(`${how} ${JSON.stringify(made)}`);
+    }
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+});
+
+describe('moving the square inside its portrait', () => {
+  const portrait = { x: 0.2, y: 0.1, w: 0.5, h: 0.4 };
+  const near = (got: Frame, want: Frame) => { for (const k of ['x', 'y', 'w', 'h'] as const) expect(got[k], k).toBeCloseTo(want[k], 9); };
+
+  test('moves the square alone while it has room, a move on the picture being a bigger one in the portrait', () => {
+    const { portrait: p, square } = moveInside(portrait, { x: 0.1, y: 0.1, w: 0.4, h: 0.5 }, 0.1, 0.08);
+    expect(p).toEqual(portrait);
+    near(square, { x: 0.3, y: 0.3, w: 0.4, h: 0.5 });
+  });
+
+  test('moves the portrait at once where the square fills it, and the square with it', () => {
+    const full = { x: 0, y: 0, w: 1, h: 1 };
+    const { portrait: p, square } = moveInside(portrait, full, 0.1, -0.05);
+    near(p, { x: 0.3, y: 0.05, w: 0.5, h: 0.4 });
+    expect(square).toEqual(full);
+  });
+
+  test('takes the square to the edge first, then moves the portrait by what is left, each way by itself', () => {
+    const { portrait: p, square } = moveInside(portrait, { x: 0.5, y: 0, w: 0.4, h: 0.5 }, 0.15, 0.1);
+    near(square, { x: 0.6, y: 0.25, w: 0.4, h: 0.5 });
+    near(p, { x: 0.3, y: 0.1, w: 0.5, h: 0.4 });
+    const back = moveInside(portrait, { x: 0.1, y: 0.5, w: 0.4, h: 0.5 }, -0.15, 0);
+    near(back.square, { x: 0, y: 0.5, w: 0.4, h: 0.5 });
+    near(back.portrait, { x: 0.1, y: 0.1, w: 0.5, h: 0.4 });
+  });
+
+  test('stops the portrait at the picture\'s edge, in frames the server takes', () => {
+    const roll = dice(3088);
+    let [p, square]: Frame[] = [{ x: 0.2, y: 0.1, w: 0.437, h: 0.391 }, { x: 0, y: 0, w: 0.83, h: 0.71 }];
+    for (let i = 0; i < 400; i++) {
+      ({ portrait: p, square } = moveInside(p!, square!, (roll() * 2 - 1) * 0.4, (roll() * 2 - 1) * 0.4));
+      expect([serverHolds(p!), serverHolds(square!)]).toEqual([true, true]);
+    }
+    near(moveInside(p!, square!, 5, 5).portrait, { x: 0.563, y: 0.609, w: 0.437, h: 0.391 });
+  });
 });
