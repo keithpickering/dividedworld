@@ -53,26 +53,30 @@ export function ConnectScreen() {
     if (query.size === 0) return held;
     const params = Object.fromEntries(query);
     if (held && JSON.stringify(held.params) === JSON.stringify(params)) return held;
-    const fresh: Arrival = { params, provider: tripKept(deviceStorage(), api.now())?.provider ?? null, outcome: null };
+    const fresh: Arrival = { params, provider: tripKept(deviceStorage(), api.now())?.provider ?? null, account: null, outcome: null };
     hand.hold(fresh);
     return fresh;
   });
   const [unfinished, setUnfinished] = useState(arrival === null);
   useEffect(() => { if (query.size > 0) navigate(CONNECT_PATH, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the screen stands
   const known = session !== null;
+  const account = session?.account ?? null;
   useEffect(() => {
     if (!known || !arrival) return;
+    /* Asked for another account, which another tab has since signed out of. */
+    if (arrival.outcome && arrival.account !== account) { setUnfinished(true); return; }
     let live = true;
-    arrival.outcome ??= finish(api, arrival.params, session.account);
+    arrival.account = account;
+    arrival.outcome ??= finish(api, arrival.params, account);
     void arrival.outcome.then((word) => {
       if (!live) return;
       if (word === null) { setUnfinished(true); return; }
-      hand.say(word);
+      hand.say(word, account);
       /* In place of this page, so Back does not return here. */
       navigate(SETTINGS, { replace: true });
     });
     return () => { live = false; };
-  }, [known, arrival]); // eslint-disable-line react-hooks/exhaustive-deps -- finished once, as soon as the session is known
+  }, [known, account, arrival]); // eslint-disable-line react-hooks/exhaustive-deps -- finished once, as soon as the session is known
 
   const waiting = arrival?.provider ? `Finishing with ${PROVIDERS[arrival.provider].name}…` : '';
   return (

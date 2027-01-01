@@ -1,12 +1,11 @@
 /** The in-memory backend's connections answer as the `connect` function does (the connected accounts plan, Task 5). */
 import { describe, expect, test } from 'vitest';
-import { instance } from '../../../instances/divided-world/index.ts';
-import { fallbackSettings } from '../../../web/src/data/settings.ts';
+import { testInstance } from '../test-world.tsx';
 import { createFake } from './fake.ts';
 import type { Fake } from './fake.ts';
 
 function world() {
-  const fake = createFake({ instance, settings: fallbackSettings });
+  const fake = createFake({ instance: { ...testInstance, providers: ['atproto', 'discord'] } });
   const me = fake.seed.account('one');
   const other = fake.seed.account('two');
   fake.signInAs(me);

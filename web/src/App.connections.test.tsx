@@ -6,6 +6,7 @@ import { StrictMode } from 'react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { LOAD_LIMIT_MS } from '../../engine/ui/ahead.ts';
 import { createFake, type Fake } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { App } from './App.tsx';
@@ -68,6 +69,60 @@ test('a finish that throws ends in a sentence on Settings', async () => {
   await press('Connect Discord');
   await said('alert', 'No answer came back');
   expect(window.location.pathname).toBe('/settings');
+});
+
+test('a finish that never answers ends in a sentence on Settings', async () => {
+  const { fake } = world();
+  vi.spyOn(fake, 'finishProvider').mockReturnValue(new Promise<never>(() => {}));
+  open(fake);
+  const button = await within(await row()).findByRole('button', { name: 'Connect Discord' }, WAIT);
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => real(fn, ms === LOAD_LIMIT_MS ? 500 : ms)) as typeof setTimeout);
+  await userEvent.click(button);
+  await said('alert', 'No answer came back');
+  expect(window.location.pathname).toBe('/settings');
+});
+
+test('what one account\'s trip came to is never told to another that signed in meanwhile', async () => {
+  const { fake, demo } = world();
+  let answer: (v: Awaited<ReturnType<Fake['finishProvider']>>) => void = () => {};
+  const finished = vi.spyOn(fake, 'finishProvider').mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+  open(fake);
+  await press('Connect Discord');
+  await waitFor(() => expect(finished).toHaveBeenCalledTimes(1), WAIT);
+  act(() => fake.signInAs(demo.other));
+  await waitFor(() => expect(document.body.textContent).toContain('That did not finish. Start again.'), WAIT);
+  await act(async () => { answer({ ok: true, value: { connected: 'discord' } }); });
+  await settle();
+  expect(document.body.textContent).not.toContain('Discord is connected.');
+  expect(finished).toHaveBeenCalledTimes(1);
+});
+
+test('a start given up by Cancel moves nobody when it answers, and keeps no trip', async () => {
+  const { fake } = world();
+  let answer: (v: Awaited<ReturnType<Fake['beginProvider']>>) => void = () => {};
+  vi.spyOn(fake, 'beginProvider').mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+  const finished = vi.spyOn(fake, 'finishProvider');
+  open(fake);
+  await press('Connect Bluesky / atproto');
+  await userEvent.click(await screen.findByRole('button', { name: 'Go to Bluesky' }, WAIT));
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await act(async () => { answer({ ok: true, value: { url: '/connect?state=x&code=y', hold: 'h' } }); });
+  await settle();
+  expect(window.location.pathname).toBe('/settings');
+  expect(localStorage.getItem('kb-connect-trip')).toBeNull();
+  /* A trip begun here would be walked whole by now, and back at Settings. */
+  expect(finished).not.toHaveBeenCalled();
+});
+
+test('what a trip came to is said even where the connections could not be read', async () => {
+  const { fake } = world();
+  open(fake);
+  await within(await row()).findByRole('button', { name: 'Connect Discord' }, WAIT);
+  vi.spyOn(fake, 'myConnections').mockRejectedValue(new Error('x'));
+  await press('Connect Discord');
+  await said('status', 'Discord is connected.');
+  expect(words(await row())).toContain('could not be read right now');
 });
 
 test('a sign-in trip is not finished here: nothing is asked', async () => {

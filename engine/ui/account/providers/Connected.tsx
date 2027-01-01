@@ -10,6 +10,7 @@ import { LOST_ANSWER, type Connection, type Refusal } from '../../data/api.ts';
 import { ButtonRow, GlassButton } from '../../glass/Button.tsx';
 import { RefusalLine } from '../../glass/RefusalLine.tsx';
 import { useRouterInternals } from '../../router.tsx';
+import { useSession } from '../session.ts';
 import { useConnectHand, type Word } from './hand.tsx';
 import { HandleStep } from './HandleStep.tsx';
 import { ProviderButton } from './ProviderButton.tsx';
@@ -21,6 +22,7 @@ export function Connected({ connections, providers }: { readonly connections: re
   const { api } = useKayfa();
   const { retry: reload } = useRouterInternals();
   const hand = useConnectHand();
+  const account = useSession()?.account ?? null;
   const { busy, refusal, begin, cancel, clear } = useBegin('connect');
   const [word, setWord] = useState<Word | null>(null);
   const [step, setStep] = useState(false);
@@ -34,7 +36,7 @@ export function Connected({ connections, providers }: { readonly connections: re
   /* Where the keyboard goes once the control that had it is gone. */
   const focusNext = useRef<ProviderKey | null>(null);
   /* What a trip back from a provider came to, said once. */
-  useEffect(() => { const said = hand.takeSaid(); if (said) setWord(said); }, [hand]);
+  useEffect(() => { const said = hand.takeSaid(account); if (said) setWord(said); }, [hand, account]);
   /* After every render: the page's own reading may bring the new button in the same render as the word. */
   useEffect(() => {
     const provider = focusNext.current;
@@ -43,7 +45,21 @@ export function Connected({ connections, providers }: { readonly connections: re
     (buttons.current.get(provider) ?? box.current)?.focus();
   });
 
-  if (connections === null) return <p className="kb-acct-value">Your connected accounts could not be read right now. Reload the page to try again.</p>;
+  const alert = word?.kind === 'alert' ? word.words : step ? null : refusal?.error ?? null;
+  const told = (
+    <>
+      <p role="status" className="kb-acct-note" data-kb-enter="none">{word?.kind === 'status' ? word.words : ''}</p>
+      {alert !== null && <RefusalLine className="kb-acct-refusal">{alert}</RefusalLine>}
+    </>
+  );
+  if (connections === null) {
+    return (
+      <div className="kb-connected">
+        <p className="kb-acct-value">Your connected accounts could not be read right now. Reload the page to try again.</p>
+        {told}
+      </div>
+    );
+  }
   /* A provider this build does not know has no words to show it by. */
   const held = connections.filter((c) => c.provider !== gone && Object.hasOwn(PROVIDERS, c.provider));
   const offered = providers.filter((p) => !held.some((c) => c.provider === p));
@@ -71,7 +87,6 @@ export function Connected({ connections, providers }: { readonly connections: re
     void begin(provider);
   };
   const back = () => { cancel(); focusNext.current = 'atproto'; setStep(false); };
-  const alert = word?.kind === 'alert' ? word.words : step ? null : refusal?.error ?? null;
 
   return (
     <div ref={box} className="kb-connected" tabIndex={-1}>
@@ -93,8 +108,7 @@ export function Connected({ connections, providers }: { readonly connections: re
           ))}
         </ButtonRow>
       )}
-      <p role="status" className="kb-acct-note" data-kb-enter="none">{word?.kind === 'status' ? word.words : ''}</p>
-      {alert !== null && <RefusalLine className="kb-acct-refusal">{alert}</RefusalLine>}
+      {told}
     </div>
   );
 }

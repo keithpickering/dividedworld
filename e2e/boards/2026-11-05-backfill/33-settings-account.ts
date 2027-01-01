@@ -129,8 +129,8 @@ const GLASS: Moves = {
  * row, so the Invites and everything held from them stand lower by its height, as the run measured. With nothing connected it holds two buttons with the companies' marks.
  */
 const CONNECTED: Moves = {
-  'invites-label': { y: 246 },
-  'invites-count': { y: 244 },
+  'invites-label': { y: 279.5 },
+  'invites-count': { y: 277 },
 };
 
 export default withMoves(withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), GLASS), CONNECTED);
@@ -173,10 +173,10 @@ export const phone: BoardManifest = {
     at('account', 'heading', 'ACCOUNT', {}, { box: 'none' }),
     /* What the Invites row stands under is the board's heading and, in the build, the last paragraph before it (the Sign-in address's sentence, which wraps in two lines on one machine and three on another, as the lead above it does), so the row is held from that paragraph's bottom edge. */
     at('above', 'text', 'ACCOUNT', {}, { buildName: 'The address the code and the link come to. It is not shown to anyone else.', box: 'none' }),
-    /* Connected accounts stands between the address and the Invites, which this board does not draw: its 276px are in the two shifts below. */
-    at('invites-label', 'text', 'INVITES', { y: 286 }, { buildName: 'Invites', origin: 'above', originEdge: 'bottom' }),
+    /* Connected accounts stands between the address and the Invites, which this board does not draw: its height is in the two shifts below. */
+    at('invites-label', 'text', 'INVITES', { y: 287.5 }, { buildName: 'Invites', origin: 'above', originEdge: 'bottom' }),
     {
-      id: 'invites-count', role: 'text', origin: 'above', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 299.5 },
+      id: 'invites-count', role: 'text', origin: 'above', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 301 },
       name: 'You hold 1 of 3 open invites. One use each; 7 days.',
       buildName: 'You hold 1 of 3 open invites. An invite is one use, and expires 7 days after it is made or reissued. One used or expired frees one.',
     },

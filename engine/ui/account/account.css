@@ -358,7 +358,8 @@
 
 /* Nothing said, nothing in the way: the invites' note and the saves' note are always on the page and say nothing most of the time, so their room goes when they do (board 33's rows stand where it draws them). */
 .kb-invites .kb-acct-note:empty,
-.kb-settings-section > .kb-acct-note:empty {
+.kb-settings-section > .kb-acct-note:empty,
+.kb-connected > .kb-acct-note:empty {
   margin: 0;
 }
 
@@ -1169,9 +1170,22 @@
   margin: 0 0 var(--kb-glass-space-xs);
 }
 
+/* Clear of the field's focus ring, which stands outside its border. */
+.kb-handle-step .kb-acct-field-label {
+  display: block;
+  margin-bottom: var(--kb-glass-space-s);
+}
+
+.kb-handle-step .kb-acct-input::placeholder {
+  color: var(--kb-glass-text-2);
+  opacity: 0.7;
+}
+
+/* As tall as the taller mark with its clear space, so the two buttons match. */
 .kb-provider {
   display: inline-flex;
   align-items: center;
+  min-height: calc(20px + 2 * var(--kb-glass-space-m));
 }
 
 /*
