@@ -199,3 +199,47 @@ for (const orientation of [6, 8]) {
     await expect(page.getByText('Avatar saved.')).toBeVisible();
   });
 }
+
+/* A square or a wide picture's portrait starts filled by its square, edge to edge, and so does any portrait dragged to a square. */
+test('the portrait\'s corner is the one picked up where the square fills it, and follows a drag to a square, past it and out again', async ({ page }) => {
+  await page.goto('/characters');
+  await pipewrench(page);
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1000;
+    canvas.height = 1000;
+    canvas.getContext('2d')!.fillRect(0, 0, 1000, 1000);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const files = new DataTransfer();
+    files.items.add(new File([blob], 'me.png', { type: 'image/png' }));
+    input.files = files.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const frame = page.getByRole('group', { name: 'Portrait frame' });
+  await expect(frame).toBeVisible();
+  await page.locator('.kb-crop-stage').evaluate((stage) => stage.scrollIntoView({ block: 'center' }));
+  const box = async () => (await frame.boundingBox())!;
+  const start = await box();
+  const [side, x, y] = [start.width, start.x + start.width - 2, start.y + start.height - 2];
+  /** The pointer held so that the frame asked for is this many times the picture's sides. */
+  const drag = (w: number, h: number) => page.mouse.move(x - side * (1 - w), y - side * (1 - h), { steps: 12 });
+  const sides = async () => { const b = await box(); return [Math.round((b.width / side) * 100), Math.round((b.height / side) * 100)]; };
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await drag(0.6, 0.9);
+  await expect.poll(sides).toEqual([60, 90]);
+  await drag(0.6, 0.61);
+  await expect.poll(async () => { const b = await box(); return Math.abs(b.width - b.height) < 0.1; }).toBe(true);
+  await drag(0.6, 0.4);
+  await expect.poll(sides).toEqual([50, 50]);
+  await page.mouse.up();
+  /* Let go at a square, and picked up again by the same corner. */
+  const again = await box();
+  await page.mouse.move(again.x + again.width - 2, again.y + again.height - 2);
+  await page.mouse.down();
+  await page.mouse.move(again.x + again.width - 2, again.y + again.height - 2 + side * 0.3, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(sides).toEqual([50, 80]);
+  await expect(page.getByRole('button', { name: 'Save the avatar' })).toBeEnabled();
+});
