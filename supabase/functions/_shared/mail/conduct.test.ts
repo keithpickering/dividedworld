@@ -32,3 +32,12 @@ test('a {{ in an author\'s words or an admin note renders as escaped text, not a
   assert.ok(r.text.includes('{{name}}'), r.text);
   assert.ok(r.html.includes('{{name}}'));
 });
+
+test('a sign-in mail names the provider by its key\'s name, and a key the engine does not hold stays as written', () => {
+  const said = (provider: string) => renderOutboxRow({ template: 'signInConnected', facts: { provider } }).subject;
+  assert.equal(said('atproto'), 'Bluesky is connected to your account');
+  assert.equal(said('discord'), 'Discord is connected to your account');
+  assert.equal(said('mastodon'), 'mastodon is connected to your account');
+  assert.equal(said('toString'), 'toString is connected to your account');
+  assert.equal(renderOutboxRow({ template: 'signInDisconnected', facts: { provider: 'atproto' } }).subject, 'Bluesky is no longer connected to your account');
+});
