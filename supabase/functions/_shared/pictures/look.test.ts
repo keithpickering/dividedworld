@@ -126,12 +126,37 @@ test('a clear frame lets what is under it show', async () => {
   assert.deepEqual((await seen(look.pictures[1]!)).at(1, 1), WHITE);
 });
 
-test('a moving WebP on a canvas over 4,000,000 pixels is sent as it is', async () => {
+/** A moving WebP of lossless frames, each from the canvas's corner. */
+function movingWebp(width: number, height: number, frames: readonly (readonly [number, number])[]) {
   const le = (n: number, k: number) => Array.from({ length: k }, (_, i) => Math.floor(n / 256 ** i) & 255);
   const part = (name: string, data: number[]) => [...ascii(name), ...le(data.length, 4), ...data, ...(data.length % 2 ? [0] : [])];
-  const frame = part('ANMF', [...le(0, 6), ...le(2000, 3), ...le(1999, 3), ...le(100, 3), 0, ...part('VP8L', [0x2f, ...le(2000 | (1999 << 14), 4)])]);
-  const body = [...ascii('WEBP'), ...part('VP8X', [2, 0, 0, 0, ...le(2000, 3), ...le(1999, 3)]), ...frame, ...frame];
-  const bytes = new Uint8Array([...ascii('RIFF'), ...le(body.length, 4), ...body]);
+  const body = [...ascii('WEBP'), ...part('VP8X', [2, 0, 0, 0, ...le(width - 1, 3), ...le(height - 1, 3)]), ...frames.flatMap(([w, h]) => (
+    part('ANMF', [...le(0, 6), ...le(w - 1, 3), ...le(h - 1, 3), ...le(100, 3), 0, ...part('VP8L', [0x2f, ...le((w - 1) | ((h - 1) << 14), 4)])])))];
+  return new Uint8Array([...ascii('RIFF'), ...le(body.length, 4), ...body]);
+}
+
+test('a frame of a WebP as wide as the canvas and not as tall, or as tall and not as wide, is not the whole picture', async () => {
+  const look = await lookAt(movingWebp(8, 8, [[8, 8], [8, 4], [4, 8], [8, 8]]), 'image/webp');
+  assert.deepEqual(look.moving, { frames: 2, ms: 400 });
+});
+
+test('only the frames sent are written out, since writing one costs the most', async (t) => {
+  const real = globalThis.CompressionStream;
+  let written = 0;
+  globalThis.CompressionStream = class extends real {
+    constructor(kind: 'deflate') {
+      super(kind);
+      written++;
+    }
+  };
+  t.after(() => { globalThis.CompressionStream = real; });
+  const look = await lookAt(gif(2, 2, Array<Frame>(24).fill({ w: 2, h: 2, color: 1 })), 'image/gif');
+  assert.equal(look.pictures.length, 8);
+  assert.equal(written, 8);
+});
+
+test('a moving WebP on a canvas over 4,000,000 pixels is sent as it is', async () => {
+  const bytes = movingWebp(2001, 2000, [[2001, 2000], [2001, 2000]]);
   asItIs(await lookAt(bytes, 'image/webp'), bytes, 'image/webp');
 });
 

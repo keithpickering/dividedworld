@@ -42,10 +42,10 @@ test('Paeth picks the left, the one above or the one above left, whichever is ne
   /* Gray: above row is 10, 60, 30, 31; the row below is all Paeth with nothing added after its first. */
   const got = await pixels(png(4, 2, 0, [[0, 10, 60, 30, 31], [4, 40, 0, 0, 0]]));
   assert.deepEqual(got.slice(4).map((p) => p[0]), [50, 60, 30, 31]);
-  /* As near to the left as to above left, and then as near to the one above: each goes before the one above left. */
-  for (const [above, first] of [[12, 252], [6, 2]] as const) {
-    const tied = await pixels(png(2, 2, 0, [[0, 10, above], [4, first, 0]]));
-    assert.equal(tied[3]![0], 6);
+  /* The one above left, when it is nearest; and as near to another as to it, the other goes first. */
+  for (const [corner, above, left, want] of [[20, 30, 10, 20], [10, 12, 6, 6], [10, 6, 12, 6]] as const) {
+    const near = await pixels(png(2, 2, 0, [[0, corner, above], [4, (left - corner) & 255, 0]]));
+    assert.equal(near[3]![0], want);
   }
 });
 
