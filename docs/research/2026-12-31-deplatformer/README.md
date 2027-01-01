@@ -59,6 +59,16 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
 
 - **The climb in words "feels right"**, played by the owner.
 
+## The arrival
+
+- **The post becomes the tower**, the first time a reader meets it. Weighed: straight to the title screen, and a console starting up. The owner: "A works".
+- The post stands as it is for 0.9 seconds and shakes for 0.45. Then each platform's piece of the words leaves its own place on the page for its place on the tower, lowest first, and the pieces no platform has fall away. The
+  column rises, the star spins in, the climber drops to the floor, and the name lands a letter at a time. The break to the title takes 2.75 seconds, and its last frame is the title's own.
+- It is the live 3D from the break on, drawn by the title's camera, so no picture is swapped for another. At the break the pieces are lit as the page is, and the tower's light comes up as they fly.
+- The row grows or draws in from the post's height to the tower's while the pieces fly. A press goes straight to the title, and so does leaving the page. Under reduced motion the title fades in over the post.
+- Its noises are the bench's own takes: each platform lands a little higher in pitch than the one below. A browser plays none before the reader has pressed something on the page.
+- The bench plays it when the page opens and from "Play the arrival". "New tower" goes straight to the title, as for a reader who has met it.
+
 ## The ending
 
 The owner asked for more ceremony at the star and a way across to the post, with a still from a game where the star circles the hero, and "maybe the character gets lifted up into the sky as the screen fades to white, then fades back out to
@@ -166,6 +176,6 @@ and no screen reader has been run on it. A tower of 36 with every effect is long
 - Settled from what the repository already does, to be confirmed in the design's sections: a board is hidden from a visitor who is signed out, so no signed-out climb is needed; a spun thread's ORIGIN box and a rewind hold the tower as they hold Cut to Pieces; a
   moment can be climbed, and keeps and sends nothing, reactions included; where a post has no row (History, a rewind's Present, Stick Around's lifted view) the words are shown plain; a lost or missing 3D picture leaves the climb in words; the touch of the star is the
   release, sent before anything of the ending is shown, and asked for again at the next visit if it did not get through; who has climbed, and how far, is told to nobody.
-- Still the owner's: how the tower arrives for a reader, and whether the six-note quote ships.
+- Still the owner's: whether the six-note quote ships.
 - A tower could be climbed by the bot in the reader's browser before it is shown, and dealt again where the bot fails, so no reader is given one that cannot be won.
 - The bench's climb in words still needs the page's 3D to load. The card's must not.

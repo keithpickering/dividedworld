@@ -186,7 +186,7 @@ function skyOf(skin, fab) {
 const region = (geo, face, r) => { const uv = geo.attributes.uv, { w, h } = picture; const at = [[0, 0], [1, 0], [0, 1], [1, 1]]; at.forEach(([u, v], i) => uv.setXY(face * 4 + i, (r.x + u * r.w) / w, 1 - (r.y + v * r.h) / h)); uv.needsUpdate = true; };
 
 async function build() {
-  leave(); $('words-go').hidden = false;
+  if (arriving) settle(); leave(); $('words-go').hidden = false;
   $('go').textContent = 'Loading…'; $('press').hidden = false; running = false;
   const on = (id) => $(id).checked, skin = $('skin').value, S = SKINS[skin];
   post.dataset.skin = skin; post.classList.toggle('fab', on('fab')); $('words').innerHTML = SAID[+$('long').value].map(HTML).join(''); $('goo')?.remove();
@@ -220,16 +220,17 @@ async function build() {
   colTex.wrapS = colTex.wrapT = T.RepeatWrapping; colTex.repeat.y = Math.max(1, Math.round(W.height / 10));
   const col = new T.Mesh(new T.CylinderGeometry(COLUMN, COLUMN, W.height, 32, 1, true), lit('#fff', { map: colTex })); col.position.y = W.height / 2; scene.add(col);
   const cap = new T.Mesh(new T.CylinderGeometry(COLUMN + 0.25, COLUMN + 0.25, 0.4, 40), lit(S.trim)); cap.position.y = W.top - 0.2; scene.add(cap);
-  const floor = new T.Mesh(new T.CylinderGeometry(FLOOR, FLOOR - 1.5, 1.4, 48), [lit(S.dark), lit('#fff', { map: paint(512, 512, (x) => { x.fillStyle = S.floor; x.fillRect(0, 0, 512, 512); x.strokeStyle = S.trim; x.lineWidth = 6; for (const k of [90, 170, 250]) { x.beginPath(); x.arc(256, 256, k, 0, 7); x.stroke(); } for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; x.beginPath(); x.moveTo(256 + Math.cos(a) * 205, 256 + Math.sin(a) * 205); x.lineTo(256 + Math.cos(a) * 240, 256 + Math.sin(a) * 240); x.stroke(); } }) }), lit(S.dark)]); floor.position.y = -0.7; scene.add(floor);
+  const floor = new T.Mesh(new T.CylinderGeometry(FLOOR, FLOOR - 1.5, 1.4, 48), [lit(S.dark), lit('#fff', { map: paint(512, 512, (x) => { x.fillStyle = S.floor; x.fillRect(0, 0, 512, 512); x.strokeStyle = S.trim; x.lineWidth = 6; for (const k of [90, 170, 250]) { x.beginPath(); x.arc(256, 256, k, 0, 7); x.stroke(); } for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; x.beginPath(); x.moveTo(256 + Math.cos(a) * 205, 256 + Math.sin(a) * 205); x.lineTo(256 + Math.cos(a) * 240, 256 + Math.sin(a) * 240); x.stroke(); } }) }), lit(S.dark)]); floor.position.y = -0.7; scene.add(floor); scene.userData.works = [col, cap, floor];
   /* Clockwork: gears on the column, turning, and great ones far off. */
   const gm = lit(S.gear), g1 = gearShape(1.7, 12), g2 = gearShape(9, 18);
-  for (let i = 0; i < W.height / 3.2; i++) { const a = W.platforms[0].a - i * 1.35 - 0.6, g = new T.Group(), m = new T.Mesh(g1, gm); g.position.set(Math.cos(a) * COLUMN * 0.98, 2.4 + i * 3.2, Math.sin(a) * COLUMN * 0.98); g.rotation.y = Math.PI / 2 - a; g.add(m); scene.add(g); gears.push([m, (i % 2 ? -1 : 1) * 0.65]); }
+  for (let i = 0; i < W.height / 3.2; i++) { const a = W.platforms[0].a - i * 1.35 - 0.6, g = new T.Group(), m = new T.Mesh(g1, gm); g.position.set(Math.cos(a) * COLUMN * 0.98, 2.4 + i * 3.2, Math.sin(a) * COLUMN * 0.98); g.rotation.y = Math.PI / 2 - a; g.add(m); scene.add(g); scene.userData.works.push(g); gears.push([m, (i % 2 ? -1 : 1) * 0.65]); }
   for (let i = 0; i < 7; i++) { const a = i * 0.9, m = new T.Mesh(g2, gm), g = new T.Group(); g.position.set(Math.cos(a) * 34, 3 + ((i * 11) % Math.max(12, W.height)), Math.sin(a) * 34); g.rotation.y = Math.PI / 2 - a; g.add(m); scene.add(g); gears.push([m, i % 2 ? 0.12 : -0.12]); }
 
   /* The platforms, each with a piece of the words on its top and its front, in reading order from the bottom up. */
   const cols = Math.max(1, Math.round(words.w / 190)), fw = words.w / cols, top = lit('#fff', { map: tex, emissive: '#fff', emissiveMap: tex, emissiveIntensity: 0.28 }), face = taped ? lit('#fff', { map: tex2, emissive: '#fff', emissiveMap: tex2, emissiveIntensity: 0.28 }) : top, edge = lit(S.trim), low = lit(S.dark), warn = lit('#e8483a');
-  const rows = Math.max(1, Math.ceil(words.h / (fw * 0.76)));
+  scene.userData.words = [...new Set([top, face])]; const rows = Math.max(1, Math.ceil(words.h / (fw * 0.76)));
   const tapeEls = on('tape') ? [...post.querySelectorAll('.tape i')].map((el) => { const q = box(el), k = 6; return { box: q, map: paint(Math.round(q.w * k), Math.round(q.h * k), (x, w, h) => { x.fillStyle = '#f3e9b8'; x.fillRect(0, 0, w, h); x.fillStyle = '#17120a'; x.font = `bold ${13.5 * k}px "Courier New",Courier,monospace`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(el.textContent, w / 2, h / 2 + k * 0.5, w - 6 * k); }) }; }) : [];
+  picture.grid = { x: words.x, y: words.y, fw, fh: fw * 0.76, cols, n: Math.min(cols * rows, W.platforms.length) }; picture.taped = taped?.canvas ?? null;
   goo = on('ink') ? goop(picture.w, picture.h, words, chance(seed + 5)) : null;
   $('diag').dataset.pieces = `${Math.min(cols * rows, W.platforms.length)} of the post's ${cols * rows} pieces are on it.`;
   W.platforms.forEach((p, i) => {
@@ -239,7 +240,7 @@ async function build() {
     if (goo) for (const front of [false, true]) { const c = sheet(goo, p.w, front ? p.h : p.d, S.sky[1], front); if (front) c.position.z = p.d / 2; else c.position.y = p.h / 2; m.add(c); coats.push({ c, m, front }); }
     if (p.kind === 'spin') { const ax = new T.Mesh(new T.CylinderGeometry(0.34, 0.34, 1.5, 16), low); ax.position.y = -0.9; m.add(ax); }
     if (p.kind === 'lift') { const rod = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 5, 10), low); rod.position.y = -2.8; m.add(rod); }
-    for (const s of [-1, 1]) { const lip = new T.Mesh(new T.BoxGeometry(p.w + 0.1, 0.1, 0.09), trim); lip.position.set(0, p.h / 2 - 0.02, (s * p.d) / 2); m.add(lip); }
+    for (const s of [-1, 1]) { const lip = new T.Mesh(new T.BoxGeometry(p.w + 0.1, 0.1, 0.09), trim); lip.position.set(0, p.h / 2 - 0.02, (s * p.d) / 2); m.add(lip); (m.userData.lips ??= []).push(lip); }
     /* Autocorrect's tape lies over the word it changed, and curls off when it is stepped on. */
     /* A strip that runs off the edge of this piece of the post is cut there, and the next platform wears the rest of it. */
     for (const { box: q, map } of tapeEls) {
@@ -434,30 +435,111 @@ function draw(dt) {
  */
 const LETTERS = ['#ff4b3e', '#ffb400', '#38c172', '#3d8bff'];
 /** The game's own lettering, a block letter to a platform. */
-function lettering(x, word, cx, top, size) {
+function lettering(x, word, cx, top, size, drop = null) {
   const step = size * 0.69; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.font = `900 ${size}px Impact,"Arial Black",Haettenschweiler,"DejaVu Sans",sans-serif`;
   [...word].forEach((l, i) => {
     if (l === ' ') return;
-    const off = i - (word.length - 1) / 2; x.save(); x.translate(cx + off * step, top + off * off * size * 0.011 + (i % 2 ? -1 : 1) * size * 0.045); x.rotate(off * 0.022 + (i % 2 ? 0.05 : -0.05)); const m = x.measureText(l).width, sq = Math.min(1.1, (step * 0.96) / m); x.scale(sq, 1.12);
+    const off = i - (word.length - 1) / 2, d = drop ? drop(i) : 0; if (d === null) return; x.save(); x.translate(0, -d * (top + size * 1.2)); x.translate(cx + off * step, top + off * off * size * 0.011 + (i % 2 ? -1 : 1) * size * 0.045); x.rotate(off * 0.022 + (i % 2 ? 0.05 : -0.05)); const m = x.measureText(l).width, sq = Math.min(1.1, (step * 0.96) / m); x.scale(sq, 1.12);
     x.lineWidth = size * 0.2; x.strokeStyle = '#140a2c'; for (let j = 8; j >= 0; j--) x.strokeText(l, 0, j * size * 0.016); x.lineWidth = size * 0.07; x.strokeStyle = '#fff'; x.strokeText(l, 0, 0);
     const g = x.createLinearGradient(0, -size / 2, 0, size / 2); g.addColorStop(0, '#fff'); g.addColorStop(0.35, LETTERS[i % 4]); g.addColorStop(1, LETTERS[i % 4]); x.fillStyle = g; x.fillText(l, 0, 0); x.restore();
   });
 }
 let swoop = 0; const from = new T.Vector3(), aimed = new T.Vector3();
 function titlePose(w, h) { const a = Math.PI / 2 + 0.42, wide = Math.max(1, 1.15 / (w / h)); from.set(Math.cos(a) * (13 + 4 * wide), 1.5, Math.sin(a) * (13 + 4 * wide)); aimed.set(0, 6.2 + wide, 0); }
-function title() {
-  const w = stage.clientWidth, h = stage.clientHeight, k = gl.getPixelRatio(), c = $('title'); if (!w || !h) return;
-  c.width = Math.round(w * k); c.height = Math.round(h * k); titlePose(w, h);
-  draw(0); cam.fov = 58; cam.position.copy(from); cam.lookAt(aimed); cam.updateProjectionMatrix(); scene.userData.dome.position.copy(cam.position);
-  const was = [star.position.clone(), star.scale.x, me.position.clone(), me.rotation.y]; const see = (across, up, far) => { const y = Math.tan(cam.fov * Math.PI / 360) * far; return new T.Vector3(across * y * cam.aspect, up * y, -far).applyMatrix4(cam.matrixWorld); }; cam.updateMatrixWorld();
+const see = (across, up, far) => { const y = Math.tan(cam.fov * Math.PI / 360) * far; return new T.Vector3(across * y * cam.aspect, up * y, -far).applyMatrix4(cam.matrixWorld); };
+/** The camera, the star and the climber where the title has them. */
+function posed(w, h) {
+  titlePose(w, h); cam.fov = 58; cam.position.copy(from); cam.lookAt(aimed); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); scene.userData.dome.position.copy(cam.position);
   star.position.copy(see(0.66, -0.02, 13)); star.scale.setScalar(1.25); star.quaternion.copy(cam.quaternion); star.rotateY(-0.45); star.rotateZ(0.12);
   me.position.copy(see(0.66, -0.8, 10.5)).setY(0); shadow.position.set(me.position.x, 0.02, me.position.z); me.updateMatrixWorld(); me.userData.head.quaternion.copy(me.quaternion).invert().multiply(cam.quaternion);
+}
+/** The name, a block letter to a platform, and whose post it is. */
+function named(x, w, h, drop = null, line = 1) {
+  const size = Math.min(w / 8.6, 92), top = h * 0.2; lettering(x, 'DEPLATFORMER', w / 2, top, size, drop); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.globalAlpha = line;
+  x.font = `bold ${Math.max(11, size * 0.2)}px Verdana,"DejaVu Sans",sans-serif`; x.lineWidth = 4; x.strokeStyle = '#140a2c'; x.fillStyle = '#fff'; const by = `BASED ON THE POST BY ${post.querySelector('.side b, .side strong, .side a')?.textContent.toUpperCase() ?? ''}`; x.strokeText(by, w / 2, top + size * 1.12, w - 24); x.fillText(by, w / 2, top + size * 1.12, w - 24); x.globalAlpha = 1;
+}
+function title() {
+  const w = stage.clientWidth, h = stage.clientHeight, k = gl.getPixelRatio(), c = $('title'); if (!w || !h) return;
+  c.width = Math.round(w * k); c.height = Math.round(h * k); draw(0);
+  const was = [star.position.clone(), star.scale.x]; posed(w, h);
   gl.render(scene, cam); const x = c.getContext('2d'); x.drawImage($('view'), 0, 0, c.width, c.height);
   star.position.copy(was[0]); star.scale.setScalar(was[1]); star.rotation.set(0, 0, 0); cam.fov = 50; cam.updateProjectionMatrix();
-  /* The name, a block letter to a platform. */
-  x.scale(k, k); const size = Math.min(w / 8.6, 92), top = h * 0.2; lettering(x, 'DEPLATFORMER', w / 2, top, size); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  x.font = `bold ${Math.max(11, size * 0.2)}px Verdana,"DejaVu Sans",sans-serif`; x.lineWidth = 4; x.strokeStyle = '#140a2c'; x.fillStyle = '#fff'; const by = `BASED ON THE POST BY ${post.querySelector('.side b, .side strong, .side a')?.textContent.toUpperCase() ?? ''}`; x.strokeText(by, w / 2, top + size * 1.12, w - 24); x.fillText(by, w / 2, top + size * 1.12, w - 24);
+  x.scale(k, k); named(x, w, h);
   stage.classList.add('title');
+}
+/*
+ * The arrival: the first time a reader meets the tower. The post stands as it is for a moment, shakes, and comes apart. Each platform's piece of the words leaves its own place on the page for its place on the tower, lowest first; the
+ * pieces no platform has fall away; the name drops in. The last frame is the title's own. A press goes straight to the title.
+ */
+const COMES = { look: 0.9, shake: 0.45, fly: 0.75, name: 1.75, end: 2.75 };
+let arriving = null;
+function shards(w, h) {
+  const r0 = post.getBoundingClientRect(), k = picture.scale, whole = document.createElement('canvas'), src = picture.taped ?? picture.canvas; whole.width = src.width; whole.height = src.height; const x = whole.getContext('2d'); x.drawImage(src, 0, 0); if (goo) x.drawImage(goo.picture(), 0, 0, src.width, src.height);
+  const map = new T.CanvasTexture(whole); map.colorSpace = T.SRGBColorSpace; map.generateMipmaps = false; map.minFilter = T.LinearFilter; const mat = new T.MeshBasicMaterial({ map, side: T.DoubleSide, fog: false }), g = new T.Group(), any = chance(seed + 41), { x: wx, y: wy, fw, fh, cols, n } = picture.grid;
+  const xs = [0]; for (let q = wx - Math.floor(wx / fw) * fw; q < picture.w - 2; q += fw) if (q > 2) xs.push(q); xs.push(picture.w);
+  const ys = [0]; for (let q = wy - Math.floor(wy / fh) * fh; q < picture.h - 2; q += fh) if (q > 2) ys.push(q); ys.push(picture.h);
+  for (let j = 0; j + 1 < ys.length && ys[j] < h; j++) for (let i = 0; i + 1 < xs.length; i++) {
+    const r = { x: xs[i], y: ys[j], w: xs[i + 1] - xs[i], h: ys[j + 1] - ys[j] }, c = Math.round((r.x - wx) / fw), l = Math.round((r.y - wy) / fh), geo = new T.PlaneGeometry(r.w, r.h); region(geo, 0, r);
+    /* One a platform has is a hole as soon as that platform goes. */
+    const own = c >= 0 && c < cols && l >= 0 && Math.abs(r.x - wx - c * fw) < 2 && Math.abs(r.y - wy - l * fh) < 2 ? l * cols + c : -1, m = new T.Mesh(geo, mat); m.userData = { r, own: own >= 0 && own < n ? own : -1, v: [(any() - 0.5) * 3.2, 0.6 + any() * 2.4, 0.8 + any() * 2.2], w: [(any() - 0.5) * 7, (any() - 0.5) * 6, (any() - 0.5) * 5], wait: any() * 0.22 }; g.add(m);
+  }
+  void r0; return { g, mat, map };
+}
+/** Where a piece of the page is, in the scene: `far` from the title's camera, the size it has on the page. */
+const onPage = (r, w, h, far, out) => { const u = (2 * Math.tan(cam.fov * Math.PI / 360) * far) / h; out.copy(see(0, 0, far)).add(new T.Vector3((r.x - 1 + r.w / 2 - w / 2) * u, (h / 2 - (r.y - 1) - r.h / 2) * u, 0).applyQuaternion(cam.quaternion)); return u; };
+function settle() {
+  if (!arriving) return; const A = arriving; arriving = null; clearTimeout(A.timer); cancelAnimationFrame(A.frame); stage.removeEventListener('pointerdown', A.skip); row.removeEventListener('pointerdown', A.skip);
+  if (A.sh) { scene.remove(A.sh.g); A.sh.g.children.forEach((m) => m.geometry.dispose()); A.sh.mat.dispose(); A.sh.map.dispose(); }
+  if (A.works) for (const [o, y] of A.works) o.position.y = y; if (A.fog) Object.assign(scene.fog, A.fog);
+  for (const m of meshes) { m.visible = true; for (const l of m.userData.lips) l.visible = true; m.scale.setScalar(1); m.rotation.set(0, 0, 0); } for (const a of pops) { a.m.visible = true; } me.scale.setScalar(1); me.visible = shadow.visible = true; page(1); t = 0;
+  row.classList.remove('comes', 'shakes', 'out'); row.classList.add('shut'); row.style.height = row.style.transition = ''; $('reacts').style.visibility = ''; size(); title(); $('press').hidden = false;
+}
+function arrive() {
+  if (!W || running) return; if (arriving) settle(); leave(); stage.hidden = false; $('goo')?.remove(); $('press').hidden = true;
+  if (goo) { const c = goo.picture(); c.id = 'goo'; c.style.cssText = `width:${picture.w}px;height:${picture.h}px`; post.append(c); }
+  const A = arriving = { skip: () => settle(), e: 0, last: 0, heard: -1 }; row.classList.remove('shut'); row.classList.add('comes'); stage.addEventListener('pointerdown', A.skip); row.addEventListener('pointerdown', A.skip);
+  A.timer = setTimeout(() => {
+    if (document.hidden) return settle();
+    if (calm()) { size(); title(); const h0 = row.offsetHeight; row.style.height = `${h0}px`; row.classList.add('shut', 'fades', 'out'); row.style.height = ''; A.timer = setTimeout(() => { row.classList.remove('fades'); settle(); }, 420); return; }
+    row.classList.add('shakes'); play('gears', 0.7, 5)?.stop(COMES.shake);
+    A.timer = setTimeout(() => apart(A), COMES.shake * 1000);
+  }, COMES.look * 1000);
+}
+function apart(A) {
+  size(); const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return settle();
+  t = -COMES.end; draw(0); posed(w, h); A.sh = shards(w, h); scene.add(A.sh.g);
+  A.works = scene.userData.works.map((o) => [o, o.position.y]); A.fog = scene.fog && { near: scene.fog.near, far: scene.fog.far };
+  A.at = meshes.map((m) => { const r = m.userData.r, v = new T.Vector3(), u = onPage(r, w, h, 10, v), k = (r.w * u) / m.userData.p.w; v.addScaledVector(new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), (m.userData.p.h / 2) * k); return { v, k }; }); const X = new T.Matrix4(), r_ = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), u_ = new T.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), b_ = new T.Vector3(0, 0, 1).applyQuaternion(cam.quaternion); A.flat = new T.Quaternion().setFromRotationMatrix(X.makeBasis(r_, b_, u_.clone().negate()));
+  A.back = b_; A.gap = Math.min(0.06, 0.62 / meshes.length);
+  const h0 = row.getBoundingClientRect().height; row.classList.remove('shakes'); row.classList.add('shut', 'out'); const h1 = stage.offsetHeight; row.style.height = `${h0}px`; void row.offsetHeight; row.style.transition = 'height .7s ease-in-out'; row.style.height = `${h1}px`;
+  play('squash', 0.7); play('flop', 1.25, 0.6); play('rise', 1.5, 0.5);
+  A.last = performance.now(); pieces(A, 0, w, h); A.frame = requestAnimationFrame(function go(now) { if (arriving !== A) return; const dt = Math.min(0.05, (now - A.last) / 1000); A.last = now; A.e += dt; if (A.e >= COMES.end || document.hidden) return settle(); pieces(A, dt, stage.clientWidth, stage.clientHeight); A.frame = requestAnimationFrame(go); });
+}
+/** At 0 the words are lit as the page is, by nothing but themselves, so the break shows no change; at 1 the tower's sun lights them. */
+const page = (v) => { for (const m of scene.userData.words) { m.color.setScalar(v); m.emissiveIntensity = 1 - 0.72 * v; } };
+const pop = (v) => { const k = Math.max(0, Math.min(1, v)); return k <= 0 ? 0 : 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; };
+const turnTo = new T.Quaternion(), upright = new T.Vector3(0, 1, 0), spot = new T.Vector3();
+function pieces(A, dt, w, h) {
+  const e = A.e, kd = gl.getPixelRatio(), c = $('title'); t = e - COMES.end; draw(0); posed(w, h);
+  const up = ease(e / 1.25); for (const [o, y] of A.works) o.position.y = y - 17 * (1 - up); if (A.fog) { scene.fog.near = A.fog.near + 40 * (1 - up); scene.fog.far = A.fog.far + 90 * (1 - up); }
+  page(ease(e / 0.8)); const landed = (i) => e - (0.12 + i * A.gap + COMES.fly); let down = -1;
+  meshes.forEach((m, i) => {
+    const q = A.at[i], go = Math.max(0, Math.min(1, (e - 0.12 - i * A.gap) / COMES.fly)), k = ease(go), lift = Math.sin(Math.min(1, e / 0.12) * Math.PI / 2) * 0.5 * (1 - k), bow = Math.sin(k * Math.PI), to = m.position.clone(), since = landed(i);
+    if (since >= 0) down = i; turnTo.setFromAxisAngle(upright, m.rotation.y);
+    m.position.lerpVectors(spot.copy(q.v).addScaledVector(A.back, lift - (i >= picture.grid.n ? 0.08 : 0) - i * 0.002), to, k).addScaledVector(A.back, bow * 1.2); m.position.y += bow * 2.4 - (since > 0 && since < 0.25 ? Math.sin(since / 0.25 * Math.PI) * 0.16 : 0);
+    m.quaternion.slerpQuaternions(A.flat, turnTo, k); m.scale.setScalar(q.k + (1 - q.k) * k); m.visible = i < picture.grid.n || go > 0; for (const l of m.userData.lips) l.visible = go > 0; if (m.userData.p.kind === 'belt') region(m.userData.geo, 2, m.userData.r);
+  });
+  if (down > A.heard) { A.heard = down; if (landed(down) < 0.1 && down < 16) play('land', 0.75 + down * 0.055, 0.55); }
+  A.sh.g.children.forEach((m) => {
+    const { r, own, v, w: turn, wait } = m.userData, s = Math.max(0, e - 0.05 - wait), u = onPage(r, w, h, 10.05, m.position); m.scale.setScalar(u); m.quaternion.copy(cam.quaternion); m.visible = own < 0 && m.position.y - 14 * s * s > -12; if (!m.visible) return;
+    m.position.add(spot.set(v[0] * s, v[1] * s - 7 * s * s, v[2] * s).applyQuaternion(cam.quaternion)); m.rotateX(turn[0] * s); m.rotateY(turn[1] * s); m.rotateZ(turn[2] * s);
+  });
+  for (const it of items) it.s.scale.multiplyScalar(Math.max(0.001, pop(landed(W.platforms.indexOf(it.p)) / 0.3))); for (const a of pops) { const z = pop((landed(W.platforms.indexOf(a.p)) - 0.1) / 0.25); a.m.visible = z > 0.02; a.m.scale.set(z, z, z); }
+  /* The star spins in, and the climber drops to the floor beside the name. */
+  const s1 = (e - COMES.name + 0.2) / 0.45, d = Math.max(0, 1 - Math.max(0, e - COMES.name) / 0.4); star.scale.setScalar(Math.max(0.001, 1.25 * pop(s1))); star.rotateY((1 - ease(s1)) * 7); me.position.y = d * d * 9; me.visible = shadow.visible = e > COMES.name; shadow.material.opacity = 0.42 * (1 - d); const sq = Math.max(0, Math.sin(Math.min(1, Math.max(0, e - COMES.name - 0.4) / 0.18) * Math.PI)) * 0.22; me.scale.set(1 + sq, 1 - sq, 1 + sq);
+  const W2 = Math.round(w * kd), H2 = Math.round(h * kd); if (c.width !== W2 || c.height !== H2) { c.width = W2; c.height = H2; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W2, H2); gl.render(scene, cam); stage.classList.add('title');
+  if (e > COMES.name) { x.scale(kd, kd); named(x, w, h, (i) => { const q = (e - COMES.name - i * 0.035) / 0.34; return q <= 0 ? null : q >= 1 ? Math.sin(Math.min(1, (q - 1) / 0.7) * Math.PI) * 0.07 : 1 - q * q; }, ease((e - COMES.name - 0.72) / 0.2)); }
+  for (let i = 0; i < 12; i += 2) { const at = COMES.name + i * 0.035 + 0.34; if (e - dt < at && e >= at) play('land', 0.62 + i * 0.01, 0.9); } const at = COMES.name + 0.4; if (e - dt < at && e >= at) play('flop', 1.5, 0.5);
 }
 function loop(now) {
   if (!running) return;
@@ -589,10 +671,10 @@ function pause() { if (!running || won) return; if (stage.classList.contains('co
   thrown = null; chair.visible = false; ring.visible = false; nextThrow = Math.max(nextThrow, 3); stick.x = stick.y = 0; stage.classList.remove('on'); $('press').hidden = false; $('words-go').hidden = true; $('go').textContent = 'Keep climbing'; $('how').textContent = 'Paused.'; }
 
 $('go').onclick = () => { if (W && !/Loading/.test($('go').textContent)) start(); };
-$('full').onclick = () => { const f = stage.classList.toggle('full'); $('white').classList.toggle('full', f); $('card').classList.toggle('full', f); $('full').setAttribute('aria-label', f ? 'Back to the post' : 'Fill the screen'); size(); if (!running && W) (stage.classList.contains('title') ? title : draw)(0); };
+$('full').onclick = () => { const f = stage.classList.toggle('full'); $('white').classList.toggle('full', f); $('card').classList.toggle('full', f); $('full').setAttribute('aria-label', f ? 'Back to the post' : 'Fill the screen'); size(); if (!running && !arriving && W) (stage.classList.contains('title') ? title : draw)(0); };
 stage.addEventListener('keydown', (e) => { if (!running) return; if (e.code === 'Escape') { pause(); return; } if (/^(Arrow|Key[WASDFX]$|Space$)/.test(e.code) && !e.ctrlKey && !e.metaKey) { if (e.code === 'KeyX' && !e.repeat) letGo(held.at(-1)); keys.add(e.code); e.preventDefault(); } });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); settle(); } });
 new IntersectionObserver(([e]) => { if (e.intersectionRatio < 0.3) pause(); }, { threshold: [0, 0.3] }).observe(stage);
 
 const pad = $('pad'), nub = $('nub'), leapB = $('leap');
@@ -618,11 +700,12 @@ for (const n of ['pointerup', 'pointercancel']) $('view').addEventListener(n, (e
 if (matchMedia('(pointer:coarse)').matches) stage.classList.add('coarse');
 
 function size() { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-new ResizeObserver(() => { size(); if (W && !running && !stage.hidden) (stage.classList.contains('title') ? title : draw)(0); }).observe(stage);
+new ResizeObserver(() => { size(); if (W && !running && !arriving && !stage.hidden) (stage.classList.contains('title') ? title : draw)(0); }).observe(stage);
 let queue = Promise.resolve(); const again = () => { queue = queue.then(build).catch((e) => { $('diag').textContent = String(e?.stack ?? e); }); };
 for (const id of ['skin', 'long', 'chair', 'fab', 'fog', 'tape', 'ink', 'ads']) $(id).onchange = again;
 $('deal').onclick = () => { seed = Math.floor(Math.random() * 1e6); again(); };
-again();
+again(); queue.then(arrive);
+$('arrive').onclick = async () => { await hear(); again(); await queue; row.scrollIntoView({ block: 'nearest' }); arrive(); };
 /* The sound board. Playing a take uses it from then on. */
 {
   const board = $('takes'), show = () => { $('picks').textContent = Object.keys(NOISES).map((k) => `${k} ${(picks[k] ?? 0) + 1}`).join(', '); };
@@ -639,4 +722,4 @@ again();
 }
 /** The bench's shortcut to the ending: a few steps from the star. */
 $('near').onclick = async () => { if (!stage.hidden && !W) return; again(); await queue; while ($('go').textContent !== 'Start') await new Promise((r) => { setTimeout(r, 50); }); start(); Object.assign(b, { x: Math.cos(camA) * 2.6, z: Math.sin(camA) * 2.6, y: W.top + 0.4, vy: 0 }); };
-window.bench = { get wonAt() { return wonAt; }, set wonAt(v) { wonAt = v; }, card, get game() { return game; }, get audio() { return audio; }, get tune() { return tune; }, going, buffers, tell, get s() { return { b, t, W, held, sent, won, hits, falls, items, running, goo, pops, meshes, tapes, ring, thrown, nextThrow, picture, cam }; }, postAt, pause, start, local, set next(v) { nextThrow = v; }, set running(v) { running = v; }, tick, draw, keys, set seed(v) { seed = v; again(); }, ready: () => queue };
+window.bench = { arrive, settle, COMES, get arriving() { return arriving; }, get wonAt() { return wonAt; }, set wonAt(v) { wonAt = v; }, card, get game() { return game; }, get audio() { return audio; }, get tune() { return tune; }, going, buffers, tell, get s() { return { b, t, W, held, sent, won, hits, falls, items, running, goo, pops, meshes, tapes, ring, thrown, nextThrow, picture, cam }; }, postAt, pause, start, local, set next(v) { nextThrow = v; }, set running(v) { running = v; }, tick, draw, keys, set seed(v) { seed = v; again(); }, ready: () => queue };
