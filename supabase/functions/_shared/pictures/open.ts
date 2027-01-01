@@ -14,7 +14,8 @@ export type Opened =
 
 export const OPEN = { bytes: 8_388_608, ms: 15_000, redirects: 3 } as const;
 
-const PRIVATE = ['localhost', 'local', 'internal', 'lan', 'home.arpa'];
+/** Names that lead inside a network: the design's list, and more that no public name ends in. */
+const PRIVATE = ['localhost', 'local', 'internal', 'lan', 'home.arpa', 'localdomain', 'svc', 'intranet', 'home', 'corp'];
 const HEADERS = { accept: 'image/jpeg,image/png,image/gif,image/webp', 'user-agent': 'KayfaBB picture reader' };
 const KINDS = [
   ['image/jpeg', /^\xff\xd8\xff/],

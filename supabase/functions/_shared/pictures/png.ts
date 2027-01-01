@@ -138,9 +138,10 @@ const word = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255
 
 /**
  * An opaque canvas as an RGB PNG, each of its pixels a block `by` on a side. A block's first row is written out and
- * the rest say "as above", so enlarging costs little. The rows are made as the compressor asks for them.
+ * the rest say "as above", so enlarging costs little. The rows are made as the compressor asks for them. It throws once
+ * they have packed to more than `most` bytes, since packing a picture that hardly packs is what costs.
  */
-export async function encodePng(rgba: Uint8Array, width: number, height: number, by: number): Promise<Uint8Array> {
+export async function encodePng(rgba: Uint8Array, width: number, height: number, by: number, most = Infinity): Promise<Uint8Array> {
   const line = 1 + width * by * 3;
   let y = 0;
   const rows = new ReadableStream<Uint8Array<ArrayBuffer>>({
@@ -162,9 +163,19 @@ export async function encodePng(rgba: Uint8Array, width: number, height: number,
       if (y === height) controller.close();
     },
   });
-  const packed = await new Response(rows.pipeThrough(new CompressionStream('deflate'))).arrayBuffer();
+  const reader = rows.pipeThrough(new CompressionStream('deflate')).getReader();
+  const packed: Uint8Array[] = [];
+  let size = 0;
+  for (let step = await reader.read(); !step.done; step = await reader.read()) {
+    packed.push(step.value);
+    size += step.value.length;
+    if (size > most) {
+      reader.cancel().catch(() => {});
+      throw new RangeError('the picture packs to too much');
+    }
+  }
   return join([
     SIGNATURE, pngChunk('IHDR', new Uint8Array([...word(width * by), ...word(height * by), 8, 2, 0, 0, 0])),
-    pngChunk('IDAT', new Uint8Array(packed)), pngChunk('IEND', new Uint8Array(0)),
+    pngChunk('IDAT', join(packed)), pngChunk('IEND', new Uint8Array(0)),
   ]);
 }
