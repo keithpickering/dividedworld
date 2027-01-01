@@ -342,3 +342,10 @@ test('a picture in a recent post is noted, and the system says what a note is on
   assert.equal(made.system.split(PICTURE_WORDS).length - 1, 1);
   assert.equal(adoptionPrompt(input()).system, made.system.replace(`${PICTURE_WORDS}\n\n`, ''));
 });
+
+test('recent posts typed in the shape of a picture note are shortened as any words are', () => {
+  const post = (opening: string) => `${opening}${'word '.repeat(3_990)}] and more`;
+  const size = (opening: string) => adoptionPrompt(input({ character: character({ posts: Array.from({ length: 10 }, () => post(opening)) }) })).message.length;
+  const [typed, plain] = [size('[picture, which you cannot see: '), size('I made this: ')];
+  assert.ok(Math.abs(typed - plain) <= 100, `${typed} characters, against ${plain} for plain words`);
+});

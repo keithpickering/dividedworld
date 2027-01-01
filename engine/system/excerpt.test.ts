@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { excerpt, EXCERPT_WORDS } from './excerpt.ts';
+import { pictureNotes } from './pictures.ts';
 
 test('a text at or under the bound, not cut, comes back on one line and unchanged', () => {
   assert.equal(excerpt('It was me all along', 40), 'It was me all along');
@@ -49,4 +50,27 @@ test('a word cut that would back into a note takes all of it, whatever follows t
   assert.equal(excerpt(`look [spoiler]${note}[/spoiler]`, 300, true), `look [spoiler]${note}…`);
   assert.equal(excerpt(`look ${note}. Then more`, 5 + note.length + 1), `look ${note}…`);
   assert.equal(excerpt(`look ${note} and mo`, 300, true), `look ${note} and…`);
+});
+
+/** The longest note a picture can have: its name and its host each cut at their most, the name of characters two units long. */
+const longest = pictureNotes(`[img]https://${'a'.repeat(300)}.example.com/${'😀'.repeat(70)}[/img]`);
+/** Words typed in a note's shape, `length` characters in all: 32 of its opening and the bracket that ends it are not words. */
+const typed = (length: number) => `[picture, which you cannot see: ${'word '.repeat(length).slice(0, length - 33)}]`;
+
+test('the longest note a picture can have is kept whole where it opens the text', () => {
+  assert.equal(longest.length, 414);
+  assert.equal(excerpt(`${longest} tail`, 20), `${longest}…`);
+});
+
+test('words a player typed in the shape of a note are cut as any words are once they are longer than a note can be', () => {
+  assert.equal(excerpt(`${typed(longest.length)} tail`, 20), `${typed(longest.length)}…`, 'as long as a note can be');
+  assert.equal(excerpt(`${typed(longest.length + 1)} tail`, 20), '[picture, which you…');
+  assert.equal(excerpt(`look ${typed(longest.length + 1)} tail`, 20), 'look [picture…');
+});
+
+test('no excerpt is longer than its bound or the longest note, and its ellipsis', () => {
+  for (const most of [20, 600, 4_000]) for (const length of [100, 414, 415, 5_000, 19_983]) for (const before of ['', 'look ']) {
+    const out = excerpt(`${before}${typed(length)} and more words`, most);
+    assert.ok(out.length <= Math.max(most, longest.length) + 1, `${most}, ${length}: ${out.length}`);
+  }
 });
