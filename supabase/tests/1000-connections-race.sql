@@ -7,6 +7,7 @@
 --  3. one account connects one subject twice: one connected, one same, one mail
 --  4. a disconnect waits for a running connect of that account, and removes what it made
 --  5. a connect of a subject being disconnected waits, and is a move: connected, and one flag
+--  6. two accounts each try the subject the other holds: both held, one flag for the pair
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
 begin if ok is not true then raise exception '%', what; end if; end $$;
@@ -46,10 +47,10 @@ $$;
 
 do $$
 declare
-  ids uuid[] := array(select gen_random_uuid() from generate_series(1, 7));
+  ids uuid[] := array(select gen_random_uuid() from generate_series(1, 9));
   i integer; said text;
 begin
-  for i in 1..7 loop
+  for i in 1..9 loop
     perform tests.commit(format($sql$
       insert into auth.users (id, email) values (%1$L, 'cn-race-%2$s@test.invalid');
       insert into accounts (id) values (%1$L);
@@ -76,4 +77,9 @@ begin
   said := pg_temp.crossed(pg_temp.disconnect(ids[6]), pg_temp.connect(ids[7], 'r-6'));
   perform pg_temp.expect(said = 'connected', '5: the move was told ' || said);
   perform pg_temp.expect((select count(*) from link_flags where signal = 'connection' and a = least(ids[6], ids[7]) and b = greatest(ids[6], ids[7])) = 1, '5: not one flag');
+
+  perform tests.commit(format('do $c$ begin perform connect_account(%L, ''discord'', ''r-8'', ''fp:r-8''); perform connect_account(%L, ''discord'', ''r-9'', ''fp:r-9''); end $c$', ids[8], ids[9]));
+  said := pg_temp.crossed(pg_temp.connect(ids[8], 'r-9'), pg_temp.connect(ids[9], 'r-8'));
+  perform pg_temp.expect(said = 'held', '6: the second was told ' || said);
+  perform pg_temp.expect((select count(*) from link_flags where signal = 'connection' and a = least(ids[8], ids[9]) and b = greatest(ids[8], ids[9])) = 1, '6: not one flag');
 end $$;

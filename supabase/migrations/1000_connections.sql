@@ -61,7 +61,7 @@ alter table connections enable row level security;
 alter table connection_attempts enable row level security;
 alter table connection_claims enable row level security;
 alter table connection_partings enable row level security;
-revoke all on connections, connection_attempts, connection_claims, connection_partings from public, anon, authenticated;
+revoke all on connections, connection_attempts, connection_claims, connection_partings from public, anon, authenticated, service_role;
 
 -- The outbox's templates (0545) with the two that tell a player a way to sign in was connected or disconnected.
 alter table mail_outbox drop constraint mail_outbox_template_check;

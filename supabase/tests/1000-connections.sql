@@ -42,6 +42,15 @@ begin
     from pg_proc p where p.oid = 'public.my_connections()'::regprocedure), 'PUBLIC can call my_connections');
 end $$;
 
+-- The four tables are reached through the functions alone: the service's own role can neither read nor write them.
+do $$
+declare t text;
+begin
+  foreach t in array array['connections', 'connection_attempts', 'connection_claims', 'connection_partings'] loop
+    perform pg_temp.expect(not has_table_privilege('service_role', 'public.' || t, 'select, insert, update, delete'), 'service_role can reach ' || t);
+  end loop;
+end $$;
+
 -- A disconnect removes the partings that are past networkDays, and keeps the rest.
 do $$
 declare one uuid := tests.account('own-prune');
