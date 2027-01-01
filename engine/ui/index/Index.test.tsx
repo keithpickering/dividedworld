@@ -223,6 +223,16 @@ describe('the index rows\' units and last post (list-rows plan, Task 1)', () => 
     expect(cell.textContent!).toMatch(/ · S?Spritey, \S/u);
   });
 
+  test('the title and the date both link to the thread\'s last post, not to its first page', async () => {
+    const fake = buildWorld();
+    const spritey = fake.seed.character(fake.seed.account('other'), 'Spritey', 'face', { at: T0 });
+    const { thread } = fake.seed.thread('general', spritey, 'The Title Of It', 'x', { at: T0 });
+    fake.signInAs(fake.seed.account('me'));
+    renderIn(fake, <LoadedIndex />, { path: '/' });
+    expect(await screen.findByRole('link', { name: 'The Title Of It' })).toHaveAttribute('href', `/t/${thread}?page=last`);
+    expect(screen.getByRole('link', { name: /latest post in General/u })).toHaveAttribute('href', `/t/${thread}?page=last`);
+  });
+
   test('the name and the time are one .kb-board-last-by, and the title\'s link is not inside it', async () => {
     const row = await lastCell(1);
     const by = row.querySelector('.kb-board-last-by')!;

@@ -7,6 +7,8 @@
  * in place (boards keep their order); a board not on the page means the list changed, so the index is read again (the router's silent re-read of the shown page, in place). A Last-post
  * character the page does not know is read once by id.
  *
+ * Both links of a Last post, the thread's title and the date, go to that post. A summary names its thread and not its number, so they ask for the thread's last post (`lastPostHref`).
+ *
  * There is no NEW here: a board's count of unread threads would need a read of every thread on it
  * (the thread list shows NEW per thread, from the player's own reading rows).
  */
@@ -19,6 +21,7 @@ import { spanWords } from '../characters/format.ts';
 import { PresenceBox } from '../presence/PresenceBox.tsx';
 import { Link, useRouterInternals } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
+import { lastPostHref } from '../thread/pages.ts';
 import { PageTitle } from '../title.ts';
 import './index.css';
 
@@ -133,7 +136,7 @@ export function IndexScreen({ doc }: { readonly doc: ScreenDoc<IndexPage> }) {
                     <>
                       {b.lastThread && b.lastTitle && (
                         <>
-                          <Link to={`/t/${b.lastThread}`} className="kb-board-last-title">{b.lastTitle}</Link>
+                          <Link to={lastPostHref(b.lastThread)} className="kb-board-last-title">{b.lastTitle}</Link>
                           {' '}
                           <br />
                         </>
@@ -148,7 +151,7 @@ export function IndexScreen({ doc }: { readonly doc: ScreenDoc<IndexPage> }) {
                           <span className="kb-board-sep" aria-hidden="true">, </span>
                           <br />
                           {b.lastThread
-                            ? <Link to={`/t/${b.lastThread}`} className="kb-muted"><Ago at={b.lastAt} /><span className="kb-visually-hidden"> — latest post in {b.name}</span></Link>
+                            ? <Link to={lastPostHref(b.lastThread)} className="kb-muted"><Ago at={b.lastAt} /><span className="kb-visually-hidden"> — latest post in {b.name}</span></Link>
                             : <span className="kb-muted"><Ago at={b.lastAt} /></span>}
                         </span>
                       </span>

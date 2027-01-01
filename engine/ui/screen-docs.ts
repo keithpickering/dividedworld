@@ -10,7 +10,7 @@
 import { failureKind } from './data/api.ts';
 import type { BoardPage, IndexPage, KayfaApi, PostHit, ProfilePage, RecordPage, SearchPage, ThreadHit, ThreadPage } from './data/api.ts';
 import { recordKind, type RecordKind } from './profile/record.ts';
-import { seqOfHash } from './thread/pages.ts';
+import { asksLastPost, seqOfHash } from './thread/pages.ts';
 import { isSearching, parseSearch, searchParams, type SearchAsk } from './search/query.ts';
 
 /** What a loader answers signed out: no request was made, and the screen draws the front door or the sign-in line. */
@@ -55,9 +55,12 @@ export async function loadBoard(env: LoadEnv, slug: string, query: Query): Promi
   return (await env.signedIn()) ? env.api.boardPage(slug, boardPageAsked(query), env.effects) : SIGNED_OUT_DOC;
 }
 
-/** The page and the post an address asks for: `?page=N` and `#post-M` (the post wins). */
+/** A page past the end of any thread: a read of it answers the thread's last page (`thread_page`). */
+const PAST_THE_END = 1_000_000_000;
+
+/** The page and the post an address asks for: `?page=N` or `?page=last`, and `#post-M` (the post wins). */
 export const threadAsked = (query: Query, hash: string): { readonly page: number | null; readonly seq: number | null } => ({
-  page: Number.parseInt(query.get('page') ?? '', 10) || null,
+  page: asksLastPost(query) ? PAST_THE_END : Number.parseInt(query.get('page') ?? '', 10) || null,
   seq: seqOfHash(hash),
 });
 
