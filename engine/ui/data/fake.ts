@@ -103,6 +103,10 @@ export interface LiveEvent {
 }
 
 export interface Seed {
+  /** Stub (Task 6): what the provider answers from now; `{ subject: 'test-<provider>' }` unless set. */
+  provider(provider: 'atproto' | 'discord', outcome: { readonly subject: string } | 'canceled' | 'down'): void;
+  /** Stub (Task 6): an account's connection, already made. */
+  connection(account: Id, provider: 'atproto' | 'discord', subject: string): void;
   /**
    * An account. `joinedAt` is when the account was opened (accounts.created_at); a seeded player was here before anything seeded, unless a
    * test says when they joined. `seasoned` makes its player a veteran of the forum: the welcome seen (at a fixed time, so a scene does not
@@ -492,6 +496,14 @@ interface SeedAct {
 }
 
 export interface Fake extends KayfaApi {
+  /* Stubs: the build of Task 6 declares these five on KayfaApi, answers them as the plan's Task 5 says, and the stubs go. */
+  beginProvider(provider: 'atproto' | 'discord', o: { purpose: 'sign-in' | 'connect'; handle?: string | null }): Promise<Answer<{ url: string; hold: string }>>;
+  finishProvider(hold: string, params: Readonly<Record<string, string>>): Promise<Answer<SignedIn | { unknown: { provider: 'atproto' | 'discord'; claim: string } } | { connected: 'atproto' | 'discord' }>>;
+  claimProvider(claim: string): Promise<Answer<{ connected: 'atproto' | 'discord' }>>;
+  disconnectProvider(provider: 'atproto' | 'discord'): Promise<Answer<{ disconnected: 'atproto' | 'discord' }>>;
+  myConnections(): Promise<readonly { provider: 'atproto' | 'discord'; at: string }[]>;
+  /** Stub: a test's read of what is connected to an account (Task 6). */
+  connectionsOf(account: Id): readonly { provider: 'atproto' | 'discord'; subject: string }[];
   signInAs(account: Id | null): void;
   /** Rules on the file open on a character, as the agency would; `writer` is the account whose letter is chosen. A test's control: it rules at any time, though the server waits for the file's close. */
   closeFile(character: Id, verdict: 'placed' | 'nobody' | 'failed', writer?: Id, line?: string): void;
@@ -7605,6 +7617,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }
 
   const seed: Seed = {
+    provider() { throw new Error('not built'); },
+    connection() { throw new Error('not built'); },
     account(name, o) {
       const email = (o?.email ?? `${name.toLowerCase()}@example.test`).toLowerCase();
       const a = addAccount(email, o?.joinedAt ?? -Infinity);
@@ -8378,6 +8392,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     seed,
     marker: FAKE_BACKEND_MARKER,
+    beginProvider: async (): Promise<never> => { throw new Error('not built'); },
+    finishProvider: async (): Promise<never> => { throw new Error('not built'); },
+    claimProvider: async (): Promise<never> => { throw new Error('not built'); },
+    disconnectProvider: async (): Promise<never> => { throw new Error('not built'); },
+    myConnections: async (): Promise<never> => { throw new Error('not built'); },
+    connectionsOf: (): never => { throw new Error('not built'); },
   });
   /* A getter, which Object.assign would have read once and frozen. */
   Object.defineProperty(built, 'lastDoor', { get: () => lastDoorAsked, enumerable: true });
