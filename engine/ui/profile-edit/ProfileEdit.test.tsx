@@ -446,6 +446,26 @@ describe('choosing another character leaves the last one\'s work behind', () => 
     expect((await face(w, w.second)).title).toBe('');
   });
 
+  test('a profile save that never arrives is said under its own character', async () => {
+    const w = await two();
+    vi.spyOn(w.fake, 'setProfile').mockRejectedValueOnce(new Error('offline'));
+    await userEvent.click(screen.getByRole('button', { name: 'Save the profile' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The profile could not be saved. Check your connection and try again.');
+  });
+
+  test('a saved avatar is in its frames at once, before the page is read again', async () => {
+    const w = await two();
+    const portrait = () => document.querySelector('.kb-avatar-frame[data-kb-frame="portrait"] img')?.getAttribute('src');
+    const before = portrait();
+    vi.spyOn(w.fake, 'myCharactersPage').mockReturnValue(new Promise(() => {}));
+    await upload();
+    await userEvent.click(await screen.findByRole('button', { name: 'Save the avatar' }));
+    await screen.findByText('Avatar saved.');
+    const now = (await face(w, w.pipe)).avatarPortrait;
+    expect(now).not.toBe(before);
+    expect(portrait()).toBe(now);
+  });
+
   test('a profile save still out holds only its own character\'s Save: the next one saves at once, and the first is still busy on coming back', async () => {
     const w = await two();
     const gate = later<null>();
