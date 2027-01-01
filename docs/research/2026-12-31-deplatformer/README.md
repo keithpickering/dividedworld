@@ -173,6 +173,8 @@ and no screen reader has been run on it. A tower of 36 with every effect is long
 
 ## For the design
 
+- The design is `docs/plans/2027-01-01-deplatformer-design.md`.
+- The picture of the post was tried under the site's own content policy (`web/headers.ts`): Chromium and WebKitGTK both drew it, with a picture in it, and both gave it to WebGL.
 - Settled from what the repository already does, to be confirmed in the design's sections: a board is hidden from a visitor who is signed out, so no signed-out climb is needed; a spun thread's ORIGIN box and a rewind hold the tower as they hold Cut to Pieces; a
   moment can be climbed, and keeps and sends nothing, reactions included; where a post has no row (History, a rewind's Present, Stick Around's lifted view) the words are shown plain; a lost or missing 3D picture leaves the climb in words; the touch of the star is the
   release, sent before anything of the ending is shown, and asked for again at the next visit if it did not get through; who has climbed, and how far, is told to nobody.
