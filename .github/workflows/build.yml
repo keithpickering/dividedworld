@@ -58,17 +58,21 @@ jobs:
   ui:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    # The unit tests (vitest, `npm run test:ui`) were one step of the build job, and that step was most of its time:
-    # the last ten builds' step took 964, 967, 987, 1079, 1120, 1151, 1237, 1355, 1356 and 1586 s (2026-12-06, the
-    # Build runs on pull requests; the build's own tail prints each step's time), a median of about 1,150 s and a
-    # worst of 1,586 s, so a slow runner took the whole 30-minute job to its limit with everything green (issue
-    # #1441). They run here in shards instead, each `vitest run --shard i/n`.
+    # The unit tests (vitest, `npm run test:ui`) were one step of the build job, and a slow runner took the whole
+    # 30-minute job to its limit with everything green (issue #1441). They run here in shards instead, each
+    # `vitest run --shard i/n`.
     # How the files are dealt matters: vitest's own sequencer hashes only a file's path, so the eight projects that run
-    # the story sweep (web/a11y.test.tsx, the longest file, about 435 s of one CPU in all) all landed in one shard.
-    # tools/vitest-sequencer.ts (vitest.config.ts) sorts the files by project and path and deals them round-robin,
-    # which gives each shard 127 of the 381 files and the sweep's parts 3, 3 and 2. Three shards then cut the worst
-    # run to about 530 s each if the cost divides evenly: 9 of the 30 minutes, under half the limit even if a shard
-    # takes twice its share, so a runner twice as slow still finishes with room, and the limit still ends a hang.
+    # the story sweep (web/a11y.test.tsx, the longest files by far) all landed in one shard. tools/vitest-sequencer.ts
+    # (vitest.config.ts) sorts the files by project and path and deals them round-robin.
+    # Eight shards, one for each part of the sweep, measured on 2027-01-01 (issue #3120). The suite was 805 files. Of
+    # three shards the busiest took about 1,020 s on a good runner and 1,540 s on a slower one that passed, and shard 1 was
+    # twice cut off at the limit. A part of the sweep runs on one worker from start to end,
+    # 420 to 530 s on a good runner, and the next longest file takes 111 s. Each file's measured time, dealt again and
+    # laid on a runner's three workers, puts the busiest shard at 766 s of five (shard 1 gets two parts and the most of
+    # the other slow files), 576 s of six, and 530 s, the longest part alone, of seven or eight. Eight leaves the other
+    # files the most room to grow. A runner twice as slow then takes about 19 of the 30 minutes, setup included, and the
+    # limit still ends a hang. Past eight a shard more gains nothing: when the sweep grows, raise A11Y_PARTS
+    # (vitest.config.ts) and the shards together.
     # Every shard runs to its end (fail-fast off), so one failure never hides another.
     # The total comes from strategy.job-total, so the matrix is the one list: to add a shard, add a number to it.
     # tools/test-vitest-shards.mjs reads that list and fails unless the shards together run every vitest file exactly
@@ -77,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     name: ui (${{ matrix.shard }}/${{ strategy.job-total }})
     timeout-minutes: 30
     steps:
