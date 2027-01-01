@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { dnsOnly } from './atproto.ts';
-import { DID, OTHER, WEB, document, json, network, serverMetadata, type Override } from './network-test-kit.ts';
+import { DID, OTHER, WEB, document, json, network, serverMetadata, type Override } from './test-network.ts';
 
 type Net = ReturnType<typeof network>;
 const ISS = 'https://auth.test';
@@ -67,7 +67,7 @@ test('the DNS fetch goes to the DNS address alone', async () => {
   const asked: string[] = [];
   const get = dnsOnly((async (input: Request) => { asked.push(String(input.url ?? input)); return new Response(); }) as typeof fetch);
   await get('https://cloudflare-dns.com/dns-query?name=a&type=TXT');
-  for (const url of ['https://cloudflare-dns.com/other', 'https://evil.test/dns-query', 'http://cloudflare-dns.com/dns-query']) await assert.rejects(get(url), TypeError);
+  for (const url of ['https://cloudflare-dns.com/other', 'https://evil.test/dns-query', 'http://cloudflare-dns.com/dns-query']) await assert.rejects(get(url), /not the DNS address/);
   assert.equal(asked.length, 1);
 });
 
