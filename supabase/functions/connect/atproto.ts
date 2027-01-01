@@ -8,7 +8,7 @@ import { AtprotoDohHandleResolver } from '@atproto-labs/handle-resolver';
 import { JoseKey } from '@atproto/jwk-jose';
 import { OAuthClient, type OAuthClientOptions } from '@atproto/oauth-client';
 import { clientMetadata } from '../../../engine/rules/providers.ts';
-import { bounded, DOH, guardedFetch } from './guarded-fetch.ts';
+import { answered, bounded, DOH, guardedFetch } from './guarded-fetch.ts';
 import type { Provider } from './provider.ts';
 
 /** Where a sign-in with no handle starts. */
@@ -90,7 +90,10 @@ export function atprotoProvider(options: {
       try {
         const response = await send(request, { signal: caller ? AbortSignal.any([caller, request.signal]) : request.signal });
         if (counts && (response.status >= 500 || response.status === 429 || (lookup && !response.ok))) saw.down = true;
-        counted(await response.clone().text());
+        const text = await response.clone().text();
+        counted(text);
+        // The client reads a lookup that failed as a handle with no account.
+        if (counts && lookup && !answered(JSON.parse(text).Status)) saw.down = true;
         return response;
       } catch (e) {
         if (counts) saw.down = true;

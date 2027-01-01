@@ -10,6 +10,9 @@ import { publicUrl } from '../_shared/public-url.ts';
 export const BOUNDS = { bytes: 524_288, ms: 5_000 } as const;
 export const DOH = 'https://cloudflare-dns.com/dns-query';
 
+/** Whether a DNS answer's Status is an answer: 0, or 3, which says there is no such name. Any other is a lookup that failed. */
+export const answered = (status: unknown): boolean => status === 0 || status === 3;
+
 type Input = Parameters<typeof globalThis.fetch>[0];
 
 /** IPv4 ranges that are not the public internet, each as its first address and the bits that fix it. */
@@ -122,8 +125,7 @@ export function dnsAddresses(fetch: typeof globalThis.fetch): (host: string) => 
   const lookup = async (host: string, type: 'A' | 'AAAA', code: number): Promise<string[]> => {
     const response = await get(`${DOH}?name=${encodeURIComponent(host)}&type=${type}`, { headers: { accept: 'application/dns-json' } });
     const { Status, Answer = [] } = (await response.json()) as { Status?: unknown; Answer?: { type: unknown; data: unknown }[] };
-    // 0 is an answer and 3 says there is no such name.
-    if (!response.ok || (Status !== 0 && Status !== 3)) throw new TypeError('the lookup failed');
+    if (!response.ok || !answered(Status)) throw new TypeError('the lookup failed');
     const found = Answer.filter((record) => record.type === code).map((record) => record.data);
     if (!found.every((data) => typeof data === 'string')) throw new TypeError('the lookup failed');
     return found;

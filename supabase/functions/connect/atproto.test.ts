@@ -118,6 +118,12 @@ test('a lookup or a directory that fails is noAnswer', async () => {
   assert.deepEqual(await begin(at('plc.directory', '/', () => json({}, 499))), GONE);
 });
 
+test('a DNS answer that says it failed is noAnswer, and one that says there is no such name is notFound', async () => {
+  for (const [body, want] of [[{ Status: 2 }, NO], [{ Status: 5 }, NO], [null, NO], [{ Status: 3 }, GONE], [{ Status: 0 }, GONE]] as const) {
+    assert.deepEqual(await begin(at('cloudflare-dns.com', '/', () => json(body))), want, JSON.stringify(body));
+  }
+});
+
 test('a did:web document that is not there is notFound', async () => {
   assert.deepEqual(await begin(at('web.test', '/.well-known/did.json', () => json({}, 404)), 'web.test'), GONE);
 });
