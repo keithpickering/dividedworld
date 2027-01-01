@@ -27,7 +27,8 @@
  *   an attribute on `[code]`, or (for an image) contents that are not an http or https address, only the
  *   opening tag is text, and what follows parses as usual.
  * - `[img=words]` is the player's own words for the picture, on the node as `words` and in no visible text: a pair of quote marks around them comes off, they are trimmed and cut to
- *   `MAX_PICTURE_WORDS`. An empty value, one that draws nothing (`saysNothing`), or one that is only a size (`isSizeOnly`; old forums wrote `[img=200x100]`), gives a picture with no `words` at all.
+ *   `MAX_PICTURE_WORDS`. An empty value, one that draws nothing (`saysNothing`), or one that is only a size (`isSizeOnly`; old forums wrote `[img=200x100]`), gives a picture with no `words` at all;
+ *   so does one inside a quote of a post, since the quote check reads no picture's words and they would be read out as the quoted author's.
  * - A link opened while another link is open closes the open one first, with whatever was
  *   opened inside it, so no anchor nests (that is not valid markup). Nothing is lost: a forgotten
  *   `[/url]` costs nothing, and a properly nested pair costs only the outer link's stray closer,
@@ -294,6 +295,8 @@ interface Frame {
   /** Where this frame's content goes now. */
   out: Out;
   build?: (children: Out) => BbNode;
+  /** A quote of a post, true or forged: what stands in it is another player's. */
+  quotesPost?: true;
   /** For a real quote: the Act it names, and where its contents begin in the input (the first character after its opener). */
   quoteAct?: string;
   contentFrom?: number;
@@ -648,6 +651,12 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
     if (name === 'ispoiler') openISpoilers++;
   };
 
+  /** Whether a quote of a post is open around `f`. At most `MAX_DEPTH` frames are. */
+  const inQuoteOfPost = (f: Frame): boolean => {
+    for (let at: Frame | null = f; at !== null; at = at.parent) if (at.quotesPost) return true;
+    return false;
+  };
+
   /* A new link while a real one is open closes the open one first (with whatever was opened
      inside it and never closed), so no link nests in another. That turns the fewest words and
      tags into text: a forgotten closer costs nothing, and a properly nested pair costs only the
@@ -800,7 +809,8 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
         const src = safeImageSrc(input.slice(close + 1, found)) as string;
         /* Trimmed first: a pair of quote marks comes off whatever blanks stand around it. */
         const given = value === undefined ? '' : unquote(body.slice(body.indexOf('=') + 1).trim()).trim();
-        const words = isSizeOnly(given) || saysNothing(given) ? '' : cutPictureWords(given);
+        const none = isSizeOnly(given) || saysNothing(given) || inQuoteOfPost(home);
+        const words = none ? '' : cutPictureWords(given);
         const node: BbNode = words === '' ? { type: 'img', src } : { type: 'img', src, words };
         home.out.push(node);
         textStart = pos = found + '[/img]'.length;
@@ -844,8 +854,8 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
         if (forgedLower?.has(act)) {
           /* A forged quote (an Act's verdict, docs/plans/2026-11-20-forged-quotes-design.md): its words are not in the post it names, so it is a counterfeit that says which post it falsely names. It records no span, so no layer
              that empties what a post quotes reaches it, and past the cap it is text as any counterfeit is. */
-          openReal(name, raw, 'simple', { build: (children) => ({ type: 'counterfeit', name: null, user: null, act, children }) });
-        } else openReal(name, raw, 'simple', { build: (children) => ({ type: 'quote', act, children }), quoteAct: act, contentFrom: close + 1 });
+          openReal(name, raw, 'simple', { build: (children) => ({ type: 'counterfeit', name: null, user: null, act, children }), quotesPost: true });
+        } else openReal(name, raw, 'simple', { build: (children) => ({ type: 'quote', act, children }), quotesPost: true, quoteAct: act, contentFrom: close + 1 });
       } else {
         const { name: typed, user } = head;
         openReal(name, raw, 'simple', { build: (children) => ({ type: 'counterfeit', name: typed, user, act: null, children }) });

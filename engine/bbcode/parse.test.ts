@@ -492,6 +492,18 @@ test('an img takes a value, its words, and an empty or size-only one leaves no w
   for (const value of ['200.', 'x100', '200 cats', '12:30']) assert.deepStrictEqual(parse(`[img=${value}]https://a.b/c.png[/img]`), [{ type: 'img', src: 'https://a.b/c.png', words: value }], value);
 });
 
+test('a picture inside a quote of a post has no words: it is another player\'s, and the words would be read as theirs', () => {
+  const act = '00000000-0000-4000-8000-000000000001';
+  const inside = '[b][img=I said this]https://a.b/c.png[/img][/b]';
+  const plain = [{ type: 'bold', children: [{ type: 'img', src: 'https://a.b/c.png' }] }];
+  assert.deepStrictEqual(parse(`[quote=${act}]${inside}[/quote]`), [{ type: 'quote', act, children: plain }]);
+  assert.deepStrictEqual(parse(`[quote=${act}]${inside}[/quote]`, undefined, new Set([act])), [{ type: 'counterfeit', name: null, user: null, act, children: plain }]);
+  assert.deepStrictEqual(parse(`[quote=${act}][list][*]${inside}[/list][/quote]`), [{ type: 'quote', act, children: [{ type: 'list', ordered: false, items: [plain] }] }]);
+  const own = [{ type: 'bold', children: [{ type: 'img', src: 'https://a.b/c.png', words: 'I said this' }] }];
+  assert.deepStrictEqual(parse(`[quote=Ann]${inside}[/quote]${inside}`), [{ type: 'counterfeit', name: 'Ann', user: null, act: null, children: own }, ...own]);
+  assert.deepStrictEqual(parse(`[quote=${act}]a[/quote]${inside}`).at(-1), own[0]);
+});
+
 test('a code tag with an attribute is text and parsing resumes after it', () => {
   assert.deepEqual(parse('[code=x]a[/code]'), [text('[code=x]a[/code]')]);
   assert.deepEqual(parse('[code=x][b]a[/b][/code]'), [text('[code=x]'), { type: 'bold', children: [text('a')] }, text('[/code]')]);

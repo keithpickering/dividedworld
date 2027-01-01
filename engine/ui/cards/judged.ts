@@ -331,7 +331,7 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
     let stamps: number[] = [];
     let timer: ReturnType<typeof setTimeout> | null = null;
     /* A link around a picture is judged by the picture (`reachable`), which the covers' version and the ranges say nothing of: it is judged again too. */
-    const links = () => { if (box.querySelector(PICTURE)) setReleased((n) => n + 1); };
+    const links = () => { if (tabs && box.querySelector(PICTURE)) setReleased((n) => n + 1); };
     const again = () => { judge(); links(); };
     const observed = () => {
       const t = performance.now();
@@ -358,7 +358,7 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
     /* A spoiler opened gives the pictures in it their boxes. Neither does it bubble. */
     box.addEventListener('toggle', observed, true);
     return () => { resize?.disconnect(); mutate.disconnect(); box.removeEventListener('load', observed, true); box.removeEventListener('error', observed, true); box.removeEventListener('toggle', observed, true); if (timer) clearTimeout(timer); };
-  }, [box, on, judge, judgePictures]);
+  }, [box, on, judge, judgePictures, tabs]);
 
   /* After the renderer has drawn the ranges: Tab, then focus. The covers' version is a dependency too, since a control with no words is judged at its center whatever the ranges did. */
   useLayoutEffect(() => {

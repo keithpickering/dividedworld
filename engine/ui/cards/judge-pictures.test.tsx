@@ -86,6 +86,29 @@ describe('a link around a picture', () => {
     /* Words with no box here are open. */
     expect(a.getAttribute('tabindex')).toBeNull();
   });
+
+  test('a link whose words are covered is hidden with them, though the picture in it is open', () => {
+    layout();
+    const pictures = Range.prototype.getClientRects;
+    stub(Range.prototype, 'getClientRects', { value(this: Range) { return this.startContainer instanceof Text ? [rect(0, 200, 100, 10)] : pictures.call(this); } });
+    const root = body(`<a href="https://x.example/page">the secret ${PIC}</a>`);
+    reachable(root, (_x, y) => y > 150);
+    const a = root.querySelector('a')!;
+    expect([a.getAttribute('aria-hidden'), a.getAttribute('data-kb-quotable')]).toEqual(['true', 'hidden']);
+    expect(a.hasAttribute('data-kb-covered')).toBe(true);
+  });
+
+  test('a link around two pictures stays while one of them is open', () => {
+    layout();
+    const root = body(`<a href="https://x.example/page">${PIC}${PIC}</a>`);
+    const [first, second] = Array.from(root.querySelectorAll('img'));
+    const ranges = Range.prototype.getClientRects;
+    stub(Range.prototype, 'getClientRects', { value(this: Range) { return this.startContainer.childNodes[this.startOffset] === second ? [rect(0, 300, 100, 100)] : ranges.call(this); } });
+    reachable(root, (_x, y) => y < 150);
+    expect(root.querySelector('a')!.getAttribute('aria-hidden')).toBeNull();
+    coverPictures(root, (_x, y) => y < 150);
+    expect([first!.getAttribute('aria-hidden'), second!.getAttribute('aria-hidden')]).toEqual(['true', null]);
+  });
 });
 
 describe('a judged box', () => {

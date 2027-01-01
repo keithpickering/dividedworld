@@ -114,3 +114,12 @@ test('a cut text keeps what only looks like a cut opener', () => {
   }
   assert.equal(excerptNotes('look [img=my so', false), 'look [img=my so');
 });
+
+test('words given to a picture inside a quote of a post are not told as its author\'s', () => {
+  const quoted = (inner: string) => `[quote=00000000-0000-4000-8000-000000000001]hello ${inner}[/quote] mine`;
+  assert.equal(pictureNotes(quoted('[img=I hate Bob]https://x.example/a.png[/img]')), quoted(note('a.png from x.example')));
+});
+
+test('the joiners Persian, Hindi and family emoji are written with are kept', () => {
+  for (const words of ['می\u200cخواهم', 'क्\u200dष', '👨\u200d👩\u200d👧']) assert.equal(pictureNotes(with_(words)), mine(words));
+});

@@ -25,8 +25,8 @@ const HOST_MOST = 253;
 
 const capped = (s: string, most: number): string => { const chars = [...s]; return chars.length > most ? `${chars.slice(0, most).join('')}…` : s; };
 
-/** What no reader sees: format characters (zero-width, direction controls, the soft hyphen, tags), the blank fillers, and every variation selector but the ordinary sixteen, which emoji need. */
-const INVISIBLE = /[\p{Cf}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2065\u3164\uffa0\ufff0-\ufff8\u{e0000}-\u{e0fff}]/gu;
+/** What no reader sees: format characters (zero-width, direction controls, the soft hyphen, tags), the blank fillers, and every variation selector but the ordinary sixteen, which emoji need. The two joiners stay: Persian, Hindi and family emoji are written with them. */
+const INVISIBLE = /(?![\u200c\u200d])[\p{Cf}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2065\u3164\uffa0\ufff0-\ufff8\u{e0000}-\u{e0fff}]/gu;
 /** Every mark that reads as a double quote, and the low single one, which Unicode counts as an opening bracket. */
 const QUOTE_MARKS = /["“”«»„‚‟″‶‴‷⁗ʺ˝ˮ״〃＂〝〞〟「」『』｢｣❝❞❠🙶🙷🙸]/gu;
 

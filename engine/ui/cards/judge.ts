@@ -261,11 +261,11 @@ function reachDrawn(root: HTMLElement, isCovered: CoveredAt | null, selecting: C
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
     if (el.closest('[data-kb-over-ink]')) continue;
     const words = isCovered === null ? null : textCovered(el, root, isCovered, 'data-kb-unread');
-    /* A link around a posted picture is judged by the picture, not by its own line box: it goes only when every word and every picture in it is covered. */
+    /* A link around a posted picture is judged by the picture, not by its own line box: by its words where it has any, which only the link can hide, and else it goes only when every picture in it is covered. */
     const pictures = isCovered === null ? [] : Array.from(el.querySelectorAll<HTMLImageElement>(PICTURE));
     let cut = words?.covered ?? false;
     if (pictures.length > 0 && isCovered !== null) {
-      cut = (words?.covered ?? true) && pictures.every((img) => pictureCovered(img, isCovered));
+      cut = words?.covered ?? pictures.every((img) => pictureCovered(img, isCovered));
     } else if (words === null && isCovered !== null) {
       const rect = el.getBoundingClientRect();
       cut = rect.width > 0 && rect.height > 0 && isCovered(rect.left + rect.width / 2, rect.top + rect.height / 2);
