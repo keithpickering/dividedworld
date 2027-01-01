@@ -290,6 +290,8 @@ describe('no path of a pointer ever makes a frame that is refused', () => {
           } else {
             f = stepSide(f, roll() < 0.5 ? 'w' : 'h', roll() < 0.5 ? 0.02 : -0.02, p);
           }
+          /* The square is somewhere else in its portrait now and then, its edges included, and smaller. */
+          if (roll() < 0.3) square = moveFrame(scaleFrame(square, 0.5 + roll()), roll() * 2 - 1, roll() * 2 - 1);
           square = reshapeSquare(square, framePixels(f, p));
           if (tallness(f, p) === 1) squares++;
           const size = framePixels(f, p);

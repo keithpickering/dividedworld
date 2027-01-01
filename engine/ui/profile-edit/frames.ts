@@ -23,6 +23,8 @@ export const PORTRAIT_WIDTH = { least: 256, most: 512 } as const;
 export const SQUARE_SIDE = 256;
 
 const EPSILON = 1e-9;
+/** Held back from the picture's far edge, as a fraction: the server adds a frame's place and side as exact decimals, and allows no rounding past 1. */
+const HAIR = 1e-12;
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
 
 /** The frame's size in pixels of the picture it is cut from. */
@@ -81,8 +83,6 @@ export function scaleFrame(frame: Frame, factor: number): Frame {
 
 /** How near a square a drag of the corner is taken for one, as a fraction of the frame's width. */
 const SNAP = 0.05;
-/** Held back from the picture's far edge, as a fraction: the server adds a frame's place and side as exact decimals, and allows no rounding past 1. */
-const HAIR = 1e-12;
 
 interface Span { readonly low: number; readonly high: number }
 interface Room { readonly width: Span; readonly height: Span }
@@ -180,5 +180,5 @@ export function reshapeSquare(square: Frame, portrait: Size): Frame {
   const side = Math.min(square.w * portrait.width, portrait.width, portrait.height);
   const w = side / portrait.width;
   const h = side / portrait.height;
-  return { x: clamp(square.x, 0, 1 - w), y: clamp(square.y, 0, 1 - h), w, h };
+  return { x: clamp(square.x, 0, Math.max(0, 1 - w - HAIR)), y: clamp(square.y, 0, Math.max(0, 1 - h - HAIR)), w, h };
 }
