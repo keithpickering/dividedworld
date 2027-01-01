@@ -248,17 +248,6 @@ const anmf = chunk('ANMF', [...u24(0), ...u24(0), ...u24(191), ...u24(191), ...u
 const movingSquare = riff([vp8x(192, 192, 0x02), chunk('ANIM', [0, 0, 0, 0, 0, 0]), anmf, anmf]);
 const moves = (): AvatarRequest => request({ portrait: null, frames: { square: frames.square, portrait: null }, moving: { square: movingSquare, portrait: null } });
 
-test('while the flag is dark a moving file is refused before anything else, and a still avatar is taken as ever', async () => {
-  const w = world({ whoami: me, set_avatar: { profile: { character }, replaced: [] } });
-  // Every other part of this request is wrong too: the flag is asked first.
-  const out = await runAvatar(w.dbs, w.storage, { ...moves(), character: 'x' }, w.name, 'deployed');
-  assert.equal(out.status, 400);
-  assert.deepEqual(out.body, { field: 'movingSquare', error: 'a moving avatar is not taken here' });
-  assert.equal(w.calls.length, 0);
-  assert.equal(w.stored.size, 0);
-  for (const moving of [undefined, null]) assert.equal((await runAvatar(w.dbs, w.storage, request(moving === null ? { moving } : {}), w.name, 'deployed')).status, 200);
-});
-
 test('a store that fails on a later file removes those already stored, the moving ones with them', async () => {
   const movingPortrait = riff([vp8x(256, 512, 0x02), chunk('ANIM', [0, 0, 0, 0, 0, 0]), ...Array(2).fill(chunk('ANMF', [...u24(0), ...u24(0), ...u24(255), ...u24(511), ...u24(100), 0x02, ...vp8l(256, 512)]))]);
   const w = world({ whoami: me, putFails: 4 });

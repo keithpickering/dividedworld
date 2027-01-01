@@ -34,9 +34,7 @@
  * bounds below are what bounds anything a hand-made file could hide inside one; what is stored is
  * exactly what the player's browser made, never stripped by this.
  */
-import { engineFlags, type Where } from '../../../engine/flags.ts';
 import { MOVING, movesName, movingOf, readMoving } from '../../../engine/rules/moving-avatar.ts';
-import { WHERE } from '../_shared/where.ts';
 import { DatabaseError, TransportError, barredAnswer, sessionRefused, type Db } from '../_shared/rpc.ts';
 import type { Storage } from '../_shared/storage.ts';
 import { readWebp, type Verdict } from '../_shared/webp.ts';
@@ -109,9 +107,8 @@ const inside = (f: unknown): boolean => {
 /** The hint the SQL functions raise a player's refusal with. */
 const REFUSAL_HINT = 'kayfabb.refusal';
 
-export async function runAvatar(dbs: { player: Db; service: Db }, storage: Storage, request: AvatarRequest, newName: () => string = () => `${crypto.randomUUID()}.webp`, where: Where = WHERE): Promise<AvatarAnswer> {
+export async function runAvatar(dbs: { player: Db; service: Db }, storage: Storage, request: AvatarRequest, newName: () => string = () => `${crypto.randomUUID()}.webp`): Promise<AvatarAnswer> {
   const moving = request.moving ?? null;
-  if (moving && !engineFlags.lit('moving-avatars', where)) return refused('movingSquare', 'a moving avatar is not taken here');
   if (typeof request.character !== 'string' || !UUID.test(request.character)) return refused('character', 'is not an id');
   if (request.source !== undefined && request.source !== null) return refused('source', 'an avatar is two crops; the original stays with you');
   if (!request.frames || typeof request.frames.square !== 'object' || request.frames.square === null || typeof request.frames.portrait !== 'object'
