@@ -1,17 +1,22 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { AvatarUpload } from '../data/api.ts';
 import { resetSound } from '../audio/sound.ts';
-import { boardClick } from '../audio/test-sound.ts';
-import { BoardButton } from '../button/BoardButton.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { bytesOf, type Picture, type PictureIo } from './crops.ts';
 import { webpBlob } from './fixtures.ts';
 import { AvatarEditor } from './Cropper.tsx';
 import { webpProblem } from './webp.ts';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); resetSound(); });
+vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
+
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+const sounded = async () => { await settle(); return heard(); };
+
+beforeEach(() => { heard(); });
+afterEach(async () => { cleanup(); vi.restoreAllMocks(); await settle(); heard(); resetSound(); });
 
 const pic = (width: number, height: number, url = 'blob:mine'): Picture => ({ width, height, url, source: {} as CanvasImageSource, release: () => {} });
 
@@ -36,7 +41,7 @@ function world() {
 
 async function mount(w: ReturnType<typeof world>, cropIo: PictureIo, onSaved = vi.fn(), options: Parameters<typeof renderIn>[2] = {}) {
   const [character] = await w.fake.characters([w.pipe]);
-  renderIn(w.fake, <><AvatarEditor character={character!} onSaved={onSaved} io={cropIo} /><BoardButton type="button">Control</BoardButton></>, options);
+  renderIn(w.fake, <AvatarEditor character={character!} onSaved={onSaved} io={cropIo} />, options);
   return onSaved;
 }
 const pick = async () => {
@@ -183,23 +188,45 @@ describe('recropping the square', () => {
     return w;
   }
 
-  test('Recrop and the four shaping buttons make no board click: the cropper is a glass screen', async () => {
-    const click = boardClick();
+  test('Recrop and the four shaping buttons are the glass\'s small secondary buttons, and each press sounds as one', async () => {
     const w = await withAvatar();
-    await mount(w, io().api, vi.fn(), click.world);
-    await userEvent.click(screen.getByRole('button', { name: 'Recrop the square from my stored portrait' }));
+    /* A picture whose portrait stays in bounds at every step, so no refusal sounds beside a press. */
+    await mount(w, io({ file: pic(600, 900) }).api, vi.fn(), CUE_WORLD);
+    const glass = (name: string) => {
+      const button = screen.getByRole('button', { name });
+      expect(button, name).toHaveClass('kb-glass-button', 'kb-glass-skew');
+      expect(button, name).toHaveAttribute('data-kb-kind', 'secondary');
+      expect(button, name).toHaveAttribute('data-kb-size', 's');
+      return button;
+    };
+    await userEvent.click(glass('Recrop the square from my stored portrait'));
     await screen.findByRole('group', { name: 'Square frame' });
+    expect(await sounded()).toEqual(['btn.secondary']);
     await pick();
+    await sounded();
     /* Each press moves its own side: narrower before wider, since a frame as wide as the picture cannot widen. */
     const size = (side: 'width' | 'height') => Number.parseFloat(portrait().style[side]);
     for (const [way, side, by] of [['shorter', 'height', -1], ['taller', 'height', 1], ['narrower', 'width', -1], ['wider', 'width', 1]] as const) {
       const was = size(side);
-      await userEvent.click(screen.getByRole('button', { name: `Make the portrait ${way}` }));
+      await userEvent.click(glass(`Make the portrait ${way}`));
       expect(Math.sign(size(side) - was), way).toBe(by);
+      expect(await sounded(), way).toEqual(['btn.secondary']);
     }
-    expect(await click.heard()).toBe(0);
-    await userEvent.click(screen.getByRole('button', { name: 'Control' }));
-    expect(await click.heard()).toBe(1);
+  });
+
+  test('the four shaping buttons are one named group, tabbed to in order and pressed by key', async () => {
+    const w = world();
+    await mount(w, io().api);
+    await pick();
+    const shape = within(screen.getByRole('group', { name: 'Portrait shape' })).getAllByRole('button');
+    expect(shape.map((b) => b.textContent)).toEqual(['Make the portrait taller', 'Make the portrait shorter', 'Make the portrait wider', 'Make the portrait narrower']);
+    shape[0]!.focus();
+    for (const next of shape.slice(1)) {
+      await userEvent.tab();
+      expect(next).toHaveFocus();
+    }
+    await userEvent.keyboard('{Enter}');
+    expect(parseFloat(portrait().style.width)).toBe(98);
   });
 
   test('is offered only once a portrait is stored', async () => {
