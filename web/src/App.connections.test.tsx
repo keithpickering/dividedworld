@@ -55,8 +55,8 @@ test('the word is said once, and not on a later visit', async () => {
   await said('status', 'Discord is connected.');
   await userEvent.click(screen.getByRole('link', { name: 'Sound' }));
   await screen.findByRole('heading', { name: 'Sound' }, WAIT);
-  /* The section left is still on its way out for a moment, and is the same one if it is turned back to. */
-  await waitFor(() => expect(screen.queryByRole('group', { name: 'Connected accounts' })).toBeNull(), WAIT);
+  /* The section left is inert for a moment before it is gone, out of reach of a role query, and is the same one if it is turned back to. */
+  await waitFor(() => expect(document.querySelector('.kb-connected')).toBeNull(), WAIT);
   await userEvent.click(screen.getByRole('link', { name: 'Account' }));
   await row();
   await settle();
