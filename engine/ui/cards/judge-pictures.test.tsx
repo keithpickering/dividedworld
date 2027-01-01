@@ -98,6 +98,15 @@ describe('a link around a picture', () => {
     expect(a.hasAttribute('data-kb-covered')).toBe(true);
   });
 
+  test('a link that also holds a piece of the post is out of a selection once both its words and the piece are', () => {
+    layout();
+    stub(Range.prototype, 'getClientRects', { value: () => [rect(0, 200, 100, 10)] });
+    const root = body('<a href="https://x.example/page">secret <span data-kb-at="0" data-kb-unread="" data-kb-covered="">word</span></a>');
+    const a = root.querySelector('a')!;
+    reachable(root, (_x, y) => y > 150, (_x, y) => y > 100);
+    expect([a.getAttribute('aria-hidden'), a.getAttribute('data-kb-quotable')]).toEqual(['true', 'hidden']);
+  });
+
   test('a link around two pictures stays while one of them is open', () => {
     layout();
     const root = body(`<a href="https://x.example/page">${PIC}${PIC}</a>`);
@@ -184,5 +193,23 @@ describe('a judged box', () => {
     await act(async () => { fireEvent.load(view.container.querySelector('img')!); });
     expect(link.getAttribute('aria-hidden')).toBeNull();
     expect(link.getAttribute('tabindex')).toBeNull();
+  });
+
+  test('a link goes as soon as the picture in it is given another address, before that one loads', async () => {
+    const state = { loaded: true };
+    layout(state);
+    const covers = createCovers();
+    function Linked() {
+      const [box, setBox] = useState<HTMLDivElement | null>(null);
+      useJudgedWords(box, covers);
+      return <div ref={setBox}><a href="https://x.example/"><img className="kb-bb-img" src="https://x.example/a.png" alt="my son" /></a></div>;
+    }
+    const view = render(<Linked />);
+    const link = view.container.querySelector('a')!;
+    act(() => covers.set('card', { at: () => false, version: 1 }));
+    expect(link.getAttribute('aria-hidden')).toBeNull();
+    state.loaded = false;
+    await act(async () => { view.container.querySelector('img')!.src = 'https://x.example/b.png'; });
+    expect(link.getAttribute('aria-hidden')).toBe('true');
   });
 });

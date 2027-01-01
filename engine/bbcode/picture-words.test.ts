@@ -24,6 +24,11 @@ test('words that are blank give a plain [img]', () => {
 
 test('the cut never splits a surrogate pair, and the full stop or quote marks never push the words past the most', () => {
   assert.equal(back(`${'x'.repeat(MAX_PICTURE_WORDS - 1)}\u{1F600}`), 'x'.repeat(MAX_PICTURE_WORDS - 1));
+  /* One that ends just at the cut is kept whole, and so is a letter above the surrogates. */
+  for (const last of ['\u{1F600}', '\uff01']) {
+    const whole = `${'x'.repeat(MAX_PICTURE_WORDS - last.length)}${last}`;
+    assert.equal(back(`${whole}y`), whole);
+  }
   const digits = back('1'.repeat(400))!;
   assert.equal(digits, `${'1'.repeat(MAX_PICTURE_WORDS - 1)}.`);
   const quoted = `"${'q'.repeat(298)}"`;

@@ -15,7 +15,7 @@ function own(draft: string): Picture[] {
   while (stack.length > 0) {
     for (const n of stack.pop()!) {
       if (n.type === 'img') out.push({ src: n.src, words: n.words ?? '', span: spans.get(n)! });
-      else if (n.type === 'quote' || (n.type === 'counterfeit' && n.act !== null)) continue;
+      else if (n.type === 'quote') continue;
       else if ('children' in n) stack.push(n.children);
       else if (n.type === 'list') for (const item of n.items) stack.push(item);
     }

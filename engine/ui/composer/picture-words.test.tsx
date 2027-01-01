@@ -94,6 +94,9 @@ describe("a picture's name", () => {
     expect(label('https://x.example/path/two%20heads.gif?x=1#y')).toBe('Picture 1: two heads.gif');
     expect(label('https://x.example/100%.png')).toBe('Picture 1: 100%.png');
     expect(label('https://x.example/')).toBe('Picture 1: x.example');
+    expect(label('https://x.example:8080')).toBe('Picture 1: x.example');
+    /* An address no browser reads is drawn by the board all the same. */
+    expect(label('https://x.example:99999/path/a.png')).toBe('Picture 1: a.png');
   });
   test('is cut when very long, and holds nothing invisible or that turns the text around', () => {
     expect(label(`https://x.example/${'n'.repeat(90)}.png`)).toBe(`Picture 1: ${'n'.repeat(60)}…`);
