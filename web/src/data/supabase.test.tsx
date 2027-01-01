@@ -1821,13 +1821,23 @@ describe('signing in goes through the account function', () => {
     expect(h.log.some((r) => /\/auth\/v1\/(otp|verify|recover|signup|magiclink)/.test(r.url.pathname))).toBe(false);
   });
 
-  it('posts the door\'s shownFor and website with a code request, and neither without one', async () => {
+  it.each([
+    ['a sign-in', undefined],
+    ['an application', { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he }],
+  ] as const)('%s carries the door\'s shownFor and nothing of what the hidden field holds, which a browser may have filled for a real person (#3104)', async (_what, application) => {
     const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
-    await h.api.requestCode('a@b.c', null, null, null, { shownFor: 4200, website: '' });
+    await h.api.requestCode('a@b.c', null, null, null, { shownFor: 4200, website: 'https://filled.example.test' }, application);
+    const sent = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, ...(application ? { application: { name: 'Gloomba', class: 'heel' } } : {}) });
+    expect(sent[0]).not.toHaveProperty('website');
+    expect(JSON.stringify(sent[0])).not.toContain('filled.example.test');
+  });
+
+  it('a code request with no door carries no shownFor', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
     await h.api.requestCode('a@b.c', null, null);
-    const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
-    expect(bodies[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, website: '' });
-    expect('shownFor' in bodies[1]! || 'website' in bodies[1]!).toBe(false);
+    expect(h.log.find((r) => r.url.pathname === '/functions/v1/account')!.body).not.toHaveProperty('shownFor');
   });
 
   it('an answer with no message in it is an empty one, never the word undefined', async () => {
