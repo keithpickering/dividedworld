@@ -8,7 +8,7 @@
  *
  * Names, titles and other strings that are not a post keep the cut they have.
  */
-import { endsInNote } from './pictures.ts';
+import { endsInNote, noteAcross } from './pictures.ts';
 import { cutAtWord } from './validate.ts';
 
 export const EXCERPT_WORDS = 'An excerpt that ends in … was shortened by the game for space; its author wrote more.';
@@ -18,5 +18,7 @@ export function excerpt(text: string, most: number, cut = false): string {
   if (line === '' || (line.length <= most && !cut)) return line;
   // A note the text ends with is whole, so the word cut never takes its host.
   if (line.length <= most && endsInNote(line)) return `${line}…`;
+  const note = noteAcross(line, most);
+  if (note !== null) return `${note.from === 0 || note.to <= most ? line.slice(0, note.to) : line.slice(0, note.from).trimEnd()}…`;
   return `${cutAtWord(line, Math.min(line.length, most))}…`;
 }

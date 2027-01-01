@@ -64,7 +64,7 @@ export function owedLinePrompt(system: Pick<SystemContent, 'offices'> & Partial<
   const moveEnd = owed.key !== 'requestLapsed' && owed.key !== 'bossArrival';
   const own = owed.key !== 'requestLapsed' && (owed.key !== 'moveSuperseded' || owed.facts.maker === null);
   return {
-    system: [personaPrompt(system, persona, office), ...(own ? announcingText(persona) : []), ...(owed.key === 'requestLapsed' && hasPictureNote(lapsedBody(owed.facts)) ? [PICTURE_WORDS] : [])].join('\n\n'),
+    system: [personaPrompt(system, persona, office), ...(own ? announcingText(persona) : []), ...(owed.key === 'requestLapsed' && hasPictureNote(lapsedBody(owed.facts)) ? [oneLine(PICTURE_WORDS)] : [])].join('\n\n'),
     message: `${happened(owed)}\n\n${moveEnd ? `${ASK} ${ASK_END}` : ASK}`,
     schema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'], additionalProperties: false },
   };

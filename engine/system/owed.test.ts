@@ -4,7 +4,6 @@ import { testSystem } from '../rules/test-system.ts';
 import { announcingText, personaPrompt } from './prompt.ts';
 import { OWED_KEYS } from './stock.ts';
 import { OWED_LINE_MOST, owedLineCompletion, owedLinePrompt, repairOwedLine, type Owed } from './owed.ts';
-import { PICTURE_WORDS } from './pictures.ts';
 
 const persona = testSystem.roster[0]!;
 const OWNER = 'owner-account-7f3a';
@@ -147,9 +146,9 @@ test('a lapsed request\'s picture is a note, one the database cut included, and 
   const lapsed = (body: string): Owed => ({ key: 'requestLapsed', facts: { asker: 'Ada', body } });
   const p = owedLinePrompt(testSystem, persona, 'boss', lapsed('see [img]https://i.example.com/a.gif[/img]'));
   assert.ok(p.message.includes('see (picture, which you cannot see: a.gif from i.example.com)'), p.message);
-  assert.ok(p.system.includes(PICTURE_WORDS));
-  assert.ok(!owedLinePrompt(testSystem, persona, 'boss', lapsed('see')).system.includes(PICTURE_WORDS));
-  assert.ok(!owedLineCompletion({ name: 'Boss', owed: lapsed('[img]https://i.example.com/a.gif[/img]') }).prompt.includes(PICTURE_WORDS));
+  assert.ok(p.system.includes('A note like (picture, which you cannot see: …) stands'), 'the sentence names the note as this prompt writes it');
+  assert.ok(!owedLinePrompt(testSystem, persona, 'boss', lapsed('see')).system.includes('A note like'));
+  assert.ok(!owedLineCompletion({ name: 'Boss', owed: lapsed('[img]https://i.example.com/a.gif[/img]') }).prompt.includes('A note like'));
   // SQL cuts the asker's post to 600 characters.
   const long = `${'x'.repeat(559)} [img]https://cdn.example.com/attachments/`.padEnd(600, 'y');
   const cut = owedLinePrompt(testSystem, persona, 'boss', lapsed(long)).message;

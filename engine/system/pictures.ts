@@ -13,6 +13,12 @@ export const hasPictureNote = (text: string): boolean => text.includes('[picture
 /** Whether a text ends with a whole note (no name or host in one holds a `]`). */
 export const endsInNote = (text: string): boolean => /\[picture, which you cannot see: [^\]]*\]$/.test(text);
 
+/** The note that position `at` of a text falls inside or ends, or null: a cut there takes all of it or none, so no piece of a note is read. */
+export function noteAcross(text: string, at: number): { readonly from: number; readonly to: number } | null {
+  for (const m of text.matchAll(/\[picture, which you cannot see: [^\]]*\]/g)) if (m.index < at && at <= m.index + m[0].length) return { from: m.index, to: m.index + m[0].length };
+  return null;
+}
+
 /** The most code points of a file's name a note shows. */
 const NAME_MOST = 60;
 

@@ -34,3 +34,12 @@ test('a cut text that ends with a picture note keeps the whole note', () => {
   const text = 'look [picture, which you cannot see: a.gif from i.example.com]';
   assert.equal(excerpt(text, 1000, true), `${text}…`);
 });
+
+test('a cut that would fall inside a picture note leaves the whole note out', () => {
+  const note = '[picture, which you cannot see: wiggler.gif from i.example.com]';
+  for (const most of [6, 14, 30, 5 + note.length - 1]) assert.equal(excerpt(`look ${note} tail`, most), 'look…', String(most));
+  assert.equal(excerpt(`look ${note} tail`, 5 + note.length), `look ${note}…`);
+  assert.equal(excerpt(`look ${note}!tail`, 5 + note.length), `look ${note}…`);
+  assert.equal(excerpt(`${note} ${note} tail`, note.length + 20), `${note}…`);
+  assert.equal(excerpt(`${note} tail`, 20), `${note}…`, 'a note that opens the text is kept whole');
+});
