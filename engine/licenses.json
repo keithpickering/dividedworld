@@ -26,7 +26,7 @@
     "maker": "KayfaBB",
     "terms": "layer",
     "work": "Story avatar",
-    "note": "A plain drawn shape that moves and its first frame, for the moving avatar's board story, a test picture in the engine and not an instance's art (docs/plans/2027-01-01-moving-avatars-plan.md, Task 3)."
+    "note": "A drawn figure that waves, and its first frame, for the moving avatar's board story, a test picture in the engine and not an instance's art (docs/plans/2027-01-01-moving-avatars-plan.md, Task 3)."
   },
   {
     "files": [

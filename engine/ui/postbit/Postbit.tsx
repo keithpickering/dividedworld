@@ -60,7 +60,7 @@ function Avatar({ character, layout }: { readonly character: Character; readonly
   const { avatarSquare: square, avatarPortrait: portrait, outfit, squareFrame, portraitTallness } = character;
   const loading = usePictureLoading();
   const banded = layout === 'stacked' || !portrait;
-  const still = !banded ? portrait : layout === 'stacked' ? square : square ?? portrait;
+  const still = banded ? square : portrait;
   const picture = useMovingPicture(still);
   if (banded) {
     const squareFor = portrait && outfit.length > 0 ? <Outfit pieces={outfit} on="square" frame={squareFrame ?? (portraitTallness ? { x: 0, y: 0, w: 1, h: 1 / portraitTallness } : null)} /> : null;
