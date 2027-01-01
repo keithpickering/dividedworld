@@ -205,7 +205,7 @@ const CRC = new Uint32Array(256).map((_, n) => {
   return n;
 });
 
-function pngChunk(type: string, data: Uint8Array): Uint8Array {
+export function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const body = join([ascii(type), data]);
   let crc = ~0;
   for (const byte of body) crc = CRC[(crc ^ byte) & 255]! ^ (crc >>> 8);
