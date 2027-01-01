@@ -4,7 +4,7 @@
  * no comment, text or EXIF comes along. The file is a stranger's: every length is checked against the end of what holds
  * it before it is followed, and nothing is allocated from a number the file states.
  */
-import { MOVING } from '../../../rules/moving-avatar.ts';
+import { MOVING, fourcc, pictureSize, u16, u24, u32 } from '../../../rules/moving-avatar.ts';
 
 export interface SplitFrame {
   readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly ms: number;
@@ -35,11 +35,6 @@ interface Reading {
 }
 
 const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
-const text = (b: Uint8Array, at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n));
-const u16 = (b: Uint8Array, at: number) => b[at]! + b[at + 1]! * 2 ** 8;
-const u24 = (b: Uint8Array, at: number) => u16(b, at) + b[at + 2]! * 2 ** 16;
-/* By multiplying, so a length with its high bit set stays large and never turns negative. */
-const u32 = (b: Uint8Array, at: number) => u24(b, at) + b[at + 3]! * 2 ** 24;
 const be16 = (b: Uint8Array, at: number) => b[at]! * 2 ** 8 + b[at + 1]!;
 const be32 = (b: Uint8Array, at: number) => be16(b, at) * 2 ** 16 + be16(b, at + 2);
 const le16 = (n: number) => [n & 255, (n >>> 8) & 255];
@@ -73,7 +68,7 @@ export function pictureChunks(b: Uint8Array, at: number, end: number) {
   let alpha: Uint8Array | undefined;
   let picture: { kind: string; data: Uint8Array } | undefined;
   while (at + 8 <= end) {
-    const kind = text(b, at, 4);
+    const kind = fourcc(b, at);
     const size = u32(b, at + 4);
     if (at + 8 + size > end) break;
     const data = b.subarray(at + 8, at + 8 + size);
@@ -92,7 +87,7 @@ function webp(b: Uint8Array): Reading {
   const read: Reading = { width: 0, height: 0, frames: [], begun: 0, bad: declared > b.length };
   let at = 12;
   while (at + 8 <= end && read.frames.length < MOST) {
-    const kind = text(b, at, 4);
+    const kind = fourcc(b, at);
     const size = u32(b, at + 4);
     const data = at + 8;
     if (kind === 'ANMF') read.begun += 1;
@@ -117,7 +112,9 @@ function webpFrame(b: Uint8Array, data: number, end: number): SplitFrame | null 
   const width = u24(b, data + 6) + 1;
   const height = u24(b, data + 9) + 1;
   const { alpha, picture, whole } = pictureChunks(b, data + 16, end);
-  if (!picture || !whole) return null;
+  /* The browser allocates what the picture states, so it may be no other size than its frame. */
+  const size = picture && pictureSize(picture.data, { kind: picture.kind, size: picture.data.length, data: 0 });
+  if (!picture || !whole || size?.width !== width || size.height !== height) return null;
   const parts = [riffChunk(picture.kind, picture.data)];
   /* A separate alpha part needs the extended header to say so. */
   if (alpha) parts.unshift(riffChunk('VP8X', new Uint8Array([0x10, 0, 0, 0, ...le24(width - 1), ...le24(height - 1)])), riffChunk('ALPH', alpha));
@@ -236,7 +233,7 @@ function png(b: Uint8Array): Reading {
   };
   for (let at = PNG.length; at + 8 <= b.length && !ended && read.frames.length < MOST;) {
     const size = be32(b, at);
-    const type = text(b, at + 4, 4);
+    const type = fourcc(b, at + 4);
     const next = at + 12 + size;
     if (type === 'fcTL' && moving) {
       finish();
@@ -292,10 +289,10 @@ function pngFrame(control: Uint8Array, header: Uint8Array, shared: readonly Uint
 /* ------------------------------------------------------------------------- */
 
 export function splitMoving(bytes: Uint8Array): Split {
-  const magic = text(bytes, 0, 6);
+  const magic = String.fromCharCode(...bytes.subarray(0, 6));
   const read = magic === 'GIF87a' || magic === 'GIF89a' ? gif(bytes)
     : PNG.every((byte, i) => bytes[i] === byte) ? png(bytes)
-    : bytes.length >= 12 && magic.startsWith('RIFF') && text(bytes, 8, 4) === 'WEBP' ? webp(bytes)
+    : bytes.length >= 12 && magic.startsWith('RIFF') && fourcc(bytes, 8) === 'WEBP' ? webp(bytes)
     : null;
   if (!read || read.begun < 2) return { kind: 'still' };
   const { width, height, frames } = read;

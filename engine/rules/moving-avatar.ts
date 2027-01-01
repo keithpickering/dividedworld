@@ -37,11 +37,11 @@ type Read =
   | { readonly ok: false; readonly why: string };
 const refuse = (why: string) => ({ ok: false, why }) as const;
 
-const fourcc = (b: Uint8Array, at: number) => String.fromCharCode(b[at]!, b[at + 1]!, b[at + 2]!, b[at + 3]!);
-const u16 = (b: Uint8Array, at: number) => b[at]! + b[at + 1]! * 2 ** 8;
-const u24 = (b: Uint8Array, at: number) => u16(b, at) + b[at + 2]! * 2 ** 16;
+export const fourcc = (b: Uint8Array, at: number) => String.fromCharCode(b[at]!, b[at + 1]!, b[at + 2]!, b[at + 3]!);
+export const u16 = (b: Uint8Array, at: number) => b[at]! + b[at + 1]! * 2 ** 8;
+export const u24 = (b: Uint8Array, at: number) => u16(b, at) + b[at + 2]! * 2 ** 16;
 /** By multiplying, so a length with its high bit set stays large and never turns negative. */
-const u32 = (b: Uint8Array, at: number) => u24(b, at) + b[at + 3]! * 2 ** 24;
+export const u32 = (b: Uint8Array, at: number) => u24(b, at) + b[at + 3]! * 2 ** 24;
 
 interface Chunk { readonly kind: string; readonly size: number; readonly data: number; readonly next: number }
 
@@ -64,7 +64,7 @@ function stray(kind: string): string {
 }
 
 /** The size a picture chunk's own header gives, as _shared/webp.ts reads a still's; null for one that is not a picture. */
-function pictureSize(b: Uint8Array, { kind, size, data }: Chunk): { width: number; height: number } | null {
+export function pictureSize(b: Uint8Array, { kind, size, data }: Omit<Chunk, 'next'>): { width: number; height: number } | null {
   if (kind === 'VP8 ') {
     // A key frame (the tag's low bit clear), then its start code.
     if (size < 10 || (b[data]! & 1) !== 0 || b[data + 3] !== 0x9d || b[data + 4] !== 0x01 || b[data + 5] !== 0x2a) return null;

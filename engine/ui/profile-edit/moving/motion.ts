@@ -65,8 +65,10 @@ export function flashes(frames: readonly { readonly ms: number; readonly cells: 
     return { ms, light, red };
   });
   const first = seen[0]!;
-  /* Each cell's furthest luminance since it last turned, and which way that was. */
+  /* Which way each cell last turned, and its furthest luminance since. Before its first turn it may go either way, so
+     its lowest (here) and its highest are both kept. */
   const extreme = first.light.slice();
+  const highest = first.light.slice();
   const way = new Int8Array(extreme.length);
   let wasRed = first.red;
   const lightTurns = counter();
@@ -81,14 +83,21 @@ export function flashes(frames: readonly { readonly ms: number; readonly cells: 
       let left = 0;
       for (let i = 0; i < light.length; i++) {
         const value = light[i]!;
-        const moved = value - extreme[i]!;
+        let from = extreme[i]!;
+        if (!way[i]) {
+          highest[i] = Math.max(highest[i]!, value);
+          if (highest[i]! - value >= 0.1) from = highest[i]!;
+        }
+        const moved = value - from;
         if (way[i] && Math.sign(moved) === way[i]) {
           extreme[i] = value;
-        } else if (Math.abs(moved) >= 0.1 && Math.min(value, extreme[i]!) < 0.8) {
+        } else if (Math.abs(moved) >= 0.1 && Math.min(value, from) < 0.8) {
           way[i] = Math.sign(moved);
           extreme[i] = value;
           if (moved > 0) up += 1;
           else down += 1;
+        } else if (!way[i]) {
+          extreme[i] = Math.min(extreme[i]!, value);
         }
         if (red[i]! > wasRed[i]!) reddened += 1;
         else if (red[i]! < wasRed[i]!) left += 1;

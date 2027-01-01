@@ -75,6 +75,8 @@ test('an APNG frame gathers its split data, and keeps no color space, text or se
   assert.equal(split.frames[1]!.file.length, 8 + 25 + 15 + 16 + 12);
   assert.ok(file.includes(`IDAT${text(new Uint8Array([3, 4, 5, 6]))}`));
   assert.ok(file.includes(`PLTE${text(new Uint8Array([1, 2, 3]))}`));
+  /* One longer than a palette can be is not copied into every frame. */
+  assert.equal(moves(apng(chunk('PLTE', Array<number>(771).fill(7)), fctl(4, 4), idat, fctl(4, 4), fdat(3))).frames[0]!.file.includes(7), false);
 });
 
 test('an APNG without its end, with a frame outside its canvas or with no data is broken; one whose acTL is late is still', () => {
@@ -97,7 +99,8 @@ const riffChunk = (k: string, data: number[]) => [...ascii(k), ...u32(data.lengt
 const riff = (...chunks: number[][]) => [...ascii('RIFF'), ...u32(chunks.flat().length + 4), ...ascii('WEBP'), ...chunks.flat()];
 const vp8x = riffChunk('VP8X', [2, 0, 0, 0, ...u24(3), ...u24(3)]);
 const anmf = (parts: number[], x = 0, y = 0) => riffChunk('ANMF', [...u24(x), ...u24(y), ...u24(3), ...u24(3), ...u24(100), 0, ...parts]);
-const vp8l = riffChunk('VP8L', [1, 2, 3]);
+const lossless = (w: number, h: number) => riffChunk('VP8L', [0x2f, ...u32((w - 1) | ((h - 1) << 14))]);
+const vp8l = lossless(4, 4);
 const alph = riffChunk('ALPH', [5]);
 
 test('a WebP frame drops an alpha part beside a lossless picture and keeps an odd part padded', () => {
@@ -114,4 +117,46 @@ test('a WebP frame outside its canvas, with no picture or with a part running pa
   assert.equal(kind(riff(vp8x, anmf(vp8l), anmf([...ascii('VP8L'), ...u32(99), 1]))), 'broken');
   assert.equal(kind(riff(vp8x, anmf(vp8l), riffChunk('ANMF', [1]))), 'broken');
   assert.equal(kind(riff(anmf(vp8l), anmf(vp8l))), 'broken');
+});
+
+test('a WebP frame whose picture is not its own size is broken, before anything opens it', () => {
+  const one = riffChunk('ANMF', [...u24(0), ...u24(0), ...u24(0), ...u24(0), ...u24(100), 0, ...lossless(16384, 16384)]);
+  assert.equal(kind(riff(riffChunk('VP8X', [2, 0, 0, 0, ...u24(0), ...u24(0)]), one, one)), 'broken');
+  const lossy = (w: number) => riffChunk('VP8 ', [0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, ...u16(w), ...u16(4)]);
+  assert.equal(kind(riff(vp8x, anmf(vp8l), anmf(lossy(4)))), 'moves');
+  assert.equal(kind(riff(vp8x, anmf(vp8l), anmf(lossy(5)))), 'broken');
+  assert.equal(kind(riff(vp8x, anmf(vp8l), anmf(lossless(4, 5)))), 'broken');
+});
+
+test('a WebP cut between chunks, or with junk inside a frame, is broken; an odd part before the frames is stepped over', () => {
+  const whole = riff(vp8x, anmf(vp8l), anmf(vp8l), anmf(vp8l));
+  assert.equal(moves(whole).frames.length, 3);
+  assert.equal(kind(whole.slice(0, -anmf(vp8l).length)), 'broken');
+  assert.equal(kind(riff(vp8x, anmf(vp8l), anmf([...vp8l, 1, 2, 3]))), 'broken');
+  assert.equal(moves(riff(vp8x, riffChunk('ICCP', [1, 2, 3]), anmf(vp8l), anmf(vp8l))).frames.length, 2);
+});
+
+test('the largest color tables are carried whole', () => {
+  const colors = Array.from({ length: 768 }, (_, i) => i % 251);
+  const frame = moves([...ascii('GIF89a'), ...u16(4), ...u16(4), 0x87, 0, 0, ...colors, ...image(), ...image(), 0x3b]).frames[1]!;
+  assert.ok(text(frame.file).includes(text(new Uint8Array(colors))));
+  const png2 = moves(apng(chunk('PLTE', colors), fctl(4, 4), idat, fctl(4, 4), fdat(3))).frames[1]!;
+  assert.ok(text(png2.file).includes(`PLTE${text(new Uint8Array(colors))}`));
+});
+
+test('a large GIF moves when split, and is held by the plan', () => {
+  const split = moves([...head(3000, 3000), ...image(3000, 3000), ...image(3000, 3000), 0x3b]);
+  assert.equal(planMotion(1000, split).kind, 'held');
+});
+
+test('WebP and APNG frames stop at the same count', () => {
+  const many = <T>(one: T) => Array<T>(3005).fill(one);
+  assert.equal(moves(riff(vp8x, ...many(anmf(vp8l)))).frames.length, 3001);
+  assert.equal(moves(apng(fctl(4, 4), idat, ...many([...fctl(4, 4), ...fdat(3)]))).frames.length, 3001);
+});
+
+test('an unnamed disposal keeps, and the older GIF signature is read', () => {
+  const six = [0x21, 0xf9, 4, 6 << 2, 5, 0, 0, 0];
+  assert.equal(moves(gif(image(), six, image())).frames[1]!.after, 'keep');
+  assert.equal(moves([...ascii('GIF87a'), ...gif(image(), image()).slice(6)]).frames.length, 2);
 });

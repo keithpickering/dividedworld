@@ -14,6 +14,8 @@ const two = (a: Uint8Array, b = a) => assembleMoving({ width: 4, height: 4, fram
 test('the header says alpha only where a picture has it', () => {
   assert.equal(two(riff(vp8l(false)))[20], 0x02);
   assert.equal(two(riff(vp8l(false)), riff(vp8l(true)))[20], 0x12);
+  /* The bits beside the alpha bit are the height's. */
+  assert.equal(two(riff(chunk('VP8L', [0x2f, ...u32(3 | (1999 << 14))])))[20], 0x02);
 });
 
 test('each frame lies where it was put, odd parts are padded, and an alpha part beside a lossless picture is dropped', () => {
@@ -41,4 +43,19 @@ test('two frames read back as two', () => {
   assert.equal(readMoving(assembleMoving({ width: 4, height: 4, frames: [
     { x: 0, y: 0, width: 4, height: 4, ms: 100, file: riff(vp8l(false)) }, { x: 0, y: 0, width: 4, height: 4, ms: 100, file: riff(vp8l(false)) },
   ] })).ok, true);
+});
+
+test('an alpha part goes in with its lossy picture', () => {
+  const lossy = riff(chunk('ALPH', [7, 8, 9]), chunk('VP8 ', [0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, 4, 0, 4, 0]));
+  const out = assembleMoving({ width: 4, height: 4, frames: [0, 1].map(() => ({ x: 0, y: 0, width: 4, height: 4, ms: 100, file: lossy })) });
+  assert.ok(String.fromCharCode(...out).includes(String.fromCharCode(...chunk('ALPH', [7, 8, 9]))));
+  assert.equal(readMoving(out).ok, true);
+});
+
+test('a change in any one channel is a change', () => {
+  for (const channel of [0, 1, 2, 3]) {
+    const after = new Uint8ClampedArray(2 * 2 * 4);
+    after[channel] = 1;
+    assert.deepEqual(changedBox(new Uint8ClampedArray(16), after, 2, 2), { x: 0, y: 0, width: 1, height: 1 }, `channel ${channel}`);
+  }
 });
