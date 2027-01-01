@@ -22,6 +22,7 @@ import type { PhaseName, PhaseOverrides, PhaseSettings } from '../system/phases.
 import type { Condition, Due } from '../system/conditions.ts';
 import type { PostingOffice, SettingTrigger } from '../system/pool.ts';
 import type { PronounSet } from './pronouns.ts';
+import type { ProviderKey } from './providers.ts';
 import type { Calendar } from '../system/calendar.ts';
 
 export type { PronounSet };
@@ -1369,6 +1370,8 @@ export interface AnonymousPoster {
 export interface Instance {
   readonly key: string;
   readonly name: string;
+  /** The providers a player of this instance can connect, in the order shown. */
+  readonly providers?: readonly ProviderKey[];
   readonly copy: Copy;
   readonly classes: readonly ClassRules[];
   readonly cards: readonly CardRules[];
