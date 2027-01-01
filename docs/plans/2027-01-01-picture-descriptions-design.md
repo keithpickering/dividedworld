@@ -27,13 +27,23 @@ A description belongs to a picture's address, never to a post. The same address 
 a table of its own; no Act is changed.
 
 A picture can change behind its address. When an address is posted again a week or more after it was described, the file is
-fetched again. The model is asked only if the file differs. Until then the old description stands. *Weighed:* a
+fetched again. The model is asked only if the file is new. Until then the old description stands.
+
+**The same file at another address is not paid for twice.** The live post's picture is a Discord attachment, whose address
+is signed: it stops working about a day after it is made, and copying the link again makes another. So a file whose bytes were
+described before, at any address, takes that description. *Weighed:* a
 description for each post, which pays again for every repost; and keeping a copy of the file, which makes the instance a
 picture host. Neither is needed.
 
 **Which pictures.** Those in posts, thread openers and updates, as they are shown now. An edit that adds one counts. A post
 an admin has hidden is not read. Signatures and letters are left out. Pictures already on the board when this ships are
 described too, newest first, within the day's limit. An `http:` picture is drawn as a link, so it is not opened.
+
+**When a picture is gone.** Its description outlives it. A screen reader and Staff are still told what it was, and a browser
+that cannot load the picture shows the same words in its place. A failed second fetch never erases a description. That makes speed
+matter: a Discord link that is not read within its day is never read, which is why the job runs each minute, takes the newest first
+and tries again within hours. The exceptions are a picture held back by the day's limit, and most Discord pictures already on the board: where
+the link has died first, the post keeps "Image from" and the host.
 
 **When.** A job looks every minute. Staff do not wait for it: one who answers first is told a picture is there that they
 cannot see.
@@ -91,7 +101,7 @@ About a cent for an animation and a third of a cent for a still. A setting, `pic
 What is over either waits for the next day. The second is by character and never by player: a limit shared by a player's
 masks would show who owns them. Nothing is called while The System is switched off.
 
-A picture that fails is tried again after an hour and after a day, then left. A try is counted before the work starts, so
+A picture that fails is tried again after ten minutes and after three hours, then left. A try is counted before the work starts, so
 a file that crashes the job stops too. Posting the address again later asks again.
 
 ## 6. What Staff are told
@@ -172,5 +182,7 @@ Open:
 
 - An admin has no button to erase a wrong or unkind description. The poster can write over it. If one turns out to matter
   before the poster acts, a button is a small addition.
+- Keeping a copy of players' pictures, so that a post outlives a dead link, is a question of its own (storage, moderation, and whose picture it is). It
+  deserves an issue; it is not in this design.
 - Videos are not described.
 - Signatures' pictures are not described.
