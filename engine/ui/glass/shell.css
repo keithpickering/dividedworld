@@ -255,6 +255,12 @@
   box-shadow: inset 0 calc(var(--kb-glass-line-mark) * -1) 0 0 var(--kb-glass-neon);
 }
 
+/* The current tab's and strip link's own bar lies along the foot, so the wait's line stands above it. */
+.kb-glass-menu-tab[aria-current='page'] > .kb-wait-line,
+.kb-glass-menu-strip-link[aria-current='page'] > .kb-wait-line {
+  bottom: var(--kb-glass-line-mark);
+}
+
 /*
  * A tab or Back waiting on its load does not change shape: the bar draws one Signal spinner in its upper right corner (MenuBar.tsx), which
  * fades in and out. The same corner shows a load no control on the page claims (claims.tsx). Under Off or reduced motion it appears and goes at once.
@@ -1032,6 +1038,12 @@
 
 .kb-glass-menu-back[data-kb-face='board']:hover {
   background: none;
+}
+
+/* At large text the board's button fills the link, and a light theme's face would swallow the wait's white line: it lies on the glass's own ground, edged by it. */
+.kb-glass-menu-back > .kb-wait-line {
+  background: color-mix(in srgb, currentColor var(--kb-glass-strength-mid), var(--kb-glass-ground));
+  box-shadow: 0 -2px 0 var(--kb-glass-ground);
 }
 
 .kb-glass .kb-glass-menu-back[data-kb-face='board']:focus-visible {

@@ -35,6 +35,7 @@ import { inlineText, parse, settingText } from '../guide/markdown.ts';
 import { SignInPrompt, useSignedIn } from '../mini.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { usePlayer } from '../player.tsx';
+import { decidedFor } from './decided.ts';
 import './welcome.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -157,13 +158,6 @@ export function WelcomeScreen() {
  * It reads nothing while boot is in hand, which holds the preferences. A session that changed after boot reads them once, at that first board
  * page. A read that fails sends nobody.
  */
-const decisions = new WeakMap<object, Set<string>>();
-const decidedFor = (api: object): Set<string> => {
-  const known = decisions.get(api) ?? new Set<string>();
-  decisions.set(api, known);
-  return known;
-};
-
 export function SendToWelcome({ active }: { readonly active: boolean }) {
   const { api } = useKayfa();
   const { session, sessionKnown } = usePlayer();
@@ -173,10 +167,6 @@ export function SendToWelcome({ active }: { readonly active: boolean }) {
   const account = session.account;
   /* The accounts this session has decided for, the one signed in now (an answer for another is dropped), and whether the player is still on a
    * board page (an answer that arrives after they opened Settings must not pull them away from it). */
-  /*
-   * Kept for the app's life, not this component's: a move into the glass swaps the shell and mounts this again, and boot's preferences (read
-   * before the welcome was seen) must not decide a second time for the account that has just left the welcome.
-   */
   const decided = useRef<Set<string>>(decidedFor(api));
   const now = useRef<string | null>(null);
   const onBoard = useRef(active);

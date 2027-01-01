@@ -36,7 +36,7 @@ import { pressesOnlyHere } from './data/unanswered.ts';
 import { asksToLeave, codeFileFailed, openPage, releasedSince, reloadPage } from './release.ts';
 import { clearRecent, safeStorage } from './frame/recent.ts';
 import { SPLASH_BOARD_KEY } from './frame/splash/stored.ts';
-import { GlassWaits, useShown, waitsLit } from './wait.ts';
+import { GlassWaits, useShown, WAIT_LINE, waitsLit } from './wait.ts';
 
 export interface Location {
   readonly path: string;
@@ -1014,7 +1014,7 @@ export function Link({ to, replace, state, source, early: readEarly = true, wait
       {...(marks ? { 'data-kb-pending': '', 'data-kb-waiting': shown ? wait ?? form ?? undefined : undefined } : undefined)}
     >
       {children}
-      {shown && form === 'box' && <span className="kb-wait-line" aria-hidden="true" />}
+      {shown && form === 'box' && WAIT_LINE}
     </a>
   );
 }

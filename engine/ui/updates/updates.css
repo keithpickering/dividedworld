@@ -72,7 +72,7 @@
   color: var(--kb-glass-text);
 }
 
-.kb-updates-archive a span {
+.kb-updates-archive a span:not(.kb-wait-line) {
   font-size: var(--kb-glass-type-label-size);
   color: var(--kb-glass-text-2);
 }

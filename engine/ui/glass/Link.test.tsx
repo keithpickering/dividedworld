@@ -1,13 +1,18 @@
 /**
- * GlassLink: the router's Link, with the glass's spinner after its text while its own load is out.
+ * GlassLink: the router's Link, with the glass's spinner after its text while its own load is out; with the waits' flag lit, no
+ * spinner (the link marks itself, wait-light.test.tsx). The spinner is read here as deployed, where the flag is dark.
  */
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { Routes, type Route } from '../routes.tsx';
 import { GlassLink } from './Link.tsx';
+
+const where = vi.hoisted(() => ({ value: 'deployed' as 'dev' | 'deployed' }));
+vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
+beforeEach(() => { where.value = 'deployed'; });
 
 const kayfa = { ui: { copy: { siteName: 'Test Board' } } } as unknown as Kayfa;
 
@@ -42,6 +47,15 @@ describe('GlassLink', () => {
     expect(screen.getByRole('link', { name: 'First' }).querySelector('.kb-spinner')).toBeNull();
     await land();
     expect(screen.getByRole('link', { name: 'Second' }).querySelector('.kb-spinner')).toBeNull();
+  });
+
+  test('lit, shows no spinner, and still claims its load', async () => {
+    where.value = 'dev';
+    mount();
+    await userEvent.click(screen.getByRole('link', { name: 'First' }));
+    const link = screen.getByRole('link', { name: 'First' });
+    expect(link.querySelector('.kb-spinner')).toBeNull();
+    expect(link).toHaveAttribute('data-kb-pending');
   });
 
   test('keeps its accessible name while spinning', async () => {
