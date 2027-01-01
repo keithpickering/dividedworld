@@ -121,7 +121,9 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
   const fileInput = useRef<HTMLInputElement>(null);
   const current = useRef<Cutting | null>(null);
   current.current = cutting;
-  useEffect(() => () => current.current?.picture.release(), []);
+  /* Pictures load in any order: only the last one asked for is shown, and Cancel or leaving asks for none. */
+  const loads = useRef(0);
+  useEffect(() => () => { loads.current++; current.current?.picture.release(); }, []);
 
   const replace = (next: Cutting | null) => {
     current.current?.picture.release();
@@ -132,12 +134,14 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     if (!file) return;
     setProblem(null);
     setSaved('');
+    const load = ++loads.current;
     try {
       const picture = await io.loadFile(file);
+      if (load !== loads.current) { picture.release(); return; }
       const portrait = defaultPortrait(picture);
       replace({ kind: 'new', picture, portrait, square: defaultSquare(framePixels(portrait, picture)) });
     } catch (error) {
-      setProblem(words(error));
+      if (load === loads.current) setProblem(words(error));
     }
   };
 
@@ -145,11 +149,13 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     if (!character.avatarPortrait) return;
     setProblem(null);
     setSaved('');
+    const load = ++loads.current;
     try {
       const picture = await io.loadUrl(character.avatarPortrait);
+      if (load !== loads.current) { picture.release(); return; }
       replace({ kind: 'recrop', picture, square: character.squareFrame ?? defaultSquare(picture) });
     } catch (error) {
-      setProblem(words(error));
+      if (load === loads.current) setProblem(words(error));
     }
   };
 
@@ -283,7 +289,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
       {problem && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem}</RefusalLine>}
       {cutting && (
         <p className="kb-dialog-actions">
-          <GlassButton kind="secondary" onClick={() => replace(null)}>Cancel</GlassButton>
+          <GlassButton kind="secondary" onClick={() => { loads.current++; replace(null); }}>Cancel</GlassButton>
           <GlassButton kind="primary" busy={busy} disabled={shapeProblem !== null} onClick={() => void save()}>
             {cutting.kind === 'new' ? 'Save the avatar' : 'Save the new square'}
           </GlassButton>
