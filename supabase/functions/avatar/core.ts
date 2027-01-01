@@ -50,6 +50,8 @@ export interface AvatarRequest {
   readonly square: Uint8Array;
   /** Null for a recrop, which keeps the stored portrait. */
   readonly portrait: Uint8Array | null;
+  /** The files that move, beside the stills; absent or null for a still avatar. */
+  readonly moving?: { readonly square: Uint8Array; readonly portrait: Uint8Array | null } | null;
   /** Never sent: a request carrying an original is refused. */
   readonly source?: unknown;
 }
