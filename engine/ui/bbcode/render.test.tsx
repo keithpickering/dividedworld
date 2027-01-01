@@ -121,6 +121,12 @@ describe('the BBCode renderer', () => {
     expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
   });
 
+  test('a linked http: picture with words keeps its visible text, and its accessible name holds the words', () => {
+    show('[img=my son]http://img.example.com/a/pic.png[/img]');
+    const link = screen.getByRole('link', { name: 'image: http://img.example.com/a/pic.png (my son)' });
+    expect(link.textContent).toBe('image: http://img.example.com/a/pic.png');
+  });
+
   test('code is shown as typed, in a pre', () => {
     show('[code][b]not bold[/b][/code]');
     expect(out().querySelector('pre code')).toHaveTextContent('[b]not bold[/b]');

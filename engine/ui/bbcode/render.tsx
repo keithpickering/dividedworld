@@ -80,7 +80,7 @@ function drawSecrets(text: string, secrets: ReadonlyMap<string, SecretEntry>, ke
   return pieces.map((p: Piece, i) => (typeof p === 'string' ? p : <SecretGlyph key={`${key}~${i}`} codeword={p.codeword} entry={p.entry} />));
 }
 
-/** Alt text for a picture a player linked: where it comes from, since nothing says what it shows. */
+/** Alt text for a picture a player linked and gave no words: where it comes from, since nothing says what it shows. */
 function altFor(src: string): string {
   try { return `Image from ${new URL(src).hostname}`; } catch { return 'Image from another site'; }
 }
@@ -398,8 +398,9 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
     case 'mention': return <span key={key} data-kb-quotable="gap">{imgs.mention ? imgs.mention({ id: n.id, name: n.name }) : <strong className="kb-mention">@{n.name}</strong>}</span>;
     case 'img':
       /* The parser keeps what the player wrote, http: included; the page's img-src is https only (web/headers.ts), so an http: image would be a broken picture. A link to it is what can be shown; its "image: " words are the page's, and an image has no words in a post's text, so a highlight leaves them out (a quote holds only the post's own words, forged-quotes design, section 4). */
-      if (/^http:/i.test(n.src)) return <a key={key} href={n.src} rel={REL} referrerPolicy="no-referrer" data-kb-quotable="hidden">image: {n.src}</a>;
-      return <img key={key} className="kb-bb-img" src={n.src} alt={altFor(n.src)} loading={imgs.loading} referrerPolicy="no-referrer" data-kb-img={imgs.n++} />;
+      /* The player's own words for it are what a screen reader reads: a picture's alt, and on such a link part of its name, after the words it shows. */
+      if (/^http:/i.test(n.src)) return <a key={key} href={n.src} rel={REL} referrerPolicy="no-referrer" data-kb-quotable="hidden" aria-label={n.words === undefined ? undefined : `image: ${n.src} (${n.words})`}>image: {n.src}</a>;
+      return <img key={key} className="kb-bb-img" src={n.src} alt={n.words ?? altFor(n.src)} loading={imgs.loading} referrerPolicy="no-referrer" data-kb-img={imgs.n++} />;
     case 'video': return <Video key={key} video={n.video} />;
     case 'quote':
       return (
