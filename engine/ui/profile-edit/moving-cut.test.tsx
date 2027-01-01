@@ -97,8 +97,32 @@ describe('the cropper while it cuts', () => {
     const b = browser(pic(320, 640, { kind: 'held', why }), async () => ({ file: null, flashes: false }));
     await editor(b, 'https://avatars.fake.test/p.moves.webp');
     await press('Recrop the square from my stored portrait');
-    await waitFor(() => expect(status()).toBe(why));
+    /* The stored portrait goes on moving, so it is the square alone that is said to stay still. */
+    await waitFor(() => expect(status()).toBe('The moving version of your portrait could not be read, so the new square will stay still.'));
     expect(document.querySelector('[data-kb-tone="refusal"]')).toBeNull();
+  });
+
+  test('a recrop whose moving square could not be made says the square stays still, not the avatar', async () => {
+    const b = browser(pic(320, 640, motionOf(320, 640)), async () => ({ file: null, flashes: true }));
+    const { setAvatar } = await editor(b, 'https://avatars.fake.test/p.moves.webp');
+    await press('Recrop the square from my stored portrait');
+    await press('Save the new square');
+    await waitFor(() => expect(status()).toBe('Square saved, but it stays still. It flashes more than three times in a second, which can cause seizures.'));
+    expect(setAvatar).toHaveBeenCalledTimes(1);
+  });
+
+  test('a save already sent that fails is told, though the player has canceled since', async () => {
+    const b = browser(pic(400, 2000), async () => ({ file: null, flashes: false }));
+    const { setAvatar } = await editor(b);
+    let fail!: (e: Error) => void;
+    setAvatar.mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    await choose();
+    await press('Save the avatar');
+    await waitFor(() => expect(setAvatar).toHaveBeenCalled());
+    await press('Cancel');
+    expect(document.querySelector('[data-kb-tone="refusal"]')).toBeNull();
+    await act(async () => { fail(new Error('lost')); });
+    expect(document.querySelector('[data-kb-tone="refusal"]')).not.toBeNull();
   });
 
   test('Cancel stops the cutting, sends nothing and says nothing', async () => {

@@ -18,8 +18,7 @@
  * each read by readMoving (engine/rules/moving-avatar.ts), which takes frames and nothing else,
  * and held to its own size, the portrait to the still's shape. A pair is stored as
  * `<id>.moves.webp` and `<id>.moving.webp`, so the still's name, the one set_avatar is given,
- * says the other is there, and whatever is replaced goes with it. Dark while the
- * moving-avatars flag is.
+ * says the other is there, and whatever is replaced goes with it.
  *
  * The bytes are read, not trusted. The browser strips metadata when it re-encodes; this refuses
  * every file that still carries any, by its own reading of the RIFF file of chunks a WebP is:

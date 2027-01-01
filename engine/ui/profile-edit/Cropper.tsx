@@ -107,6 +107,8 @@ function FrameBox({ label, tone, place, help, onMove, onScale, onCorner }: Frame
   );
 }
 
+const SQUARE_STILL = 'The moving version of your portrait could not be read, so the new square will stay still.';
+
 export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEditorProps) {
   const { api } = useKayfa();
   const [cutting, setCutting] = useState<Cutting | null>(null);
@@ -176,6 +178,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     const { picture } = cutting;
     /* Canceled, or another picture chosen, while this one was being cut. */
     const left = () => current.current?.picture !== picture;
+    let sent = false;
     try {
       const frames = { portrait: cutting.kind === 'new' ? cutting.portrait : null, square: cutting.square };
       const { moving, held, ...files } = await cutAvatar(io, picture, frames, (done, total) => {
@@ -185,14 +188,16 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
       });
       setCut(null);
       if (left()) return;
+      sent = true;
       const answer = await api.setAvatar({ character: character.id, square: files.square, portrait: files.portrait, squareFrame: frames.square, portraitFrame: frames.portrait, ...(moving ? { moving } : {}) });
       if (!answer.ok) { setProblem(answer.error); return; }
       if (!left()) replace(null);
       /* A reason known on choosing was told then. */
-      setSaved(held && picture.motion?.kind !== 'held' ? `Avatar saved, but it stays still. ${held}` : 'Avatar saved.');
+      const still = held && picture.motion?.kind !== 'held';
+      setSaved(still ? `${frames.portrait ? 'Avatar' : 'Square'} saved, but it stays still. ${held}` : 'Avatar saved.');
       onSaved(answer.value);
     } catch (error) {
-      if (!left()) setProblem(words(error));
+      if (sent || !left()) setProblem(words(error));
     } finally {
       setCut(null);
       setBusy(false);
@@ -202,7 +207,8 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
   const portraitPixels = cutting?.kind === 'new' ? framePixels(cutting.portrait, cutting.picture) : null;
   const squarePlace = cutting ? (cutting.kind === 'new' ? composeFrames(cutting.portrait, cutting.square) : cutting.square) : null;
 
-  const held = cutting?.picture.motion?.kind === 'held' ? cutting.picture.motion.why : null;
+  /* On a recrop the stored portrait goes on moving, so only the square is said to stay still. */
+  const held = cutting?.picture.motion?.kind === 'held' ? (cutting.kind === 'new' ? cutting.picture.motion.why : SQUARE_STILL) : null;
   /* What the stage and the previews draw: the first frame alone for a reader with motion reduced. */
   const shown = cutting && ((reduced && cutting.picture.stillUrl) || cutting.picture.url);
 
