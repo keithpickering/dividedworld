@@ -565,7 +565,8 @@ export function knock(b: Body, dx: number, dz: number): void {
 }
 
 export function under(w: Tower, b: Body, t: number): number {
-  let y = Math.sqrt(b.x * b.x + b.z * b.z) < COLUMN && b.y >= w.top - 0.1 ? w.top : 0;
+  /* Within the column's radius it can only be over the column. */
+  let y = Math.sqrt(b.x * b.x + b.z * b.z) < COLUMN ? w.top : 0;
   for (const p of w.platforms) {
     const [lx, lz] = into(pose(p, t), b.x, b.z);
     const h = topAt(p, lx, lz, t);
@@ -574,8 +575,8 @@ export function under(w: Tower, b: Body, t: number): number {
   return y;
 }
 
-/** How long the bot holds a jump, how far off a platform's near edge may be for it to leap, how far from a platform's middle it eases off, and how far out it runs round the tower's foot. */
-const BOT = { hold: 0.4, reach: 4, ease: 0.35, round: 9.4, ahead: 0.45, aheadInAir: 0.15 };
+/** How long the bot holds a jump, how far ahead of its feet it looks for an edge, how far out it runs round the tower's foot, and how many seconds ahead it aims at where a platform will be, from the ground and in the air. */
+const BOT = { hold: 0.4, looks: 0.35, round: 9.4, ahead: 0.45, aheadInAir: 0.15 };
 
 /** The bot's way to the platform it wants, or up the column's top: where to run, and whether to jump. */
 function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: number; leap: boolean } {
@@ -586,10 +587,6 @@ function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: num
   const far = Math.sqrt(dx * dx + dz * dz);
   let x = dx / (far || 1);
   let z = dz / (far || 1);
-  if (far < BOT.ease) {
-    x *= far * 2;
-    z *= far * 2;
-  }
   let leap = false;
   /* From the floor, come at the first one from outside, round the column and not through it. */
   if (b.on === 'floor') {
@@ -600,9 +597,8 @@ function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: num
     if (Math.abs(off) > 0.25) {
       const side = Math.sign(off);
       const out = Math.max(-1, Math.min(1, (BOT.round - r) / 1.5));
-      const round = Math.abs(out) > 0.8 ? 0 : 1;
-      const gx = ux * out - uz * side * round;
-      const gz = uz * out + ux * side * round;
+      const gx = ux * out - uz * side;
+      const gz = uz * out + ux * side;
       const n = Math.sqrt(gx * gx + gz * gz) || 1;
       x = gx / n;
       z = gz / n;
@@ -629,12 +625,11 @@ function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: num
         z /= m;
       }
     }
-    /* At the edge, jump where the next is in reach, and wait where it is not. */
-    const [lx, lz] = into(here, b.x + x * BOT.ease, b.z + z * BOT.ease);
+    /* At the edge, jump where the next is low enough, and wait where it is not. How far off it is asks nothing: a tower's gaps are all within a jump, and a bot that waited on one would wait for good. */
+    const [lx, lz] = into(here, b.x + x * BOT.looks, b.z + z * BOT.looks);
     const edge = Math.abs(lx) > me.w / 2 || Math.abs(lz) > me.d / 2;
     const rise = to.y - b.y;
-    const near = far - (p ? Math.min(p.w, p.d) / 2 : COLUMN);
-    if (edge && rise < 1.95 && near < BOT.reach) leap = true;
+    if (edge && rise < 1.95) leap = true;
     else if (edge && !(me.kind === 'sink' && rise > 2.1)) {
       x = 0;
       z = 0;

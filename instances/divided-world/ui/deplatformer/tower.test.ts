@@ -300,6 +300,93 @@ describe('what a platform does', () => {
       assert.ok(Math.abs(b.y - 6) > 0.3, `it has moved to ${b.y}`);
     });
   }
+
+  test('a body stands with its middle a little past an edge, and falls with it farther', () => {
+    const p = platform(0, 'slab', 3);
+    for (const [lx, lz, on] of [[1.6, 0, 0], [1.85, 0, 'floor'], [0, 1.1, 0], [0, 1.35, 'floor']] as const) {
+      const { b, over, ticks } = world(made([p]));
+      over(p, lx, lz, 3.2);
+      ticks(1.5);
+      assert.equal(b.on, on, `let go at ${lx}, ${lz}`);
+    }
+  });
+  test('it walks under a platform that is over its head', () => {
+    const p = platform(0, 'slab', 2.5);
+    const { b, local, over, ticks } = world(made([p]));
+    const q = pose(p, 0);
+    const [x, z] = outOf(q, 1, 0);
+    over(p, -3, 0, 0);
+    ticks(1.2, { x: x - q.x, z: z - q.z, jump: false });
+    assert.equal(b.on, 'floor');
+    assert.ok(local(p)[0] > 3, `it got to ${local(p)[0]}`);
+  });
+  test('the column\'s top ends a little past its rim', () => {
+    for (const [z, on] of [[COLUMN + 0.15, 'top'], [COLUMN + 0.35, 'floor']] as const) {
+      const { b, ticks } = world(made([], 5));
+      place(b, 0, 5.2, z);
+      ticks(1.5);
+      assert.equal(b.on, on, `let go ${z} out`);
+    }
+  });
+  test('a bridge\'s block falls faster and faster', () => {
+    const p = fromATower('bridge');
+    const { land, ticks } = world(made([p]));
+    land(p, 0, 0, 0.05);
+    const fallen = () => p.blocks![2]!.drop;
+    while (fallen() === 0) ticks(STEP);
+    ticks(0.1);
+    const first = fallen();
+    ticks(0.1);
+    assert.ok(first > 0.1 && first < 0.2, `a tenth of a second on, it has fallen ${first}`);
+    assert.ok(fallen() > 0.4 && fallen() < 0.6, `two tenths on, ${fallen()}`);
+  });
+  test('a body caught in the flank of one that turns is eased out, and not thrown out at once', () => {
+    const p: Platform = { ...fromATower('roll'), phase: 0, pegs: [] };
+    const { local, over, tick } = world(made([p]));
+    over(p, 0, 0.9, p.y - 1.6);
+    const first = local(p)[1];
+    tick();
+    const went = local(p)[1] - first;
+    assert.ok(went > 0.05 && went < 0.1, `it went ${went} in a step`);
+  });
+  test('a roller reaches out to its farthest edge', () => {
+    const p: Platform = { ...fromATower('roll'), phase: 0 };
+    assert.notEqual(topAt(p, 0, 1.3, 0), null);
+    assert.equal(topAt(p, 0, 1.35, 0), null);
+  });
+  test('goop spins whoever slides in it, and not whoever stands in it', () => {
+    const { b, tick, ticks } = world();
+    Object.assign(b, { x: -6, z: 9, slick: true });
+    const face = b.face;
+    ticks(0.5);
+    assert.equal(b.face, face);
+    b.vx = 5;
+    tick();
+    assert.ok(Math.abs(b.face - face) > 0.04, `it turned ${b.face - face}`);
+  });
+  test('brushing a wall is not running into it, and gives no kick', () => {
+    for (const [vz, how] of [[-1, undefined], [-2, 'kick']] as const) {
+      const { b, tick } = world();
+      place(b, 0, 10, COLUMN + R + 0.001).vz = vz;
+      tick();
+      assert.equal(tick(JUMP).jumped, how, `met at ${-vz} a second`);
+    }
+  });
+});
+
+describe('a tower\'s kinds', () => {
+  test('come round evenly all the way up: a slab is about one in nine once every kind may stand', () => {
+    const met = new Map<Kind, number>();
+    let all = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const p of tower(seed, 36).platforms.slice(18, -1)) {
+        met.set(p.kind, (met.get(p.kind) ?? 0) + 1);
+        all++;
+      }
+    }
+    for (const [kind, n] of met) assert.ok(n / all > 0.06 && n / all < 0.17, `${kind}: ${n} of ${all}`);
+    assert.equal(met.size, 9);
+  });
 });
 
 describe('a roller\'s pegs', () => {
@@ -428,7 +515,7 @@ describe('the bot', () => {
   /** Every platform a slab, as the plan says a tower is made that the bot always gets up. */
   const slabbed = (w: Tower): Tower => ({ ...w, platforms: w.platforms.map(({ blocks: _blocks, pegs: _pegs, ...p }) => ({ ...p, kind: 'slab' as const, w: p.kind === 'spin' ? 2.9 : p.w, d: 2.7, h: 0.7 })) });
   test('leaps the widest gaps between slabs, and never waits at an edge for a slab to come nearer', () => {
-    /* In these two the next slab is 3.62 and 3.66 from where it stands at the edge of a wide one, the farthest found in 14,706 towers. */
+    /* In these two the next slab is 3.62 and 3.66 from where it stands at the edge of a wide one, too far for the bench's bot, which waits there for good. */
     for (const seed of [726426342, 1457163359]) assert.ok(climbs(slabbed(tower(seed, 24))) !== null, `seed ${seed}`);
   });
   test('climbs nearly every tower', (t) => {
