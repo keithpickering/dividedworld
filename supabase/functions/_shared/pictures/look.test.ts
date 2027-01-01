@@ -432,6 +432,12 @@ test('a film of which one picture is more than can be sent is sent as it is, and
   assert.equal(look.work, 2 * 4_000_000 + 3 * SENT);
 });
 
+test('a film of which no two pictures can be sent together is sent as it is, not as one picture that stands for it', async () => {
+  /* Each is about 4,300,000 bytes. */
+  const bytes = noisyGif(1300, 16);
+  asItIs(await lookAt(bytes, 'image/gif'), bytes, 'image/gif');
+});
+
 test('a moving WebP\'s frames are thinned the same way', async () => {
   const heavy = (each: number, count: number) => {
     const bytes = movingWebp(8, 8, Array<readonly [number, number]>(count).fill([8, 8]), each);

@@ -34,9 +34,20 @@ test('pictures: the service\'s run answers what it did and records itself as kay
   assert.equal(repeat('picture_described'), true);
 });
 
-test('pictures: a run that fails answers 500 and records nothing', async () => {
+test('pictures: a run that fails answers 500, records nothing and logs only the kind of failure', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
   const d = fakeDeps(() => { throw new TransportError('pictures_asked: no answer'); });
   const res = await handle(post({}), d.deps, 'dev');
   assert.equal(res.status, 500);
+  assert.match((await res.json() as { error: string }).error, /^the pictures run failed; /);
   assert.equal(d.calls.some((c) => c.fn === 'record_job_run'), false);
+  assert.deepEqual(logged.mock.calls.map((c) => c.arguments), [['pictures failed', 'Error']]);
+});
+
+test('pictures: the instance is the profile\'s', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const d = fakeDeps(idle);
+  const named = { ...d.deps, env: (name: string) => (name === 'KAYFABB_PROFILE' ? 'nonesuch' : d.deps.env(name)) };
+  assert.equal((await handle(post({}), named, 'dev')).status, 500);
+  assert.equal(d.calls.length, 0);
 });
