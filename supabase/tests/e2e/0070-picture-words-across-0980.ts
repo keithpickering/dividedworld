@@ -73,10 +73,12 @@ const WHO = `(select id from characters where name = 'Pwx Ann')`;
 const THREAD = `(select thread from acts where id = (select act from pw_seed where name = 'words'))`;
 const DURING = `
   insert into pw_seed select 'posted during', tests.post(${WHO}, ${THREAD}, 'During [img=sister]${PIC}[/img] fill.');
-  select tests.act(${WHO}, 'edit', ${THREAD}, '{"body": "Replaced meanwhile."}', act) from pw_seed where name = 'edited during';
+  select tests.act(${WHO}, 'edit', ${THREAD}, jsonb_build_object('body', 'Replaced [img=gramps]${PIC}[/img] meanwhile.'), act) from pw_seed where name = 'edited during';
   insert into conduct_decisions (version_act, post, admin, outcome) select act, act, (select id from auth.users where email = 'pwx-admin@test.invalid'), 'hide' from pw_seed where name = 'hidden during';
+  insert into pw_seed select 'spun during', tests.act(${WHO}, 'spin', tests.thread('Pwx spun meanwhile'), jsonb_build_object('body', 'Spinning [img=nan]${PIC}[/img] meanwhile.'), act) from pw_seed where name = 'none';
   ${FORGED('forged during', 'yelpword')}
   ${MOVE('move during', `Moving [img=clerk]${PIC}[/img] meanwhile.`)}`;
+const BEFORE = `insert into pw_seed select 'begun before', tests.post(${WHO}, ${THREAD}, 'Begun [img=cousin]${PIC}[/img] before.');`;
 const IN_FLIGHT = `insert into pw_seed select 'in flight', tests.post(${WHO}, ${THREAD}, 'Flying [img=brother]${PIC}[/img] post.');`;
 
 /** An admin's decision on a post, by its name. */
@@ -144,9 +146,15 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
 
     const lock = migration.indexOf('\nlock table public.acts');
     assert.ok(lock > 0, 'the migration has its lock step');
+    // A post whose transaction began before the migration's is dated before it, and lands after the fill has looked.
+    const begun = held(old.url);
+    begun.send(`begin;\n${BEFORE}`);
+    await begun.settled();
     const m = held(old.url);
     m.send(migration.slice(0, lock));
     await m.settled();
+    begun.send('commit;');
+    await begun.close();
     // The fill holds no writer: a lock taken by now would fail these at the lock timeout.
     psqlOn(old.url, DURING);
     const inFlight = held(old.url);
@@ -182,7 +190,7 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
 
     assert.equal(psqlOn(old.url, STALE), '');
     for (const [name, gone, kept] of [['words', 'son', 'alpha & omega'], ['capitals', 'mum', 'capital & mother'], ['edited', 'cousin', 'later & words'], ['edited away', 'uncle', 'now & gone'],
-      ['spin', 'aunt', 'spun & out'], ['opener', 'niece', 'headline & opener & line'], ['edited during', 'gran', 'replaced & meanwhile'], ['posted during', 'sister', 'during & fill'], ['in flight', 'brother', 'flying & post'], ['unhidden under the lock', 'stepson', 'shown & again'],
+      ['spin', 'aunt', 'spun & out'], ['opener', 'niece', 'headline & opener & line'], ['edited during', 'gran | gramps', 'replaced & meanwhile'], ['spun during', 'nan', 'spinning & meanwhile'], ['begun before', 'cousin', 'begun & before'], ['posted during', 'sister', 'during & fill'], ['in flight', 'brother', 'flying & post'], ['unhidden under the lock', 'stepson', 'shown & again'],
       ['forged', 'wordy', 'nopeword & mine & end'], ['forged during', 'wordy', 'yelpword & mine & end']]) {
       assert.equal(psqlOn(old.url, `select (p.words @@ to_tsquery(search_lang(), '${gone}'))::text || ' ' || (p.words @@ to_tsquery(search_lang(), '${kept}'))::text from post_search p join pw_seed s on s.act = p.act where s.name = '${name}'`), 'false true', name);
     }
@@ -206,7 +214,7 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
       assert.throws(() => psqlOn(old.url, `set session_replication_role = replica; ${write}`), /never edited or removed/, write);
     }
 
-    const all = "'words', 'capitals', 'bad', 'none', 'edited', 'edited away', 'spin', 'opener', 'hidden', 'edited during', 'hidden during', 'posted during', 'in flight', 'hidden at the lock', 'unhidden under the lock', 'forged', 'forged during', 'move', 'move during'";
+    const all = "'words', 'capitals', 'bad', 'none', 'edited', 'edited away', 'spin', 'opener', 'hidden', 'edited during', 'hidden during', 'posted during', 'in flight', 'hidden at the lock', 'unhidden under the lock', 'forged', 'forged during', 'move', 'move during', 'spun during', 'begun before'";
     const before = psqlOn(old.url, ROWS(all));
     psqlOn(old.url, migration);
     assert.equal(psqlOn(old.url, ROWS(all)), before, 'a second run writes nothing');
