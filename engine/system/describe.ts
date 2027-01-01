@@ -43,7 +43,7 @@ const MOST = { description: 600, motion: 300, words: 300 } as const;
 /** One part as it is kept: what no database stores taken out, white space runs made one space, and cut at a word. */
 function part(value: unknown, most: number): string {
   if (typeof value !== 'string') return '';
-  const line = value.replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cs}]/gu, '').trim();
+  const line = value.replace(/(?!\s)[\p{Cc}\p{Cs}]/gu, '').replace(/\s+/g, ' ').trim();
   const chars = [...line];
   if (chars.length <= most) return line;
   /* One character past the bound is read, so a word that ends on it is kept whole. */

@@ -11,3 +11,7 @@ test('lengths are counted in characters, and a cut never halves one', () => {
   assert.equal(read?.motion, `${'😀'.repeat(300)}…`);
   assert.equal(read?.words, '😀'.repeat(300));
 });
+
+test('a control character between two spaces leaves one space', () => {
+  assert.equal(describedOf({ description: 'a \u0001 b\nc' })?.description, 'a b c');
+});
