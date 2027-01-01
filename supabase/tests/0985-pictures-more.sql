@@ -96,6 +96,23 @@ begin
   perform pg_temp.expect(pictures_asked(10) -> 0 ->> 'body' like '%c.example.com%', 'and is given once it is concealed');
 end $$;
 
+-- A post whose author is veiled asks as the one stand-in, never as the mask behind it: whose limit a picture counts against is kept, and when it is described can be seen.
+do $$
+declare
+  ch uuid := tests.character(tests.account('pic-vera'), 'Pic Vera');
+  p uuid := tests.post(ch, tests.thread('Veiled pictures'), '[img]https://v.example.com/1.png[/img]');
+  stand uuid;
+begin
+  select c.id into stand from characters c where c.staff_kind = 'anonymous';
+  if stand is null then insert into characters (name, staff, staff_kind, debuted_at) values ('Anonymous', 'anonymous', 'anonymous', now()) returning id into stand; end if;
+  delete from picture_asks where true;
+  insert into picture_asks (post) values (p);
+  perform pg_temp.expect(pictures_asked(10) -> 0 ->> 'by' = ch::text, 'its author while nothing veils it');
+  insert into post_veils (play, post, veil, author, ends_at) values (p, p, 'author', ch, now() + interval '1 day');
+  perform pg_temp.expect(pictures_asked(10) -> 0 ->> 'by' = stand::text, 'the stand-in while its author is veiled: ' || pictures_asked(10)::text);
+  perform pg_temp.expect(pictures_asked(10) -> 0 ->> 'body' like '%v.example.com%', 'with its words');
+end $$;
+
 -- An idle minute reads by index: the due, the day's tried, the same file, and the day's picture calls.
 do $$
 declare

@@ -46,15 +46,14 @@ alter table pictures enable row level security;
 revoke all on picture_asks, pictures from public, anon, authenticated;
 
 -- The asks, newest first, each post once, with its words as the board shows them now (acts_public: null where hidden). A post whose quotes are still being concealed has no words for a minute, so it
--- is left in the queue rather than read as holding no picture.
+-- is left in the queue rather than read as holding no picture. Its author is acts_public's too: a veiled post's is the stand-in, so nothing kept here, and no character's limit, tells who wrote it.
 create function pictures_asked(most integer) returns jsonb
 language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object('n', q.n, 'post', q.post, 'by', q.by_character, 'body', q.body) order by q.n desc), '[]'::jsonb)
   from (
-    select k.n, k.post, a."character" as by_character, shown.current_payload ->> 'body' as body
+    select k.n, k.post, shown."character" as by_character, shown.current_payload ->> 'body' as body
     from picture_asks k
-    left join acts a on a.id = k.post
-    left join lateral (select p.current_payload, p.concealing from acts_public p where p.id = k.post) shown on true
+    left join lateral (select p."character", p.current_payload, p.concealing from acts_public p where p.id = k.post) shown on true
     where not exists (select 1 from picture_asks l where l.post = k.post and l.n > k.n) and shown.concealing is not true
     order by k.n desc
     limit greatest(pictures_asked.most, 0)
