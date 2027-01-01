@@ -135,7 +135,7 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
   const keyCaret = useRef<{ readonly node: Node; readonly offset: number } | null>(null);
   /* Whether a caret in the box holds its piece now. */
   const caretHolds = useCallback(() => pressed.current || keyCaret.current !== null, []);
-  /* The links whose selection side `reachable` last left as it was, and a count bumped when the selection leaves one, which runs `reachable` again. */
+  /* The links whose selection side `reachable` last left as it was, and a count bumped when the selection leaves one or a picture in the words may have changed its box, which runs `reachable` again. */
   const heldLinks = useRef<readonly HTMLElement[]>([]);
   const [released, setReleased] = useState(0);
   /* Whether the selection lies on `el` and holds it: only on a split post, or one that still holds the stretch it was split in (`lingers`). */
@@ -330,22 +330,25 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
     if (!box || !on) return undefined;
     let stamps: number[] = [];
     let timer: ReturnType<typeof setTimeout> | null = null;
+    /* A link around a picture is judged by the picture (`reachable`), which the covers' version and the ranges say nothing of: it is judged again too. */
+    const links = () => { if (box.querySelector(PICTURE)) setReleased((n) => n + 1); };
+    const again = () => { judge(); links(); };
     const observed = () => {
       const t = performance.now();
       stamps = stamps.filter((s) => t - s < WINDOW_MS);
       if (stamps.length >= WINDOW_MOST) {
-        timer ??= setTimeout(() => { timer = null; stamps = []; judge(); }, WINDOW_MS);
+        timer ??= setTimeout(() => { timer = null; stamps = []; again(); }, WINDOW_MS);
         return;
       }
       stamps.push(t);
-      judge();
+      again();
     };
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(observed);
     resize?.observe(box);
     const posted = (n: Node) => n instanceof Element && (n.matches(PICTURE) || n.querySelector(PICTURE) !== null);
     const mutate = new MutationObserver((records) => {
       /* A picture drawn here, or given a new address, is judged at once and not throttled: its alternative text is there to be read before it loads. */
-      if (records.some((r) => r.type === 'attributes' || Array.from(r.addedNodes).some(posted))) judgePictures();
+      if (records.some((r) => r.type === 'attributes' || Array.from(r.addedNodes).some(posted))) { judgePictures(); links(); }
       if (box.textContent !== judgedText.current) observed();
     });
     mutate.observe(box, { childList: true, characterData: true, subtree: true, attributeFilter: ['src'] });

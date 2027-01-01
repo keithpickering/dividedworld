@@ -143,4 +143,23 @@ describe('a judged box', () => {
     await act(async () => { view.container.querySelector('details')!.dispatchEvent(new Event('toggle')); });
     expect(img.getAttribute('aria-hidden')).toBeNull();
   });
+
+  test('a link around a picture comes back when the picture in it loads open, with the cover saying nothing new', async () => {
+    const state = { loaded: false };
+    layout(state);
+    const covers = createCovers();
+    function Linked() {
+      const [box, setBox] = useState<HTMLDivElement | null>(null);
+      useJudgedWords(box, covers);
+      return <div ref={setBox}><a href="https://x.example/"><img className="kb-bb-img" src="https://x.example/a.png" alt="my son" /></a></div>;
+    }
+    const view = render(<Linked />);
+    const link = view.container.querySelector('a')!;
+    act(() => covers.set('card', { at: () => false, version: 1 }));
+    expect(link.getAttribute('aria-hidden')).toBe('true');
+    state.loaded = true;
+    await act(async () => { fireEvent.load(view.container.querySelector('img')!); });
+    expect(link.getAttribute('aria-hidden')).toBeNull();
+    expect(link.getAttribute('tabindex')).toBeNull();
+  });
 });

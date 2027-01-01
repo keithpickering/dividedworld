@@ -19,7 +19,7 @@ test('words come back as cleaned: blanks at the ends, every line break and contr
 });
 
 test('words that are blank give a plain [img]', () => {
-  for (const blank of ['', '   ', '\n\t\u2028']) assert.equal(withPictureWords(`[img=old]${URL_A}[/img]`, 0, blank), PLAIN, JSON.stringify(blank));
+  for (const blank of ['', '   ', '\n\t\u2028', '\u200b\u2060']) assert.equal(withPictureWords(`[img=old]${URL_A}[/img]`, 0, blank), PLAIN, JSON.stringify(blank));
 });
 
 test('the cut never splits a surrogate pair, and the full stop or quote marks never push the words past the most', () => {

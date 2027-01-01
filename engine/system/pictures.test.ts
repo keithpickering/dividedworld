@@ -86,7 +86,7 @@ test('a bracket or a quote mark of any shape is changed in a player\'s words', (
 });
 
 test('no invisible character survives, ordinary emoji do, and words that are only invisible are no words', () => {
-  assert.equal(pictureNotes(with_('a\u200bb\u202ec\u2066d\u00ade\ufefff\u{e0041}g\u{e0100}h\u034fi ❤️ 😀')), mine('abcdefghi ❤️ 😀'));
+  assert.equal(pictureNotes(with_('a\u200bb\u202ec\u2066d\u00ade\ufefff\u{e0041}g\u{e0100}h\u034fi\u2065\ufff3 ❤️ 😀')), mine('abcdefghi ❤️ 😀'));
   assert.equal(pictureNotes(with_('\u200b\u202e\u{e0100}')), note('a.png from x.example'));
   // A lone surrogate or a noncharacter is no text, and taking an invisible out never joins two halves into a character.
   assert.equal(pictureNotes(with_('a\ud800b\udb40\u200b\udc41c\ufdd0d\uffffe')), mine('abcde'));

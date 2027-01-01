@@ -27,7 +27,7 @@
  *   an attribute on `[code]`, or (for an image) contents that are not an http or https address, only the
  *   opening tag is text, and what follows parses as usual.
  * - `[img=words]` is the player's own words for the picture, on the node as `words` and in no visible text: a pair of quote marks around them comes off, they are trimmed and cut to
- *   `MAX_PICTURE_WORDS`. An empty value, or one that is only a size (`isSizeOnly`; old forums wrote `[img=200x100]`), gives a picture with no `words` at all.
+ *   `MAX_PICTURE_WORDS`. An empty value, one that draws nothing (`saysNothing`), or one that is only a size (`isSizeOnly`; old forums wrote `[img=200x100]`), gives a picture with no `words` at all.
  * - A link opened while another link is open closes the open one first, with whatever was
  *   opened inside it, so no anchor nests (that is not valid markup). Nothing is lost: a forgotten
  *   `[/url]` costs nothing, and a properly nested pair costs only the outer link's stray closer,
@@ -122,6 +122,8 @@ export const DEFAULT_SPOILER_TITLE = 'Spoiler';
 export const MAX_PICTURE_WORDS = 300;
 /** Whether an `[img=…]` value says only how big the picture is (`200`, `200x100`, `200 × 100`, `200px`, `50%`), as old forums wrote it: it is no words. */
 export const isSizeOnly = (value: string): boolean => /^\d+(?:px|%)?(?:\s*[x×]\s*\d+(?:px|%)?)?$/i.test(value);
+/** Whether `words` hold nothing a reader could be told: blanks, and characters that draw nothing. */
+export const saysNothing = (words: string): boolean => /^[\s\p{Cc}\p{Cf}\u034f\u115f\u1160\u2800\u3164\uffa0]*$/u.test(words);
 /** `text` cut to `most` UTF-16 units, never through a surrogate pair, with no blank left at the cut. */
 export function cutPictureWords(text: string, most: number = MAX_PICTURE_WORDS): string {
   if (text.length <= most) return text;
@@ -796,8 +798,9 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
         found - close - 1 <= MAX_URL_LENGTH + 64 && safeImageSrc(input.slice(close + 1, found)) !== null
       ) {
         const src = safeImageSrc(input.slice(close + 1, found)) as string;
-        const given = value?.trim() ?? '';
-        const words = isSizeOnly(given) ? '' : cutPictureWords(given);
+        /* Trimmed first: a pair of quote marks comes off whatever blanks stand around it. */
+        const given = value === undefined ? '' : unquote(body.slice(body.indexOf('=') + 1).trim()).trim();
+        const words = isSizeOnly(given) || saysNothing(given) ? '' : cutPictureWords(given);
         const node: BbNode = words === '' ? { type: 'img', src } : { type: 'img', src, words };
         home.out.push(node);
         textStart = pos = found + '[/img]'.length;

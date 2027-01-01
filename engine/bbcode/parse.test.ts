@@ -485,9 +485,10 @@ test('a bad img gives up only its own opener, and what follows still parses', ()
 
 test('an img takes a value, its words, and an empty or size-only one leaves no words key', () => {
   assert.deepStrictEqual(parse('[img=my son]https://a.b/c.png[/img]'), [{ type: 'img', src: 'https://a.b/c.png', words: 'my son' }]);
-  for (const value of ['', '""', '" "', '200', '200x100', '" 200 X 100 "', '200px', '50%', '200px×100px']) {
+  for (const value of ['', '""', '" "', '\u200b', '"\u200b \u3164"', ' "200" ', '200', '200x100', '" 200 X 100 "', '200px', '50%', '200px×100px']) {
     assert.deepStrictEqual(parse(`[img=${value}]https://a.b/c.png[/img]`), [{ type: 'img', src: 'https://a.b/c.png' }], value);
   }
+  assert.deepStrictEqual(parse('[img= "my son" ]https://a.b/c.png[/img]'), [{ type: 'img', src: 'https://a.b/c.png', words: 'my son' }]);
   for (const value of ['200.', 'x100', '200 cats', '12:30']) assert.deepStrictEqual(parse(`[img=${value}]https://a.b/c.png[/img]`), [{ type: 'img', src: 'https://a.b/c.png', words: value }], value);
 });
 

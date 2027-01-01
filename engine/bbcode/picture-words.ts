@@ -2,7 +2,7 @@
  * The pictures of a draft and the words a player gives them (docs/plans/2027-01-01-picture-descriptions-plan.md, Task 4): the composer reads them with `picturesIn` and writes them into the draft with
  * `withPictureWords`, as `[img=words]address[/img]`. Where each picture's tag stands is the parser's own answer, so what is listed is what the board will draw. Pure.
  */
-import { cutPictureWords, isSizeOnly, MAX_PICTURE_WORDS, parse, type BbNode, type TextSpan } from './parse.ts';
+import { cutPictureWords, isSizeOnly, MAX_PICTURE_WORDS, parse, saysNothing, type BbNode, type TextSpan } from './parse.ts';
 
 interface Picture { readonly src: string; readonly words: string; readonly span: TextSpan }
 
@@ -30,6 +30,7 @@ export function picturesIn(draft: string): { readonly at: number; readonly addre
 /** The words as a tag can hold them, and as the parser gives them back: no bracket, one line, trimmed and cut, and never only a size. */
 function held(words: string): string {
   const line = words.replace(/\[/g, '(').replace(/\]/g, ')').replace(/\r\n|[\p{Cc}\u2028\u2029]/gu, ' ').trim();
+  if (saysNothing(line)) return '';
   const cut = cutPictureWords(line);
   /* A full stop makes a size into words. */
   return isSizeOnly(cut) ? `${cutPictureWords(cut, MAX_PICTURE_WORDS - 1)}.` : cut;
