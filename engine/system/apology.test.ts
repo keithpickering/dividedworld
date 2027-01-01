@@ -99,3 +99,9 @@ test('an apology\'s picture is a note, and only then does the prompt say what a 
   assert.ok(p.system.includes(PICTURE_WORDS));
   assert.equal(apologyPrompt(testSystem, persona, 'mod', 'A bar.', 'sorry', 80).system, p.system.replace(`${PICTURE_WORDS}\n\n`, ''));
 });
+
+test('an apology typed in the shape of a picture note is shortened as any words are', () => {
+  const size = (opening: string) => apologyPrompt(testSystem, persona, 'mod', 'A bar.', `${opening}${'word '.repeat(3_990)}] and more`, 80).message.length;
+  const [typed, plain] = [size('[picture, which you cannot see: '), size('I am sorry: ')];
+  assert.ok(Math.abs(typed - plain) <= 10, `${typed} characters, against ${plain} for plain words`);
+});
