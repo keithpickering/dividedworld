@@ -897,7 +897,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (!f.ready) return;
     const key = keyOf(loc);
     if (selfNav.current === key) { selfNav.current = null; return; }
-    const seq = seqOfHash(loc.hash) ?? (asksLastPost(loc.query) ? f.knownLast : null);
+    const seq = seqOfHash(loc.hash);
+    /* The thread's last post, asked for while the thread is open: its own address is written in place of the one asked, and is then shown as any post's is. */
+    if (seq === null && asksLastPost(loc.query)) { navigate(threadHref(thread, pageOf(f.knownLast, P), f.knownLast), { replace: true }); return; }
     const page = seq !== null ? pageOf(seq, P) : Number.parseInt(loc.query.get('page') ?? '', 10) || 1;
     /* A reply drawn under a post that is on screen is on screen, wherever its number falls. */
     const under = seq === null ? undefined : [...nested.current].find(([, n]) => n.act.seq === seq);

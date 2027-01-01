@@ -208,6 +208,17 @@ describe('pages and permalinks', () => {
     expect(window.location.search + window.location.hash).toBe('?page=3#post-45');
   });
 
+  test('?page=last asked for while the last page is on screen goes to its last post, and the address becomes that post\'s own', async () => {
+    const w = world(45);
+    renderIn(w.fake, <><Link to={`/t/${w.thread}?page=last`}>The newest</Link><LoadedThread thread={w.thread} /></>, { path: `/t/${w.thread}?page=3` });
+    await screen.findByRole('article', { name: /^Post 45 /u });
+    const page = vi.spyOn(w.fake, 'threadPage');
+    await userEvent.click(screen.getByRole('link', { name: 'The newest' }));
+    await waitFor(() => expect(document.activeElement).toBe(post(45)));
+    expect(window.location.search + window.location.hash).toBe('?page=3#post-45');
+    expect(page).not.toHaveBeenCalled();
+  });
+
   test('a page opened with no post asked stays at its top, where its breadcrumb, title and pages are; a page the reader moves to lands at its first post', async () => {
     const w = world(45);
     open(w, '', '?page=3');
