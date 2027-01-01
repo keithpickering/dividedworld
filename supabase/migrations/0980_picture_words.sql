@@ -6,8 +6,10 @@
 --        post_search.words     of each post whose current version can read differently, as the edit trigger and search_rebuild_step write them. A post whose current version is hidden is left as conduct leaves it (title only).
 --        quote_sources         of each version (post, spin, edit, move): the text a later quote is held to. Left stale, an honest new quote of an old post would be judged forged. The one write past its append-only trigger, which is
 --                              `enable always` again before the commit.
---      Not made again. post_quotes: it can differ from a new walk only where a picture's address itself holds a whole [quote=…] tag (an address may hold `[` and `]`), written by hand; the row stays and names a post nobody is shown
---      quoting. quote_refs reads the body with its own expression, not the walk. A stored `forged` verdict is the Act's, and stays. Face-down springs and alerts judged their words when they happened.
+--      Not made again. post_quotes and persona_tags: they can differ from a new walk only where a picture's address itself holds a whole tag, such as [code] or [quote=...] (an address may hold `[` and `]`), written by hand, which the
+--      picture now swallows; the row stays as it was. quote_refs reads the body with its own expression, not the walk. A stored `forged` verdict is the Act's, and stays. Face-down springs and alerts judged their words when they
+--      happened; a spring still waiting on words that stood only in such a tag can no longer meet them. Marks a card placed by a count of the shown words (graffiti) on an old post that showed `[img=x]` as text, past that tag, now
+--      sit further on by the tag's length: their Acts are never rewritten.
 --
 -- On a live server, one transaction, so no reader or writer ever sees the new walk beside old stored text. Nothing is locked while the candidates are found and walked (others keep the old function until the commit). Then `acts`,
 -- SHARE ROW EXCLUSIVE, to the commit: posting, editing and every other Act wait, reading does not. Under it: what was written during the fill (by created_at, an hour back from this transaction's start) is walked, the search rows of
