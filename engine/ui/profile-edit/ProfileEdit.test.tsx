@@ -9,6 +9,9 @@ import { LoadedCharacters } from '../loaded.tsx';
 import { ProfileEdit } from './ProfileEdit.tsx';
 import type { MyCharactersPage } from '../data/api.ts';
 import { readEntrants } from '../glass/entrants.ts';
+import type { Picture } from './crops.ts';
+import { webpBlob } from './fixtures.ts';
+import { browserIo } from './picture.ts';
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -327,6 +330,141 @@ describe('profile edit', () => {
     const frames = document.querySelectorAll('.kb-avatar-frame');
     expect([...frames].map((f) => f.getAttribute('data-kb-frame'))).toEqual(['portrait', 'square']);
     expect(screen.getByText('No picture yet.')).toBeInTheDocument();
+  });
+});
+
+/* Two masks of one player: nothing chosen, said or sent for one may show under the other (#3090). */
+describe('choosing another character leaves the last one\'s work behind', () => {
+  const pic = (release = () => {}): Picture => ({ width: 400, height: 400, url: 'blob:mine', source: {} as CanvasImageSource, release });
+  const later = <T,>() => { let answer!: (value: T) => void; let fail!: (error: Error) => void; const promise = new Promise<T>((yes, no) => { answer = yes; fail = no; }); return { promise, answer, fail }; };
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  const choose = (name: string) => userEvent.selectOptions(screen.getByLabelText('Character'), name);
+  const upload = () => userEvent.upload(screen.getByLabelText('Choose a picture'), new File([Uint8Array.from([1])], 'me.png', { type: 'image/png' }));
+  /** Pipewrench, who has an avatar, and Wrench Two, who has none. The browser's pieces are stood in for, since jsdom has no canvas. */
+  const two = async () => {
+    const w = world();
+    const second = w.fake.seed.character(w.me, 'Wrench Two', 'heel');
+    const frame = { x: 0, y: 0, w: 1, h: 1 };
+    expect((await w.fake.setAvatar({ character: w.pipe, square: webpBlob(256, 256), portrait: webpBlob(400, 400), squareFrame: frame, portraitFrame: frame })).ok).toBe(true);
+    vi.spyOn(browserIo, 'loadFile').mockImplementation(async () => pic());
+    vi.spyOn(browserIo, 'loadUrl').mockImplementation(async () => pic());
+    vi.spyOn(browserIo, 'encode').mockImplementation(async (_p, _cut, out) => webpBlob(out.width, out.height));
+    const sendAvatar = w.fake.setAvatar.bind(w.fake);
+    const setAvatar = vi.spyOn(w.fake, 'setAvatar');
+    await open(w, 'Pipewrench');
+    await screen.findByLabelText('Title');
+    return { ...w, second, setAvatar, sendAvatar };
+  };
+  const face = async (w: Awaited<ReturnType<typeof two>>, id: string) => (await w.fake.characters([id]))[0]!;
+  const noCropper = () => {
+    expect(screen.getByLabelText('Character')).toHaveDisplayValue('Wrench Two');
+    expect(screen.queryByRole('group', { name: 'Square frame' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save the (?:avatar|new square)$/u })).toBeNull();
+  };
+
+  test('a picture chosen for one is not in the next one\'s cropper, and is let go', async () => {
+    await two();
+    const release = vi.fn();
+    vi.mocked(browserIo.loadFile).mockResolvedValue(pic(release));
+    await upload();
+    await screen.findByRole('button', { name: 'Save the avatar' });
+    await choose('Wrench Two');
+    noCropper();
+    expect(release).toHaveBeenCalled();
+  });
+
+  test('a recrop started for one is not in the next one\'s cropper, so its portrait never gives the other\'s square', async () => {
+    await two();
+    await userEvent.click(screen.getByRole('button', { name: 'Recrop the square from my stored portrait' }));
+    await screen.findByRole('button', { name: 'Save the new square' });
+    await choose('Wrench Two');
+    noCropper();
+  });
+
+  test('a picture still opening when the character changes does not open in the next one\'s cropper', async () => {
+    await two();
+    const opening = later<Picture>();
+    vi.mocked(browserIo.loadFile).mockReturnValue(opening.promise);
+    await upload();
+    await choose('Wrench Two');
+    opening.answer(pic());
+    await settle();
+    noCropper();
+  });
+
+  test('a line about one\'s avatar, saved or refused, is not shown under the next', async () => {
+    const w = await two();
+    await upload();
+    await userEvent.click(await screen.findByRole('button', { name: 'Save the avatar' }));
+    await screen.findByText('Avatar saved.');
+    await choose('Wrench Two');
+    expect(screen.queryByText('Avatar saved.')).toBeNull();
+    w.setAvatar.mockResolvedValueOnce({ ok: false, error: 'Not that one.' });
+    await upload();
+    await userEvent.click(await screen.findByRole('button', { name: 'Save the avatar' }));
+    await screen.findByText('Not that one.');
+    await choose('Pipewrench');
+    expect(screen.queryByText('Not that one.')).toBeNull();
+  });
+
+  test('an avatar save that answers after the character changed is the first one\'s alone, and leaves the next one\'s cropper as it is', async () => {
+    const w = await two();
+    const before = await face(w, w.pipe);
+    const gate = later<null>();
+    w.setAvatar.mockImplementationOnce(async (sent) => { await gate.promise; return w.sendAvatar(sent); });
+    await upload();
+    await userEvent.click(await screen.findByRole('button', { name: 'Save the avatar' }));
+    await waitFor(() => expect(w.setAvatar).toHaveBeenCalledTimes(1));
+    await choose('Wrench Two');
+    await upload();
+    await screen.findByRole('button', { name: 'Save the avatar' });
+    gate.answer(null);
+    await waitFor(async () => expect((await face(w, w.pipe)).avatarSquare).not.toBe(before.avatarSquare));
+    await settle();
+    expect(screen.queryByText('Avatar saved.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save the avatar' })).toBeEnabled();
+    expect((await face(w, w.second)).avatarSquare).toBeNull();
+  });
+
+  test.each([
+    ['saves', (out: ReturnType<typeof later<'real' | 'refuse'>>) => out.answer('real'), 'Profile saved.'],
+    ['is refused', (out: ReturnType<typeof later<'real' | 'refuse'>>) => out.answer('refuse'), 'Not that title.'],
+    ['never arrives', (out: ReturnType<typeof later<'real' | 'refuse'>>) => out.fail(new Error('offline')), 'The profile could not be saved. Check your connection and try again.'],
+  ])('a profile save that %s after the character changed says nothing under the next one', async (_how, finish, line) => {
+    const w = await two();
+    const out = later<'real' | 'refuse'>();
+    const real = w.fake.setProfile.bind(w.fake);
+    vi.spyOn(w.fake, 'setProfile').mockImplementationOnce(async (...args) => (await out.promise) === 'real' ? real(...args) : { ok: false, error: 'Not that title.' });
+    await userEvent.type(screen.getByLabelText('Title'), 'Champ');
+    await userEvent.click(screen.getByRole('button', { name: 'Save the profile' }));
+    await choose('Wrench Two');
+    await userEvent.type(screen.getByLabelText('Title'), 'Nobody');
+    finish(out);
+    await settle();
+    expect(screen.queryByText(line)).toBeNull();
+    expect(screen.getByLabelText('Title')).toHaveValue('Nobody');
+    expect((await face(w, w.second)).title).toBe('');
+  });
+
+  test('a profile save still out holds only its own character\'s Save: the next one saves at once, and the first is still busy on coming back', async () => {
+    const w = await two();
+    const gate = later<null>();
+    const real = w.fake.setProfile.bind(w.fake);
+    const setProfile = vi.spyOn(w.fake, 'setProfile').mockImplementationOnce(async (...args) => { await gate.promise; return real(...args); });
+    const save = () => screen.getByRole('button', { name: 'Save the profile' });
+    await userEvent.click(save());
+    await choose('Wrench Two');
+    expect(save()).not.toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(save());
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument();
+    expect(setProfile.mock.calls.map(([id]) => id)).toEqual([w.pipe, w.second]);
+    await choose('Pipewrench');
+    expect(save()).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(save());
+    expect(setProfile).toHaveBeenCalledTimes(2);
+    gate.answer(null);
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument();
+    expect(save()).not.toHaveAttribute('aria-busy', 'true');
   });
 });
 
