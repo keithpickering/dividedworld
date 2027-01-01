@@ -12,6 +12,7 @@ import { instance } from '../../instances/divided-world/index.ts';
 import { App } from './App.tsx';
 import { fallbackSettings } from './data/settings.ts';
 import { seedDemo, type Demo } from './demo.ts';
+import { isGlass } from './glass-paths.ts';
 
 const WAIT = { timeout: 4_000 };
 const SETTINGS = '/settings?section=account';
@@ -107,6 +108,7 @@ test('a start given up by Cancel moves nobody when it answers, and keeps no trip
   await press('Connect Bluesky / atproto');
   await userEvent.click(await screen.findByRole('button', { name: 'Go to Bluesky' }, WAIT));
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('button', { name: 'Connect Bluesky / atproto' })).not.toHaveAttribute('aria-busy', 'true');
   await act(async () => { answer({ ok: true, value: { url: '/connect?state=x&code=y', hold: 'h' } }); });
   await settle();
   expect(window.location.pathname).toBe('/settings');
@@ -123,6 +125,36 @@ test('what a trip came to is said even where the connections could not be read',
   await press('Connect Discord');
   await said('status', 'Discord is connected.');
   expect(words(await row())).toContain('could not be read right now');
+});
+
+test('/connect with nothing sent back is a glass page that says so', async () => {
+  expect(isGlass('/connect')).toBe(true);
+  open(world().fake, '/connect');
+  await waitFor(() => expect(document.body.textContent).toContain('That did not finish. Start again.'), WAIT);
+});
+
+test('a start that is never answered says so where it was pressed', async () => {
+  const { fake } = world();
+  vi.spyOn(fake, 'beginProvider').mockRejectedValue(new Error('lost'));
+  open(fake);
+  await press('Connect Discord');
+  await said('alert', 'That did not start. Try again.');
+  expect(await within(await row()).findByRole('button', { name: 'Connect Discord' })).not.toHaveAttribute('aria-busy', 'true');
+});
+
+test('each button wears its own company\'s mark, and only the way pressed waits', async () => {
+  const { fake } = world();
+  vi.spyOn(fake, 'beginProvider').mockReturnValue(new Promise(() => {}));
+  open(fake);
+  const mark = async (name: string) => (await within(await row()).findByRole('button', { name }, WAIT)).querySelector('img')?.getAttribute('src');
+  expect(await mark('Connect Bluesky / atproto')).toContain('bluesky-butterfly-white');
+  expect(await mark('Connect Discord')).toContain('discord-symbol-white');
+  await press('Connect Bluesky / atproto');
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Your handle' }, WAIT), 'name.bsky.social{Enter}');
+  const [go, on] = [screen.getByRole('button', { name: 'Go to Bluesky' }), screen.getByRole('button', { name: 'Continue' })];
+  await waitFor(() => expect(on).toHaveAttribute('aria-busy', 'true'), WAIT);
+  expect(go).not.toHaveAttribute('aria-busy', 'true');
+  expect(go).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('a sign-in trip is not finished here: nothing is asked', async () => {
@@ -184,6 +216,7 @@ test('Cancel puts focus back on Bluesky, and typing clears the refusal', async (
   await said('alert', 'Type your whole handle');
   expect(field).toHaveAccessibleDescription('Type your whole handle, such as name.bsky.social.');
   expect(field).toHaveAttribute('autocapitalize', 'none');
+  expect(field).toHaveAttribute('spellcheck', 'false');
   await userEvent.type(field, '.');
   expect(screen.queryByRole('alert')).toBeNull();
   expect(field).not.toHaveAttribute('aria-invalid');

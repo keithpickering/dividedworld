@@ -15,7 +15,7 @@ describe('the note of a trip', () => {
     noteTrip(localStorage, trip);
     expect(tripKept(localStorage, 999)).toBeNull();
     expect(localStorage.length).toBe(0);
-    for (const bad of ['{', 'null', JSON.stringify({ ...trip, hold: '' }), JSON.stringify({ ...trip, provider: 'x' }), JSON.stringify({ ...trip, purpose: 'x' })]) {
+    for (const bad of ['{', 'null', JSON.stringify({ ...trip, hold: '' }), JSON.stringify({ ...trip, provider: 'x' }), JSON.stringify({ ...trip, provider: ['discord'] }), JSON.stringify({ ...trip, purpose: 'x' })]) {
       localStorage.setItem('kb-connect-trip', bad);
       expect(tripKept(localStorage, 1_000), bad).toBeNull();
     }
