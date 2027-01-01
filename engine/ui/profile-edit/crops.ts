@@ -9,6 +9,7 @@
  * cutting and the checks are tested without a canvas, and the real thing is tested in a browser.
  */
 import type { Frame } from '../data/api.ts';
+import type { Motion } from './moving/motion.ts';
 import { composeFrames, cutRect, outputSize, portraitProblem, SQUARE_SIDE, type Size } from './frames.ts';
 import { stripColorProfile, webpProblem, webpSize } from './webp.ts';
 
@@ -19,6 +20,10 @@ export interface Picture extends Size {
   readonly url: string;
   readonly source: CanvasImageSource;
   readonly release: () => void;
+  /** The first frame as an object URL, for a reader with motion reduced. */
+  readonly stillUrl?: string;
+  /** What the file does over time. */
+  readonly motion?: Motion;
 }
 
 export interface PictureIo {
@@ -30,6 +35,8 @@ export interface PictureIo {
   encode(picture: Picture, cut: Rect, out: Size, quality: number): Promise<Blob>;
   /** The whole picture at its own size, pixel for pixel, as a lossless WebP. */
   encodeLossless(picture: Picture): Promise<Blob>;
+  /** The moving file of `motion`, cut at `cut` (in the motion's own pixels) and drawn at `out`; `file` is null where its bytes passed `limit`. */
+  encodeMoving?(motion: Motion, cut: Rect, out: Size, quality: number, limit: number, onFrame?: (done: number, total: number) => void): Promise<{ readonly file: Blob | null; readonly flashes: boolean }>;
 }
 
 /** A failure with words for the player. */
@@ -72,14 +79,17 @@ export interface AvatarFrames {
  * are cut from it (the square from inside the portrait's frame, at the picture's own sharpness);
  * without, `picture` is the stored portrait and only the square is cut.
  */
-export async function cutAvatar(io: PictureIo, picture: Picture, frames: AvatarFrames): Promise<{ readonly square: Blob; readonly portrait: Blob | null }> {
+export async function cutAvatar(io: PictureIo, picture: Picture, frames: AvatarFrames, _onFrame?: (done: number, total: number) => void): Promise<{
+  readonly square: Blob; readonly portrait: Blob | null;
+  readonly moving: { readonly square: Blob; readonly portrait: Blob | null } | null; readonly held: string | null;
+}> {
   const squareOut = { width: SQUARE_SIDE, height: SQUARE_SIDE };
   if (frames.portrait === null) {
-    return { square: await crop(io, picture, 'square', cutRect(frames.square, picture), squareOut), portrait: null };
+    return { square: await crop(io, picture, 'square', cutRect(frames.square, picture), squareOut), portrait: null, moving: null, held: null };
   }
   const problem = portraitProblem(frames.portrait, picture);
   if (problem) throw new CropError(problem);
   const portrait = await crop(io, picture, 'portrait', cutRect(frames.portrait, picture), outputSize(cutRect(frames.portrait, picture)));
   const square = await crop(io, picture, 'square', cutRect(composeFrames(frames.portrait, frames.square), picture), squareOut);
-  return { square, portrait };
+  return { square, portrait, moving: null, held: null };
 }
