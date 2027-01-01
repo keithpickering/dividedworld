@@ -82,14 +82,17 @@ async function whole(response: Response, signal: AbortSignal): Promise<Response>
   return new Response([204, 205, 304].includes(status) ? null : held.slice(0, size), { status, statusText, headers });
 }
 
-/** `fetch` with no redirect and within BOUNDS. `allow` is asked first, inside the same five seconds, and throws to refuse. */
-export function bounded(fetch: typeof globalThis.fetch, allow?: (input: Input) => Promise<void>): typeof globalThis.fetch {
+/** `fetch` with no redirect and within BOUNDS, or `ms` in place of its time. `allow` is asked first, inside that time, and throws to refuse. */
+export function bounded(
+  fetch: typeof globalThis.fetch,
+  { allow, ms = BOUNDS.ms }: { allow?: (input: Input) => Promise<void>; ms?: number } = {},
+): typeof globalThis.fetch {
   return async (input, init) => {
     const stop = new AbortController();
     const caller = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     const signal = caller ? AbortSignal.any([caller, stop.signal]) : stop.signal;
     signal.throwIfAborted();
-    const timer = setTimeout(() => stop.abort(new DOMException('no answer in time', 'TimeoutError')), BOUNDS.ms);
+    const timer = setTimeout(() => stop.abort(new DOMException('no answer in time', 'TimeoutError')), ms);
     // A fetch, a lookup or a body may ignore the signal, so the whole of the work is raced against it.
     const late = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
     const work = async () => {
@@ -111,12 +114,13 @@ export function guardedFetch(options: {
   /** A name's addresses. */
   resolve: (host: string) => Promise<readonly string[]>;
 }): typeof globalThis.fetch {
-  return bounded(options.fetch, async (input) => {
+  const allow = async (input: Input) => {
     const url = publicUrl(input instanceof Request ? input.url : String(input));
     if (url === null) throw new TypeError('the address may not be opened');
     const addresses = await options.resolve(url.hostname).catch(() => []);
     if (addresses.length === 0 || !addresses.every(isPublic)) throw new TypeError('the name has no public address');
-  });
+  };
+  return bounded(options.fetch, { allow });
 }
 
 /** The real `resolve`: A and AAAA by DNS over HTTPS. Where either lookup fails there is no address, since the one missed may be private. */

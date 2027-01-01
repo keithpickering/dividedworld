@@ -190,3 +190,15 @@ test('dnsAddresses escapes the name', async () => {
   await dnsAddresses((async (input: Parameters<typeof fetch>[0]) => { url = String(input); return Response.json({ Status: 0 }); }) as typeof fetch)('a&type=x');
   assert.match(url, /name=a%26type%3Dx&type=/);
 });
+
+test('a given limit replaces the 5 seconds', async (t) => {
+  clock(t);
+  const wait = watch(bounded((() => new Promise<Response>(() => {})) as typeof fetch, { ms: 10_000 })(GOOD));
+  await turns();
+  t.mock.timers.tick(9_999);
+  await turns();
+  assert.equal(wait.failed, false);
+  t.mock.timers.tick(1);
+  await turns();
+  assert.equal(wait.failed, true);
+});
