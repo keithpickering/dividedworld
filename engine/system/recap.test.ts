@@ -6,6 +6,7 @@ import { PRONOUN_PRESETS, taggedName, type PronounForms, type PronounSet } from 
 import type { ReadPlay } from './extras.ts';
 import { CHARACTER_MOST, noteMost, type Memory } from './memory.ts';
 import { EXCERPT_WORDS } from './excerpt.ts';
+import { PICTURE_WORDS } from './pictures.ts';
 import { DUTY_SPECS } from './duties.ts';
 import { schemaProblems } from './schema.ts';
 import {
@@ -671,4 +672,14 @@ test('the longest name, with five sets of the longest words and its id beside it
   const set = (c: string): PronounForms => ({ subject: c.repeat(12), object: 'o'.repeat(12), determiner: 'd'.repeat(12), possessive: 'p'.repeat(12), reflexive: 'r'.repeat(12), plural: false });
   const most: PronounSet = { ...set('a'), also: ['b', 'c', 'e', 'f'].map(set) };
   assert.ok(`${taggedName('n'.repeat(60), most)} [${id(7)}]`.length <= CHARACTER_MOST);
+});
+
+test('a record\'s words note their pictures, one the database cut included, and the prompt says what a note is', () => {
+  const text = 'look [img]https://cdn.example.com/attachments/1/two-heads.g';
+  const cut: DayRecord = { ...record, acts: [{ ...record.acts[0]!, text }] };
+  const lines = recordText(cut, { ...opts, cutAt: text.length }).join('\n');
+  assert.ok(lines.includes('“look [picture, which you cannot see: from cdn.example.com]…”'), lines);
+  assert.ok(!lines.includes('attachments'), lines);
+  assert.ok(recapPrompt({ ...input(), record: cut, cutAt: text.length }).system.includes(PICTURE_WORDS));
+  assert.ok(!recapPrompt(input()).system.includes(PICTURE_WORDS));
 });

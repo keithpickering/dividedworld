@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ADOPTION_LINE_MOST, ADOPTION_LINES, adoptionPrompt, repairAdoption, type AdoptionInput } from './adoption.ts';
+import { PICTURE_WORDS } from './pictures.ts';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { schemaProblems } from './schema.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
@@ -333,4 +334,11 @@ test('only a whole name counts, in the line and in the letter alike', () => {
 test('a blank name matches nothing', () => {
   kept('Off you go, friend. Bye!', ['', '   '], one('Hello there, friend. Bye!'));
   stocked('noNaming', 'Grubba wins.', ['', 'Grubba']);
+});
+
+test('a picture in a recent post is noted, and the system says what a note is only then', () => {
+  const made = adoptionPrompt(input({ character: character({ posts: ['mine [img]https://i.example.com/wiggler.gif[/img]'] }) }));
+  assert.ok(made.message.includes('"mine [picture, which you cannot see: wiggler.gif from i.example.com]"'), made.message);
+  assert.equal(made.system.split(PICTURE_WORDS).length - 1, 1);
+  assert.ok(!adoptionPrompt(input()).system.includes(PICTURE_WORDS));
 });

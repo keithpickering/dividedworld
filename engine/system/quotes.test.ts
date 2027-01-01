@@ -641,3 +641,11 @@ test('a post whose spoilers cannot be laid on its words is not quoted', () => {
   assert.equal(r.body, 'wow');
   assert.deepEqual(predicates(r), ['quoteFound']);
 });
+
+test('a word a card covers is not let through because a picture\'s file is named for it', () => {
+  const own = 'wiggler is here [img]https://i.example.com/wiggler.gif[/img]';
+  const covered = own.replace('wiggler is', '####### is');
+  const shown: QuotablePost = { ...post(1, own, covered.replace(/\[img\].*\[\/img\]/, '[picture, which you cannot see: wiggler.gif from i.example.com]')), unnoted: covered };
+  assert.deepEqual(written(place('[quote #1]wiggler[/quote] ha', [shown]).body), []);
+  assert.deepEqual(written(place('[quote #1]is here[/quote] ha', [shown]).body), ['is here']);
+});

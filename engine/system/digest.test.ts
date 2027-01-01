@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS } from './read.ts';
-import { CLIPS, DIGEST_MOST, DIGEST_PARTS, DIGEST_PART_WORDS, renderDigest, requestsAsked, standingWords, type Digest, type DigestConversation } from './digest.ts';
+import { PICTURE_WORDS } from './pictures.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, DIGEST_PART_WORDS, renderDigest, requestsAsked, standingWords, shownRequests, type Digest, type DigestConversation } from './digest.ts';
 import type { Memory } from './memory.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 
@@ -697,4 +698,21 @@ test('the words about a shortened excerpt are said only where some excerpt is sh
 test('reaction kinds counted the same are in the order of their names, whatever order the database gave them', () => {
   const text = renderDigest({ ...small, bossReactions: [{ ...small.bossReactions[0]!, total: 11, tally: { fire: 2, skull: 2, ant: 2, wow: 5 } }] }, null, []);
   assert.ok(text.includes('11 in all: wow 5, ant 2, fire 2, skull 2.'), text);
+});
+
+const PICTURE = '[img]https://i.example.com/wiggler.gif[/img]';
+
+test('an excerpt the database cut inside a picture shows a note and never the address, and says what a note is', () => {
+  const text = renderDigest({ ...small, excerpts: [{ ...small.excerpts[0]!, text: 'look [img]https://cdn.example.com/attachments/1/2/two-heads.g', cut: true }] }, null, []);
+  assert.ok(text.includes('look [picture, which you cannot see: from cdn.example.com]…'), text);
+  assert.ok(!text.includes('attachments'), text);
+  assert.equal(text.split(PICTURE_WORDS).length - 1, 1, text);
+});
+
+test('the requests are chosen by their size with the notes in, and choosing twice chooses the same', () => {
+  const o = { readMost: 100, meetingMost: 10 };
+  const first = shownRequests([request(1, PICTURE), request(2, PICTURE)], o);
+  assert.equal(first.shown.length, 1, 'the tags fit together and the notes do not');
+  assert.equal(first.leftOut, 1);
+  assert.deepEqual(shownRequests(first.shown, o).shown, first.shown);
 });

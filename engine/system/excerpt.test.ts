@@ -29,3 +29,8 @@ test('an empty or blank text stays empty, cut or not', () => {
   assert.equal(excerpt('', 10), '');
   assert.equal(excerpt('   \n ', 10, true), '');
 });
+
+test('a cut text that ends with a picture note keeps the whole note', () => {
+  const text = 'look [picture, which you cannot see: a.gif from i.example.com]';
+  assert.equal(excerpt(text, 1000, true), `${text}…`);
+});
