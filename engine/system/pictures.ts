@@ -3,7 +3,7 @@
  * stood, every other character as it was, and after them the player's own words for the picture where it has any (Task 4). The file's name, the host and those words are a player's going into a prompt,
  * so none can close the note. Pure.
  */
-import { parse, safeImageSrc, type BbNode, type TextSpan } from '../bbcode/parse.ts';
+import { MAX_PICTURE_WORDS, parse, safeImageSrc, type BbNode, type TextSpan } from '../bbcode/parse.ts';
 
 export interface PictureWords { readonly description: string; readonly motion: string; readonly words: string }
 
@@ -16,10 +16,12 @@ export const hasPictureNote = (text: string): boolean => text.includes('[picture
 const NAME_MOST = 60;
 /** The longest name a host can have (DNS). */
 const HOST_MOST = 253;
-/** The longest a note can be: a name of characters two units long and a host, each cut and marked. The parser takes only a host in plain letters. */
-const NOTE_MOST = '[picture, which you cannot see: '.length + 2 * NAME_MOST + '… from '.length + HOST_MOST + '…]'.length;
+/** What stands before a player's own words in a note, and after them a `"`. */
+const OWN_WORDS = '. The player\'s own words for it: "';
+/** The longest a note can be: a name of characters two units long and a host, each cut and marked, and the player's words, which the parser cuts. The parser takes only a host in plain letters. */
+const NOTE_MOST = '[picture, which you cannot see: '.length + 2 * NAME_MOST + '… from '.length + HOST_MOST + '…'.length + OWN_WORDS.length + MAX_PICTURE_WORDS + '"]'.length;
 
-/** The note that position `at` of a text falls inside, or null (no name or host in a note holds a bracket). A player can type a note's shape round any words, so what is longer than a note can be is not one. */
+/** The note that position `at` of a text falls inside, or null (no name, host or words in a note hold a bracket). A player can type a note's shape round any words, so what is longer than a note can be is not one. */
 export function noteAcross(text: string, at: number): { readonly from: number; readonly to: number } | null {
   for (const m of text.matchAll(/\[picture, which you cannot see: [^[\]]*\]/g)) if (m.index < at && at < m.index + m[0].length) return m[0].length > NOTE_MOST ? null : { from: m.index, to: m.index + m[0].length };
   return null;
@@ -59,7 +61,7 @@ export function pictureNotes(body: string, _wordsFor?: (address: string) => Pict
   for (const [node, span] of [...spans].sort((a, b) => a[1].from - b[1].from)) {
     if (node.type !== 'img') continue;
     const words = clean(node.words ?? '');
-    out += `${body.slice(at, span.from)}[picture, which you cannot see: ${what(node.src)}${words === '' ? '' : `. The player's own words for it: "${words}"`}]`;
+    out += `${body.slice(at, span.from)}[picture, which you cannot see: ${what(node.src)}${words === '' ? '' : `${OWN_WORDS}${words}"`}]`;
     at = span.to;
   }
   return out + body.slice(at);

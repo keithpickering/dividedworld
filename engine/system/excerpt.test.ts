@@ -52,13 +52,13 @@ test('a word cut that would back into a note takes all of it, whatever follows t
   assert.equal(excerpt(`look ${note} and mo`, 300, true), `look ${note} and…`);
 });
 
-/** The longest note a picture can have: its name and its host each cut at their most, the name of characters two units long. */
-const longest = pictureNotes(`[img]https://${'a'.repeat(300)}.example.com/${'😀'.repeat(70)}[/img]`);
+/** The longest note a picture can have: its name, its host and its player's words each cut at their most, the name of characters two units long. */
+const longest = pictureNotes(`[img=${'w'.repeat(400)}]https://${'a'.repeat(300)}.example.com/${'😀'.repeat(70)}[/img]`);
 /** Words typed in a note's shape, `length` characters in all: 32 of its opening and the bracket that ends it are not words. */
 const typed = (length: number) => `[picture, which you cannot see: ${'word '.repeat(length).slice(0, length - 33)}]`;
 
 test('the longest note a picture can have is kept whole where it opens the text', () => {
-  assert.equal(longest.length, 414);
+  assert.equal(longest.length, 749);
   assert.equal(excerpt(`${longest} tail`, 20), `${longest}…`);
 });
 
@@ -69,7 +69,7 @@ test('words a player typed in the shape of a note are cut as any words are once 
 });
 
 test('no excerpt is longer than its bound or the longest note, and its ellipsis', () => {
-  for (const most of [20, 600, 4_000]) for (const length of [100, 414, 415, 5_000, 19_983]) for (const before of ['', 'look ']) {
+  for (const most of [20, 600, 4_000]) for (const length of [100, longest.length, longest.length + 1, 5_000, 19_983]) for (const before of ['', 'look ']) {
     const out = excerpt(`${before}${typed(length)} and more words`, most);
     assert.ok(out.length <= Math.max(most, longest.length) + 1, `${most}, ${length}: ${out.length}`);
   }
