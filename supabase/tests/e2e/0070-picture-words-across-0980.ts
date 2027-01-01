@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { MAX_DEPTH } from '../../../engine/bbcode/parse.ts';
 import { databaseBefore } from './psql-db.ts';
 
 const root = path.resolve(import.meta.dirname, '../../..');
@@ -44,12 +45,38 @@ const SEED = `
     insert into conduct_decisions (version_act, post, admin, outcome) values (p, p, admin, 'hide');
   end $x$;`;
 
+/** Everything written so far is two hours old: older than the catch-up looks back, so only the fill can have read it. */
+const AGED = `alter table acts disable trigger acts_no_update; update acts set created_at = created_at - interval '2 hours' where true; alter table acts enable always trigger acts_no_update;`;
+
+/** A staff character, whose moves an honest quote is held to as a post is. */
+const STAFF = `
+  select seed_instance(jsonb_build_object('settings', jsonb_build_object('systemEnabled', true), 'groups', jsonb_build_array(
+      jsonb_build_object('key', 'members', 'name', 'Members', 'color', '#7a7a7a', 'source', 'ladder', 'rung', 0, 'condition', 'default'),
+      jsonb_build_object('key', 'trialMembers', 'name', 'Trial Members', 'color', '#d2691e', 'stripe', true, 'source', 'conferred', 'tone', 'punishment')),
+    'classes', '[]'::jsonb, 'boards', '[]'::jsonb, 'cards', '[]'::jsonb,
+    'system', jsonb_build_object('announcementsTitle', 'Announcements', 'firstBoss', 'pwx-boss', 'firstStaff', '[]'::jsonb,
+      'staff', jsonb_build_array(jsonb_build_object('key', 'pwx-boss', 'name', 'Pwx Boss', 'title', 'Boss', 'signature', 'Hi', 'beats', '[]'::jsonb)),
+      'moves', jsonb_build_array(jsonb_build_object('key', 'conferGroup', 'structural', false, 'shapesBoard', false, 'offices', jsonb_build_array('boss', 'mod'), 'derived', jsonb_build_array('groupName'))),
+      'demands', '[]'::jsonb, 'predicates', '[]'::jsonb)));`;
+/** A Staff move whose words hold a picture. */
+const MOVE = (name: string, body: string) => `
+  insert into pw_seed select '${name}', (write_staff_act('pwx-boss', 'move', (select (s.value #>> '{}')::uuid from settings s where s.key = 'systemAnnouncements'), null,
+    jsonb_build_object('kind', 'conferGroup', 'body', '${body}', 'params', jsonb_build_object('character', gen_random_uuid()::text, 'group', 'trialMembers'))) ->> 'id')::uuid;`;
+/**
+ * A post that puts words in another's mouth: they are the poster's own, in its search words and in what a quote of it may say. The same quote again past the nesting cap is where the verdict changes what a quote may say: text as
+ * written with it, cut without it.
+ */
+const FORGED = (name: string, word: string) => `
+  insert into pw_seed select '${name}', tests.post(${WHO}, ${THREAD}, format('[quote=%1$s]${word}[/quote] mine [img=wordy]${PIC}[/img] end. ${'[i]'.repeat(MAX_DEPTH)}[quote=%1$s]deep[/quote]${'[/i]'.repeat(MAX_DEPTH)}', act)) from pw_seed where name = 'none';`;
+
 const WHO = `(select id from characters where name = 'Pwx Ann')`;
 const THREAD = `(select thread from acts where id = (select act from pw_seed where name = 'words'))`;
 const DURING = `
   insert into pw_seed select 'posted during', tests.post(${WHO}, ${THREAD}, 'During [img=sister]${PIC}[/img] fill.');
   select tests.act(${WHO}, 'edit', ${THREAD}, '{"body": "Replaced meanwhile."}', act) from pw_seed where name = 'edited during';
-  insert into conduct_decisions (version_act, post, admin, outcome) select act, act, (select id from auth.users where email = 'pwx-admin@test.invalid'), 'hide' from pw_seed where name = 'hidden during';`;
+  insert into conduct_decisions (version_act, post, admin, outcome) select act, act, (select id from auth.users where email = 'pwx-admin@test.invalid'), 'hide' from pw_seed where name = 'hidden during';
+  ${FORGED('forged during', 'yelpword')}
+  ${MOVE('move during', `Moving [img=clerk]${PIC}[/img] meanwhile.`)}`;
 const IN_FLIGHT = `insert into pw_seed select 'in flight', tests.post(${WHO}, ${THREAD}, 'Flying [img=brother]${PIC}[/img] post.');`;
 
 /** An admin's decision on a post, by its name. */
@@ -104,6 +131,8 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
   try {
     psqlOn(old.url, fs.readFileSync(path.join(root, 'supabase/tests/setup/fixtures.sql'), 'utf8'));
     psqlOn(old.url, SEED);
+    psqlOn(old.url, `${STAFF}\n${MOVE('move', `Ruled [img=boss]${PIC}[/img] upon.`)}\n${FORGED('forged', 'nopeword')}\n${AGED}`);
+    assert.equal(psqlOn(old.url, `select count(*) from acts a join pw_seed s on s.act = a.id where s.name = 'forged' and act_forged(a.payload) <> '{}'`), '1', 'the forged quote has its verdict');
     const migration = old.remaining[0]!;
     const untouched = psqlOn(old.url, ROWS("'none', 'bad'"));
     const title = psqlOn(old.url, "select p.words::text from post_search p join pw_seed s on s.act = p.act where s.name = 'hidden'");
@@ -153,7 +182,8 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
 
     assert.equal(psqlOn(old.url, STALE), '');
     for (const [name, gone, kept] of [['words', 'son', 'alpha & omega'], ['capitals', 'mum', 'capital & mother'], ['edited', 'cousin', 'later & words'], ['edited away', 'uncle', 'now & gone'],
-      ['spin', 'aunt', 'spun & out'], ['opener', 'niece', 'headline & opener & line'], ['edited during', 'gran', 'replaced & meanwhile'], ['posted during', 'sister', 'during & fill'], ['in flight', 'brother', 'flying & post'], ['unhidden under the lock', 'stepson', 'shown & again']]) {
+      ['spin', 'aunt', 'spun & out'], ['opener', 'niece', 'headline & opener & line'], ['edited during', 'gran', 'replaced & meanwhile'], ['posted during', 'sister', 'during & fill'], ['in flight', 'brother', 'flying & post'], ['unhidden under the lock', 'stepson', 'shown & again'],
+      ['forged', 'wordy', 'nopeword & mine & end'], ['forged during', 'wordy', 'yelpword & mine & end']]) {
       assert.equal(psqlOn(old.url, `select (p.words @@ to_tsquery(search_lang(), '${gone}'))::text || ' ' || (p.words @@ to_tsquery(search_lang(), '${kept}'))::text from post_search p join pw_seed s on s.act = p.act where s.name = '${name}'`), 'false true', name);
     }
     // A fresh write of the same body gives the same words.
@@ -166,6 +196,9 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
 
     assert.equal(psqlOn(old.url, QUOTE('words', 'Alpha omega.')), 't', 'an honest quote of the old post');
     assert.equal(psqlOn(old.url, QUOTE('words', 'Alpha my son omega.')), 'f', 'the picture\'s words are not the post\'s');
+    assert.equal(psqlOn(old.url, QUOTE('move', 'Ruled upon.')), 't', 'an honest quote of an old Staff move');
+    assert.equal(psqlOn(old.url, QUOTE('move during', 'Moving meanwhile.')), 't', 'an honest quote of a move made during the fill');
+    assert.equal(psqlOn(old.url, QUOTE('forged', 'nopeword mine end.')), 't', 'words forged on another are their poster\'s, to quote as such');
     assert.equal(psqlOn(old.url, ROWS("'none', 'bad'")), untouched, 'rows with nothing to change are not written');
 
     assert.equal(psqlOn(old.url, "select string_agg(tgenabled::text, '') from pg_trigger where tgname in ('quote_sources_no_update', 'quote_sources_no_truncate')"), 'AA');
@@ -173,7 +206,7 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
       assert.throws(() => psqlOn(old.url, `set session_replication_role = replica; ${write}`), /never edited or removed/, write);
     }
 
-    const all = "'words', 'capitals', 'bad', 'none', 'edited', 'edited away', 'spin', 'opener', 'hidden', 'edited during', 'hidden during', 'posted during', 'in flight', 'hidden at the lock', 'unhidden under the lock'";
+    const all = "'words', 'capitals', 'bad', 'none', 'edited', 'edited away', 'spin', 'opener', 'hidden', 'edited during', 'hidden during', 'posted during', 'in flight', 'hidden at the lock', 'unhidden under the lock', 'forged', 'forged during', 'move', 'move during'";
     const before = psqlOn(old.url, ROWS(all));
     psqlOn(old.url, migration);
     assert.equal(psqlOn(old.url, ROWS(all)), before, 'a second run writes nothing');
