@@ -14,12 +14,12 @@ import { post } from './test-kit.ts';
 import { settle } from '../../../engine/rules/settle.ts';
 import type { InputAct, InputReaction, SettlementInput } from '../../../engine/rules/types.ts';
 
-test('Required Reading is a Sweet common used on a post, for a week, paying on calm positive reactions, and sold at 1.00', () => {
+test('Required Reading is a Sweet common used on a post, for a week, paying on calm positive reactions, and sold at 0.50', () => {
   assert.deepEqual([requiredReading.key, requiredReading.name, requiredReading.alignment, requiredReading.rarity, requiredReading.play], ['required-reading', 'Required Reading', 'sweet', 'common', 'use']);
   assert.deepEqual(requiredReading.gimmick, { kind: 'earn', quadrants: ['calmPositive'], flat: 1 });
   assert.deepEqual(requiredReading.lasts, { unit: 'week', count: 1 });
-  assert.equal(price, 100);
-  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'required-reading')?.price, 100);
+  assert.equal(price, 50);
+  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'required-reading')?.price, 50);
 });
 
 test('Required Reading lands on a post through decideUse at no price, is refused by decidePlay, and a second live one is refused', () => {

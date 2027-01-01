@@ -1,0 +1,25 @@
+diff --git a/supabase/functions/_shared/gotrue.ts b/supabase/functions/_shared/gotrue.ts
+index 5e815ae7..e0a57e2f 100644
+--- a/supabase/functions/_shared/gotrue.ts
++++ b/supabase/functions/_shared/gotrue.ts
+@@ -20,7 +20,12 @@
+  */
+ import type { Auth, Session } from '../account/core.ts';
+ 
+-export function gotrue(options: { url: string; publishable: string; secret: string; fetch?: typeof globalThis.fetch; sleep?: (ms: number) => Promise<void> }): Auth {
++/** A session for a login the database named, as the connect function asks for one. */
++export interface AuthSession {
++  sessionFor(login: string, email: string): Promise<{ session: Session } | { refused: 'barred' }>;
++}
++
++export function gotrue(options: { url: string; publishable: string; secret: string; fetch?: typeof globalThis.fetch; sleep?: (ms: number) => Promise<void> }): Auth & AuthSession {
+   const send = options.fetch ?? globalThis.fetch;
+   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+   const call = (key: string, path: string, body: unknown, query = '') => send(`${options.url}/auth/v1/${path}${query}`, {
+@@ -71,5 +76,6 @@ export function gotrue(options: { url: string; publishable: string; secret: stri
+     requestCode: (email, o) => afterward('otp', { email, create_user: o.create, data: { invite: o.invite, ...(o.conduct === undefined ? {} : { conduct: o.conduct }) } }, `?redirect_to=${encodeURIComponent(o.redirect)}`),
+     verifyCode: (email, code) => check({ type: 'email', email, token: code }, 'code'),
+     verifyLink: (tokenHash) => check({ type: 'email', token_hash: tokenHash }, 'link'),
++    sessionFor: async () => { throw new Error('not built'); },
+   };
+ }

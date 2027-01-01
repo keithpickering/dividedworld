@@ -136,7 +136,7 @@ const COPY: readonly Entry[] = [
       "lasts": "Until the author peels it",
       "max": "3 per post",
       "faceDown": "Can set",
-      "extra": "+0.25 per 50 characters it covers, 2.00 at most"
+      "extra": "+0.25 per 100 characters it covers, 1.00 at most"
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. A set one waits for a quote whose own words hold its phrase. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Find and replace a word or phrase within a post, anywhere it occurs, with a magic marker and masking tape. The tape can be lifted, allowing anybody to peek underneath. After 24 hours, the author can choose to peel the tape off permanently.",
@@ -1126,7 +1126,7 @@ const COPY: readonly Entry[] = [
       "lasts": "Until the author washes it",
       "max": "3 per post",
       "faceDown": "Can set",
-      "extra": "On a long post: +0.25 per 500 characters, 2.00 at most"
+      "extra": "On a long post: +0.25 per 1000 characters, 1.00 at most"
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Splats the post in an ink you choose. Readers can scrub it off for themselves; the author can wash it off for everyone.",

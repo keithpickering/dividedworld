@@ -64,7 +64,7 @@ const target = '22222222-2222-4222-8222-222222222222';
 const whoami = '33333333-3333-4333-8333-333333333333';
 
 test('a play asks the post, prices it by the card\'s own rules, and is written by the service for the caller', async () => {
-  const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 1200, body: 'x'.repeat(1200), effects: [] }, play_card: { id: 'k', kind: 'card' } });
+  const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 2400, body: 'x'.repeat(2400), effects: [] }, play_card: { id: 'k', kind: 'card' } });
   const out = await runAction(dbs, instance, { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'Red', seed: 7 }, message: ' Clean that up. ' });
   assert.deepEqual({ status: out.status, body: out.body }, { status: 200, body: { id: 'k', kind: 'card' } });
   assert.deepEqual(calls, [
@@ -122,7 +122,7 @@ test('a purchase is the service\'s, for whoever the session is, at the price the
 
 test('a play is priced at the prices the settings rows hold', async () => {
   const { dbs, calls } = pair({ instance_settings: { economy: { ...instance.settings.economy, 'whoops.perLength': 50 } }, whoami,
-    card_target_reach: { act: target, kind: 'post', length: 1000, body: 'x'.repeat(1000), effects: [] }, play_card: { id: 'k' } });
+    card_target_reach: { act: target, kind: 'post', length: 2000, body: 'x'.repeat(2000), effects: [] }, play_card: { id: 'k' } });
   await runAction(dbs, instance, { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' } });
   assert.ok(calls.some((c) => c.startsWith('service:play_card:') && c.includes('"price":100')), calls.join('\n'));
 });
@@ -189,7 +189,7 @@ test('a play that wraps a card checks the gift by its own rules, adds its price 
   const okv = <T,>(value: T) => ({ ok: true as const, value });
   const present = { key: 'present', name: 'Present', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined) };
   const where = { ...instance, cards: [...instance.cards, present] };
-  const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 1200, body: 'x'.repeat(1200), effects: [] }, play_card: { id: 'k', kind: 'card' } });
+  const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 2400, body: 'x'.repeat(2400), effects: [] }, play_card: { id: 'k', kind: 'card' } });
   const out = await runAction(dbs, where, { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { kind: 'card', card: 'whoops', config: { color: 'Red', seed: 7 }, how: 'spring' } });
   assert.equal(out.status, 200, JSON.stringify(out.body));
   assert.equal(calls.at(-1), `service:play_card:${JSON.stringify({ card: 'present', through: id, target, config: {}, message: '', gift_card: 'whoops', gift_config: { color: 'red' }, gift_how: 'spring', who: whoami, price: 200, gift_price: 50 })}`);
@@ -444,7 +444,7 @@ test('a take-back is written by take_back for the account and the character, and
 });
 
 test('a Salty cast on a post under a live Good Vibes thread is priced 25 above its play price, and a Sweet one is not', async () => {
-  const under = (ends: string) => ({ reach: 'post', act: target, kind: 'post', length: 1200, body: 'x'.repeat(1200), effects: [],
+  const under = (ends: string) => ({ reach: 'post', act: target, kind: 'post', length: 2400, body: 'x'.repeat(2400), effects: [],
     above: { thread: [{ card: 'good-vibes', act: 'g', gimmick: { kind: 'price', flavors: ['salty'], add: 25 }, ends }] } });
   const live = new Date(Date.now() + 86_400_000).toISOString();
   const salty = pair({ whoami, card_target_reach: under(live), play_card: { id: 'k', kind: 'card' } });

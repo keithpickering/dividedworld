@@ -20,8 +20,8 @@ import type { BoardManifest } from '../../board-match.ts';
 const BUTTON = { height: -4 } as const;
 
 export const PRESSES = [
-  { role: 'button', name: 'Buy Booster, 3.00 orbs, a pack of 5 postcards' },
-  { role: 'button', name: 'Buy Booster · 3.00' },
+  { role: 'button', name: 'Buy Booster, 2.50 orbs, a pack of 5 postcards' },
+  { role: 'button', name: 'Buy Booster · 2.50' },
 ] as const;
 
 const manifest: BoardManifest = {

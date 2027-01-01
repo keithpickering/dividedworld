@@ -4,7 +4,7 @@
  * every device, so each reader works for the post once and then has it as written. It is the same for every reader, the post's author and the caster
  * among them, and nothing here is saved on the play: the rules are a price, a landing and the screens' numbers.
  *
- * - **Its price** is the machine's, and a long post costs more to play, as Whoops! is priced: `consoleSlog.perLength` for every `consoleSlog.lengthStep`
+ * - **Its price** is the machine's, and a long post costs more to play: `consoleSlog.perLength` for every `consoleSlog.lengthStep`
  *   characters, at most `consoleSlog.mostAdded`, since a long post is more work to type out.
  * - **It lands** on a post with words of its own: one that is only a quote, code, a link or images has nothing of the author's to type, as for You Were Saying?.
  * - **One to a post.** A second play is refused by the card's stack of one.

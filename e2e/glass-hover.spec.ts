@@ -335,8 +335,8 @@ const GOLD: readonly { name: string; open: (page: Page) => Promise<void>; contro
     name: 'the pack opening\'s gold button',
     open: async (page) => {
       await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
-      await page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/ }).click();
-      await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
+      await page.getByRole('button', { name: /^Buy Booster, 2\.50 orbs/ }).click();
+      await page.getByRole('button', { name: 'Buy Booster · 2.50' }).click();
       await expect(page.getByRole('dialog', { name: 'Opening a Booster' })).toBeVisible();
     },
     control: '.kb-opening-gold',
@@ -403,7 +403,7 @@ test('the play form\'s Play lights in Salty, filled at rest, not in the neon', a
  */
 async function openMachine(page: Page) {
   await page.goto('/?fixture=boards&moment=07-vending');
-  await page.getByRole('button', { name: 'Buy Whoops!, 1.00 orb, common Move' }).click({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Buy Whoops!, 0.50 orbs, common Move' }).click({ timeout: 10_000 });
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
 }
 

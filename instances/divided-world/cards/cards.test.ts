@@ -33,8 +33,8 @@ test('the instance sells its cards at their prices', () => {
   assert.deepEqual(cards.map((c) => [c.key, c.alignment, priceOf(c.key)]), [
     ['4d-chess', 'salty', 150],
     ['adflock', 'salty', 300],
-    ['autocorrect', 'pepperoni', 100],
-    ['below-the-fold', 'salty', 100],
+    ['autocorrect', 'pepperoni', 50],
+    ['below-the-fold', 'salty', 50],
     ['blind-study', 'pepperoni', 150],
     ['buzzkill', 'salty', 300],
     ['card-collector', 'salty', 150],
@@ -53,11 +53,11 @@ test('the instance sells its cards at their prices', () => {
     ['happy-heart', 'sweet', 150],
     ['heads-will-roll', 'pepperoni', 300],
     ['heat-magnet', 'salty', 100],
-    ['hot-box', 'salty', 100],
-    ['hype-up', 'sweet', 100],
+    ['hot-box', 'salty', 50],
+    ['hype-up', 'sweet', 50],
     ['its-curtains', 'pepperoni', 150],
     ['jimmy-wails', 'sweet', 200],
-    ['kick-me', 'pepperoni', 100],
+    ['kick-me', 'pepperoni', 50],
     ['last-word', 'salty', 150],
     ['laugh-track', 'pepperoni', 150],
     ['line-cutter', 'pepperoni', 300],
@@ -65,16 +65,16 @@ test('the instance sells its cards at their prices', () => {
     ['main-event', 'sweet', 300],
     ['mooch', 'salty', 150],
     ['off-day', 'salty', 500],
-    ['overreaction', 'pepperoni', 100],
+    ['overreaction', 'pepperoni', 50],
     ['pay-it-forward', 'sweet', 150],
-    ['pop-steal', 'salty', 100],
+    ['pop-steal', 'salty', 50],
     ['present-for-you', 'pepperoni', 150],
     ['publicity-tour', 'sweet', 150],
-    ['required-reading', 'sweet', 100],
-    ['rope-break', 'sweet', 100],
+    ['required-reading', 'sweet', 50],
+    ['rope-break', 'sweet', 50],
     ['so-very-happy', 'salty', 300],
-    ['steel-chair', 'salty', 100],
-    ['stick-around', 'sweet', 100],
+    ['steel-chair', 'salty', 50],
+    ['stick-around', 'sweet', 50],
     ['sugar-coat', 'sweet', 300],
     ['super-happy-heart', 'sweet', 300],
     ['sweet-heat', 'pepperoni', 150],
@@ -87,9 +87,9 @@ test('the instance sells its cards at their prices', () => {
     ['tune-it-out', 'salty', 150],
     ['ultra-happy-heart', 'sweet', 600],
     ['whodunnit', 'pepperoni', 300],
-    ['whoopee-cushion', 'pepperoni', 100],
-    ['whoops', 'salty', 100],
-    ['you-were-saying', 'pepperoni', 100],
+    ['whoopee-cushion', 'pepperoni', 50],
+    ['whoops', 'salty', 50],
+    ['you-were-saying', 'pepperoni', 50],
   ]);
   assert.deepEqual(instanceProblems(instance), []);
   assert.deepEqual(instance.cards, cards);
@@ -105,7 +105,7 @@ test('what a play adds is a setting: an override reaches what it costs to play',
   assert.equal(whoops.playPrice(withOverrides(settings, { economy: { 'whoops.lengthStep': 250 } }), post(500), { color: 'red' }, []), 50, 'the step is a setting too');
   assert.equal(whoops.playPrice(withOverrides(settings, { economy: { 'whoops.mostAdded': 0 } }), post(6000), { color: 'red' }, []), 0, 'a cap of nothing adds nothing');
   assert.match(instanceProblems({ ...instance, settings: withOverrides(settings, { economy: { 'whoops.lengthStep': 0 } }) }).join('\n'), /whoops\.lengthStep/);
-  assert.equal(whoops.playPrice(tuned, post(1000), { color: 'red' }, []), 100);
+  assert.equal(whoops.playPrice(tuned, post(2000), { color: 'red' }, []), 100);
   assert.equal(whoops.playPrice(tuned, post(1_000_000), { color: 'red' }, []), 300);
 });
 
@@ -147,7 +147,7 @@ test('the seed is the server\'s: one in the caster\'s configuration is never kep
 });
 
 test('a play is decided by the card\'s own rules: its price, whether it lands, its configuration', () => {
-  assert.deepEqual(decidePlay(whoops, settings, post(1200), [], { color: 'red' }, ''), { ok: true, value: { price: 50, config: { color: 'red' }, message: '' } });
+  assert.deepEqual(decidePlay(whoops, settings, post(2400), [], { color: 'red' }, ''), { ok: true, value: { price: 50, config: { color: 'red' }, message: '' } });
   assert.match(String((decidePlay(whoops, settings, post(1200), [], { color: 'nope' }, '') as { why: string }).why), /color/);
   assert.match(String((decidePlay(whoops, settings, post(1200), [1, 2, 3].map((i) => ({ card: 'whoops', act: `k${i}` })), { color: 'red' }, '') as { why: string }).why), /already/);
 });
@@ -168,8 +168,8 @@ test('the instance sells Card Collector, Force Field and the new Gimmicks, each 
     ['heat-magnet', 'uncommon', 'use', 'salty', 100],
     ['class-clown', 'uncommon', 'use', 'pepperoni', 150],
     ['good-vibes', 'uncommon', 'use', 'sweet', 150],
-    ['whoops', 'common', 'cast', 'salty', 100],
-    ['stick-around', 'common', 'cast', 'sweet', 100],
+    ['whoops', 'common', 'cast', 'salty', 50],
+    ['stick-around', 'common', 'cast', 'sweet', 50],
   ]);
   assert.deepEqual(by('card-collector').trap, { trigger: { on: 'cast' } });
   assert.deepEqual([by('force-field').gimmick, by('force-field').lasts], [{ kind: 'ward', upTo: 'uncommon' }, { unit: 'day', count: 7 }]);
@@ -238,10 +238,10 @@ test("Feelin' Fab is a common Sweet Cast on a post, three to a post, that lasts 
 
 
 /* Below the Fold (docs/plans/2026-11-11-below-the-fold-plan.md, Task 1). */
-test('Below the Fold is a common Salty Cast on a post, one to a post, that costs 1.00 and nothing more to play', async () => {
+test('Below the Fold is a common Salty Cast on a post, one to a post, that costs 0.50 and nothing more to play', async () => {
   const { belowTheFold } = await import('./below-the-fold.ts');
   assert.deepEqual([belowTheFold.key, belowTheFold.name, belowTheFold.alignment, belowTheFold.rarity, belowTheFold.play ?? 'cast', belowTheFold.reaches, belowTheFold.stack, belowTheFold.lasts], ['below-the-fold', 'Below the Fold', 'salty', 'common', 'cast', undefined, undefined, undefined]);
-  assert.equal(priceOf('below-the-fold'), 100);
+  assert.equal(priceOf('below-the-fold'), 50);
   assert.equal(belowTheFold.playPrice(settings, post(6000), {}, []), 0);
   assert.equal(belowTheFold.playPrice(settings, post(10), {}, []), 0);
   assert.deepEqual(belowTheFold.validateConfig({ anything: 1 }), { ok: true, value: {} });
@@ -258,7 +258,7 @@ test('Whodunnit? and Blind Study are Pepperoni Moves on a post for three days, t
   const { blindStudy } = await import('./blind-study.ts');
   assert.deepEqual([whodunnit.key, whodunnit.name, whodunnit.alignment, whodunnit.rarity, whodunnit.play ?? 'cast', whodunnit.reaches, whodunnit.stack, whodunnit.lasts, whodunnit.veil], ['whodunnit', 'Whodunnit?', 'pepperoni', 'rare', 'cast', undefined, undefined, { unit: 'day', count: 3 }, 'author']);
   assert.deepEqual([blindStudy.key, blindStudy.name, blindStudy.alignment, blindStudy.rarity, blindStudy.play ?? 'cast', blindStudy.reaches, blindStudy.stack, blindStudy.lasts, blindStudy.veil], ['blind-study', 'Blind Study', 'pepperoni', 'uncommon', 'cast', undefined, undefined, { unit: 'day', count: 3 }, 'totals']);
-  assert.deepEqual([priceOf('blind-study'), priceOf('overreaction')], [150, 100]);
+  assert.deepEqual([priceOf('blind-study'), priceOf('overreaction')], [150, 50]);
   const whodunnitSlot = instance.machine.find((m) => 'card' in m.item && m.item.card === 'whodunnit')!;
   assert.deepEqual([whodunnitSlot.availability, whodunnitSlot.price], ['hidden', 300]);
   for (const c of [whodunnit, blindStudy]) {
@@ -522,7 +522,7 @@ test('Sugar Coat, Hype-Up and Last Word are in the instance, sold as the plan sa
   const slot = (k: string) => instance.machine.find((m) => 'card' in m.item && m.item.card === k);
   assert.deepEqual(['sugar-coat', 'hype-up', 'last-word'].map((k) => [k, by(k).rarity, by(k).play ?? 'cast', by(k).alignment, slot(k)?.availability, slot(k)?.price]), [
     ['sugar-coat', 'rare', 'use', 'sweet', 'hidden', 300],
-    ['hype-up', 'common', 'cast', 'sweet', 'onSale', 100],
+    ['hype-up', 'common', 'cast', 'sweet', 'onSale', 50],
     ['last-word', 'uncommon', 'use', 'salty', 'hidden', 150],
   ]);
   assert.deepEqual(by('sugar-coat').gimmick, { kind: 'ward', flavors: ['salty', 'pepperoni'] });

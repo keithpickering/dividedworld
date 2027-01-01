@@ -135,15 +135,15 @@ describe('the moments', () => {
 describe('Pipewrench through the season', () => {
   const AT: Record<string, { wallet: number; pending: number; hand: number; rank: string; class: string; turning: boolean }> = {
     '07-vending': { wallet: 562, pending: 30, hand: 2, rank: 'Enhancement Talent', class: 'heel', turning: false },
-    '01-main': { wallet: 462, pending: 30, hand: 3, rank: 'Enhancement Talent', class: 'heel', turning: false },
-    '02-phone': { wallet: 462, pending: 30, hand: 3, rank: 'Enhancement Talent', class: 'heel', turning: false },
-    '05-cards': { wallet: 462, pending: 30, hand: 3, rank: 'Enhancement Talent', class: 'heel', turning: false },
-    '06-turn': { wallet: 437, pending: 35, hand: 2, rank: 'Enhancement Talent', class: 'heel', turning: false },
-    '09-settlement': { wallet: 472, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
-    '10-roster': { wallet: 472, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
-    '11-settings': { wallet: 472, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
-    '12-log': { wallet: 472, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
-    '13-rankings': { wallet: 472, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
+    '01-main': { wallet: 512, pending: 30, hand: 3, rank: 'Enhancement Talent', class: 'heel', turning: false },
+    '02-phone': { wallet: 512, pending: 30, hand: 3, rank: 'Enhancement Talent', class: 'heel', turning: false },
+    '05-cards': { wallet: 512, pending: 30, hand: 3, rank: 'Enhancement Talent', class: 'heel', turning: false },
+    '06-turn': { wallet: 487, pending: 35, hand: 2, rank: 'Enhancement Talent', class: 'heel', turning: false },
+    '09-settlement': { wallet: 522, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
+    '10-roster': { wallet: 522, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
+    '11-settings': { wallet: 522, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
+    '12-log': { wallet: 522, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
+    '13-rankings': { wallet: 522, pending: 0, hand: 2, rank: 'Midcarder', class: 'face', turning: false },
   };
 
   it.each(Object.entries(AT))('at %s: wallet, what is pending, the hand, the rank and the Turn are the timeline\'s', async (moment, want) => {
@@ -179,11 +179,11 @@ describe('Pipewrench through the season', () => {
     const { fake, thread } = await load('05-cards');
     const me = must((await fake.myCharacters()).find((c) => c.name === 'Pipewrench'));
     const last = must(await postsOf(fake, thread)).at(-1)!;
-    expect((await fake.wallet()).balance).toBe(462);
+    expect((await fake.wallet()).balance).toBe(512);
     const played = await fake.playCard('whoops', me.id, last.id, { color: '#ff2bd6', seed: 20261029 }, 'you dropped your ink');
     expect(played.ok).toBe(true);
-    expect((await fake.wallet()).balance).toBe(437);
-    expect((await (await load('06-turn')).fake.wallet()).balance).toBe(437);
+    expect((await fake.wallet()).balance).toBe(487);
+    expect((await (await load('06-turn')).fake.wallet()).balance).toBe(487);
   });
 
   it('shows the estimate of the 21:52 play as the settlement scored it: drew heat, stole thunder, a polite shrug', async () => {
@@ -205,7 +205,7 @@ describe('the thread', () => {
     const authors = await Promise.all(page3.map((a) => nameOf(fake, a.character)));
     expect(authors).toEqual(['Spritey', 'Mrs. Hooligan', 'Pipewrench', 'Spritey', 'Gloomba', 'Gloomba']);
     expect(page3.slice(0, 4).map((a) => a.createdAt)).toEqual([iso(29, 21, 14), iso(29, 21, 20), iso(29, 21, 31), iso(29, 21, 40)]);
-    expect([...String(page3[5]!.payload.body)]).toHaveLength(812);
+    expect([...String(page3[5]!.payload.body)]).toHaveLength(1012);
     expect(Math.max(...acts.slice(0, 40).map((a) => Date.parse(a.createdAt)))).toBeLessThan(Date.parse(iso(29, 21, 14)));
   });
 
@@ -383,7 +383,7 @@ describe('the log (the log shares plan, Task 4)', () => {
         { character: me.id, reason: 'heel.stoleThunder', amount: 20, shares: [{ act: play.id, quadrant: 'excitedNegative', amount: 20 }] },
       ],
     });
-    expect(log.wallet.find((e) => e.settlement === 2)).toEqual({ settlement: 2, kind: 'settlement', change: 35, overflow: 0, floored: 0, balanceAfter: 472, ref: null, at: new Date(Date.parse(iso(30, 8, 17)) + 1000).toISOString() });
+    expect(log.wallet.find((e) => e.settlement === 2)).toEqual({ settlement: 2, kind: 'settlement', change: 35, overflow: 0, floored: 0, balanceAfter: 522, ref: null, at: new Date(Date.parse(iso(30, 8, 17)) + 1000).toISOString() });
     /* The one before was made before shares were kept, and has lines of the player's three characters. */
     expect(before).toMatchObject({ id: 1, endsAt: iso(29, 8, 17), sharesKept: false });
     expect(before!.lines.length).toBe(3);
@@ -402,11 +402,11 @@ describe('the log (the log shares plan, Task 4)', () => {
     expect(log.cards.filter((c) => c.at >= iso(29, 20, 0))).toEqual([
       { card: 'whoops', kind: 'played', act: play.id, price: 25, at: iso(29, 21, 52) },
       { card: 'whoops', kind: 'played', act: expect.any(String), price: 0, at: iso(29, 21, 16) },
-      { card: 'whoops', kind: 'bought', act: null, price: 100, at: iso(29, 20, 10) },
+      { card: 'whoops', kind: 'bought', act: null, price: 50, at: iso(29, 20, 10) },
     ]);
     expect(log.wallet.filter((e) => e.settlement === null && e.at >= iso(29, 20, 0))).toEqual([
-      { settlement: null, kind: 'play', change: -25, overflow: 0, floored: 0, balanceAfter: 437, ref: play.id, at: iso(29, 21, 52) },
-      { settlement: null, kind: 'purchase', change: -100, overflow: 0, floored: 0, balanceAfter: 462, ref: null, at: iso(29, 20, 10) },
+      { settlement: null, kind: 'play', change: -25, overflow: 0, floored: 0, balanceAfter: 487, ref: play.id, at: iso(29, 21, 52) },
+      { settlement: null, kind: 'purchase', change: -50, overflow: 0, floored: 0, balanceAfter: 512, ref: null, at: iso(29, 20, 10) },
     ]);
   });
 

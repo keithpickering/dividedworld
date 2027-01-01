@@ -1,0 +1,224 @@
+{
+  "plan": "docs/plans/2027-01-01-connected-accounts-plan.md",
+  "boundary": {
+    "1": [
+      "engine/rules/providers.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "2": [
+      "engine/mail/conduct.ts",
+      "engine/mail/types.ts"
+    ],
+    "3": [
+      "supabase/functions/connect/provider.ts",
+      "supabase/functions/connect/guarded-fetch.ts",
+      "supabase/functions/connect/atproto.ts"
+    ],
+    "4": [
+      "supabase/functions/connect/provider.ts",
+      "supabase/functions/connect/discord.ts"
+    ],
+    "5": [
+      "supabase/functions/connect/core.ts",
+      "supabase/functions/connect/provider.ts",
+      "supabase/functions/account/core.ts",
+      "supabase/functions/_shared/gotrue.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ],
+    "6": [
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "instances/divided-world/index.ts",
+      "instances/divided-world/ui/index.ts",
+      "engine/ui/admin/Links.tsx"
+    ],
+    "7": [
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "instances/divided-world/index.ts",
+      "instances/divided-world/ui/index.ts"
+    ],
+    "8": [
+      "engine/flags.ts",
+      "engine/rules/providers.ts",
+      "tools/client-metadata.mjs",
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "instances/divided-world/index.ts",
+      "instances/divided-world/ui/index.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/rules/providers.ts",
+      "target": "engine/rules/providers.ts",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/rules/types.ts.patch",
+      "target": "engine/rules/types.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/providers.acceptance.test.ts",
+      "target": "engine/rules/providers.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/connect-providers.acceptance.test.ts",
+      "target": "instances/divided-world/connect-providers.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1000_connections.sql",
+      "target": "supabase/migrations/1000_connections.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/1000-connections.acceptance.sql",
+      "target": "supabase/tests/1000-connections.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/mail/connected.acceptance.test.ts",
+      "target": "engine/mail/connected.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/connect/provider.ts",
+      "target": "supabase/functions/connect/provider.ts",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/connect/guarded-fetch.ts",
+      "target": "supabase/functions/connect/guarded-fetch.ts",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/connect/atproto.ts",
+      "target": "supabase/functions/connect/atproto.ts",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/connect/guarded-fetch.acceptance.test.ts",
+      "target": "supabase/functions/connect/guarded-fetch.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/connect/atproto.acceptance.test.ts",
+      "target": "supabase/functions/connect/atproto.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/connect/discord.ts",
+      "target": "supabase/functions/connect/discord.ts",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/connect/discord.acceptance.test.ts",
+      "target": "supabase/functions/connect/discord.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/connect/core.ts",
+      "target": "supabase/functions/connect/core.ts",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/_shared/gotrue.ts.patch",
+      "target": "supabase/functions/_shared/gotrue.ts",
+      "task": "5",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/supabase/functions/connect/core.acceptance.test.ts",
+      "target": "supabase/functions/connect/core.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/_shared/gotrue.session.acceptance.test.ts",
+      "target": "supabase/functions/_shared/gotrue.session.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/fake.ts.patch",
+      "target": "engine/ui/data/fake.ts",
+      "task": "6",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/web/src/App.connections.acceptance.test.tsx",
+      "target": "web/src/App.connections.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/admin/Links.connection.acceptance.test.tsx",
+      "target": "engine/ui/admin/Links.connection.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/App.providers.acceptance.test.tsx",
+      "target": "web/src/App.providers.acceptance.test.tsx",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1010_connection_grants.sql",
+      "target": "supabase/migrations/1010_connection_grants.sql",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/tools/client-metadata.mjs",
+      "target": "tools/client-metadata.mjs",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/tools/client-metadata.acceptance.test.ts",
+      "target": "tools/client-metadata.acceptance.test.ts",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1010-connection-grants.acceptance.sql",
+      "target": "supabase/tests/1010-connection-grants.acceptance.sql",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/App.connected-lift.acceptance.test.tsx",
+      "target": "web/src/App.connected-lift.acceptance.test.tsx",
+      "task": "8",
+      "kind": "test"
+    }
+  ]
+}

@@ -195,7 +195,7 @@ export const phone: BoardManifest = {
         at('eyebrow', 'text', 'SLOT A2 · SALTY', { y: -30 + SHEET_LOWER + KICKER_AT_CLOSE }, { within: 'sheet', origin: 'sheet', buildName: 'Slot E1 · Move' }),
         at('title', 'heading', 'WHOOPS!', { y: 14 + SHEET_LOWER + TITLE_UNDER_KICKER }, { within: 'sheet', origin: 'sheet' }),
         at('face', 'figure', 'Whoops!, Salty, Cast, Common', { x: -8, y: 32 + SHEET_LOWER + TITLE_UNDER_KICKER }, { within: 'sheet', origin: 'sheet', buildRole: 'article', buildName: 'Whoops!, Salty, Move, common postcard', box: 'center' }),
-        at('price', 'text', '1.00 to buy · more on a long post', { y: 209 + SHEET_LOWER + TITLE_UNDER_KICKER }, { within: 'sheet', origin: 'sheet', buildName: '1.00 to buy · more to play on a long post' }),
+        at('price', 'text', '1.00 to buy · more on a long post', { y: 209 + SHEET_LOWER + TITLE_UNDER_KICKER }, { within: 'sheet', origin: 'sheet', buildName: '0.50 to buy · more to play on a long post' }),
       ],
     },
     {

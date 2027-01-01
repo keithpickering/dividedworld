@@ -5,7 +5,7 @@ import { defaults as settings } from '../../../settings.ts';
 
 describe('Whoops! entry words', () => {
   test('the extra says the surcharge and its ceiling from the settings', () => {
-    expect((ui.extra as (s: typeof settings) => string)(settings)).toBe('On a long post: +0.25 per 500 characters, 2.00 at most');
+    expect((ui.extra as (s: typeof settings) => string)(settings)).toBe('On a long post: +0.25 per 1000 characters, 1.00 at most');
   });
   test('it lasts until the author washes it', () => {
     expect(ui.lasts?.(settings)).toBe('Until the author washes it');

@@ -101,7 +101,7 @@ const manifest: BoardManifest = {
     { id: 'hud-swap', role: 'combobox', name: 'Swap mask', within: 'hud' },
     /* The wallet's name is web Task 3's (section 3, the fifth departure). */
     /* The orbs stand 7px lower than the board draws them (5px before the spacing scale): the aura's top margin is the `s` step, 12px where the board draws 10px, and the legend's own height, the `label` role's 20px line, is 2px taller than the board's (docs/plans/2026-12-03-glass-language-design.md section 10). */
-    { id: 'hud-orbs', role: 'img', name: 'Aura: 4.62 of 6.00 settled, about 0.30 more estimated', buildName: 'Wallet 4.62 of 6 orbs, 0.30 pending until the next settlement (estimate)', within: 'hud', type: false, buildShift: { y: 7 } },
+    { id: 'hud-orbs', role: 'img', name: 'Aura: 4.62 of 6.00 settled, about 0.30 more estimated', buildName: 'Wallet 5.12 of 6 orbs, 0.30 pending until the next settlement (estimate)', within: 'hud', type: false, buildShift: { y: 7 } },
     /* The estimate is the `read` role's 22px at the `strong` weight, 800 where the board draws 700: 6.1px wider and, with the orbs' own gap (the `s` step, 12px where the board draws 10px), 6.1px left (docs/plans/2026-12-03-glass-language-design.md section 10). */
     { id: 'hud-estimate', role: 'text', name: '+0.30 est.', within: 'hud', buildShift: { x: -6.1, width: 6.1 }, buildType: { weight: 800 } },
     /*
