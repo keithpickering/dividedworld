@@ -61,7 +61,12 @@ function setup(signedIn = true) {
 
 const root = document.documentElement;
 const style = (name: string) => root.style.getPropertyValue(name);
-const hud = () => screen.findByRole('region', { name: 'Game HUD' });
+const region = () => screen.findByRole('region', { name: 'Game HUD' });
+/** The signed-in HUD. Its region stands as the signed-out door until the session answers, so what is waited for is the hand button, which the door has not. */
+const hud = async () => {
+  await screen.findByRole('button', { name: /^Hand,/u });
+  return region();
+};
 const section = () => document.querySelector<HTMLElement>('.kb-hud')!;
 let tell: () => void = () => {};
 const at = { railTop: 0, railWidth: 120, auraTop: 100, auraHeight: 92, pinnedTop: 270, pinnedHeight: 120, note: 41.5 };
@@ -205,7 +210,7 @@ describe('the rail publishes', () => {
 
   test('signed out, the door\'s buttons are the pinned part', async () => {
     setup(false);
-    await within(await hud()).findByRole('link', { name: 'Sign in' });
+    await within(await region()).findByRole('link', { name: 'Sign in' });
     at.pinnedHeight = 104;
     await act(async () => tell());
     expect(section().style.getPropertyValue('--kb-hud-pinned')).toBe('104px');
