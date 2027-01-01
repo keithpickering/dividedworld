@@ -76,7 +76,7 @@ test('many small chunks come back whole and alone', async () => {
   const body = new ReadableStream<Uint8Array>({ pull(c) { if (i === want.length) return c.close(); c.enqueue(want.slice(i, ++i)); } });
   const got = await open(() => new Response(body));
   assert.ok(got.ok);
-  assert.deepEqual(got.bytes, want);
+  assert.ok(Buffer.from(got.bytes).equals(Buffer.from(want)));
   assert.equal(got.bytes.buffer.byteLength, want.length);
 });
 

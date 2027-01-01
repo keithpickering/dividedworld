@@ -67,7 +67,11 @@ async function seen(picture: Look['pictures'][number]) {
   const got = (await decodePng(picture.bytes))!;
   return { width: got.width, height: got.height, at: (x: number, y: number) => [...got.rgba.subarray((y * got.width + x) * 4, (y * got.width + x) * 4 + 3)] };
 }
-const asItIs = (look: Look, bytes: Uint8Array, type: string) => assert.deepEqual(look, { pictures: [{ type, bytes }], moving: null, decoded: 0 });
+/** Compared as bytes: a difference between long lists takes gigabytes to describe. */
+function asItIs(look: Look, bytes: Uint8Array, type: string) {
+  assert.deepEqual([look.pictures.map((p) => p.type), look.moving, look.decoded], [[type], null, 0]);
+  assert.ok(Buffer.from(look.pictures[0]!.bytes).equals(Buffer.from(bytes)), type);
+}
 
 test('a GIF frame that runs off the canvas is cut at its edge', async () => {
   const look = await lookAt(gif(4, 4, [{ w: 4, h: 4, color: 0 }, { w: 4, h: 4, x: 3, y: 2, color: 1 }, { w: 2, h: 2, x: 9, y: 9, color: 1 }]), 'image/gif');

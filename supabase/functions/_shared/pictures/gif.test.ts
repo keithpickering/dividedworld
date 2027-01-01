@@ -138,7 +138,9 @@ test('a full table is read on, cleared or held', () => {
   for (const hold of [false, true]) {
     const written = codes(noise, 2, hold);
     assert.ok(written.length > 8192, 'the table fills more than once');
-    assert.deepEqual(read(gif(300, 300, noise, { lzw: data(2, written) })), noise.map(rgb), `held ${hold}`);
+    /* As bytes: a difference between lists this long takes gigabytes to describe. */
+    const got = decodeGif(gif(300, 300, noise, { lzw: data(2, written) }))!;
+    assert.ok(Buffer.from(got.rgba).equals(Buffer.from(noise.flatMap(rgb))), `held ${hold}`);
   }
 });
 
