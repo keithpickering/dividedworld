@@ -22,12 +22,12 @@ const LEDGE = 0.3;
 const ABOVE = 0.12;
 /** How fast (a second) a body that is not clear of a turning side is eased out from under it. */
 const EASE_OUT = 9;
-/** How much of the body's radius must be over its length to stand on it. */
-const FOOTING = 0.45;
+/** How much of the body's radius must be over a solid to stand on it. */
+export const FOOTING = 0.45;
 /** Rising no faster than this, it can still be set on a top. */
-const SETTLING = 0.5;
+export const SETTLING = 0.5;
 /** How far over the underside a head may have been a step ago and still be stopped by it. */
-const HEAD = 0.15;
+export const HEAD = 0.15;
 /** Feet this little under a peg's end are over it. */
 const CLEARS = 0.08;
 

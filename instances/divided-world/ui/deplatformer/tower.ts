@@ -1,12 +1,15 @@
 /**
  * Deplatformer's tower and the body that climbs it (docs/plans/2027-01-01-deplatformer-plan.md, Task 1), with the bot that shows a
  * tower can be climbed. The two kinds that turn are in turning.ts and the bridge is in bridge.ts. Pure: no DOM, clock or
- * Math.random, and lengths are taken with Math.sqrt, since Math.hypot's last digit may differ between browsers and every reader
- * must get the same tower. y is up; the tower winds round a column at the origin.
+ * Math.random. y is up; the tower winds round a column at the origin.
+ *
+ * Every reader has to be given the same tower, and the bot, which says whether one is dealt again, runs in each reader's own
+ * browser. Lengths are taken with Math.sqrt, which is exact everywhere, and not with Math.hypot. Math.sin, cos and atan may still
+ * differ between browsers in the last digit; what the bot says did not change for any tower tried with them nudged by one.
  */
 import { blockAt, blockMiddle, blockWidth, newBlocks, runBridge } from './bridge.ts';
 import type { Contact } from './turning.ts';
-import { apothemOf, crest, isTurner, meetTurner, reach, rolledTo, rollerPegs, shovedByPegs, turned, warns } from './turning.ts';
+import { apothemOf, crest, FOOTING, HEAD, isTurner, meetTurner, reach, rolledTo, rollerPegs, SETTLING, shovedByPegs, turned, warns } from './turning.ts';
 
 export { turned, warns };
 
@@ -16,8 +19,9 @@ export const FLOOR = 15;          // the floor's radius
 export const R = 0.42, TALL = 1.35;   // the body
 export const KINDS = ['slab', 'belt', 'lift', 'bridge', 'slide', 'sink', 'roll', 'spin', 'tick'] as const;
 export type Kind = (typeof KINDS)[number];
-/** `a` is its angle about the column, `y` its top's height at rest, `w` and `d` its width and depth. `sag` and `load` are a sinking one's state, and `blocks` a bridge's, left to right, which `step` changes. Only a bridge has `blocks`, and only a roller `pegs`: how far along it each is, from the middle as `lx` is, and on which of its sides. */
+/** One block of a bridge. */
 export interface Block { /** How far it has fallen. */ drop: number; /** How long since it was first stood on. */ load: number; /** How fast it is falling. */ speed: number; /** How long since it gave way. */ gone: number }
+/** `a` is its angle about the column, `y` its top's height at rest, `w` and `d` its width and depth. `sag` and `load` are a sinking one's state, and `blocks` a bridge's, left to right, which `step` changes. Only a bridge has `blocks`, and only a roller `pegs`: how far along it each is, from the middle as `lx` is, and on which of its sides. */
 export interface Platform { readonly id: number; readonly kind: Kind; readonly a: number; readonly y: number; readonly r: number; readonly w: number; readonly d: number; readonly h: number; readonly phase: number; readonly dir: 1 | -1; sag: number; load: number; readonly blocks?: readonly Block[]; readonly pegs?: readonly { readonly x: number; readonly side: number }[] }
 /** `top` is the height of the column's top, where the star is. */
 export interface Tower { readonly seed: number; readonly platforms: readonly Platform[]; readonly top: number }
@@ -31,7 +35,7 @@ export interface Body {
   /** How long a jump is still allowed after walking off, and how long a press is still waiting to be used. */
   coyote: number; buffer: number; held: boolean;
   /** The highest since it left the ground, and the height it last stood at. */
-  peak: number; from: number;
+  peak: number; stoodAt: number;
   /** Which jump of a run of three it made last (1 or 2), and seconds since it landed. */
   chain: number; since: number;
   /** Seconds left of a skid, and of a kick during which the thumb has little say. */
@@ -210,7 +214,7 @@ export function topAt(p: Platform, lx: number, lz: number, t: number): number | 
 export function body(): Body {
   return {
     x: 0, y: 0, z: 9.5, vx: 0, vy: 0, vz: 0, on: 'floor', face: Math.PI, stun: 0, slick: false,
-    block: 0, coyote: 0, buffer: 0, held: false, peak: 0, from: 0, chain: 0, since: 9, skid: 0, loose: 0, plain: false, slipping: false, wall: null, kicked: [],
+    block: 0, coyote: 0, buffer: 0, held: false, peak: 0, stoodAt: 0, chain: 0, since: 9, skid: 0, loose: 0, plain: false, slipping: false, wall: null, kicked: [],
   };
 }
 
@@ -370,12 +374,8 @@ function boxes(p: Platform, lx: number): readonly Box[] {
   return out;
 }
 
-/** How much of the body's radius must be over a box to stand on it. */
-const FOOTING = 0.45;
-/** Rising no faster than this, it can still be set on a top. */
-const SETTLING = 0.5;
-/** How far under a top its foot may have been a step ago and count as over it, how far under it may be now and clear the edge, and the same for its head under an underside. */
-const OVER = 0.02, LEDGE = 0.28, HEAD = 0.15;
+/** How far under a box's top a foot may have been a step ago and count as over it, and how far under it may be now and clear the edge. A turner's are wider, since its top moves under the foot. */
+const OVER = 0.02, LEDGE = 0.28;
 
 /** What one box does to the body. `lx` is from the box's middle; `top` and `was` are now and a step ago. */
 function meetBox(p: Platform, box: Box, top: number, topWas: number, at: { lx: number; lz: number; y: number; was: number; vy: number }, stoodOn: boolean): Contact | null {
@@ -505,7 +505,7 @@ export function step(w: Tower, b: Body, t: number, want: Want): Did {
   if (b.wall && (b.wall.left -= STEP) <= 0) b.wall = null;
   if (grounded) {
     b.since += STEP;
-    b.from = b.y;
+    b.stoodAt = b.y;
     b.peak = b.y;
     b.kicked = [];
     b.wall = null;
@@ -529,7 +529,7 @@ export function step(w: Tower, b: Body, t: number, want: Want): Did {
   const on = collide(w, b, t, was, stood);
   if (on !== null && stood === null) {
     did.landed = b.peak - b.y;
-    did.below = b.from - b.y;
+    did.below = b.stoodAt - b.y;
     did.on = on;
     b.vy = 0;
     b.since = 0;

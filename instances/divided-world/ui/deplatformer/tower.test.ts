@@ -350,7 +350,9 @@ describe('a roller\'s pegs', () => {
       test(`a body ${what} one, turning ${dir}, is not held on the roller: it is off or past in a few seconds`, () => {
         for (let side = 0; side < 6; side++) {
           const p = pegged(side, dir);
-          const { b, ticks, local } = on(p, from);
+          const { b, tick, ticks, local } = on(p, from);
+          tick();
+          assert.equal(b.on, p.id, `side ${side}: it stands on it first`);
           ticks(5, rightward(p, by));
           const past = by !== 0 && local(p)[0] > 0.55;
           assert.ok(b.on !== p.id || past, `side ${side}: still on it at ${local(p).join(', ')}`);
@@ -400,7 +402,7 @@ describe('whatever is wanted, on real towers', () => {
         assert.ok(out(b) <= FLOOR + 1e-6 && b.y >= 0 && (b.y >= w.top - 1e-6 || out(b) >= COLUMN - 1e-6), `${at}: ${out(b)} out at ${b.y}`);
         for (const p of w.platforms) {
           inside[p.id] = within(p, b, time()) ? inside[p.id]! + 1 : 0;
-          assert.ok(inside[p.id]! <= 120, `${at}: a second inside the ${p.kind} at ${p.id}`);
+          assert.ok(inside[p.id]! <= 12, `${at}: a tenth of a second inside the ${p.kind} at ${p.id}`);
         }
       }
     }
