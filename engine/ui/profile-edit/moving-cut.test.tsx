@@ -92,6 +92,11 @@ function paused() {
 }
 
 describe('the cropper while it cuts', () => {
+  test('shows no notice before anything is saved', async () => {
+    await editor(browser(pic(320, 640), async () => ({ file: null, flashes: false })));
+    expect(document.querySelectorAll('.kb-avatar-editor .kb-notice')).toHaveLength(0);
+  });
+
   test('a held stored portrait says why on recrop, as no refusal', async () => {
     const why = 'This picture\'s frames could not be read, so your avatar will stay still.';
     const b = browser(pic(320, 640, { kind: 'held', why }), async () => ({ file: null, flashes: false }));
@@ -210,6 +215,18 @@ describe('a picture that arrives late', () => {
     await press('Cancel');
     await s.arrive();
     expect(screen.queryByRole('group', { name: 'Square frame' })).toBeNull();
+    expect(s.release).toHaveBeenCalledTimes(1);
+  });
+
+  test('stays away after Cancel though another has been chosen since', async () => {
+    const s = slowStored();
+    await editor(s.b, STORED);
+    await choose();
+    await press('Recrop the square from my stored portrait');
+    await press('Cancel');
+    await choose();
+    await s.arrive();
+    expect(screen.getByRole('button', { name: 'Save the avatar' })).toBeInTheDocument();
     expect(s.release).toHaveBeenCalledTimes(1);
   });
 

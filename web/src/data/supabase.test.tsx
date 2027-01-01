@@ -2087,6 +2087,7 @@ describe('the avatar', () => {
     const forms = h.log.filter((x) => x.url.pathname === '/functions/v1/avatar').map((x) => x.body as FormData);
     expect([...forms[0]!.keys()].sort()).toEqual(['character', 'frames', 'movingPortrait', 'movingSquare', 'portrait', 'square']);
     expect([(forms[0]!.get('movingSquare') as File).size, (forms[0]!.get('movingPortrait') as File).size]).toEqual([3, 4]);
+    expect([(forms[0]!.get('movingSquare') as File).name, (forms[0]!.get('movingPortrait') as File).name]).toEqual(['square.moving.webp', 'portrait.moving.webp']);
     expect([...forms[1]!.keys()].sort()).toEqual(['character', 'frames', 'movingSquare', 'square']);
   });
 });
