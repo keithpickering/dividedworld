@@ -66,7 +66,8 @@ function choose(lasts: readonly number[]): number[] {
 
 /** A moving WebP is not decoded here, so only its frames that are the whole picture can be sent. */
 function webp({ width, height, frames }: Moves): Look | null {
-  const full = frames.filter((f) => f.x === 0 && f.y === 0 && f.width === width && f.height === height);
+  /* The reader has seen that each lies within the canvas, so one of its size starts at its corner. */
+  const full = frames.filter((f) => f.width === width && f.height === height);
   if (full.length < 2) return null;
   const pictures = choose(full.map((f) => f.ms)).map((i) => ({ type: 'image/webp', bytes: full[i]!.file }));
   return { pictures, moving: { frames: pictures.length, ms: total(frames.map((f) => f.ms)) }, decoded: 0 };

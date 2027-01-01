@@ -1,6 +1,7 @@
 /** openPicture beyond its acceptance tests: more ways to write a private address, and a far end that will not stop or let go. No address is ever opened. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { peakOf } from './peak-test-kit.ts';
 import { openPicture, OPEN, type Opened, type Why } from './open.ts';
 
 const ADDRESS = 'https://i.example.com/a.gif';
@@ -68,16 +69,24 @@ test('a content-length that is no number is ignored', async () => {
   assert.equal((await open(() => new Response(GIF, { headers: { 'content-length': 'lots' } }))).ok, true);
 });
 
-test('many small chunks, from a source that reuses its buffer, come back whole and alone', async () => {
+test('many small chunks come back whole and alone', async () => {
   const want = new Uint8Array(100_000).map((_, i) => i % 251);
   want.set(GIF);
-  const chunk = new Uint8Array(1);
   let i = 0;
-  const body = new ReadableStream<Uint8Array>({ pull(c) { if (i === want.length) return c.close(); chunk[0] = want[i++]!; c.enqueue(chunk.slice()); } });
+  const body = new ReadableStream<Uint8Array>({ pull(c) { if (i === want.length) return c.close(); c.enqueue(want.slice(i, ++i)); } });
   const got = await open(() => new Response(body));
   assert.ok(got.ok);
   assert.deepEqual(got.bytes, want);
   assert.equal(got.bytes.buffer.byteLength, want.length);
+});
+
+test('a million chunks of a byte take no more memory than the file', () => {
+  const { said, megabytes } = peakOf('./open.ts', `
+    let i = 0;
+    const body = new ReadableStream({ pull(c) { if (i++ === 1_000_000) c.close(); else c.enqueue(new Uint8Array(1)); } });
+    say((await it.openPicture('https://i.example.com/a.gif', { fetch: async () => new Response(body) })).why);`);
+  assert.equal(said, 'kind');
+  assert.ok(megabytes < 250, `${megabytes} MB`);
 });
 
 /** A response whose body is a hand-made reader: one that ignores the signal, or will not let go. */

@@ -42,6 +42,11 @@ test('Paeth picks the left, the one above or the one above left, whichever is ne
   /* Gray: above row is 10, 60, 30, 31; the row below is all Paeth with nothing added after its first. */
   const got = await pixels(png(4, 2, 0, [[0, 10, 60, 30, 31], [4, 40, 0, 0, 0]]));
   assert.deepEqual(got.slice(4).map((p) => p[0]), [50, 60, 30, 31]);
+  /* As near to the left as to above left, and then as near to the one above: each goes before the one above left. */
+  for (const [above, first] of [[12, 252], [6, 2]] as const) {
+    const tied = await pixels(png(2, 2, 0, [[0, 10, above], [4, first, 0]]));
+    assert.equal(tied[3]![0], 6);
+  }
 });
 
 test('each color type becomes RGBA, and tRNS and the palette are read', async () => {
@@ -92,6 +97,26 @@ test('a bomb is inflated no further than the picture needs', async () => {
   assert.deepEqual(await pixels(png(1, 1, 2, [], { idat: [broken] })), [[0, 0, 0, 255]]);
   /* Time for a rejection left over from cancelling to show itself. */
   await new Promise((done) => setTimeout(done, 50));
+});
+
+test('the data is inflated a small slice at a time, since Deno inflates the whole of what it is given at once', async (t) => {
+  const real = globalThis.DecompressionStream;
+  const given: number[] = [];
+  globalThis.DecompressionStream = class {
+    constructor(kind: 'deflate') {
+      const { readable, writable } = new real(kind);
+      const measure = new TransformStream<Uint8Array, Uint8Array>({ transform(part, c) { given.push(part.length); c.enqueue(part); } });
+      void measure.readable.pipeTo(writable as WritableStream<Uint8Array>).catch(() => {});
+      return { readable, writable: measure.writable };
+    }
+  } as unknown as typeof DecompressionStream;
+  t.after(() => { globalThis.DecompressionStream = real; });
+  const packed = zlib.deflateSync(new Uint8Array(64 * 2 ** 20));
+  assert.deepEqual(await pixels(png(1, 1, 2, [], { idat: [packed] })), [[0, 0, 0, 255]]);
+  assert.ok(Math.max(...given) <= 64, String(given));
+  const large = zlib.deflateSync(new Uint8Array(1200 * 3601).map((_, i) => (i % 3601 ? Math.imul(i, 2654435761) >>> 24 : 0)));
+  assert.ok(await decodePng(png(1200, 1200, 2, [], { idat: [large] })));
+  assert.equal(Math.max(...given), 4096);
 });
 
 test('a canvas is written as an RGB PNG, each pixel a block', async () => {

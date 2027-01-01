@@ -1,9 +1,9 @@
 /** What look.acceptance.test.ts leaves out. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import zlib from 'node:zlib';
 import { lookAt, type Look } from './look.ts';
+import { peakOf } from './peak-test-kit.ts';
 import { decodePng } from './png.ts';
 
 const ascii = (s: string) => [...Buffer.from(s)];
@@ -136,7 +136,7 @@ test('a moving WebP on a canvas over 4,000,000 pixels is sent as it is', async (
 });
 
 test('a picture a pixel wide and millions tall takes no more memory for its rows', async () => {
-  /* Three frames of 1 by 4,000,000, in a process of their own so that its peak is theirs: about 200 MB, and 800 or more where something is made for each row. */
+  /* Three frames of 1 by 4,000,000, whose pixels take about 200 MB; it is 800 or more where something is made for each row. */
   const [w, h] = [1, 4_000_000];
   const data = [...zlib.deflateSync(new Uint8Array(h * 5))];
   const control = (seq: number, dispose: number) => chunk('fcTL', [...be32(seq), ...be32(w), ...be32(h), ...be32(0), ...be32(0), 0, 10, 0, 100, dispose, 1]);
@@ -144,15 +144,44 @@ test('a picture a pixel wide and millions tall takes no more memory for its rows
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', [...be32(w), ...be32(h), 8, 6, 0, 0, 0]), ...chunk('acTL', [...be32(3), ...be32(0)]),
     ...control(0, 0), ...chunk('IDAT', data), ...control(1, 1), ...chunk('fdAT', [...be32(2), ...data]), ...control(3, 2), ...chunk('fdAT', [...be32(4), ...data]), ...chunk('IEND', []),
   ]);
-  const source = `const { lookAt } = await import(process.argv[1]);
-    const look = await lookAt(new Uint8Array((await import('node:fs')).readFileSync(0)), 'image/png');
-    console.log(JSON.stringify([look.decoded, look.pictures.length, process.resourceUsage().maxRSS < 500_000]));`;
-  const child = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', source, new URL('./look.ts', import.meta.url).href], { input: bytes, encoding: 'utf8' });
-  assert.equal(child.stdout.trim(), '[12000000,3,true]', child.stderr);
+  const { said, megabytes } = peakOf('./look.ts', "const look = await it.lookAt(input, 'image/png'); say([look.decoded, look.pictures.length]);", bytes);
+  assert.deepEqual(said, [12_000_000, 3]);
+  assert.ok(megabytes < 400, `${megabytes} MB`);
 });
 
 test('a JPEG or a WebP is never read as a PNG, whatever it holds', async () => {
   const bytes = apng(2, 2, [{ rgba: [255, 0, 0, 255], over: false }]);
   bytes.set([0xff, 0xd8, 0xff]);
   for (const type of ['image/jpeg', 'image/webp']) asItIs(await lookAt(bytes, type), bytes, type);
+});
+
+test('a PNG whose header is not its first chunk is sent as it is, and never enlarged by a size that is not its own', async () => {
+  /* Read at the header's place, the first chunk says 1 by 1, and the picture that follows is 20 by 20. */
+  const bytes = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('aaAa', [...be32(1), ...be32(1)]), ...chunk('IHDR', [...be32(20), ...be32(20), 8, 0, 0, 0, 0]),
+    ...chunk('IDAT', [...zlib.deflateSync(new Uint8Array(21 * 20))]), ...chunk('IEND', []),
+  ]);
+  asItIs(await lookAt(bytes, 'image/png'), bytes, 'image/png');
+});
+
+test('a file that is mostly empty chunks costs little more memory than its bytes', () => {
+  const head = (moves: boolean) => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', [...be32(1), ...be32(1), 8, 6, 0, 0, 0]), ...(moves ? chunk('acTL', [...be32(2), ...be32(0)]) : [])];
+  const data = [...zlib.deflateSync(new Uint8Array(5))];
+  const control = (seq: number) => chunk('fcTL', [...be32(seq), ...be32(1), ...be32(1), ...be32(0), ...be32(0), 0, 10, 0, 100, 0, 0]);
+  const files: [string, number[], (i: number) => string, number, number[]][] = [
+    ['of many types', head(false), (i) => String.fromCharCode(97 + (i % 26), 97 + (Math.floor(i / 26) % 26), 65 + (Math.floor(i / 676) % 26), 97 + Math.floor(i / 17_576)), 0, chunk('IDAT', data)],
+    ['of picture data', [...head(false), ...chunk('IDAT', data)], () => 'IDAT', 0, []],
+    ['of a frame\'s data', [...head(true), ...control(0), ...chunk('IDAT', data), ...control(1)], () => 'fdAT', 4, chunk('fdAT', [...be32(2), ...data])],
+  ];
+  for (const [what, before, name, size, after] of files) {
+    const many = Buffer.alloc(8_200_000 - (8_200_000 % (12 + size)));
+    for (let at = 0, i = 0; at < many.length; at += 12 + size, i++) {
+      many.writeUInt32BE(size, at);
+      many.write(name(i), at + 4, 'latin1');
+    }
+    const bytes = new Uint8Array(Buffer.concat([Buffer.from(before), many, Buffer.from(after), Buffer.from(chunk('IEND', []))]));
+    const { said, megabytes } = peakOf('./look.ts', "const look = await it.lookAt(input, 'image/png'); say(look.pictures.length);", bytes);
+    assert.equal(said, what === 'of a frame\'s data' ? 2 : 1, what);
+    assert.ok(megabytes < 200, `${what}: ${megabytes} MB`);
+  }
 });

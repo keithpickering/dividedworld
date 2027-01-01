@@ -18,25 +18,32 @@ const be16 = (b: Uint8Array, at: number) => b[at]! * 256 + b[at + 1]!;
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 
 export async function decodePng(b: Uint8Array): Promise<Picture | null> {
-  const chunks = new Map<string, Uint8Array[]>();
-  for (let at = 8; at + 8 <= b.length; at += 12 + be32(b, at)) {
-    const type = fourcc(b, at + 4);
-    const held = chunks.get(type) ?? [];
-    held.push(b.subarray(at + 8, at + 8 + be32(b, at)));
-    chunks.set(type, held);
-  }
-  const head = chunks.get('IHDR')?.[0];
-  if (!head) return null;
-  const [width, height, depth, type] = [be32(head, 0), be32(head, 4), head[8], head[9]!];
+  /* The header comes first, where whoever asks a PNG's size looks for it. */
+  if (b.length < 29 || fourcc(b, 12) !== 'IHDR') return null;
+  const [width, height, type] = [be32(b, 16), be32(b, 20), b[25]!];
   const n = CHANNELS[type];
-  /* The last three are the compression, filter and interlace methods. */
-  if (!fits(width, height) || depth !== 8 || !n || head[10] !== 0 || head[11] !== 0 || head[12] !== 0) return null;
-  const palette = chunks.get('PLTE')?.[0];
+  /* Bits a sample, then, after the color type, the compression, filter and interlace methods. */
+  if (!fits(width, height) || b[24] !== 8 || !n || b[26] !== 0 || b[27] !== 0 || b[28] !== 0) return null;
+  let palette: Uint8Array | undefined;
+  let trns: Uint8Array = new Uint8Array(0);
+  /* A file can be nothing but hundreds of thousands of empty chunks, so none is kept: the data is run together here. */
+  const packed = new Uint8Array(b.length);
+  let size = 0;
+  for (let at = 8; at + 8 <= b.length; at += 12 + be32(b, at)) {
+    const kind = fourcc(b, at + 4);
+    const data = b.subarray(at + 8, at + 8 + be32(b, at));
+    if (kind === 'PLTE') palette ??= data;
+    else if (kind === 'tRNS') trns = data;
+    else if (kind === 'IDAT') {
+      packed.set(data, size);
+      size += data.length;
+    }
+  }
   if (type === 3 && !palette) return null;
   const line = width * n;
-  const raw = await inflate(join(chunks.get('IDAT') ?? []), (line + 1) * height).catch(() => null);
+  const raw = await inflate(packed.subarray(0, size), (line + 1) * height).catch(() => null);
   if (!raw || !unfilter(raw, line, height, n)) return null;
-  return { width, height, rgba: toRgba(raw, width, height, type, palette, chunks.get('tRNS')?.[0] ?? new Uint8Array(0)) };
+  return { width, height, rgba: toRgba(raw, width, height, type, palette, trns) };
 }
 
 /**

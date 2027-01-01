@@ -25,9 +25,6 @@ const KINDS = [
 
 const no = (why: Why): Opened => ({ ok: false, why, again: why === 'time' || why === 'network' });
 
-/** Waits for a step of the work, but no longer than the deadline. */
-type Within = <T>(work: Promise<T>) => Promise<T>;
-
 /**
  * The address as a URL, or null where it may not be opened. The parser has already lowercased the name and written any
  * form of an IPv4 address as four numbers, so those are what is judged. An IPv6 address has no dot.
@@ -47,7 +44,9 @@ function allowed(address: string, base?: URL): URL | null {
   return PRIVATE.some((name) => host === name || host.endsWith(`.${name}`)) ? null : url;
 }
 
-async function picture(bytes: Uint8Array<ArrayBuffer>): Promise<Opened> {
+type Bytes = Uint8Array<ArrayBuffer>;
+
+async function picture(bytes: Bytes): Promise<Opened> {
   const head = String.fromCharCode(...bytes.subarray(0, 12));
   const type = KINDS.find(([, start]) => start.test(head))?.[0];
   if (type === undefined) return no('kind');
@@ -55,8 +54,8 @@ async function picture(bytes: Uint8Array<ArrayBuffer>): Promise<Opened> {
   return { ok: true, bytes, type, hash: Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') };
 }
 
-/** The final answer's picture, counting the bytes as they arrive whatever the headers claim. */
-async function read(response: Response, within: Within): Promise<Opened> {
+/** The final answer's bytes, counted as they arrive whatever the headers claim. `check` throws once it is late. */
+async function read(response: Response, signal: AbortSignal, check: () => void): Promise<Bytes | Opened> {
   if (response.status === 404 || response.status === 410) return no('gone');
   if (response.status === 401 || response.status === 403 || response.status === 451) return no('refused');
   if (!response.ok) return no('network');
@@ -65,19 +64,32 @@ async function read(response: Response, within: Within): Promise<Opened> {
   const held = new Uint8Array(OPEN.bytes);
   let size = 0;
   const reader = response.body?.getReader();
-  try {
-    while (reader) {
-      const { done, value } = await within(reader.read());
-      if (done) break;
-      if (size + value.length > OPEN.bytes) return no('size');
-      held.set(value, size);
-      size += value.length;
-    }
-  } finally {
-    // Not awaited: the far end's cancel may hang or fail.
-    reader?.cancel().catch(() => {});
+  // Not awaited: the far end's cancel may hang or fail. openPicture aborts once it has any answer.
+  signal.addEventListener('abort', () => reader?.cancel().catch(() => {}));
+  while (reader) {
+    const { done, value } = await reader.read();
+    check();
+    if (done) break;
+    if (size + value.length > OPEN.bytes) return no('size');
+    held.set(value, size);
+    size += value.length;
   }
-  return picture(held.slice(0, size));
+  return held.slice(0, size);
+}
+
+/** The address, or where its redirects lead. */
+async function follow(address: string, get: typeof fetch, signal: AbortSignal, check: () => void): Promise<Bytes | Opened> {
+  let url = allowed(address);
+  for (let hop = 0; url !== null; hop++) {
+    const response = await get(url.href, { method: 'GET', redirect: 'manual', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: HEADERS });
+    check();
+    if (![301, 302, 303, 307, 308].includes(response.status)) return read(response, signal, check);
+    const location = response.headers.get('location');
+    if (location === null) return no('gone');
+    if (hop === OPEN.redirects) return no('redirects');
+    url = allowed(location, url);
+  }
+  return no('address');
 }
 
 export async function openPicture(address: string, deps: { readonly fetch: typeof fetch; readonly now?: () => number }): Promise<Opened> {
@@ -85,29 +97,17 @@ export async function openPicture(address: string, deps: { readonly fetch: typeo
   const deadline = now() + OPEN.ms;
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), OPEN.ms);
-  // A fetch or a body may ignore the signal, so every wait on one is raced against the deadline as well.
-  const late = new Promise<never>((_, reject) => stop.signal.addEventListener('abort', () => reject(stop.signal.reason)));
-  late.catch(() => {});
-  const within: Within = async (work) => {
-    const got = await Promise.race([work, late]);
+  // A fetch or a body may ignore the signal, so the whole of the work is raced against it: once, since each race would hold on to what its step gave.
+  const late = new Promise<Opened>((resolve) => stop.signal.addEventListener('abort', () => resolve(no('time'))));
+  const check = () => {
     // The timer waits its turn behind a body that never lets go of the thread, so the clock is read too.
     if (now() >= deadline) stop.abort();
     stop.signal.throwIfAborted();
-    return got;
   };
   try {
-    let url = allowed(address);
-    for (let hop = 0; url !== null; hop++) {
-      const response = await within(deps.fetch(url.href, { method: 'GET', redirect: 'manual', signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: HEADERS }));
-      if (![301, 302, 303, 307, 308].includes(response.status)) return await read(response, within);
-      const location = response.headers.get('location');
-      if (location === null) return no('gone');
-      if (hop === OPEN.redirects) return no('redirects');
-      url = allowed(location, url);
-    }
-    return no('address');
-  } catch {
-    return no(stop.signal.aborted || now() >= deadline ? 'time' : 'network');
+    const work = follow(address, deps.fetch, stop.signal, check).catch(() => no(now() >= deadline ? 'time' : 'network'));
+    const got = await Promise.race([late, work]);
+    return got instanceof Uint8Array ? await picture(got) : got;
   } finally {
     clearTimeout(timer);
     // Closes whatever is still open: a redirect's body, a refused one, a connection given up on.
