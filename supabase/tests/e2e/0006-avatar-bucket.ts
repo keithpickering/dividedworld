@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sql } from './psql-db.ts';
 import { LIMITS } from '../../functions/avatar/core.ts';
+import { MOVING } from '../../../engine/rules/moving-avatar.ts';
 
 test('the avatars bucket is public by URL, listed by nobody, takes WebP alone, and no file larger than the avatar function stores', () => {
   const bucket = JSON.parse(sql(`select coalesce((select to_jsonb(b) from storage.buckets b where id = 'avatars'), 'null')`));
@@ -22,4 +23,11 @@ test('the avatars bucket is public by URL, listed by nobody, takes WebP alone, a
   const listing = JSON.parse(sql(`select coalesce(jsonb_agg(policyname), '[]') from pg_policies
     where schemaname = 'storage' and tablename = 'objects' and cmd in ('SELECT', 'ALL') and roles && array['public', 'anon', 'authenticated']::name[]`));
   assert.deepEqual(listing, [], 'no policy lets anyone list storage.objects');
+});
+
+test('no moving file the avatar function stores is larger than the bucket takes', () => {
+  const most = Number(sql(`select file_size_limit from storage.buckets where id = 'avatars'`));
+  for (const [what, { bytes }] of [['square', MOVING.square], ['portrait', MOVING.portrait]] as const) {
+    assert.ok(bytes > 0 && bytes <= most, `the moving ${what}'s limit, ${bytes}, is within the bucket's ${most}`);
+  }
 });

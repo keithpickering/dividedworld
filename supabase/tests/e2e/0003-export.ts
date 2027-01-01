@@ -396,6 +396,9 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into character_profiles (character, title, signature, avatar_square, avatar_portrait, square_frame, portrait_frame, pronouns)
       values (a, 'Exported', '[b]sig[/b]', 'exp-sq.webp', 'exp-pt.webp', '{"x": 0, "y": 0, "w": 1, "h": 0.5}', '{"x": 0, "y": 0, "w": 0.5, "h": 1}',
         '{"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false, "also": [{"subject": "they", "object": "them", "determiner": "their", "possessive": "theirs", "reflexive": "themself", "plural": true}]}');
+      -- And one that moves: its stills are named, and the files that move stand beside them, named by no column.
+      insert into character_profiles (character, avatar_square, avatar_portrait, square_frame, portrait_frame)
+      values (b, 'exp-mv-sq.moves.webp', 'exp-mv-pt.moves.webp', '{"x": 0, "y": 0, "w": 1, "h": 0.5}', '{"x": 0, "y": 0, "w": 0.5, "h": 1}');
       -- An original 0025 handed to the sweep: a row the export carries, naming a file it does not.
       insert into avatar_orphans (key) values ('exp-src.webp');
       insert into admins (account) values (ann);
@@ -957,10 +960,12 @@ test('an instance exported and imported into a fresh database is the same instan
   // The fresh instance: a clone of the runner's snapshot of the shim and every migration, nothing seeded.
   const home = migratedDatabase('imported');
   const fresh = new URL(home.url);
-  // The old project's Storage holds the avatar's two files; the new project's starts empty.
+  // The old project's Storage holds the avatars' files, both of each pair that moves; the new project's starts empty.
   const oldStore = await fakeStorage();
   const newStore = await fakeStorage();
-  const avatar = { 'avatars/exp-sq.webp': Buffer.from('RIFF-sq'), 'avatars/exp-pt.webp': Buffer.from('RIFF-pt') };
+  const avatar = { 'avatars/exp-sq.webp': Buffer.from('RIFF-sq'), 'avatars/exp-pt.webp': Buffer.from('RIFF-pt'),
+    'avatars/exp-mv-sq.moves.webp': Buffer.from('RIFF-mv-sq'), 'avatars/exp-mv-sq.moving.webp': Buffer.from('RIFF-mv-sq-moving'),
+    'avatars/exp-mv-pt.moves.webp': Buffer.from('RIFF-mv-pt'), 'avatars/exp-mv-pt.moving.webp': Buffer.from('RIFF-mv-pt-moving') };
   // And the trophy art an admin stored, in the bucket of its own: the files a row of any bucket names are the export's.
   const files = { ...avatar, 'trophies/exp-trophy.webp': Buffer.from('RIFF-trophy') };
   for (const [k, v] of Object.entries(files)) oldStore.objects.set(k, v);

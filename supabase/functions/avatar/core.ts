@@ -13,6 +13,14 @@
  * writes them as the character's avatar, as the service, for the player whoami() reads the session
  * as (set_avatar, supabase/migrations/0025_avatars.sql).
  *
+ * An avatar may also move (docs/plans/2027-01-01-moving-avatars-design.md): the stills are sent
+ * as above, with an animated WebP of the square and, with a new portrait, one of the portrait,
+ * each read by readMoving (engine/rules/moving-avatar.ts), which takes frames and nothing else,
+ * and held to its own size, the portrait to the still's shape. A pair is stored as
+ * `<id>.moves.webp` and `<id>.moving.webp`, so the still's name, the one set_avatar is given,
+ * says the other is there, and whatever is replaced goes with it. Dark while the
+ * moving-avatars flag is.
+ *
  * The bytes are read, not trusted. The browser strips metadata when it re-encodes; this refuses
  * every file that still carries any, by its own reading of the RIFF file of chunks a WebP is:
  * only a picture's own chunks pass (one VP8 or VP8L, an extended header VP8X of exactly its size,
@@ -20,12 +28,15 @@
  * format puts it, with zero padding and nothing past the RIFF's own length. EXIF and XMP, where a
  * camera writes a place and a time, are refused by name; a color profile (whose text can name its
  * maker), an animation, the header's flags for any of those, and any chunk this does not know are
- * refused too. Chromium's canvas does write an sRGB ICCP chunk into the WebP it encodes; the
+ * refused too in a still. Chromium's canvas does write an sRGB ICCP chunk into the WebP it encodes; the
  * screens drop that chunk and its header flag before sending (engine/ui/profile-edit/webp.ts),
  * which changes no pixel, since an untagged picture is read as sRGB. What a picture chunk holds past its frame header is not decoded here, so the byte
  * bounds below are what bounds anything a hand-made file could hide inside one; what is stored is
  * exactly what the player's browser made, never stripped by this.
  */
+import { engineFlags, type Where } from '../../../engine/flags.ts';
+import { MOVING, movesName, movingOf, readMoving } from '../../../engine/rules/moving-avatar.ts';
+import { WHERE } from '../_shared/where.ts';
 import { DatabaseError, TransportError, barredAnswer, sessionRefused, type Db } from '../_shared/rpc.ts';
 import type { Storage } from '../_shared/storage.ts';
 import { readWebp, type Verdict } from '../_shared/webp.ts';
@@ -73,6 +84,19 @@ function check(field: 'square' | 'portrait', bytes: Uint8Array): string | null {
   return null;
 }
 
+/** Whether a moving file is its size, by its own bytes; `tallness` is the still portrait's, which the moving one keeps. */
+function checkMoving(field: 'square' | 'portrait', bytes: Uint8Array, tallness: number | null): string | null {
+  // Before the file is read, so a long one costs nothing.
+  if (bytes.length > MOVING[field].bytes) return `is at most ${MOVING[field].bytes} bytes`;
+  const read = readMoving(bytes);
+  if (!read.ok) return read.why;
+  const { width, height } = read.value;
+  if (field === 'square') return width === MOVING.square.side && height === MOVING.square.side ? null : `is ${MOVING.square.side} by ${MOVING.square.side}`;
+  const { width: [narrowest, widest], ratio: [least, most] } = MOVING.portrait;
+  if (width < narrowest || width > widest || height < least * width || height > most * width) return `is from ${narrowest} to ${widest} wide, and from ${least} to ${most} times as tall as it is wide`;
+  return tallness !== null && Math.abs(height / width - tallness) > 0.01 ? 'is the shape of the still portrait' : null;
+}
+
 /** A frame inside its picture, in fractions of its width and height, as set_avatar's frame_holds reads it. */
 const inside = (f: unknown): boolean => {
   if (typeof f !== 'object' || f === null || Object.keys(f).length !== 4) return false;
@@ -85,7 +109,9 @@ const inside = (f: unknown): boolean => {
 /** The hint the SQL functions raise a player's refusal with. */
 const REFUSAL_HINT = 'kayfabb.refusal';
 
-export async function runAvatar(dbs: { player: Db; service: Db }, storage: Storage, request: AvatarRequest, newName: () => string = () => `${crypto.randomUUID()}.webp`): Promise<AvatarAnswer> {
+export async function runAvatar(dbs: { player: Db; service: Db }, storage: Storage, request: AvatarRequest, newName: () => string = () => `${crypto.randomUUID()}.webp`, where: Where = WHERE): Promise<AvatarAnswer> {
+  const moving = request.moving ?? null;
+  if (moving && !engineFlags.lit('moving-avatars', where)) return refused('movingSquare', 'a moving avatar is not taken here');
   if (typeof request.character !== 'string' || !UUID.test(request.character)) return refused('character', 'is not an id');
   if (request.source !== undefined && request.source !== null) return refused('source', 'an avatar is two crops; the original stays with you');
   if (!request.frames || typeof request.frames.square !== 'object' || request.frames.square === null || typeof request.frames.portrait !== 'object'
@@ -105,15 +131,37 @@ export async function runAvatar(dbs: { player: Db; service: Db }, storage: Stora
     const read = readWebp(request.portrait);
     if (read.ok) tallness = read.value.height / read.value.width;
   }
+  if (moving) {
+    for (const field of ['square', 'portrait'] as const) {
+      const name = field === 'square' ? 'movingSquare' : 'movingPortrait';
+      const bytes = moving[field];
+      if (field === 'portrait' && !request.portrait) {
+        if (bytes === null || bytes === undefined) continue;
+        return refused(name, 'a recrop keeps the stored portrait, so it sends no moving one');
+      }
+      if (!(bytes instanceof Uint8Array)) return refused(name, `the moving ${field} is a file`);
+      const why = checkMoving(field, bytes, tallness);
+      if (why) return refused(name, `the moving ${field} ${why}`);
+    }
+  }
   const stored: string[] = [];
   try {
     const who = await dbs.player.rpc<string | null>('whoami', {}).catch((e) => { if (sessionRefused(e)) return null; throw e; });
     if (!who) return { status: 401, body: { error: 'sign in to set an avatar' } };
-    const names = { square: newName(), portrait: request.portrait ? newName() : null };
+    const names: { square: string | null; portrait: string | null } = { square: null, portrait: null };
+    const files: [string, Uint8Array][] = [];
     for (const field of ['square', 'portrait'] as const) {
-      const name = names[field];
-      if (name === null) continue;
-      await storage.put(name, request[field]!, 'image/webp');
+      const still = request[field];
+      if (!still) continue;
+      // One name for the pair: the still's says it moves, and the moving file's follows from it.
+      const beside = moving?.[field];
+      const name = beside ? movesName(newName()) : newName();
+      names[field] = name;
+      files.push([name, still]);
+      if (beside) files.push([movingOf(name)!, beside]);
+    }
+    for (const [name, bytes] of files) {
+      await storage.put(name, bytes, 'image/webp');
       stored.push(name);
     }
     const written = await dbs.service.rpc<{ profile: unknown; replaced: string[] }>('set_avatar', {
@@ -122,7 +170,8 @@ export async function runAvatar(dbs: { player: Db; service: Db }, storage: Stora
     });
     stored.length = 0;
     // What the new avatar replaced is the player's own to lose; a removal that fails leaves a file nobody names, logged.
-    await storage.remove(written.replaced ?? []).catch((e) => console.error('avatar: could not remove replaced files', e));
+    const replaced = (written.replaced ?? []).flatMap((name) => [name, movingOf(name) ?? []].flat());
+    await storage.remove(replaced).catch((e) => console.error('avatar: could not remove replaced files', e));
     return { status: 200, body: written.profile };
   } catch (e) {
     // A write whose answer was lost may have committed and now name these files: they are kept,

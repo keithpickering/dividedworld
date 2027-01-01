@@ -7,7 +7,8 @@
  * imported instance's players sign in as before. What is not exported is said where it is left
  * out (NOT_EXPORTED): the two Vault secrets, Auth's sessions, which end, the answers kept for
  * the last week's presses (NOT_CARRIED), and the tables the migrations fill themselves (MIGRATION_DATA), whose release the manifest names instead. The files
- * the rows name (avatars, BUCKETS) are carried beside the rows, from Storage and back to it.
+ * the rows name (avatars, BUCKETS) are carried beside the rows, from Storage and back to it,
+ * with the file that moves beside each avatar still that says it has one.
  *
  * A connection's password never reaches psql's command line, where any user's `ps` reads it, nor
  * the terminal: the URL is taken apart here and handed to psql as libpq's variables, and every
@@ -18,6 +19,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+// @ts-expect-error: node runs the .ts file itself (type stripping); tsconfig.tools.json cannot import a .ts path
+import { movingOf } from '../engine/rules/moving-avatar.ts';
 
 export const FORMAT = 'kayfabb-export/1';
 
@@ -39,9 +42,10 @@ export function args(argv, usage) {
  * The buckets an instance keeps files in, each with the table and columns that name its files: an
  * export carries every file a row names, and an import puts each back under its name, so the
  * imported forum shows the same avatars and trophy pictures (supabase/migrations/0019_profiles.sql, 0025_avatars.sql, 0206_trophies.sql).
+ * `beside` gives the file no column names that goes with a named one, or null.
  */
 export const BUCKETS = [
-  { bucket: 'avatars', table: 'public.character_profiles', columns: ['avatar_square', 'avatar_portrait'], contentType: 'image/webp' },
+  { bucket: 'avatars', table: 'public.character_profiles', columns: ['avatar_square', 'avatar_portrait'], contentType: 'image/webp', beside: movingOf },
   // The pictures of the trophies an admin made (supabase/migrations/0206_trophies.sql): the file each kind's `art` names, put back under the same name.
   { bucket: 'trophies', table: 'public.trophy_kinds', columns: ['art'], contentType: 'image/webp' },
 ];
@@ -51,6 +55,9 @@ export const STORAGE_KEY = 'KAYFABB_STORAGE_KEY';
 
 /** A name a row gives a file: one path segment, nothing that could climb out of the export. */
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/;
+
+/** A bucket's names as its rows give them, with the file beside each. */
+export const withBeside = (bucket, names) => new Set([...names].flatMap((name) => [name, bucket.beside?.(name) ?? []].flat()));
 
 /** Every file the exported rows name, by bucket, read from the table files the export wrote. */
 export async function filesNamed(dir) {
@@ -64,7 +71,7 @@ export async function filesNamed(dir) {
       const row = JSON.parse(line);
       for (const c of b.columns) if (row[c]) names.add(row[c]);
     }
-    for (const name of [...names].sort()) {
+    for (const name of [...withBeside(b, names)].sort()) {
       if (!FILE_NAME.test(name)) throw new Error(`${b.table} names a file "${name}" that is not one path segment`);
       out.push({ bucket: b.bucket, name });
     }
