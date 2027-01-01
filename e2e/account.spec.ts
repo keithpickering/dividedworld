@@ -189,3 +189,27 @@ for (const [section, name] of [['account', 'Account'], ['accessibility', 'Access
     expect(facts.mask, JSON.stringify(facts)).not.toBe('none');
   });
 }
+
+/* The connect buttons stand as tall as the plain ones, and each company's mark keeps its clear space inside the border: the butterfly's own size for Bluesky, and for
+   Discord half the symbol's width, past the third its page draws (docs/plans/2027-01-01-connected-accounts-plan.md, Task 6). */
+for (const [device, viewport] of [['a desktop', { width: 1280, height: 900 }], ['a phone', { width: 390, height: 844 }]] as const) {
+  test(`on ${device}, a provider's button is as tall as Cancel, with its mark clear of its border`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/settings?section=account');
+    const row = page.getByRole('group', { name: 'Connected accounts' });
+    const tall = (name: string) => row.getByRole('button', { name }).evaluate((el) => (el as HTMLElement).offsetHeight);
+    const connect = [await tall('Connect Bluesky / atproto'), await tall('Connect Discord')];
+    for (const [provider, clear] of [['atproto', (_w: number, h: number) => h], ['discord', (w: number) => w / 2]] as const) {
+      const mark = await row.locator(`[data-provider='${provider}']`).evaluate((el) => {
+        const button = el.closest('button')!;
+        return { w: (el as HTMLElement).offsetWidth, h: el.getBoundingClientRect().height, inside: button.clientHeight, scale: button.getBoundingClientRect().height / button.offsetHeight };
+      });
+      const h = mark.h / mark.scale;
+      expect(h, `${provider} can be made out`).toBeGreaterThanOrEqual(12);
+      expect((mark.inside - h) / 2, `${provider} is clear above and below`).toBeGreaterThanOrEqual(clear(mark.w, h) - 0.5);
+    }
+    await row.getByRole('button', { name: 'Connect Bluesky / atproto' }).click();
+    const plain = await tall('Cancel');
+    expect(connect).toEqual([plain, plain]);
+  });
+}

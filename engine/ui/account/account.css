@@ -1181,16 +1181,16 @@
   opacity: 0.7;
 }
 
-/* As tall as the taller mark with its clear space, so the two buttons match. */
 .kb-provider {
+  --kb-provider-room: calc(var(--kb-control-height) - 2 * var(--kb-control-border));
   display: inline-flex;
   align-items: center;
-  min-height: calc(20px + 2 * var(--kb-glass-space-m));
 }
 
 /*
- * The companies' marks, at their own shapes: 16px and 20px high, each with its clear space round it, which for the butterfly is the
- * butterfly's own size and for the symbol at least half its width (13.2px of its 26.4). Nothing is drawn over or through them.
+ * The companies' marks, at their own shapes and as large as the button's own height allows inside its border (`--kb-provider-room`), each
+ * with its clear space on every side. Bluesky asks for the butterfly's own size, so it is a third of the room: 15.3px high, and 12.7px on a
+ * phone. Discord's page draws a third of the symbol's width and this keeps half: 19.2px high, and 15.8px. Nothing is drawn over or through them.
  */
 .kb-provider-logo {
   display: block;
@@ -1199,13 +1199,13 @@
 }
 
 .kb-provider-logo[data-provider='atproto'] {
-  height: 16px;
-  margin: var(--kb-glass-space-m) calc(var(--kb-glass-space-m) * 568 / 501);
+  height: calc(var(--kb-provider-room) / 3);
+  margin: 0 calc(var(--kb-provider-room) / 3 * 568 / 501);
 }
 
 .kb-provider-logo[data-provider='discord'] {
-  height: 20px;
-  margin: var(--kb-glass-space-m);
+  height: calc(var(--kb-provider-room) / 2.4);
+  margin: 0 calc(var(--kb-provider-room) / 2.4 * 0.66);
 }
 
 /* Forced colors may give a button a light face, where a white mark would be lost: it keeps the glass's dark ground under its clear space. */
