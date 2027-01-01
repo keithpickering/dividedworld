@@ -19,6 +19,8 @@ export function discordProvider(options: {
   const { clientId, clientSecret, random = () => randomBytes(32).toString('base64url') } = options;
   const redirect = `${options.site}${CONNECT_PATH}`;
   const get = bounded(options.fetch, { ms: 10_000 });
+  // Discord asks this form of every client, and may block one without it.
+  const headers = { accept: 'application/json', 'user-agent': `DiscordBot (${options.site}, 1.0)` };
 
   /** One request's JSON object, or why there is none. Of what Discord answered, nothing is logged. */
   async function ask(url: string, init: RequestInit): Promise<Record<string, unknown> | 'failed' | 'noAnswer'> {
@@ -70,13 +72,13 @@ export function discordProvider(options: {
         client_id: clientId,
         client_secret: clientSecret,
       });
-      const token = await ask(`${API}/oauth2/token`, { method: 'POST', body: form, signal });
+      const token = await ask(`${API}/oauth2/token`, { method: 'POST', headers, body: form, signal });
       if (token === 'noAnswer') return { refused: token };
       // Visible ASCII: anything else would throw as a header and read as no answer.
       const access = token === 'failed' ? undefined : token.access_token;
       if (typeof access !== 'string' || !/^[\x21-\x7e]+$/.test(access)) return failed('token');
 
-      const me = await ask(`${API}/users/@me`, { headers: { accept: 'application/json', authorization: `Bearer ${access}` }, signal });
+      const me = await ask(`${API}/users/@me`, { headers: { ...headers, authorization: `Bearer ${access}` }, signal });
       if (me === 'noAnswer') return { refused: me };
       // A JSON number has lost digits by now.
       const id = me === 'failed' ? undefined : me.id;

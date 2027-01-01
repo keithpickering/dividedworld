@@ -77,6 +77,12 @@ test('neither request follows a redirect, and each secret goes only where it mus
   for (const kept of ['app-secret', 'the-code', 'the-verifier']) assert.ok(!sent.includes(kept), kept);
 });
 
+test('both requests name the app as Discord asks', async () => {
+  const w = world();
+  await finish(w);
+  assert.deepEqual(w.hits.map((h) => h.headers.get('user-agent')), Array(2).fill('DiscordBot (https://board.test, 1.0)'));
+});
+
 test('bad data, a bad error and no code fetch nothing and log nothing', async (t) => {
   const lines = said(t);
   const w = world();
@@ -99,6 +105,7 @@ const REFUSALS: [string, Answer][] = [
   ['401', () => Response.json(poison, { status: 401 })],
   ['403', () => Response.json(poison, { status: 403 })],
   ['404', () => new Response(POISON, { status: 404 })],
+  ['a 401 that holds what was asked for', () => Response.json({ access_token: POISON, id: '42' }, { status: 401 })],
   ['not JSON', () => new Response(POISON)],
   ['JSON null', () => Response.json(null)],
   ['a JSON string', () => Response.json(POISON)],
