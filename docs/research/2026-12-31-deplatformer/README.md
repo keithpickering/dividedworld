@@ -61,7 +61,7 @@ server and loads three.js 0.187.0 (MIT) from a CDN. `climb.mjs` is a bot that cl
 
 ## The arrival
 
-- **The post becomes the tower**, the first time a reader meets it. Weighed: straight to the title screen, and a console starting up. The owner: "A works".
+- **The post becomes the tower**, the first time a reader meets it. Weighed: straight to the title screen, and a console starting up. The owner: "A works", and of the bench's: "approved".
 - The post stands as it is for 0.9 seconds and shakes for 0.45. Then each platform's piece of the words leaves its own place on the page for its place on the tower, lowest first, and the pieces no platform has fall away. The
   column rises, the star spins in, the climber drops to the floor, and the name lands a letter at a time. The break to the title takes 2.75 seconds, and its last frame is the title's own.
 - It is the live 3D from the break on, drawn by the title's camera, so no picture is swapped for another. At the break the pieces are lit as the page is, and the tower's light comes up as they fly.

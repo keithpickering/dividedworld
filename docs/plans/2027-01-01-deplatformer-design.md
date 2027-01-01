@@ -24,6 +24,8 @@ Each was put to the owner with alternatives. The README holds them in full.
 10. **The music is a parody,** with a sung lead. Its first six notes are Bob-omb Battlefield's and the rest is its own. Weighed: changing two or three of the six; leaving the tune out of the public repository. "I'm fine with A."
 11. **It can be played again from the Lens,** with the reader's best time. Weighed: gone once beaten; a public list of times.
 
+The rest was put to the owner as this document, the wording of section 10 with it, and the arrival on the bench: "Design and arrival both approved."
+
 ## 2. The card
 
 | | |
