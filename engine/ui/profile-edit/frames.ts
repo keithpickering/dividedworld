@@ -25,6 +25,8 @@ export const SQUARE_SIDE = 256;
 const EPSILON = 1e-9;
 /** Held back from the picture's far edge, as a fraction: the server adds a frame's place and side as exact decimals, and allows no rounding past 1. */
 const HAIR = 1e-12;
+/** The furthest along a frame of this side may start. */
+const furthest = (side: number) => Math.max(0, 1 - side - HAIR);
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
 
 /** The frame's size in pixels of the picture it is cut from. */
@@ -63,7 +65,13 @@ export function defaultSquare(portrait: Size): Frame {
 
 /** The frame moved by a fraction of the picture each way, kept inside it. */
 export function moveFrame(frame: Frame, dx: number, dy: number): Frame {
-  return { ...frame, x: clamp(frame.x + dx, 0, 1 - frame.w), y: clamp(frame.y + dy, 0, 1 - frame.h) };
+  return { ...frame, x: clamp(frame.x + dx, 0, furthest(frame.w)), y: clamp(frame.y + dy, 0, furthest(frame.h)) };
+}
+
+/** The square moved by a fraction of the picture each way, and where it is at its portrait's edge, the portrait moved by the rest, the square with it. So a square that fills its portrait moves the portrait. */
+export function moveInside(portrait: Frame, square: Frame, dx: number, dy: number): { readonly portrait: Frame; readonly square: Frame } {
+  const moved = moveFrame(square, dx / portrait.w, dy / portrait.h);
+  return { square: moved, portrait: moveFrame(portrait, dx - (moved.x - square.x) * portrait.w, dy - (moved.y - square.y) * portrait.h) };
 }
 
 /** The frame scaled about its center, its shape kept, held inside the picture and above the least size. */
@@ -74,8 +82,8 @@ export function scaleFrame(frame: Frame, factor: number): Frame {
   const w = frame.w * k;
   const h = frame.h * k;
   return {
-    x: clamp(frame.x + frame.w / 2 - w / 2, 0, 1 - w),
-    y: clamp(frame.y + frame.h / 2 - h / 2, 0, 1 - h),
+    x: clamp(frame.x + frame.w / 2 - w / 2, 0, furthest(w)),
+    y: clamp(frame.y + frame.h / 2 - h / 2, 0, furthest(h)),
     w,
     h,
   };
@@ -180,5 +188,5 @@ export function reshapeSquare(square: Frame, portrait: Size): Frame {
   const side = Math.min(square.w * portrait.width, portrait.width, portrait.height);
   const w = side / portrait.width;
   const h = side / portrait.height;
-  return { x: clamp(square.x, 0, Math.max(0, 1 - w - HAIR)), y: clamp(square.y, 0, Math.max(0, 1 - h - HAIR)), w, h };
+  return { x: clamp(square.x, 0, furthest(w)), y: clamp(square.y, 0, furthest(h)), w, h };
 }
