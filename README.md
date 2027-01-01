@@ -96,7 +96,7 @@ instead (`docs/plans/2026-11-02-api-keys-design.md`).
 
 ### What you need on your own machine
 
-- Node 22 and this repository, with `npm ci` run in it. Run `npm run build` once; it should end green.
+- Node 22.18 or later, since the tools import TypeScript files as they are, and this repository, with `npm ci` run in it. Run `npm run build` once; it should end green.
 - The Supabase CLI. `npx supabase` runs it without installing anything; the steps below write `supabase` for short.
 - `psql`, which `tools/sweep-avatars.mjs`, `tools/export-instance.mjs` and `tools/import-instance.mjs` call.
 - Access to dw.gripe's DNS.

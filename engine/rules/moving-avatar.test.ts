@@ -65,4 +65,12 @@ test('the 121st frame ends the reading, whatever follows it', () => {
 test('what a file carries is said by name', () => {
   assert.equal(why(file([anmf(), anmf(), chunk('EXIF', [1, 2])])), 'carries metadata (EXIF), which an avatar is sent without');
   assert.equal(why(file([anmf([...vp8l(8, 6), ...chunk('NOTE', [1, 2])]), anmf()])), 'carries a part an avatar does not need (NOTE)');
+  // A color profile's usual place, between the header and the animation chunk, and a chunk before the header.
+  assert.equal(why(riff([vp8x(8, 6), chunk('ICCP', [1, 2]), anim, anmf(), anmf()])), 'carries a part an avatar does not need (ICCP)');
+  assert.equal(why(riff([chunk('EXIF', [1, 2]), vp8x(8, 6), anim, anmf(), anmf()])), 'carries metadata (EXIF), which an avatar is sent without');
+  assert.equal(why(riff([vp8x(8, 6), anmf(), anmf()])), 'does not loop forever on a clear background');
+});
+
+test('a header that says too little is refused in words as true of it as of one that says too much', () => {
+  for (const flags of [0x00, 0x10, 0x0a]) assert.equal(why(file([anmf(), anmf()], vp8x(8, 6, flags))), 'has a header that does not say just that it moves', `flags ${flags}`);
 });

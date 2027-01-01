@@ -111,15 +111,18 @@ export function readMoving(bytes: Uint8Array): Read {
 
   const header = chunkAt(bytes, 12, end);
   if (typeof header === 'string') return refuse(header);
+  if (header.kind === 'EXIF' || header.kind === 'XMP ') return refuse(stray(header.kind));
   if (header.kind !== 'VP8X' || header.size !== 10) return refuse('does not begin with its header');
   const flags = bytes[header.data]!;
   // Animation, and perhaps alpha; no other bit, and the reserved bytes empty.
-  if ((flags !== 0x02 && flags !== 0x12) || u24(bytes, header.data + 1) !== 0) return refuse('has a header that says more than that it moves');
+  if ((flags !== 0x02 && flags !== 0x12) || u24(bytes, header.data + 1) !== 0) return refuse('has a header that does not say just that it moves');
   const width = u24(bytes, header.data + 4) + 1;
   const height = u24(bytes, header.data + 7) + 1;
 
   const anim = chunkAt(bytes, header.next, end);
   if (typeof anim === 'string') return refuse(anim);
+  // A color profile's usual place, so it is refused by its own name.
+  if (anim.kind !== 'ANIM' && anim.kind !== 'ANMF') return refuse(stray(anim.kind));
   // No background color, and it loops forever.
   if (anim.kind !== 'ANIM' || anim.size !== 6 || u24(bytes, anim.data) !== 0 || u24(bytes, anim.data + 3) !== 0) return refuse('does not loop forever on a clear background');
 
