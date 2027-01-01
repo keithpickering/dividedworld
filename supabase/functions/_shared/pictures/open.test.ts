@@ -159,3 +159,15 @@ test('with no clock given it reads Date.now', async (t) => {
   t.mock.method(Date, 'now', () => time);
   assert.deepEqual(await open(() => { time = OPEN.ms; return to('/b.gif'); }), no('time'));
 });
+
+test('a body that ends past the deadline is time, though the timer has not come round', async () => {
+  let at = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(GIF);
+      controller.close();
+      at = OPEN.ms;
+    },
+  }, { highWaterMark: 0 });
+  assert.deepEqual(await openPicture(ADDRESS, { now: () => at, fetch: fake(() => new Response(body)).fetch }), no('time'));
+});

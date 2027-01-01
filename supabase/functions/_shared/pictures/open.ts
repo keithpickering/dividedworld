@@ -88,11 +88,16 @@ export async function openPicture(address: string, deps: { readonly fetch: typeo
   // A fetch or a body may ignore the signal, so every wait on one is raced against the deadline as well.
   const late = new Promise<never>((_, reject) => stop.signal.addEventListener('abort', () => reject(stop.signal.reason)));
   late.catch(() => {});
-  const within: Within = (work) => Promise.race([work, late]);
+  const within: Within = async (work) => {
+    const got = await Promise.race([work, late]);
+    // The timer waits its turn behind a body that never lets go of the thread, so the clock is read too.
+    if (now() >= deadline) stop.abort();
+    stop.signal.throwIfAborted();
+    return got;
+  };
   try {
     let url = allowed(address);
     for (let hop = 0; url !== null; hop++) {
-      if (now() >= deadline) return no('time');
       const response = await within(deps.fetch(url.href, { method: 'GET', redirect: 'manual', signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: HEADERS }));
       if (![301, 302, 303, 307, 308].includes(response.status)) return await read(response, within);
       const location = response.headers.get('location');

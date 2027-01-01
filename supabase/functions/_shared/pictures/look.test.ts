@@ -150,3 +150,9 @@ test('a picture a pixel wide and millions tall takes no more memory for its rows
   const child = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', source, new URL('./look.ts', import.meta.url).href], { input: bytes, encoding: 'utf8' });
   assert.equal(child.stdout.trim(), '[12000000,3,true]', child.stderr);
 });
+
+test('a JPEG or a WebP is never read as a PNG, whatever it holds', async () => {
+  const bytes = apng(2, 2, [{ rgba: [255, 0, 0, 255], over: false }]);
+  bytes.set([0xff, 0xd8, 0xff]);
+  for (const type of ['image/jpeg', 'image/webp']) asItIs(await lookAt(bytes, type), bytes, type);
+});

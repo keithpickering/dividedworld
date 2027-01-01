@@ -37,8 +37,9 @@ export async function lookAt(bytes: Uint8Array, type: string): Promise<Look> {
 
 /** A small GIF or PNG, enlarged so its pixels can be made out; null to send the file as it is. */
 async function still(bytes: Uint8Array, type: string): Promise<Look | null> {
+  if (type !== 'image/gif' && type !== 'image/png') return null;
   const long = type === 'image/gif' ? Math.max(u16(bytes, 6), u16(bytes, 8)) : Math.max(be32(bytes, 16), be32(bytes, 20));
-  /* Judged from the header, so a picture that is big enough is never decoded. A JPEG or a WebP holds no PNG header. */
+  /* Judged from the header, so a picture that is big enough is never decoded. */
   if (!(long < LOOK.stillLong / 2)) return null;
   const picture = await decode(bytes, type);
   const { width, height } = picture;
