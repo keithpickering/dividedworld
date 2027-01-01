@@ -82,7 +82,7 @@ note sample and play it as a midi on our end)", in "4/4 swing with a drum kit, e
   - What is quoted: the lead's first six notes, two of them the pickup, moved to F. They open each half of a verse. Set against the sheet's lines as interval steps, that is the longest run the two share; elsewhere four notes at most.
   - What is borrowed in kind: the chords and how fast they change, short figures with a rest after them, brass only stabbing in the verses, a chorus where it takes over in a dotted rhythm with a chromatic walk down underneath, and a short-long-short cell in the turnaround,
     here for electric piano and bells over the tower's own tick and tock.
-  - The quote is the one part that is not ours. Taking it out is two bars of `VERSE` and the pickups. Whether it ships is the owner's decision, since this repository is to be published.
+  - The quote is the one part that is not ours. Taking it out is two bars of `VERSE` and the pickups. The owner: "it lands". Whether the quote ships is still to be answered, since this repository is to be published.
   - `check-song.mjs` finds every bar whole and lists the few half steps, all inside sevenths.
 - **The doo** is our own voice, settled by the owner as "still". The owner named the commercial sample the original used and sent an isolated track to listen against; it was measured, nothing of it was sampled, and it is in neither this folder nor the bench. The source is
   the take the owner chose, one sung "doo" from ElevenLabs (`takes/doosung-1.mp3`): the strength of each of its harmonics, played as one steady dark wave with one light chorus line in each ear.
@@ -163,5 +163,9 @@ and no screen reader has been run on it. A tower of 36 with every effect is long
 
 ## For the design
 
+- Settled from what the repository already does, to be confirmed in the design's sections: a board is hidden from a visitor who is signed out, so no signed-out climb is needed; a spun thread's ORIGIN box and a rewind hold the tower as they hold Cut to Pieces; a
+  moment can be climbed, and keeps and sends nothing, reactions included; where a post has no row (History, a rewind's Present, Stick Around's lifted view) the words are shown plain; a lost or missing 3D picture leaves the climb in words; the touch of the star is the
+  release, sent before anything of the ending is shown, and asked for again at the next visit if it did not get through; who has climbed, and how far, is told to nobody.
+- Still the owner's: how the tower arrives for a reader, and whether the six-note quote ships.
 - A tower could be climbed by the bot in the reader's browser before it is shown, and dealt again where the bot fails, so no reader is given one that cannot be won.
 - The bench's climb in words still needs the page's 3D to load. The card's must not.
