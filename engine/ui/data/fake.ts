@@ -22,6 +22,7 @@
  *  - A new character is active at once and writes no Act (0436); `seed.character(..., { debuted: false })` still makes a waiting character of any kind, which the server makes only for a staff persona.
  *  - A card's seeded settings are not drawn (a play carries no `seed`); a saved effect is kept as the post's author sent it, unchecked by the card's rules; and there is no check that a Turn's settlement is now due.
  */
+import { movesName } from '../../rules/moving-avatar.ts';
 import { isPost, type Instance, type Quadrant, type Settings, type Span } from '../../rules/types.ts';
 import { pollHeard, type LogBallot, type LogPlace, type LogPollClose, type Settled, type Unanswered } from './api.ts';
 import { decide, ONCE } from '../../rules/actions.ts';
@@ -7242,8 +7243,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (upload.portrait === null && c.portrait === null) return refuse('an avatar is cut from a portrait; send it');
       // A new upload has new names, so a URL is immutable.
       const n = ++counter;
-      c.square = `https://avatars.fake.test/${c.id}-${n}-square.webp`;
-      if (upload.portrait !== null) { c.portrait = `https://avatars.fake.test/${c.id}-${n}-portrait.webp`; c.portraitFrame = upload.portraitFrame; }
+      /* A still with a moving file beside it says so in its name (`movingOf`). */
+      const named = (crop: string, moves: Blob | null | undefined) => {
+        const name = `${c.id}-${n}-${crop}.webp`;
+        return `https://avatars.fake.test/${moves ? movesName(name) : name}`;
+      };
+      c.square = named('square', upload.moving?.square);
+      if (upload.portrait !== null) { c.portrait = named('portrait', upload.moving?.portrait); c.portraitFrame = upload.portraitFrame; }
       c.squareFrame = upload.squareFrame;
       /* A new portrait takes its outfit off: the pieces were placed over the old picture (set_avatar, 0205). */
       if (upload.portrait !== null) c.outfit = [];

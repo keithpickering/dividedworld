@@ -7,8 +7,13 @@
  *
  * The browser's own pieces (decoding a picture, drawing, encoding) are behind `PictureIo`, so the
  * cutting and the checks are tested without a canvas, and the real thing is tested in a browser.
+ *
+ * A picture that moves has its moving files cut after the stills, at the same frames. Where they
+ * cannot be, the stills are answered with the reason (`held`): that is never a failure to save.
  */
+import { MOVING, readMoving } from '../../rules/moving-avatar.ts';
 import type { Frame } from '../data/api.ts';
+import type { Motion } from './moving/motion.ts';
 import { composeFrames, cutRect, outputSize, portraitProblem, SQUARE_SIDE, type Size } from './frames.ts';
 import { stripColorProfile, webpProblem, webpSize } from './webp.ts';
 
@@ -19,6 +24,10 @@ export interface Picture extends Size {
   readonly url: string;
   readonly source: CanvasImageSource;
   readonly release: () => void;
+  /** The first frame as an object URL, for a reader with motion reduced. */
+  readonly stillUrl?: string;
+  /** What the file does over time. */
+  readonly motion?: Motion;
 }
 
 export interface PictureIo {
@@ -30,6 +39,8 @@ export interface PictureIo {
   encode(picture: Picture, cut: Rect, out: Size, quality: number): Promise<Blob>;
   /** The whole picture at its own size, pixel for pixel, as a lossless WebP. */
   encodeLossless(picture: Picture): Promise<Blob>;
+  /** The moving file of `motion`, cut at `cut` (in the motion's own pixels) and drawn at `out`; `file` is null where its bytes passed `limit`. */
+  encodeMoving?(motion: Motion, cut: Rect, out: Size, quality: number, limit: number, onFrame?: (done: number, total: number) => void): Promise<{ readonly file: Blob | null; readonly flashes: boolean }>;
 }
 
 /** A failure with words for the player. */
@@ -60,6 +71,70 @@ async function crop(io: PictureIo, picture: Picture, name: 'square' | 'portrait'
   throw new CropError(`The ${name} is too large to send, even at low quality. Choose a simpler picture.`);
 }
 
+const FLASHES = 'It flashes more than three times in a second, which can cause seizures.';
+const TOO_LARGE = 'Its moving version is too large to send, even at low quality. A shorter or simpler one may fit.';
+const NOT_MADE = 'This browser could not make the moving version. Another browser may.';
+
+type Moves = Extract<Motion, { kind: 'moves' }>;
+type FrameCount = (done: number, total: number) => void;
+interface Try { readonly out: Size; readonly quality: number }
+
+/** A frame as whole pixels of the motion, which is not the picture's size: rounding both ends up must not carry the cut past its edge. */
+function motionCut(frame: Frame, motion: Moves): Rect {
+  const { x, y, width, height } = cutRect(frame, motion);
+  return { x: Math.min(x, motion.width - width), y: Math.min(y, motion.height - height), width, height };
+}
+
+/** The first of `tries` whose file is within `limit` and reads back at the size asked, or why there is none. */
+async function movingFile(io: PictureIo, motion: Moves, cut: Rect, tries: readonly Try[], limit: number, onFrame?: FrameCount): Promise<Blob | string> {
+  for (const { out, quality } of tries) {
+    const { file, flashes } = await io.encodeMoving!(motion, cut, out, quality, limit, onFrame);
+    if (flashes) return FLASHES;
+    if (!file || file.size > limit) continue;
+    const read = readMoving(await bytesOf(file));
+    return read.ok && read.value.width === out.width && read.value.height === out.height ? file : NOT_MADE;
+  }
+  return TOO_LARGE;
+}
+
+/** The portrait's tries: its still's width held to the moving range, then the narrowest, each in the still's shape. */
+function portraitTries(still: Size): readonly Try[] {
+  const [least, most] = MOVING.portrait.width;
+  const [short, tall] = MOVING.portrait.ratio;
+  const size = (width: number): Size => ({ width, height: Math.min(tall * width, Math.max(short * width, Math.round((still.height / still.width) * width))) });
+  const full = size(Math.min(most, Math.max(least, still.width)));
+  const small = size(least);
+  return [
+    { out: full, quality: 0.6 }, { out: full, quality: 0.45 },
+    ...(full.width === small.width ? [] : [{ out: small, quality: 0.45 }]),
+    { out: small, quality: 0.3 },
+  ];
+}
+
+const SQUARE_TRIES: readonly Try[] = [0.6, 0.45, 0.3].map((quality) => ({ out: { width: MOVING.square.side, height: MOVING.square.side }, quality }));
+
+type Moved = { readonly moving: { readonly square: Blob; readonly portrait: Blob | null } | null; readonly held: string | null };
+const heldFor = (held: string): Moved => ({ moving: null, held });
+
+/** The moving files beside stills already cut: both, or neither and why. `portrait` is the still's frame and size, null on a recrop. */
+async function cutMoving(io: PictureIo, motion: Motion | undefined, square: Frame, portrait: { readonly frame: Frame; readonly still: Size } | null, onFrame?: FrameCount): Promise<Moved> {
+  if (!motion || motion.kind === 'still') return { moving: null, held: null };
+  if (motion.kind === 'held') return heldFor(motion.why);
+  if (!io.encodeMoving) return heldFor(NOT_MADE);
+  try {
+    let tall: Blob | null = null;
+    if (portrait) {
+      const made = await movingFile(io, motion, motionCut(portrait.frame, motion), portraitTries(portrait.still), MOVING.portrait.bytes, onFrame);
+      if (typeof made === 'string') return heldFor(made);
+      tall = made;
+    }
+    const made = await movingFile(io, motion, motionCut(square, motion), SQUARE_TRIES, MOVING.square.bytes, onFrame);
+    return typeof made === 'string' ? heldFor(made) : { moving: { square: made, portrait: tall }, held: null };
+  } catch {
+    return heldFor(NOT_MADE);
+  }
+}
+
 export interface AvatarFrames {
   /** The portrait's frame in the picture; null to send the square alone, cut from a stored portrait. */
   readonly portrait: Frame | null;
@@ -72,14 +147,17 @@ export interface AvatarFrames {
  * are cut from it (the square from inside the portrait's frame, at the picture's own sharpness);
  * without, `picture` is the stored portrait and only the square is cut.
  */
-export async function cutAvatar(io: PictureIo, picture: Picture, frames: AvatarFrames): Promise<{ readonly square: Blob; readonly portrait: Blob | null }> {
+export async function cutAvatar(io: PictureIo, picture: Picture, frames: AvatarFrames, onFrame?: FrameCount): Promise<{ readonly square: Blob; readonly portrait: Blob | null } & Moved> {
   const squareOut = { width: SQUARE_SIDE, height: SQUARE_SIDE };
   if (frames.portrait === null) {
-    return { square: await crop(io, picture, 'square', cutRect(frames.square, picture), squareOut), portrait: null };
+    const square = await crop(io, picture, 'square', cutRect(frames.square, picture), squareOut);
+    return { square, portrait: null, ...await cutMoving(io, picture.motion, frames.square, null, onFrame) };
   }
   const problem = portraitProblem(frames.portrait, picture);
   if (problem) throw new CropError(problem);
-  const portrait = await crop(io, picture, 'portrait', cutRect(frames.portrait, picture), outputSize(cutRect(frames.portrait, picture)));
-  const square = await crop(io, picture, 'square', cutRect(composeFrames(frames.portrait, frames.square), picture), squareOut);
-  return { square, portrait };
+  const still = outputSize(cutRect(frames.portrait, picture));
+  const inPicture = composeFrames(frames.portrait, frames.square);
+  const portrait = await crop(io, picture, 'portrait', cutRect(frames.portrait, picture), still);
+  const square = await crop(io, picture, 'square', cutRect(inPicture, picture), squareOut);
+  return { square, portrait, ...await cutMoving(io, picture.motion, inPicture, { frame: frames.portrait, still }, onFrame) };
 }

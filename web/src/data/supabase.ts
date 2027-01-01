@@ -3027,6 +3027,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       form.append('frames', JSON.stringify({ square: upload.squareFrame, portrait: upload.portraitFrame }));
       form.append('square', upload.square, 'square.webp');
       if (upload.portrait) form.append('portrait', upload.portrait, 'portrait.webp');
+      if (upload.moving) {
+        form.append('movingSquare', upload.moving.square, 'square.moving.webp');
+        if (upload.moving.portrait) form.append('movingPortrait', upload.moving.portrait, 'portrait.moving.webp');
+      }
       const a = await edge('avatar', form, LOST);
       return a.ok ? { ok: true, value: await profileCharacter(a.value) } : a;
     },

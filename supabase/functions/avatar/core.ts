@@ -18,8 +18,7 @@
  * each read by readMoving (engine/rules/moving-avatar.ts), which takes frames and nothing else,
  * and held to its own size, the portrait to the still's shape. A pair is stored as
  * `<id>.moves.webp` and `<id>.moving.webp`, so the still's name, the one set_avatar is given,
- * says the other is there, and whatever is replaced goes with it. Dark while the
- * moving-avatars flag is.
+ * says the other is there, and whatever is replaced goes with it.
  *
  * The bytes are read, not trusted. The browser strips metadata when it re-encodes; this refuses
  * every file that still carries any, by its own reading of the RIFF file of chunks a WebP is:
@@ -34,9 +33,7 @@
  * bounds below are what bounds anything a hand-made file could hide inside one; what is stored is
  * exactly what the player's browser made, never stripped by this.
  */
-import { engineFlags, type Where } from '../../../engine/flags.ts';
 import { MOVING, movesName, movingOf, readMoving } from '../../../engine/rules/moving-avatar.ts';
-import { WHERE } from '../_shared/where.ts';
 import { DatabaseError, TransportError, barredAnswer, sessionRefused, type Db } from '../_shared/rpc.ts';
 import type { Storage } from '../_shared/storage.ts';
 import { readWebp, type Verdict } from '../_shared/webp.ts';
@@ -109,9 +106,8 @@ const inside = (f: unknown): boolean => {
 /** The hint the SQL functions raise a player's refusal with. */
 const REFUSAL_HINT = 'kayfabb.refusal';
 
-export async function runAvatar(dbs: { player: Db; service: Db }, storage: Storage, request: AvatarRequest, newName: () => string = () => `${crypto.randomUUID()}.webp`, where: Where = WHERE): Promise<AvatarAnswer> {
+export async function runAvatar(dbs: { player: Db; service: Db }, storage: Storage, request: AvatarRequest, newName: () => string = () => `${crypto.randomUUID()}.webp`): Promise<AvatarAnswer> {
   const moving = request.moving ?? null;
-  if (moving && !engineFlags.lit('moving-avatars', where)) return refused('movingSquare', 'a moving avatar is not taken here');
   if (typeof request.character !== 'string' || !UUID.test(request.character)) return refused('character', 'is not an id');
   if (request.source !== undefined && request.source !== null) return refused('source', 'an avatar is two crops; the original stays with you');
   if (!request.frames || typeof request.frames.square !== 'object' || request.frames.square === null || typeof request.frames.portrait !== 'object'

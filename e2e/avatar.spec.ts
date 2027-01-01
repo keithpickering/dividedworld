@@ -1,4 +1,6 @@
+import { crc32, deflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
+import { MOVING, readMoving } from '../engine/rules/moving-avatar.ts';
 import { webpChunks, webpProblem, webpSize } from '../engine/ui/profile-edit/webp.ts';
 
 /* On the glass a character's Edit profile is in its panel, chosen by its card (the Roster board); before, its table row. */
@@ -250,4 +252,194 @@ test('the portrait\'s corner is the one picked up where the square fills it, and
   await page.mouse.up();
   await expect.poll(sides).toEqual([50, 80]);
   await expect(page.getByRole('button', { name: 'Save the avatar' })).toBeEnabled();
+});
+
+/* ---- Moving avatars (docs/plans/2027-01-01-moving-avatars-design.md): a GIF built here, through the real cropper. ---- */
+
+/** Transparent, red, green, blue, yellow. */
+const PALETTE = [[0, 0, 0], [220, 0, 0], [0, 200, 0], [0, 0, 220], [230, 230, 0]];
+interface GifFrame { x: number; y: number; w: number; h: number; disposal: number; ms: number; at: (x: number, y: number) => number }
+
+/** A GIF's LZW without compression: codes stay 9 bits, the table cleared before it could need more. */
+function lzw(pixels: number[]): number[] {
+  const codes = [256];
+  pixels.forEach((p, i) => { codes.push(p); if (i % 250 === 249) codes.push(256); });
+  codes.push(257);
+  const bytes: number[] = [];
+  let held = 0;
+  let bits = 0;
+  for (const code of codes) {
+    held |= code << bits;
+    bits += 9;
+    while (bits >= 8) { bytes.push(held & 255); held >>= 8; bits -= 8; }
+  }
+  if (bits) bytes.push(held & 255);
+  const blocks: number[] = [8];
+  for (let i = 0; i < bytes.length; i += 255) {
+    const block = bytes.slice(i, i + 255);
+    blocks.push(block.length, ...block);
+  }
+  return [...blocks, 0];
+}
+
+function gifOf(width: number, height: number, frames: readonly GifFrame[]): Buffer {
+  const u16 = (n: number) => [n & 255, n >> 8];
+  const table = new Array<number>(768).fill(0);
+  PALETTE.forEach((c, i) => table.splice(i * 3, 3, ...c));
+  const out = [...Buffer.from('GIF89a'), ...u16(width), ...u16(height), 0xf7, 0, 0, ...table];
+  for (const f of frames) {
+    const pixels: number[] = [];
+    for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) pixels.push(f.at(x, y));
+    out.push(0x21, 0xf9, 4, (f.disposal << 2) | 1, ...u16(f.ms / 10), 0, 0);
+    out.push(0x2c, ...u16(f.x), ...u16(f.y), ...u16(f.w), ...u16(f.h), 0);
+    for (const byte of lzw(pixels)) out.push(byte);
+  }
+  out.push(0x3b);
+  return Buffer.from(out);
+}
+
+const box = (x: number, y: number, color: number, disposal: number, ms = 100): GifFrame => ({ x, y, w: 80, h: 80, disposal, ms, at: () => color });
+/* A red picture with a see-through corner, then boxes: one cleared after it shows, one put back, two that stay. */
+const ANIMATED = gifOf(320, 480, [
+  { x: 0, y: 0, w: 320, h: 480, disposal: 1, ms: 100, at: (x, y) => (x >= 240 && y >= 400 ? 0 : 1) },
+  box(40, 40, 2, 2),
+  box(200, 40, 3, 3, 200),
+  box(40, 200, 4, 1),
+  box(200, 200, 2, 1),
+]);
+const POINTS = [[80, 80], [240, 80], [80, 240], [240, 240], [160, 130], [300, 450]] as const;
+
+/** Each frame of a picture as Chromium's ImageDecoder reads it: its size, its length, and the color at each point. */
+function decoded(page: Page, bytes: number[], type: string, points: readonly (readonly [number, number])[]) {
+  return page.evaluate(async ({ data, type: mime, at }) => {
+    const decoder = new ImageDecoder({ data: new Uint8Array(data), type: mime });
+    await decoder.tracks.ready;
+    await decoder.completed;
+    const frames: { width: number; height: number; ms: number; colors: number[][] }[] = [];
+    for (let i = 0; i < decoder.tracks.selectedTrack!.frameCount; i++) {
+      const { image } = await decoder.decode({ frameIndex: i });
+      const canvas = new OffscreenCanvas(image.displayWidth, image.displayHeight);
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      frames.push({ width: image.displayWidth, height: image.displayHeight, ms: (image.duration ?? 0) / 1000, colors: at.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data)) });
+      image.close();
+    }
+    return frames;
+  }, { data: bytes, type, at: points });
+}
+
+/** Every point of every frame is the source's color, or as see-through. */
+function alike(made: Awaited<ReturnType<typeof decoded>>, source: Awaited<ReturnType<typeof decoded>>, points: readonly (readonly [number, number])[]) {
+  made.forEach((frame, i) => frame.colors.forEach((color, p) => {
+    const truth = source[i]!.colors[p]!;
+    const off = truth[3] === 0 ? color[3]! : Math.max(...color.map((v, c) => Math.abs(v - truth[c]!)));
+    expect(off, `frame ${i} at ${points[p]!.join(',')}: ${color.join()} for ${truth.join()}`).toBeLessThanOrEqual(60);
+  }));
+}
+
+const choose = (page: Page, buffer: Buffer) => page.locator('input[type="file"]').setInputFiles({ name: 'me.gif', mimeType: 'image/gif', buffer });
+interface Sent { square: number[]; portrait: number[] | null; moving: { square: number[]; portrait: number[] | null } | null; keys: string[] }
+const lastSent = (page: Page) => page.evaluate(() => (globalThis as unknown as { __kbAvatars: Sent[] }).__kbAvatars.at(-1)!);
+
+/** The moving file is one the server takes, and Chromium counts its frames. */
+async function movingFrames(page: Page, file: number[], size: { width: number; height: number }, points: readonly (readonly [number, number])[] = []) {
+  const read = readMoving(Uint8Array.from(file));
+  expect(read).toEqual({ ok: true, value: { ...size, frames: 5, ms: 600 } });
+  const frames = await decoded(page, file, 'image/webp', points);
+  expect(frames).toHaveLength(5);
+  return frames;
+}
+
+for (const fallback of [false, true]) {
+  test(`an animated GIF is cut into moving files${fallback ? ' (a canvas that gives only PNG)' : ''}`, async ({ page }) => {
+    if (fallback) await page.addInitScript(PNG_ONLY);
+    await page.goto('/characters');
+    await pipewrench(page);
+    await choose(page, ANIMATED);
+    await expect(page.getByText(/Portrait: 320 by 480 pixels/u)).toBeVisible();
+    await page.getByRole('button', { name: 'Save the avatar' }).click();
+    await expect(page.getByText('Avatar saved.')).toBeVisible({ timeout: 30_000 });
+
+    const sent = await lastSent(page);
+    expect(sent.keys).toContain('moving');
+    const source = await decoded(page, [...ANIMATED], 'image/gif', POINTS);
+    const made = await movingFrames(page, sent.moving!.portrait!, { width: 320, height: 480 }, POINTS);
+    await movingFrames(page, sent.moving!.square, { width: MOVING.square.side, height: MOVING.square.side });
+    expect(made.map((f) => f.ms)).toEqual(source.map((f) => f.ms));
+    alike(made, source, POINTS);
+    /* The corner is see-through in the source, so the comparison above has seen alpha. */
+    expect(source[0]!.colors.at(-1)![3]).toBe(0);
+  });
+}
+
+/* Chromium takes a first frame larger than the stated screen as the picture's size; the split keeps the stated one. */
+test('a GIF the browser opens at another size than it states stays still, and says so', async ({ page }) => {
+  await page.goto('/characters');
+  await pipewrench(page);
+  await choose(page, gifOf(100, 100, [box(0, 0, 1, 1), box(0, 0, 2, 1)].map((f) => ({ ...f, w: 200, h: 200 }))));
+  await expect(page.getByText('This picture\'s frames could not be read, so your avatar will stay still.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save the avatar' }).click();
+  await expect(page.getByText('Avatar saved.')).toBeVisible();
+  expect((await lastSent(page)).keys).not.toContain('moving');
+});
+
+test.describe('a recrop from a stored moving portrait', () => {
+  /* The demo's stored avatars are on a host of the test's own, which the site's policy would not let the page fetch from. */
+  test.use({ bypassCSP: true });
+
+  test('cuts the new square from the moving portrait as well as the still one', async ({ page }) => {
+    const stored: { still?: number[]; moving?: number[] } = {};
+    await page.route('https://avatars.fake.test/**', (route) => {
+      const url = route.request().url();
+      const file = url.endsWith('-portrait.moving.webp') ? stored.moving : url.endsWith('-portrait.moves.webp') ? stored.still : undefined;
+      return route.fulfill(file ? { body: Buffer.from(file), contentType: 'image/webp', headers: { 'Access-Control-Allow-Origin': '*' } } : { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+    await page.goto('/characters');
+    await pipewrench(page);
+    await choose(page, ANIMATED);
+    await expect(page.getByText(/Portrait: 320 by 480 pixels/u)).toBeVisible();
+    /* The bytes are served from the moment they are sent: the page asks for them as soon as the save answers. */
+    await page.evaluate(() => { (globalThis as unknown as { __kbAvatars: unknown[] }).__kbAvatars.length = 0; });
+    await page.getByRole('button', { name: 'Save the avatar' }).click();
+    await expect(page.getByText('Avatar saved.')).toBeVisible({ timeout: 30_000 });
+    const first = await lastSent(page);
+    stored.still = first.portrait!;
+    stored.moving = first.moving!.portrait!;
+
+    await page.getByRole('button', { name: 'Recrop the square from my stored portrait' }).click();
+    await page.getByRole('button', { name: 'Save the new square' }).click();
+    await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __kbAvatars: unknown[] }).__kbAvatars.length)).toBe(2);
+    const sent = await lastSent(page);
+    expect(sent.portrait).toBeNull();
+    expect(sent.moving!.portrait).toBeNull();
+    await movingFrames(page, sent.moving!.square, { width: MOVING.square.side, height: MOVING.square.side });
+  });
+});
+
+/** An APNG of a red 320 by 480 picture, then two boxes over it: one cleared after it shows, one that stays. */
+function apng(): Buffer {
+  const be = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+  const chunk = (type: string, data: Buffer) => Buffer.concat([be(data.length), Buffer.from(type), data, be(crc32(Buffer.concat([Buffer.from(type), data])))]);
+  const pixels = (w: number, h: number, c: number[]) => deflateSync(Buffer.concat(Array.from({ length: h }, () => Buffer.from([0, ...Array.from({ length: w }, () => c).flat()]))));
+  /* Sequence number, size, place, a delay of 10 hundredths, dispose, blend over. */
+  const control = (n: number, w: number, h: number, x: number, y: number, dispose: number) => chunk('fcTL', Buffer.concat([be(n), be(w), be(h), be(x), be(y), Buffer.from([0, 10, 0, 100, dispose, 1])]));
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', Buffer.concat([be(320), be(480), Buffer.from([8, 6, 0, 0, 0])])), chunk('acTL', Buffer.concat([be(3), be(0)])),
+    control(0, 320, 480, 0, 0, 0), chunk('IDAT', pixels(320, 480, [220, 0, 0, 255])),
+    control(1, 80, 80, 40, 40, 1), chunk('fdAT', Buffer.concat([be(2), pixels(80, 80, [0, 200, 0, 255])])),
+    control(3, 80, 80, 200, 40, 0), chunk('fdAT', Buffer.concat([be(4), pixels(80, 80, [0, 0, 220, 255])])), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+test('an animated PNG is cut into moving files that look as the browser plays it', async ({ page }) => {
+  await page.goto('/characters');
+  await pipewrench(page);
+  await page.locator('input[type="file"]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: apng() });
+  await page.getByRole('button', { name: 'Save the avatar' }).click();
+  await expect(page.getByText('Avatar saved.')).toBeVisible({ timeout: 30_000 });
+  const points = [[80, 80], [240, 80], [160, 300]] as const;
+  const source = await decoded(page, [...apng()], 'image/png', points);
+  const made = await decoded(page, (await lastSent(page)).moving!.portrait!, 'image/webp', points);
+  expect(made).toHaveLength(source.length);
+  alike(made, source, points);
 });

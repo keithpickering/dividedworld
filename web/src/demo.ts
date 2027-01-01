@@ -75,10 +75,11 @@ export function seedDemo(fake: Fake): Demo {
 export function recordAvatarUploads(fake: Fake): void {
   const real = fake.setAvatar.bind(fake);
   const bytes = async (b: Blob | null) => (b ? Array.from(new Uint8Array(await b.arrayBuffer())) : null);
-  const kept: { readonly square: number[] | null; readonly portrait: number[] | null; readonly keys: string[] }[] = [];
+  const kept: { readonly square: number[] | null; readonly portrait: number[] | null; readonly moving: { readonly square: number[] | null; readonly portrait: number[] | null } | null; readonly keys: string[] }[] = [];
   (globalThis as { __kbAvatars?: unknown }).__kbAvatars = kept;
   fake.setAvatar = async (upload) => {
-    kept.push({ square: await bytes(upload.square), portrait: await bytes(upload.portrait), keys: Object.keys(upload) });
+    const moving = upload.moving ? { square: await bytes(upload.moving.square), portrait: await bytes(upload.moving.portrait) } : null;
+    kept.push({ square: await bytes(upload.square), portrait: await bytes(upload.portrait), moving, keys: Object.keys(upload) });
     return real(upload);
   };
 }

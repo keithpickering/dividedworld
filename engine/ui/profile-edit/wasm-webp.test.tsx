@@ -40,6 +40,13 @@ describe('the WebAssembly encoder', () => {
     expect(encode.mock.calls[1]?.[1]).toEqual({ lossless: 1, exact: 1 });
   });
 
+  test('the pixels are read from the canvas\'s 2d context, and a canvas that has none is said so', async () => {
+    const { encodeWebpWasm } = await import('./wasm-webp.ts');
+    const getContext = vi.fn((_kind: string) => null);
+    await expect(encodeWebpWasm({ getContext } as unknown as HTMLCanvasElement, { width: 1, height: 1 }, { quality: 0.9 })).rejects.toThrow('no 2d context');
+    expect(getContext).toHaveBeenCalledWith('2d');
+  });
+
   test('a failed load is tried again on the next encode', async () => {
     const { encodeWebpWasm } = await import('./wasm-webp.ts');
     fetched.mockResolvedValueOnce({ ok: false });
