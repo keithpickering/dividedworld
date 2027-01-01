@@ -356,3 +356,6 @@ export function heldStretch(root: HTMLElement, sel: Selection | null, caret: boo
 export function selectionTouches(el: Node, sel: Selection | null, caret: boolean): boolean {
   return rangesOf(sel, caret).some((r) => r.intersectsNode(el));
 }
+
+/** Stub (Task 4): hides a covered picture from a screen reader. */
+export function coverPictures(_root: HTMLElement, _isCovered: CoveredAt | null): void {}
