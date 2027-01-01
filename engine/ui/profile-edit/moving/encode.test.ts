@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readMoving } from '../../../rules/moving-avatar.ts';
-import { encodeFrames, overWhite, type Pixels, type Stage } from './encode.ts';
+import { encodeFrames, overGround, type Pixels, type Stage } from './encode.ts';
 import type { SplitFrame } from './split.ts';
 import type { Motion } from './motion.ts';
 import type { Box } from './assemble.ts';
@@ -167,11 +167,21 @@ test('an onFrame that throws stops the pass at once, with the frame closed', asy
   assert.equal(s.encoded.length, 1);
 });
 
-test('a see-through picture is judged for flashing over white, as a light page shows it', () => {
-  assert.deepEqual([...overWhite(Uint8ClampedArray.from([0, 0, 0, 0, 0, 100, 255, 255, 0, 50, 255, 51]))], [255, 255, 255, 255, 0, 100, 255, 255, 204, 214, 255, 255]);
+test('a see-through picture is laid on a light ground and a dark one as a page shows it', () => {
+  const cells = Uint8ClampedArray.from([0, 0, 0, 0, 0, 100, 255, 255, 0, 50, 255, 51]);
+  assert.deepEqual([...overGround(cells, 255)], [255, 255, 255, 255, 0, 100, 255, 255, 204, 214, 255, 255]);
+  assert.deepEqual([...overGround(cells, 0)], [0, 0, 0, 255, 0, 100, 255, 255, 0, 10, 51, 255]);
 });
 
 test('black that comes and goes over nothing flashes', async () => {
   const blink = motion([frame(0, { ms: 50, after: 'clear' }), frame(0, { ms: 50, x: 1, width: W - 1 })]);
   assert.equal((await encodeFrames(stage().s, blink, out, LIMIT)).flashes, true);
+});
+
+test('white that comes and goes over nothing flashes, as a dark theme shows it', async () => {
+  const s = stage();
+  s.s.cells = () => (s.encoded.length % 2 ? Uint8ClampedArray.from([0, 0, 0, 0]) : Uint8ClampedArray.from([255, 255, 255, 255]));
+  const blink = (ms: number) => motion([frame(0, { ms }), frame(255, { ms })]);
+  assert.equal((await encodeFrames(s.s, blink(50), out, LIMIT)).flashes, true);
+  assert.equal((await encodeFrames(s.s, blink(500), out, LIMIT)).flashes, false, 'slowly');
 });

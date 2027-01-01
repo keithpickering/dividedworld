@@ -40,11 +40,15 @@ function part(pixels: Pixels, { x, y, width, height }: Box): Pixels {
   return { data, width, height };
 }
 
-/** The pixels as a white page shows them, which is where what is see-through flashes most against what is dark. */
-export function overWhite(pixels: Uint8ClampedArray): Uint8ClampedArray {
+/* The lightest and the darkest page an avatar is shown on. What is see-through shows the page, so what comes and goes over nothing
+   flashes most against one of them: black against a white page, white against a dark theme's. */
+const GROUNDS = [255, 0];
+
+/** The pixels as a page of this gray shows them. */
+export function overGround(pixels: Uint8ClampedArray, ground: number): Uint8ClampedArray {
   return pixels.map((value, i) => {
     const alpha = pixels[i - (i % 4) + 3]! / 255;
-    return i % 4 === 3 ? 255 : value * alpha + 255 * (1 - alpha);
+    return i % 4 === 3 ? 255 : value * alpha + ground * (1 - alpha);
   });
 }
 
@@ -80,7 +84,7 @@ export async function encodeFrames<Image>(stage: Stage<Image>, motion: Extract<M
     }
     if (ms !== undefined) {
       const pixels = stage.cut();
-      seen.push({ ms, cells: overWhite(stage.cells()) });
+      seen.push({ ms, cells: stage.cells() });
       lastMs = ms;
       const box: Box | null = last ? changedBox(last.data, pixels.data, out.width, out.height) : { x: 0, y: 0, ...out };
       if (box) {
@@ -103,5 +107,5 @@ export async function encodeFrames<Image>(stage: Stage<Image>, motion: Extract<M
     await add(last!, { x: 0, y: 0, width: STUB, height: STUB }, lastMs);
   }
   const file = put(written);
-  return { file: file.length > limit ? null : file, flashes: flashes(seen) };
+  return { file: file.length > limit ? null : file, flashes: GROUNDS.some((ground) => flashes(seen.map(({ ms, cells }) => ({ ms, cells: overGround(cells, ground) })))) };
 }
