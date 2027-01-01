@@ -25,7 +25,7 @@ export async function decodePng(b: Uint8Array): Promise<Picture | null> {
   /* Bits a sample, then, after the color type, the compression, filter and interlace methods. */
   if (!fits(width, height) || b[24] !== 8 || !n || b[26] !== 0 || b[27] !== 0 || b[28] !== 0) return null;
   let palette: Uint8Array | undefined;
-  let trns: Uint8Array = new Uint8Array(0);
+  let trns: Uint8Array | undefined;
   /* A file can be nothing but hundreds of thousands of empty chunks, so none is kept: the data is run together here. */
   const packed = new Uint8Array(b.length);
   let size = 0;
@@ -33,7 +33,7 @@ export async function decodePng(b: Uint8Array): Promise<Picture | null> {
     const kind = fourcc(b, at + 4);
     const data = b.subarray(at + 8, at + 8 + be32(b, at));
     if (kind === 'PLTE') palette ??= data;
-    else if (kind === 'tRNS') trns = data;
+    else if (kind === 'tRNS') trns ??= data;
     else if (kind === 'IDAT') {
       packed.set(data, size);
       size += data.length;
@@ -43,7 +43,7 @@ export async function decodePng(b: Uint8Array): Promise<Picture | null> {
   const line = width * n;
   const raw = await inflate(packed.subarray(0, size), (line + 1) * height).catch(() => null);
   if (!raw || !unfilter(raw, line, height, n)) return null;
-  return { width, height, rgba: toRgba(raw, width, height, type, palette, trns) };
+  return { width, height, rgba: toRgba(raw, width, height, type, palette, trns ?? new Uint8Array(0)) };
 }
 
 /**

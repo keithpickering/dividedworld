@@ -60,6 +60,11 @@ test('each color type becomes RGBA, and tRNS and the palette are read', async ()
   assert.deepEqual(await pixels(png(3, 1, 3, [[0, 0, 1, 2]], { before: palette })), [[1, 2, 3, 128], [4, 5, 6, 255], [0, 0, 0, 0]]);
 });
 
+test('of two palettes, or two tRNS, the first is the one used', async () => {
+  assert.deepEqual(await pixels(png(1, 1, 0, [[0, 7]], { before: [...chunk('tRNS', [0, 7]), ...chunk('tRNS', [0, 9])] })), [[7, 7, 7, 0]]);
+  assert.deepEqual(await pixels(png(1, 1, 3, [[0, 0]], { before: [...chunk('PLTE', [1, 2, 3]), ...chunk('PLTE', [4, 5, 6])] })), [[1, 2, 3, 255]]);
+});
+
 test('the picture may come in several IDATs', async () => {
   const whole = zlib.deflateSync(new Uint8Array([0, 1, 2, 3]));
   assert.deepEqual(await pixels(png(1, 1, 2, [], { idat: [whole.subarray(0, 3), whole.subarray(3)] })), [[1, 2, 3, 255]]);
