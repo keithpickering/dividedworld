@@ -1,7 +1,7 @@
 /**
  * 0980_picture_words.sql makes again what was stored from a walk of a body holding `[img=` (docs/plans/2027-01-01-picture-descriptions-plan.md, Task 4). On a database built from the migrations before 0980, posts are written
  * with the old walk. The migration's function change alone then leaves an honest quote of an old post judged forged. The migration is applied as a deploy applies it, held before it asks for its lock: posts, edits and a hide
- * land during the fill, and one post is in flight when the lock is asked for.
+ * land during the fill, a post and a hide are in flight when the lock is asked for, and an unhide comes while it is held.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,6 +39,9 @@ const SEED = `
     insert into conduct_decisions (version_act, post, admin, outcome) values (p, p, admin, 'hide');
     p := tests.post(a, t, 'Will be [img=gran]${PIC}[/img] edited.'); insert into pw_seed values ('edited during', p);
     p := tests.post(a, t, 'Will be [img=grandad]${PIC}[/img] hidden.'); insert into pw_seed values ('hidden during', p);
+    p := tests.post(a, t, 'Held [img=godson]${PIC}[/img] back.'); insert into pw_seed values ('hidden at the lock', p);
+    p := tests.post(a, t, 'Shown [img=stepson]${PIC}[/img] again.'); insert into pw_seed values ('unhidden under the lock', p);
+    insert into conduct_decisions (version_act, post, admin, outcome) values (p, p, admin, 'hide');
   end $x$;`;
 
 const WHO = `(select id from characters where name = 'Pwx Ann')`;
@@ -48,6 +51,9 @@ const DURING = `
   select tests.act(${WHO}, 'edit', ${THREAD}, '{"body": "Replaced meanwhile."}', act) from pw_seed where name = 'edited during';
   insert into conduct_decisions (version_act, post, admin, outcome) select act, act, (select id from auth.users where email = 'pwx-admin@test.invalid'), 'hide' from pw_seed where name = 'hidden during';`;
 const IN_FLIGHT = `insert into pw_seed select 'in flight', tests.post(${WHO}, ${THREAD}, 'Flying [img=brother]${PIC}[/img] post.');`;
+
+/** An admin's decision on a post, by its name. */
+const DECIDE = (name: string, outcome: string) => `insert into conduct_decisions (version_act, post, admin, outcome) select act, act, (select id from auth.users where email = 'pwx-admin@test.invalid'), '${outcome}' from pw_seed where name = '${name}';`;
 
 const QUOTE = (name: string, words: string) => `select quote_forged(format('[quote=%s]${words}[/quote]', act), clock_timestamp()) = '{}' from pw_seed where name = '${name}'`;
 
@@ -117,18 +123,37 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
     const inFlight = held(old.url);
     inFlight.send(`begin;\n${IN_FLIGHT}`);
     await inFlight.settled();
-    m.send(migration.slice(lock));
-    for (let i = 0; Number(psqlOn(old.url, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")) < 1; i++) {
-      assert.ok(i < 2400, 'the migration never waited for the write in flight');
-      await new Promise((r) => setTimeout(r, 25));
-    }
+    const deciding = held(old.url);
+    deciding.send(`begin;\n${DECIDE('hidden at the lock', 'hide')}`);
+    await deciding.settled();
+    /** Waits until someone waits for a lock on a relation (or for a row's writer), as the query's `on` says. */
+    const waits = async (on: string, why: string) => {
+      for (let i = 0; psqlOn(old.url, `select exists (select 1 from pg_locks where not granted and ${on})`) !== 't'; i++) {
+        assert.ok(i < 2400, why);
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    };
+    const sources = migration.indexOf('\nalter table public.quote_sources disable');
+    assert.ok(sources > lock, 'the migration writes the search rows before the sources');
+    m.send(migration.slice(lock, sources));
+    await waits("relation = 'public.acts'::regclass", 'the migration never waited for the post in flight');
     inFlight.send('commit;');
     await inFlight.close();
+    await waits("(relation = 'public.post_search'::regclass or locktype = 'transactionid')", 'the migration never waited for the hide in flight');
+    deciding.send('commit;');
+    await deciding.close();
+    await m.settled();
+    // Under the lock: the unhide waits, and then reads with the new walk.
+    const unhiding = held(old.url);
+    unhiding.send(DECIDE('unhidden under the lock', 'unhide'));
+    await waits('true', 'the unhide never waited for the migration');
+    m.send(migration.slice(sources));
     await m.close();
+    await unhiding.close();
 
     assert.equal(psqlOn(old.url, STALE), '');
     for (const [name, gone, kept] of [['words', 'son', 'alpha & omega'], ['capitals', 'mum', 'capital & mother'], ['edited', 'cousin', 'later & words'], ['edited away', 'uncle', 'now & gone'],
-      ['spin', 'aunt', 'spun & out'], ['opener', 'niece', 'headline & opener & line'], ['edited during', 'gran', 'replaced & meanwhile'], ['posted during', 'sister', 'during & fill'], ['in flight', 'brother', 'flying & post']]) {
+      ['spin', 'aunt', 'spun & out'], ['opener', 'niece', 'headline & opener & line'], ['edited during', 'gran', 'replaced & meanwhile'], ['posted during', 'sister', 'during & fill'], ['in flight', 'brother', 'flying & post'], ['unhidden under the lock', 'stepson', 'shown & again']]) {
       assert.equal(psqlOn(old.url, `select (p.words @@ to_tsquery(search_lang(), '${gone}'))::text || ' ' || (p.words @@ to_tsquery(search_lang(), '${kept}'))::text from post_search p join pw_seed s on s.act = p.act where s.name = '${name}'`), 'false true', name);
     }
     // A fresh write of the same body gives the same words.
@@ -137,6 +162,7 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
     // A hidden post keeps what conduct left it, whether it was hidden before the migration or during it.
     assert.equal(psqlOn(old.url, "select p.words::text from post_search p join pw_seed s on s.act = p.act where s.name = 'hidden'"), title);
     assert.equal(psqlOn(old.url, "select (p.words @@ to_tsquery(search_lang(), 'hidden | grandad'))::text from post_search p join pw_seed s on s.act = p.act where s.name = 'hidden during'"), 'false');
+    assert.equal(psqlOn(old.url, "select (p.words @@ to_tsquery(search_lang(), 'held | godson'))::text from post_search p join pw_seed s on s.act = p.act where s.name = 'hidden at the lock'"), 'false');
 
     assert.equal(psqlOn(old.url, QUOTE('words', 'Alpha omega.')), 't', 'an honest quote of the old post');
     assert.equal(psqlOn(old.url, QUOTE('words', 'Alpha my son omega.')), 'f', 'the picture\'s words are not the post\'s');
@@ -147,7 +173,7 @@ test('0980 makes again what was stored of a picture with words, whatever is writ
       assert.throws(() => psqlOn(old.url, `set session_replication_role = replica; ${write}`), /never edited or removed/, write);
     }
 
-    const all = "'words', 'capitals', 'bad', 'none', 'edited', 'edited away', 'spin', 'opener', 'hidden', 'edited during', 'hidden during', 'posted during', 'in flight'";
+    const all = "'words', 'capitals', 'bad', 'none', 'edited', 'edited away', 'spin', 'opener', 'hidden', 'edited during', 'hidden during', 'posted during', 'in flight', 'hidden at the lock', 'unhidden under the lock'";
     const before = psqlOn(old.url, ROWS(all));
     psqlOn(old.url, migration);
     assert.equal(psqlOn(old.url, ROWS(all)), before, 'a second run writes nothing');

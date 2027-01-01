@@ -11,9 +11,9 @@
 --      happened; a spring still waiting on words that stood only in such a tag can no longer meet them. Marks a card placed by a count of the shown words (graffiti) on an old post that showed `[img=x]` as text, past that tag, now
 --      sit further on by the tag's length: their Acts are never rewritten.
 --
--- On a live server, one transaction, so no reader or writer ever sees the new walk beside old stored text. Nothing is locked while the candidates are found and walked (others keep the old function until the commit). Then `acts`,
--- SHARE ROW EXCLUSIVE, to the commit: posting, editing and every other Act wait, reading does not. Under it: what was written during the fill (by created_at, an hour back from this transaction's start) is walked, the search rows of
--- the candidates are locked and then read (a later statement, so an edit or a conduct decision that landed first is what is read) and written, and quote_sources is written (SHARE ROW EXCLUSIVE on it too, for the trigger).
+-- On a live server, one transaction, so no reader or writer ever sees the new walk beside old stored text. Nothing is locked while the candidates are found and walked (others keep the old function until the commit). Then `acts` and
+-- `post_search`, SHARE ROW EXCLUSIVE, to the commit: posting, editing, every other Act and a hide or an unhide wait, reading and searching do not. Under them: what was written during the fill (by created_at, an hour back from this
+-- transaction's start) is walked, the search rows of the candidates are written from what the Acts and decisions say by then, and quote_sources is written (SHARE ROW EXCLUSIVE on it too, for the trigger).
 -- Measured (PostgreSQL 16, 4 CPUs, warm cache; 1,000,000 acts of 519 characters on average, 2.6 GB): 1,000 posts holding the tag, 4.1 s in all (3.8 s of it the scan, no lock), `acts` held about 0.12 s, `quote_sources` 0.03 s;
 -- 50 posts, 4.6 s in all, `acts` held about 0.03 s. The scan grows with the Acts, the time under lock with the posts that hold the tag; the wait for the lock is the longest write then in flight, and writes queue behind it.
 -- Safe to run again: it writes only rows that differ. A failure rolls all of it back.
@@ -528,6 +528,8 @@ analyze picture_words;
 -- ---- 3. the lock, the catch-up and the writes ----
 
 lock table public.acts in share row exclusive mode;
+-- A conduct decision and the search rebuild write these rows with no Act: one in flight is waited for, and one that comes now waits before it reads anything, so it walks with the new function.
+lock table public.post_search in share row exclusive mode;
 
 insert into picture_sources (act, post, source)
 select a.id, case a.kind when 'edit' then a.target_act_id when 'move' then null else a.id end, w.source
@@ -536,9 +538,6 @@ where a.created_at >= transaction_timestamp() - interval '1 hour'
   and a.kind in ('post', 'spin', 'edit', 'move') and jsonb_typeof(a.payload -> 'body') = 'string' and a.payload ->> 'body' ilike '%[img=%'
   and not exists (select 1 from picture_sources s where s.act = a.id);
 analyze picture_sources;
-
--- The rows are locked first and read in the next statement, whose snapshot then holds whatever a writer of one of them committed.
-do $$ begin perform 1 from public.post_search p where p.act in (select s.post from picture_sources s) order by p.act for update; end $$;
 
 update public.post_search p set words = n.words
 from (
