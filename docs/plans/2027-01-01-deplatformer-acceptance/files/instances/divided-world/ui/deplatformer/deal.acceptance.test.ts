@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { adsOn, dealt, itemsOn, type Item, type Kinded } from './deal.ts';
-import { climbs, platformsFor, tower, type Tower } from './tower.ts';
+import { KINDS as PLATFORM_KINDS, climbs, platformsFor, tower, type Kind, type Tower } from './tower.ts';
 import { readsUp } from './words.ts';
 
 const SEEDS = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
@@ -89,29 +89,51 @@ describe('itemsOn', () => {
 
 describe('adsOn', () => {
   const ads = (w: Tower) => [...adsOn(w)].sort((a, b) => a.platform - b.platform);
-  /** A platform's id, moved up to the next that is not a belt. */
-  const offBelt = (w: Tower, id: number) => {
-    while (w.platforms[id]?.kind === 'belt') id++;
+  /** The kinds no ad stands on. */
+  const NO_AD: readonly Kind[] = ['belt', 'bridge', 'roll', 'tick'];
+  /** A platform's id, moved up to the next that an ad may stand on. */
+  const roomy = (w: Tower, id: number) => {
+    while (id < w.platforms.length && NO_AD.includes(w.platforms[id]!.kind)) id++;
     return id;
   };
-  test('puts the first on the third or fourth platform and each after it three on, moved up past belts, never on the last, counting from 0', () => {
-    let moved = 0;
+  test('puts the first on the third or fourth platform and each after it three on, moved up past belts, bridges, rollers and turning blocks, never on the last, counting from 0', () => {
+    const passed = new Set<Kind>();
     for (const count of [12, 36]) {
       for (const seed of SEEDS(60)) {
         const w = tower(seed, count);
         const got = ads(w);
         const first = got[0]?.platform;
-        assert.ok(first === offBelt(w, 2) || first === offBelt(w, 3), `seed ${seed}, ${count}: the first is on platform ${first}`);
+        assert.ok(first === roomy(w, 2) || first === roomy(w, 3), `seed ${seed}, ${count}: the first is on platform ${first}`);
         const expected = [];
-        for (let id = first; id < count - 1; id = offBelt(w, id + 3)) {
+        for (let id = first; id < count - 1; id = roomy(w, id + 3)) {
           expected.push(id);
-          if (offBelt(w, id + 3) !== id + 3) moved++;
+          for (let at = id + 3; at < roomy(w, id + 3); at++) passed.add(w.platforms[at]!.kind);
         }
         assert.deepEqual(got.map((ad) => ad.platform), expected, `seed ${seed}, ${count}`);
         assert.deepEqual(got.map((ad) => ad.n), expected.map((_, i) => i), `seed ${seed}, ${count}`);
       }
     }
-    assert.ok(moved > 0, 'some tower had a belt in the way');
+    assert.deepEqual([...passed].sort(), [...NO_AD].sort(), 'each kind with no room for an ad was in the way of one');
+  });
+  test('stands ads on every other kind of platform, and on none of those four', () => {
+    const stood = new Set<Kind>();
+    for (const seed of SEEDS(60)) {
+      const w = tower(seed, 36);
+      for (const ad of adsOn(w)) stood.add(w.platforms[ad.platform]!.kind);
+    }
+    assert.deepEqual([...stood].sort(), PLATFORM_KINDS.filter((kind) => !NO_AD.includes(kind)).sort());
+  });
+  test('stands each ad whole on its platform, 1.4 wide', () => {
+    for (const count of [12, 36]) {
+      for (const seed of SEEDS(60)) {
+        const w = tower(seed, count);
+        for (const ad of adsOn(w)) {
+          const p = w.platforms[ad.platform]!;
+          assert.ok(Math.abs(ad.lx) + 0.7 <= p.w / 2 + 1e-9, `seed ${seed}: ${ad.lx} across a width of ${p.w}`);
+          assert.ok(Math.abs(ad.lz) <= p.d / 2 + 1e-9, `seed ${seed}: ${ad.lz} across a depth of ${p.d}`);
+        }
+      }
+    }
   });
   test('gives the same ads for the same tower, whether items were asked for first or not', () => {
     for (const seed of SEEDS(12)) {

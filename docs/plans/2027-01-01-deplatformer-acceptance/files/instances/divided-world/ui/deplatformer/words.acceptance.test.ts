@@ -9,6 +9,7 @@ const NOTHING: Here = { said: '', item: null, ad: null, wet: { landing: false, a
 const FIRE: Named = { kind: 'fire', name: '🔥 Fire' };
 const ICE: Named = { kind: 'ice', name: '🧊 Ice' };
 const AD = 'You are climber number 1,000,000';
+const NAMES: Record<Kind, string> = { slab: 'a still one', belt: 'a conveyor belt', lift: 'a lift', bridge: 'a bridge of falling blocks', slide: 'a slider', sink: 'one that sinks', roll: 'a roller with pegs', spin: 'one that turns', tick: 'a block that turns over' };
 
 /** A world that keeps what is on each platform, and what was done to it. */
 function world(on: Record<number, Partial<Here>> = {}, opts: { chairs?: 0 | 1 | 2 | 3; held?: Named[]; refused?: string[] } = {}) {
@@ -169,12 +170,28 @@ describe('an empty tower', () => {
     assert.equal(c.state().beats, 2);
     assert.equal(c.state().on, 0);
   });
+  test('a use with nothing to do says what wait does', () => {
+    const used = climb();
+    const waited = climb();
+    used.press('hop');
+    waited.press('hop');
+    assert.equal(used.press('use'), waited.press('wait'));
+    assert.deepEqual(used.state(), waited.state());
+  });
   test('says there is nothing to let go of', () => {
     const c = climb();
     has(c.press('letgo'), 'You aren’t holding anything.');
   });
+  for (const kind of ['bridge', 'roll', 'tick'] as const) {
+    test(`says a next platform of kind ${kind} is ${NAMES[kind]}, which is not going anywhere`, () => {
+      const c = climb(ofKind(1, kind));
+      c.press('hop');
+      const g = c.gap();
+      assert.deepEqual(c.comes(), g);
+      assert.equal(c.press('again'), `Next, ${NAMES[kind]}: ${g.off} off, ${g.up} up.`);
+    });
+  }
   test('says each next platform by its kind, its gap and the way it is going', () => {
-    const names: Record<Kind, string> = { slab: 'a still one', belt: 'a conveyor belt', lift: 'a lift', slide: 'a slider', sink: 'one that sinks', spin: 'one that turns' };
     let going = 0;
     for (let seed = 1; seed <= 6; seed++) {
       const w = dealt(seed, 880);
@@ -186,7 +203,7 @@ describe('an empty tower', () => {
         assert.ok(Number.isInteger(g.off) && Number.isInteger(g.up) && g.off >= 1 && g.up >= 0, JSON.stringify(g));
         const way = [m.off < g.off ? 'coming closer' : m.off > g.off ? 'moving away' : '', m.up > g.up ? 'rising' : m.up < g.up ? 'dropping' : ''].filter(Boolean).join(' and ');
         if (way) going++;
-        const name = next === w.platforms.length ? 'the top' : names[w.platforms[next]!.kind];
+        const name = next === w.platforms.length ? 'the top' : NAMES[w.platforms[next]!.kind];
         has(c.press('again'), `Next, ${name}: ${g.off} off, ${g.up} up${way ? `, ${way}` : ''}.`);
         c.press(jumpFor(c) ?? 'wait');
       }
@@ -227,6 +244,119 @@ describe('a belt and a sink', () => {
     has(c.press('wait'), 'It sinks out from under you. You fall to the ground.');
     assert.equal(c.state().on, -1);
     assert.equal(c.state().falls, 1);
+  });
+});
+
+describe('a bridge, a roller and a turning block', () => {
+  test('a bridge says its blocks are falling from the landing on, and goes on the third press there', () => {
+    const c = climb(ofKind(2, 'bridge'));
+    const landed = climbTo(c, 2);
+    has(landed, 'Platform 3 of 12, a bridge of falling blocks.');
+    has(landed, 'The blocks are falling.');
+    const g = c.gap();
+    assert.equal(c.press('wait'), `The blocks are falling. Next, a still one: ${g.off} off, ${g.up} up.`);
+    c.press('again');
+    has(c.press('duck'), 'The last block goes next beat.');
+    assert.equal(c.state().on, 2);
+    has(c.press('wait'), 'The bridge falls out from under you. You fall to the ground.');
+    assert.equal(c.state().on, -1);
+    assert.equal(c.state().falls, 1);
+  });
+  for (const [kind, does, drops] of [['roll', 'It rolls you off', 'It rolls you off.'], ['tick', 'It turns over', 'It turns over and tips you off.']] as const) {
+    test(`${NAMES[kind]} counts down from 4 beats, and throws off whoever is on it on the fourth press there`, () => {
+      const c = climb(ofKind(2, kind));
+      const landed = climbTo(c, 2);
+      has(landed, `Platform 3 of 12, ${NAMES[kind]}.`);
+      has(landed, `${does} in 4 beats.`);
+      const g = c.gap();
+      const next = `Next, a still one: ${g.off} off, ${g.up} up.`;
+      assert.equal(c.press('wait'), `${does} in 3 beats. ${next}`);
+      c.press('again');
+      c.press('letgo');
+      assert.equal(c.press('use'), `${does} in 2 beats. ${next}`);
+      has(c.press('duck'), `${does} next beat.`);
+      assert.equal(c.state().on, 2);
+      has(c.press('wait'), `${drops} You fall to the ground.`);
+      assert.equal(c.state().on, -1);
+      assert.equal(c.state().falls, 1);
+    });
+  }
+  for (const [kind, stays] of [['belt', 2], ['bridge', 2], ['roll', 3], ['tick', 3]] as const) {
+    test(`a jump on the last press there gets off ${NAMES[kind]}`, () => {
+      const c = climb(ofKind(2, kind));
+      climbTo(c, 2);
+      for (let i = 0; i < stays; i++) c.press('wait');
+      const key = jumpFor(c);
+      assert.ok(key);
+      c.press(key);
+      assert.deepEqual([c.state().on, c.state().falls], [3, 0]);
+    });
+  }
+});
+
+/** The five that drop whoever stays: the presses there that warn before the one that drops, what landing says, and what the last warning says. */
+const DROPPING = [
+  ['belt', 2, 'The belt drops you in 3 beats.', 'The belt drops you next beat.'],
+  ['sink', 3, 'You’re sinking.', 'It goes under next beat.'],
+  ['bridge', 2, 'The blocks are falling.', 'The last block goes next beat.'],
+  ['roll', 3, 'It rolls you off in 4 beats.', 'It rolls you off next beat.'],
+  ['tick', 3, 'It turns over in 4 beats.', 'It turns over next beat.'],
+] as const;
+
+describe('on the five that drop whoever stays', () => {
+  /** A tower whose third platform is of a kind, and near enough to the second for a hop, so that a leap to it comes in too fast. */
+  function hopAway(kind: Kind): Tower {
+    for (let seed = 1; seed <= 60; seed++) {
+      const w = altered(slabs(tower(seed, 12)), 2, () => ({ kind }));
+      const c = climb(w);
+      for (let i = 0; i < 2; i++) c.press(jumpFor(c) ?? 'wait');
+      if (c.state().on === 1 && jumpFor(c) === 'hop') return w;
+    }
+    return assert.fail('no tower among 60 seeds has its third platform a hop away');
+  }
+  for (const [kind, stays, first, last] of DROPPING) {
+    test(`${NAMES[kind]} says its last warning in place of the one before it`, () => {
+      const c = climb(ofKind(2, kind));
+      climbTo(c, 2);
+      for (let i = 1; i < stays; i++) c.press('wait');
+      const said = c.press('wait');
+      has(said, last);
+      lacks(said, first);
+      lacks(said, ' in 2 beats.');
+    });
+    test(`again on ${NAMES[kind]} says the warning once more`, () => {
+      const c = climb(ofKind(2, kind));
+      climbTo(c, 2);
+      has(c.press('again'), first);
+      for (let i = 0; i < stays; i++) c.press('wait');
+      has(c.press('again'), last);
+      assert.equal(c.state().on, 2);
+    });
+    test(`the beat a leap loses on landing is not a press on ${NAMES[kind]}`, () => {
+      const c = climb(hopAway(kind));
+      climbTo(c, 1);
+      const landed = c.press('leap');
+      has(landed, 'You come in too fast, skid to the far edge and lose a beat.');
+      has(landed, first);
+      for (let i = 1; i < stays; i++) lacks(c.press('wait'), last);
+      has(c.press('wait'), last);
+      assert.equal(c.state().on, 2);
+    });
+  }
+  test('one that sinks is 0.5 lower for each press spent on it, and the gap is from where it has sunk to', () => {
+    const c = climb(ofKind(2, 'sink'));
+    climbTo(c, 2);
+    const [gap, comes] = [c.gap(), c.comes()];
+    c.press('again');
+    c.press('letgo');
+    assert.deepEqual([c.gap(), c.comes()], [gap, comes]);
+    c.press('wait');
+    c.press('wait');
+    /* 1 lower is between one and two `up`, by how it rounds. */
+    for (const [now, was] of [[c.gap(), gap], [c.comes(), comes]] as const) {
+      assert.equal(now.off, was.off);
+      assert.ok(now.up === was.up + 1 || now.up === was.up + 2, `${was.up} up, and then ${now.up}`);
+    }
   });
 });
 
@@ -590,6 +720,46 @@ describe('chairs', () => {
   test('never come on the press a slide has to be answered', () => neverForced(stillTower(), true, 0));
   test('never come on the press a belt has to be answered', () => neverForced(ofKind(3, 'belt'), false, 2));
   test('never come on the press a sinking platform has to be answered', () => neverForced(ofKind(3, 'sink'), false, 3));
+  test('never come on the press a bridge has to be answered', () => neverForced(ofKind(3, 'bridge'), false, 2));
+  test('never come on the press a roller has to be answered', () => neverForced(ofKind(3, 'roll'), false, 3));
+  test('never come on the press a turning block has to be answered', () => neverForced(ofKind(3, 'tick'), false, 3));
+  /** One chair, and the fourth platform reached with the chair due on the press that has to leave it, `stays` presses after landing there. */
+  const held = (w: Tower, wet: boolean, stays: number) => {
+    const c = climb(w, world(wet ? { 3: { wet: { landing: true, any: true } } } : {}, { chairs: 1 }).around);
+    climbTo(c, 2);
+    assert.equal(c.state().chair, 4);
+    for (let i = 0; i < 3 - stays; i++) c.press('wait');
+    land(c);
+    for (let i = 0; i < stays; i++) c.press('wait');
+    assert.equal(c.state().on, 3);
+    return c;
+  };
+  for (const [what, kind, wet, stays] of [['a slide', 'slab', true, 0], ['a belt', 'belt', false, 2], ['a bridge', 'bridge', false, 2], ['a roller', 'roll', false, 3], ['a turning block', 'tick', false, 3]] as const) {
+    test(`one held back by ${what} stays at 1, and comes on the first press after`, () => {
+      const c = held(ofKind(3, kind), wet, stays);
+      assert.equal(c.state().chair, 1);
+      const key = jumpFor(c);
+      assert.ok(key);
+      const said = c.press(key);
+      assert.deepEqual([c.state().on, c.state().chair, c.state().hits], [4, 0, 0]);
+      has(said, 'A chair is coming at you!');
+    });
+  }
+  test('one held back by a sinking platform stays at 1', () => {
+    assert.equal(held(ofKind(3, 'sink'), false, 3).state().chair, 1);
+  });
+  for (const [kind, , first] of DROPPING) {
+    test(`one coming is said before the countdown of ${NAMES[kind]}`, () => {
+      const c = climb(ofKind(3, kind), world({}, { chairs: 1 }).around);
+      climbTo(c, 2);
+      for (let i = 0; i < 3; i++) c.press('wait');
+      const said = land(c);
+      assert.deepEqual([c.state().on, c.state().chair], [3, 0]);
+      has(said, 'A chair is coming at you!');
+      has(said, first);
+      assert.ok(said.indexOf('A chair is coming at you!') < said.indexOf(first), said);
+    });
+  }
   for (const kind of ['slab', 'spin', 'slide', 'lift'] as const) {
     test(`on a dry platform of kind ${kind}, duck is always safe`, () => {
       const c = chaired(3, ofKind(2, kind));

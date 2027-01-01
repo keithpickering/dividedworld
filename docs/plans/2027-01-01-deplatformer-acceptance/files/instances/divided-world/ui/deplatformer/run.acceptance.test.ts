@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { AdSpot, Item } from './deal.ts';
-import { run, type Run, type RunEvent, type RunOptions } from './run.ts';
-import { STEP, into, outOf, pose, tower, type Kind, type Platform, type Tower, type Want } from './tower.ts';
+import { MARK, run, type Chair, type Run, type RunEvent, type RunOptions, type Spot } from './run.ts';
+import { STEP, into, knock, outOf, pose, topAt, tower, type Kind, type Platform, type Tower, type Want } from './tower.ts';
 
 const STILL: Want = { x: 0, z: 0, jump: false };
 const platform = (id: number, kind: Kind, y: number): Platform =>
@@ -47,6 +47,12 @@ function until(r: Run, is: RunEvent['is'], seconds = 60, each: () => void = () =
     if (now.some((e) => e.is === is)) return { at: r.t, events };
   }
   return assert.fail(`no ${is} in ${seconds} seconds`);
+}
+/** The way along a platform's own frame, x or z, as a want. */
+function along(r: Run, lx: number, lz = 0, p: Platform = first()): Want {
+  const from = over(r, p, 0, 0);
+  const to = over(r, p, lx, lz);
+  return { x: to.x - from.x, z: to.z - from.z, jump: false };
 }
 
 describe('tick', () => {
@@ -167,19 +173,23 @@ describe('a reaction', () => {
 });
 
 describe('a fall', () => {
-  /** Let the body down from a height over the floor, on the far side of the column from the platform. */
-  const dropped = (r: Run, height: number) => {
-    const at = over(r, first(), 0, 0);
-    const floor = 0;
-    place(r, -at.x, floor + height, -at.z);
-    const events = ticks(r, 3);
+  /** Run off the end of a platform the body stands on, and wait until it is on the floor. */
+  const off = (r: Run) => {
+    const events = ticks(r, 1.2, along(r, 1));
+    events.push(...ticks(r, 2));
     assert.equal(r.body.on, 'floor');
     return events;
   };
+  /** A body on a platform at a height, holding a reaction. */
+  const holding = (y: number) => {
+    const w = made(y);
+    const r = run({ tower: w, items: [item()] });
+    assert.equal(of(touch(r, 0, first(w)), 'take').length, 1);
+    return r;
+  };
   test('of more than 5 is a fall and is counted, and shakes loose what is held', () => {
-    const r = start({ items: [item()] });
-    touch(r, 0);
-    const events = dropped(r, 8);
+    const r = holding(8);
+    const events = off(r);
     const fell = of(events, 'fall');
     assert.equal(fell.length, 1);
     assert.ok(Math.abs(fell[0]!.fell - 8) < 0.1, `fell ${fell[0]!.fell}`);
@@ -188,9 +198,8 @@ describe('a fall', () => {
     assert.equal(r.falls, 1);
   });
   test('of less than 5 is a landing, and what is held stays held', () => {
-    const r = start({ items: [item()] });
-    touch(r, 0);
-    const events = dropped(r, 4.5);
+    const r = holding(4.5);
+    const events = off(r);
     const landed = of(events, 'land');
     assert.equal(landed.length, 1);
     assert.ok(Math.abs(landed[0]!.fell - 4.5) < 0.1, `fell ${landed[0]!.fell}`);
@@ -198,9 +207,33 @@ describe('a fall', () => {
     assert.equal(r.falls, 0);
     assert.equal(r.items[0]!.state, 'held');
   });
-  test('a step down of under 0.5 says nothing', () => {
+  test('is measured from where the body last stood: a jump off a platform at 4 is a landing, however far it came down', () => {
+    const w = made(4);
+    const r = run({ tower: w });
+    stand(r, 1, 0, first(w));
+    const events = ticks(r, 1.5, { ...along(r, 1), jump: true });
+    events.push(...ticks(r, 2));
+    assert.equal(r.body.on, 'floor');
+    const landed = of(events, 'land');
+    assert.equal(landed.length, 1);
+    assert.ok(landed[0]!.fell > 6 && landed[0]!.fell < 6.5, `fell ${landed[0]!.fell}`);
+    assert.deepEqual(of(events, 'fall'), []);
+    assert.equal(r.falls, 0);
+  });
+  test('a jump straight up and down is a landing', () => {
     const r = start();
-    const events = dropped(r, 0.3);
+    stand(r, 0);
+    const events = ticks(r, 2, { x: 0, z: 0, jump: true });
+    assert.equal(r.body.on, 0);
+    const landed = of(events, 'land');
+    assert.equal(landed.length, 1);
+    assert.ok(landed[0]!.fell >= 2.05 && landed[0]!.fell <= 2.45, `fell ${landed[0]!.fell}`);
+  });
+  test('a step down of under 0.5 says nothing', () => {
+    const w = made(0.4);
+    const r = run({ tower: w });
+    stand(r, 0, 0, first(w));
+    const events = off(r);
     assert.deepEqual([...of(events, 'fall'), ...of(events, 'land')], []);
   });
 });
@@ -239,13 +272,32 @@ describe('goop', () => {
     events.push(...ticks(r, 0.2, want));
     assert.equal(of(events, 'slip').length, 1);
   });
+  test('says no slip to a body that stands still in it, until it moves', () => {
+    const r = start({ wet: () => true });
+    assert.deepEqual(of([...stand(r, 0), ...ticks(r, 2)], 'slip'), []);
+    assert.equal(of(ticks(r, 1, along(r, 1)), 'slip').length, 1);
+  });
 });
 
 describe('what is heard', () => {
   test('jump is said once as the body leaves the ground by its own jump', () => {
     const r = start();
     assert.deepEqual(of(stand(r, 0), 'jump'), []);
-    assert.equal(of(ticks(r, 0.3, { x: 0, z: 0, jump: true }), 'jump').length, 1);
+    assert.deepEqual(of(ticks(r, 0.3, { x: 0, z: 0, jump: true }), 'jump'), [{ is: 'jump', how: 'jump' }]);
+  });
+  test('jump says which jump it was', () => {
+    const r = start();
+    stand(r, 0);
+    const events = ticks(r, 0.2, { x: 0, z: 0, jump: true });
+    for (let i = 0; i < 480 && r.body.on === null; i++) events.push(...r.tick(STILL));
+    events.push(...ticks(r, 0.05, { x: 0, z: 0, jump: true }));
+    assert.deepEqual(of(events, 'jump').map((e) => e.how), ['jump', 'double']);
+  });
+  test('skid is said once as a run is turned about', () => {
+    const r = start();
+    place(r, -4, 0, 9, null);
+    assert.deepEqual(of(ticks(r, 0.5, { x: 1, z: 0, jump: false }), 'skid'), []);
+    assert.equal(of(ticks(r, 0.6, { x: -1, z: 0, jump: false }), 'skid').length, 1);
   });
   test('step is said at the footfalls of a run, and not while standing', () => {
     const r = start();
@@ -257,78 +309,292 @@ describe('what is heard', () => {
 });
 
 describe('chairs', () => {
+  /** A slab long enough to run on and to get out of a chair's way on. */
+  const wide = (kind: Kind = 'slab', y = 3): Platform => ({ ...platform(0, kind, y), w: 16 });
+  const inIt = (platforms: Platform[]): Tower => ({ seed: 1, platforms, top: 100 });
+  /** A platform as a tower deals it: a roller and a turning block hold state the build chooses. */
+  const fromATower = (kind: Kind): Platform => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const found = tower(seed, 36).platforms.find((p) => p.kind === kind);
+      if (found) return found;
+    }
+    return assert.fail(`no ${kind} in 40 towers`);
+  };
+  /** Hold the body on a point of a platform, as one that stands there. */
+  const pin = (r: Run, p: Platform, lx = 0, lz = 0) => {
+    const q = pose(p, r.t);
+    const [x, z] = outOf(q, lx, lz);
+    place(r, x, topAt(p, lx, lz, r.t) ?? q.y, z, p.id);
+  };
+  const thrown = (r: Run): Extract<Chair, { is: 'thrown' }> => {
+    const chair = r.chair;
+    if (chair?.is !== 'thrown') return assert.fail(`the chair is ${JSON.stringify(chair)}`);
+    return chair;
+  };
+  /** A run with a body standing on a wide platform, up to the step at which a chair is thrown. */
+  function atThrow(kind: Kind = 'slab', lx = 0, lz = 0) {
+    const p = wide(kind);
+    const r = run({ tower: inIt([p]), chairs: 1 });
+    stand(r, lx, lz, p);
+    until(r, 'thrown', 120);
+    return { r, p, mark: thrown(r).mark };
+  }
+  /** Keep the body at a place off the mark (along, out from the column and in height) until the chair has landed. */
+  function land(r: Run, p: Platform, off: number, up = 0, out = 0) {
+    const [lx, lz] = into(pose(p, r.t), thrown(r).mark.x, thrown(r).mark.z);
+    const events: RunEvent[] = [];
+    for (let i = 0; i < 240 && r.chair !== null; i++) {
+      const q = pose(p, r.t);
+      const [x, z] = outOf(q, lx + off, lz + out);
+      place(r, x, q.y + up, z, up === 0 && out === 0 ? p.id : null);
+      events.push(...r.tick(STILL));
+    }
+    assert.equal(r.chair, null, 'it lands by itself');
+    assert.equal(of(events, 'clang').length, 1);
+    return events;
+  }
+
   test('none come where there are no chairs', () => {
     const r = start({ chairs: 0 });
     stand(r, 0);
     const events = ticks(r, 40);
-    assert.deepEqual([...of(events, 'called'), ...of(events, 'thrown')], []);
+    assert.deepEqual([...of(events, 'called'), ...of(events, 'thrown'), ...of(events, 'clang')], []);
     assert.equal(r.chair, null);
-    assert.equal(r.called, false);
   });
-  test('none are thrown while the body is under 2.5 up', () => {
-    const w = made(2);
+  test('none are called while the body is under 2.5 up', () => {
+    const w = made(2.4);
     const r = run({ tower: w, chairs: 3 });
-    assert.deepEqual(of(ticks(r, 20), 'thrown'), []);
+    assert.deepEqual(of(ticks(r, 20), 'called'), []);
     stand(r, 0, 0, first(w));
-    assert.deepEqual(of(ticks(r, 20), 'thrown'), []);
+    assert.deepEqual(of(ticks(r, 20), 'called'), []);
+    assert.equal(r.chair, null);
   });
-  test('one is called, and thrown 0.9 seconds later, 5 seconds in at the soonest', () => {
+  test('one is called to a body that stands 2.5 up', () => {
+    const w = made(2.5);
+    const r = run({ tower: w, chairs: 3 });
+    stand(r, 0, 0, first(w));
+    until(r, 'called', 120);
+  });
+  for (const kind of ['roll', 'tick'] as const) {
+    test(`none are called while the body is on a platform of kind ${kind}`, () => {
+      const p: Platform = { ...fromATower(kind), id: 0 };
+      const r = run({ tower: inIt([p]), chairs: 3 });
+      for (let i = 0; i < 30 / STEP; i++) {
+        pin(r, p);
+        assert.deepEqual(of(r.tick(STILL), 'called'), [], `at ${r.t}`);
+      }
+      assert.equal(r.chair, null);
+    });
+  }
+  test('one whose time came while the body stood on nothing high is called as soon as it does', () => {
+    const r = start({ chairs: 1 });
+    assert.deepEqual(of(ticks(r, 30), 'called'), []);
+    assert.equal(of(stand(r, 0), 'called').length, 1);
+  });
+  test('the first is raised 5 seconds in to a body standing then, and thrown 0.2 seconds later', () => {
     const r = start({ chairs: 1 });
     stand(r, 0);
     const called = until(r, 'called', 120);
-    assert.equal(r.called, true);
-    assert.equal(r.chair, null);
-    const thrown = until(r, 'thrown', 2);
-    assert.ok(Math.abs(thrown.at - called.at - 0.9) < 0.02, `${thrown.at - called.at} seconds after`);
-    assert.ok(thrown.at >= 5 - STEP, `thrown at ${thrown.at}`);
-    assert.notEqual(r.chair, null);
-    assert.equal(r.called, false);
+    assert.ok(Math.abs(called.at - 5) < 0.02, `called at ${called.at}`);
+    assert.deepEqual(r.chair, { is: 'raised' });
+    const next = until(r, 'thrown', 2);
+    assert.ok(Math.abs(next.at - called.at - 0.2) < 0.02, `${next.at - called.at} seconds after`);
+    const chair = thrown(r);
+    assert.equal(chair.on, 0);
+    assert.ok(chair.through >= 0 && chair.through < 0.05, `it has come ${chair.through}`);
+  });
+  test('lands 0.8 seconds after the throw, having come from 0 to 1 of the way', () => {
+    const { r, p } = atThrow();
+    const from = r.t;
+    let came = thrown(r).through;
+    const events: RunEvent[] = [];
+    for (let i = 0; i < 240 && r.chair !== null; i++) {
+      pin(r, p, 4);
+      events.push(...r.tick(STILL));
+      if (r.chair === null) break;
+      const now = thrown(r).through;
+      assert.ok(now > came && now <= 1, `from ${came} to ${now}`);
+      came = now;
+    }
+    assert.ok(came > 0.95, `it had come ${came} on the step before it landed`);
+    assert.ok(Math.abs(r.t - from - 0.8) < 0.02, `it landed ${r.t - from} seconds after`);
+    assert.equal(of(events, 'clang').length, 1);
+    assert.deepEqual(of(events, 'hit'), []);
+  });
+  test('its mark for a body that stands still on a slab is where it stands', () => {
+    const { r, p, mark } = atThrow('slab', 2);
+    assert.ok(Math.hypot(mark.x - r.body.x, mark.z - r.body.z) < 0.05, JSON.stringify([mark, r.body.x, r.body.z]));
+    assert.ok(Math.abs(mark.y - p.y) < 0.01, `it is at ${mark.y}`);
+  });
+  /** Stand, and run from the call until the throw. Gives the mark, the body and its speed, in the platform's frame. */
+  function running(lx: number, wx: number, wz: number) {
+    const p = wide();
+    const r = run({ tower: inIt([p]), chairs: 1 });
+    stand(r, lx, 0, p);
+    until(r, 'called', 120);
+    const want = along(r, wx, wz, p);
+    for (let i = 0; i < 60 && r.chair?.is !== 'thrown'; i++) r.tick(want);
+    const q = pose(p, r.t);
+    const mark = thrown(r).mark;
+    return { mark: into(q, mark.x, mark.z), body: into(q, r.body.x, r.body.z), speed: into(q, q.x + r.body.vx, q.z + r.body.vz) };
+  }
+  test('its mark for a body that runs is where it would be in 0.5 seconds', () => {
+    const { mark, body, speed } = running(-3, 1, 0);
+    assert.ok(speed[0] > 1, `it is running at ${speed[0]}`);
+    assert.ok(Math.abs(mark[0] - body[0] - 0.5 * speed[0]) < 0.15 && Math.abs(mark[1] - body[1]) < 0.1, `the mark is at ${mark}, the body at ${body}, going ${speed}`);
+  });
+  test('its mark is kept 0.3 inside the platform\'s edges', () => {
+    const { mark } = running(0, 0, 1);
+    assert.ok(Math.abs(mark[1] - 1.2) < 0.03, `the mark is at lz ${mark[1]}, on a platform 3 deep`);
+  });
+  for (const kind of ['lift', 'slide'] as const) {
+    test(`its mark on a platform of kind ${kind} goes where the platform goes, and hits one who rides there`, () => {
+      const { r, p, mark } = atThrow(kind, 2);
+      const where = (m: Spot) => into(pose(p, r.t), m.x, m.z);
+      const at = where(mark);
+      const stands = into(pose(p, r.t), r.body.x, r.body.z);
+      assert.ok(Math.hypot(at[0] - stands[0], at[1] - stands[1]) < 0.05, `the mark is at ${at}, the body at ${stands}`);
+      const events: RunEvent[] = [];
+      for (let i = 0; i < 240 && r.chair !== null; i++) {
+        const m = thrown(r).mark;
+        assert.ok(Math.hypot(where(m)[0] - at[0], where(m)[1] - at[1]) < 0.02, `step ${i}: from ${at} to ${where(m)}`);
+        assert.ok(Math.abs(m.y - pose(p, r.t).y) < 0.03, `step ${i}: the mark is at ${m.y}, the top at ${pose(p, r.t).y}`);
+        events.push(...r.tick(STILL));
+      }
+      assert.equal(of(events, 'hit').length, 1);
+    });
+  }
+  test('its mark for a body that stands on a belt is where it stands, without what the belt carries it', () => {
+    const p = wide('belt');
+    const r = run({ tower: inIt([p]), chairs: 1 });
+    ticks(r, 6);
+    stand(r, 0, 0, p);
+    until(r, 'thrown', 1);
+    const q = pose(p, r.t);
+    const mark = into(q, thrown(r).mark.x, thrown(r).mark.z);
+    const body = into(q, r.body.x, r.body.z);
+    assert.ok(Math.hypot(mark[0] - body[0], mark[1] - body[1]) < 0.1, `the mark is at ${mark}, the body at ${body}`);
   });
   test('one that reaches a body that has not moved hits it, knocks it and shakes loose what it holds', () => {
     const r = start({ chairs: 1, items: [item()] });
     assert.equal(of(touch(r, 0), 'take').length, 1);
     until(r, 'thrown', 120);
-    const { events } = until(r, 'hit', 5);
+    const { events } = until(r, 'hit', 2);
     assert.equal(r.hits, 1);
+    assert.equal(r.chair, null);
     assert.ok(r.body.stun > 0);
     assert.deepEqual(of(events, 'jump'), []);
+    assert.equal(of(events, 'clang').length, 1);
     const after = [...events, ...ticks(r, 0.1)];
     assert.deepEqual(of(after, 'loose'), [{ is: 'loose', item: 0, why: 'hit' }]);
     assert.notEqual(r.body.on, 0);
   });
-  test('one that misses lands by itself within five seconds, with a clang', () => {
+  for (const [off, up, hit, how] of [
+    [MARK - 0.1, 0, true, 'just inside the mark'], [MARK + 0.1, 0, false, 'just outside the mark'],
+    [0, 1, true, 'in the air 1 above it'], [0, 1.35, false, 'in the air 1.35 above it'],
+  ] as const) {
+    test(`a body ${how} as it lands is ${hit ? '' : 'not '}hit`, () => {
+      const { r, p } = atThrow();
+      const events = land(r, p, off, up);
+      assert.equal(of(events, 'hit').length, hit ? 1 : 0);
+      assert.equal(r.hits, hit ? 1 : 0);
+    });
+  }
+  for (const [down, hit] of [[1, true], [1.35, false]] as const) {
+    test(`a body ${down} below the mark as it lands is ${hit ? '' : 'not '}hit`, () => {
+      /* The mark is 0.3 inside the platform's edge, and the body is held just clear of that edge, so nothing pushes it. */
+      const { r, p } = atThrow('slab', 0, 1.2);
+      assert.equal(of(land(r, p, 0, -down, 0.8), 'hit').length, hit ? 1 : 0);
+    });
+  }
+  test('a body that jumps out of its way is not hit', () => {
+    const { r } = atThrow();
+    const events = ticks(r, 0.4);
+    events.push(...ticks(r, 0.5, { x: 0, z: 0, jump: true }));
+    assert.equal(of(events, 'clang').length, 1);
+    assert.deepEqual(of(events, 'hit'), []);
+  });
+  test('a body still knocked from before is not hit', () => {
+    const { r, p, mark } = atThrow();
+    const events = ticks(r, 0.75);
+    knock(r.body, 1, 0);
+    for (let i = 0; i < 30 && r.chair !== null; i++) {
+      assert.ok(r.body.stun > 0, 'it is still knocked');
+      place(r, mark.x, p.y, mark.z, null);
+      events.push(...r.tick(STILL));
+    }
+    assert.equal(of(events, 'clang').length, 1);
+    assert.deepEqual(of(events, 'hit'), []);
+    assert.equal(r.hits, 0);
+  });
+  test('one whose throw finds the body in the air waits, and is thrown as soon as it stands', () => {
     const r = start({ chairs: 1 });
     stand(r, 0);
-    until(r, 'thrown', 120);
+    until(r, 'called', 120);
     const at = over(r, first(), 0, 0);
-    place(r, -at.x, 0, -at.z);
-    const events = ticks(r, 5);
-    assert.equal(r.chair, null);
-    assert.ok(of(events, 'clang').length > 0);
+    for (let i = 0; i < 60; i++) {
+      place(r, at.x, at.y + 2, at.z, null);
+      assert.deepEqual(of(r.tick(STILL), 'thrown'), []);
+    }
+    assert.deepEqual(r.chair, { is: 'raised' });
+    assert.equal(of(stand(r, 0), 'thrown').length, 1);
   });
-  for (const [chairs, least, most] of [[1, 4, 8], [2, 3, 6], [3, 2, 4]] as const) {
-    test(`with ${chairs}, each after the first is thrown ${least} to ${most} seconds after the last lands`, () => {
-      const r = start({ chairs });
-      stand(r, 0);
-      const pin = () => {
-        const at = over(r, first(), 0, 0);
-        place(r, at.x, at.y, at.z, 0);
-      };
-      until(r, 'thrown', 120, pin);
-      for (let turn = 0; turn < 6; turn++) {
-        for (let i = 0; r.chair !== null; i++) {
-          assert.ok(i < 5 / STEP + 1, 'it lands by itself');
-          pin();
-          r.tick(STILL);
-        }
-        const landed = r.t;
-        const next = until(r, 'thrown', most + 2, pin).at - landed;
-        assert.ok(next >= least - 0.05 && next <= most + 0.05, `turn ${turn}: ${next} seconds`);
+  for (const kind of ['roll', 'tick'] as const) {
+    test(`is not thrown at a body on a platform of kind ${kind}, and is once it stands on one that stays level`, () => {
+      const level = platform(0, 'slab', 3);
+      const other: Platform = { ...fromATower(kind), id: 1, a: Math.PI, y: 3 };
+      const r = run({ tower: inIt([level, other]), chairs: 1 });
+      stand(r, 0, 0, level);
+      until(r, 'called', 120);
+      for (let i = 0; i < 60; i++) {
+        pin(r, other);
+        assert.deepEqual(of(r.tick(STILL), 'thrown'), []);
       }
+      assert.deepEqual(r.chair, { is: 'raised' });
+      assert.equal(of(stand(r, 0, 0, level), 'thrown').length, 1);
+    });
+  }
+  test('one not thrown 1.2 seconds after the call is put away, saying nothing, and the next is called as after a landing', () => {
+    const r = start({ chairs: 3 });
+    stand(r, 0);
+    const called = until(r, 'called', 120).at;
+    const at = over(r, first(), 0, 0);
+    const events: RunEvent[] = [];
+    const aloft = (to: number) => {
+      while (r.t < to) {
+        place(r, at.x, at.y + 2, at.z, null);
+        events.push(...r.tick(STILL));
+      }
+    };
+    aloft(called + 1.15);
+    assert.deepEqual(r.chair, { is: 'raised' });
+    aloft(called + 1.25);
+    assert.equal(r.chair, null);
+    assert.deepEqual([...of(events, 'thrown'), ...of(events, 'clang'), ...of(events, 'hit'), ...of(events, 'called')], []);
+    stand(r, 0);
+    const next = until(r, 'called', 10).at - (called + 1.2);
+    assert.ok(next >= 3 - 0.05 && next <= 6 + 0.05, `${next} seconds after it was put away`);
+  });
+  for (const [chairs, least, most] of [[1, 5, 10], [2, 4, 8], [3, 3, 6]] as const) {
+    test(`with ${chairs}, each after the first is called ${least} to ${most} seconds after the last lands`, () => {
+      const p = wide();
+      const r = run({ tower: inIt([p]), chairs });
+      stand(r, -2, 0, p);
+      const landings: number[] = [];
+      const waits: number[] = [];
+      for (let i = 0; i < 120 / STEP && waits.length < 5; i++) {
+        pin(r, p, r.chair?.is === 'thrown' ? 2 : -2);
+        const events = r.tick(STILL);
+        if (of(events, 'called').length && landings.length) waits.push(r.t - landings.at(-1)!);
+        if (of(events, 'clang').length) landings.push(r.t);
+      }
+      assert.equal(waits.length, 5);
+      for (const [turn, waited] of waits.entries()) assert.ok(waited >= least - 0.05 && waited <= most + 0.05, `turn ${turn}: ${waited} seconds`);
+      assert.equal(r.hits, 0);
     });
   }
   for (const when of ['called', 'thrown'] as const) {
-    test(`pause calls off a chair that is ${when === 'called' ? 'called' : 'in the air'}, and the next is called at least 3 seconds on, and does come`, () => {
+    test(`pause calls off a chair that is ${when === 'called' ? 'raised' : 'in the air'}, and the next is called at least 3 seconds on, and does come`, () => {
       const r = start({ chairs: 3, items: [item(2)] });
       stand(r, 0);
       until(r, when, 120);
@@ -336,7 +602,6 @@ describe('chairs', () => {
       const before = was();
       r.pause();
       assert.equal(r.chair, null);
-      assert.equal(r.called, false);
       assert.deepEqual(was(), before);
       const paused = r.t;
       const next = until(r, 'called', 120);
@@ -348,15 +613,10 @@ describe('chairs', () => {
 });
 
 describe('an ad', () => {
-  const along = (r: Run): Want => {
-    const a = over(r, first(), 0, 0);
-    const b = over(r, first(), 1, 0);
-    return { x: b.x - a.x, z: b.z - a.z, jump: false };
-  };
   test('run into from the side slides along, and past its platform\'s edge it is off', () => {
     const r = start({ ads: [ad()] });
     stand(r, -2.4);
-    const events = ticks(r, 5, along(r));
+    const events = ticks(r, 5, along(r, 1));
     const mine = events.filter((e) => e.is === 'shove' || e.is === 'off');
     assert.equal(mine[0]?.is, 'shove');
     assert.deepEqual(of(events, 'off'), [{ is: 'off', ad: 0 }]);
@@ -366,7 +626,7 @@ describe('an ad', () => {
   test('takes its place in ads with it as it slides, the body going no faster', () => {
     const r = start({ ads: [ad()] });
     stand(r, -2.4);
-    const want = along(r);
+    const want = along(r, 1);
     for (let i = 0; i < 240 && r.ads[0]!.lx === 0; i++) r.tick(want);
     const lx = () => { const q = pose(first(), r.t); return into(q, r.body.x, r.body.z)[0]; };
     const from = { ad: r.ads[0]!.lx, body: lx() };
@@ -416,7 +676,7 @@ describe('an ad', () => {
       const r = start({ ads });
       if (ads.length) r.close(0);
       stand(r, -2.4);
-      const want = along(r);
+      const want = along(r, 1);
       return Array.from({ length: 90 }, () => {
         const events = r.tick(want);
         assert.deepEqual([...of(events, 'shove'), ...of(events, 'shut')], []);
@@ -438,6 +698,28 @@ describe('tape', () => {
 });
 
 describe('the star', () => {
+  /* The column's top is at 30, and the star hangs at 31.5. */
+  test('is touched in the air by a body whose middle is within 1.3 of it', () => {
+    const r = start();
+    place(r, 1.2, 30.75, 0);
+    assert.equal(of(r.tick(STILL), 'star').length, 1);
+    assert.notEqual(r.body.on, 'top');
+    assert.equal(r.won, true);
+  });
+  test('is not touched in the air from farther than 1.3', () => {
+    const r = start();
+    for (let i = 0; i < 60; i++) {
+      place(r, 1.4, 30.75, 0);
+      assert.deepEqual(of(r.tick(STILL), 'star'), []);
+    }
+    assert.equal(r.won, false);
+  });
+  test('is touched by a body that stands on the top within 1.5 of the middle, though its middle is farther than 1.3 from it', () => {
+    const r = start();
+    place(r, 1.45, 30, 0, null);
+    assert.equal(of(ticks(r, 0.5), 'star').length, 1);
+    assert.equal(r.won, true);
+  });
   test('is touched on the column\'s top within 1.5 of its middle, once', () => {
     const r = start();
     place(r, 0.5, 31, 0);

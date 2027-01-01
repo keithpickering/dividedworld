@@ -129,7 +129,7 @@ and no screen reader has been run on it. A tower of 36 with every effect is long
 
 ## The fourth round, from the owner's play of the finished bench
 
-The owner asked for it before the build: "probably easier to work on gameplay now than after the card is already built". Built and checked here; not yet played by the owner.
+The owner asked for it before the build: "probably easier to work on gameplay now than after the card is already built". The owner, after playing it: "Big improvement!" The chairs took one more try.
 
 - **The star** was left at its title spot by the arrival, so it hung away from the tower. It goes back to the middle of the top whenever a picture is done with it, and touching it is enough, in the air too.
 - **Chairs** (`chairs.js`, `chair-bot.mjs`) came from out of sight, and the ring was drawn round the climber. Now a chair is picked up over the reader's own shoulder, on the screen, and thrown into the picture. Where it lands is fixed
@@ -138,9 +138,9 @@ The owner asked for it before the build: "probably easier to work on gameplay no
   - **The target is settled, the timing was not.** The owner, after playing it: "The new target is perfect, but whereas previously they were too hard to avoid, now they are almost impossible not to. It's probably the time they spend onscreen preparing for the throw".
     It had been 0.6 seconds picked up, longer while the climber was in the air, and 1.3 in flight, and was aimed 0.22 seconds ahead of a climber on the move. It is now 0.2, 0.8 and 0.5, and it is not picked up until there is somewhere to throw it.
   - Measured with the climbing bot stopping up to 1.5 seconds on each platform, 30 towers of 18. The share of chairs that hit, before and now: a climber who ignores them, 9% and 33%; one who moves 0.6 seconds after the throw, 0% and 23%; 0.45 seconds after, 0% and 4%.
-    Before and now, one who hardly stops is hit by about 3%. A flight of 1 second left those who react untouched, and one of 0.6 hit 44% of those who moved at 0.45. The owner has not played the new timing.
+    Before and now, one who hardly stops is hit by about 3%. A flight of 1 second left those who react untouched, and one of 0.6 hit 44% of those who moved at 0.45. The owner, of the new timing: "Chairs feel right".
 - **Jumps.** A second jump within 0.2 seconds of landing goes higher, and a third, at a run, higher still, with a somersault. Turning back hard at a run skids, and a jump in the skid is a sideways somersault. A jump against the column kicks off it, once until the
-  feet are down. Held, they rise 2.2, 2.7, 3.8 and 2.4. No platform needs any but the first. The owner on wall kicks: "maybe not super high priority unless the level design can call for it with more vertical surfaces"; the column is the only wall.
+  feet are down. Held, they rise 2.2, 2.7, 3.8, and 3.2 for the somersault. No platform needs any but the first. The owner on wall kicks: "maybe not super high priority unless the level design can call for it with more vertical surfaces"; the column is the only wall.
 - **Goop is smeared.** A slide ploughs it into streaks and carries some on to clean words, and a landing or a chair splashes it. It is the same field the slip and the hose read, so a smear is as slippery as it looks.
 - **Three more platforms**: a roller, six-sided, with pegs; a block that shakes and then turns over a quarter; a bridge of five blocks, each falling half a second after it is stood on and back 3.4 seconds later. Each side of the turning ones wears the platform's piece of the post.
 - **The bot**, with plain jumps alone and one try at each tower, climbed 178 of 180 towers of 12 platforms, 180 of 180 of 18 and 177 of 180 of 36, in a median of 13, 19 and 37 seconds.

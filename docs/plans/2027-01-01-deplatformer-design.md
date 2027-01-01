@@ -24,6 +24,12 @@ Each was put to the owner with alternatives. The README holds them in full.
 10. **The music is a parody,** with a sung lead. Its first six notes are Bob-omb Battlefield's and the rest is its own. Weighed: changing two or three of the six; leaving the tune out of the public repository. "I'm fine with A."
 11. **It can be played again from the Lens,** with the reader's best time. Weighed: gone once beaten; a public list of times.
 
+12. **A round of play on the finished bench,** before anything was built. "The new target is perfect", and then of the times, "Chairs feel right". What it settled:
+    - **Chairs are thrown from over the reader's shoulder** at a spot marked on the platform. They had come from out of sight, and the ring was round the climber.
+    - **More jumps:** a second, a third, a somersault out of a skid, and a kick off a wall. Of the last the owner said "maybe not super high priority unless the level design can call for it", so no walls were added.
+    - **Goop is smeared** by whoever slides in it.
+    - **Three more platforms:** a roller with pegs, a block that turns over, and a bridge that falls.
+
 The rest was put to the owner as this document, the wording of section 10 with it, and the arrival on the bench: "Design and arrival both approved."
 
 ## 2. The card
@@ -49,9 +55,9 @@ The three numbers of the length charge are settings of the card's own, so an ins
 
 - **The same for every reader.** It is made from the play's seed and the post's length. Each reader's skin, and what their screen shows on the post, only dress it.
 - **8 platforms and one more for every 88 characters,** 12 at least and 36 at most. The length is the post's own text, not what a reader's screen shows of it. If the post is edited, the tower is the new length for whoever comes next.
-- **Six kinds of platform:** still, a belt whose words scroll, a lift, a slider, one that sinks and one that turns.
+- **Nine kinds of platform:** still, a belt whose words scroll, a lift, a slider, one that sinks, one that turns, a bridge of five blocks that each fall half a second after they are stood on and come back, a six-sided roller with pegs, and a block that trembles and then turns over a quarter.
 - **Each platform wears a piece of the post,** in reading order from the bottom. A short post's pieces come round again. A post of more pieces than platforms has the rest left off the tower, and they are read once it opens.
-- **Every tower can be climbed.** Each is climbed by a bot in the reader's browser before it is shown, and dealt again from the same seed where the bot fails. The bot takes about 8 milliseconds. It also checks the climb in words.
+- **Every tower can be climbed.** Each is climbed by a bot in the reader's browser before it is shown, and dealt again from the same seed where the bot fails. It takes about 45 milliseconds for the tallest tower and a quarter of a second at the longest, a slice to a frame, before the post is on the screen. It also checks the climb in words.
 - **The picture of the post** is a copy of the row drawn into a canvas through an SVG. It was tried under the site's own content policy in Chromium and WebKit, and both gave it to WebGL. It was not tried in Firefox. A picture from another
   site cannot be copied, so its place is an empty frame.
 
@@ -62,7 +68,7 @@ each reader. A press skips it. Where the 3D is not ready by the end of the first
 
 **The title screen** has Start and Climb in words. Nothing runs until one is pressed, so a thread of towers costs a thread of pictures.
 
-**The climb.** Arrow keys or WASD and Space; a thumb for the stick and one for the jump on a phone. The camera looks in from outside and needs no hand. A fall goes as far as it goes. Escape, scrolling away, or leaving the page pauses it.
+**The climb.** Arrow keys or WASD and Space; a thumb for the stick and one for the jump on a phone. Jumping again on landing goes higher, and a third time at a run higher still; turning hard at a run and jumping is a somersault; a jump against a wall kicks off it. No tower needs any but the first, and only the pause screen tells of them. The camera looks in from outside and needs no hand. A fall goes as far as it goes. Escape, scrolling away, or leaving the page pauses it.
 Leaving for good starts the next climb from the bottom.
 
 **The climb in words** is the same tower at the same stakes, a beat to a press. It needs none of the 3D, so it loads without it.
@@ -78,12 +84,12 @@ the ending. Focus goes to the post.
 
 | Where | Which |
 |---|---|
-| In the world | Hot Box: fog in its color, thinner as it ages. Feelin' Fab and Glam: the sky, stronger with each level, and the platforms. Steel Chair: thrown at the climber, more often for two or three. Autocorrect: tape that peels when stepped on. Whoops!: goop to slip on and wash. Glitter Bomb: falling. Laugh Track: sounds when its phrase is landed on. THIS: an arrow on the platform. Heads Will Roll: the reactions circle their platforms. Overreaction: its emoji are among those to collect. AdFlock: windows in the way, to shove or shut |
+| In the world | Hot Box: fog in its color, thinner as it ages. Feelin' Fab and Glam: the sky, stronger with each level, and the platforms. Steel Chair: thrown from over the reader's shoulder at a spot marked on the platform, more often for two or three. Autocorrect: tape that peels when stepped on. Whoops!: goop to slip on, smear and wash. Glitter Bomb: falling. Laugh Track: sounds when its phrase is landed on. THIS: an arrow on the platform. Heads Will Roll: the reactions circle their platforms. Overreaction: its emoji are among those to collect. AdFlock: windows in the way, to shove or shut |
 | Before the tower | Below the Fold, Tune It Out, It's Curtains, Cut to Pieces |
 | After the climb | Console Slog (the platforms show its empty prompt), Stick Around, Present For You |
 | On the platforms alone | everything else, as the reader's screen shows it |
 
-- Tape peeled and goop washed on the way up stay gone from the opened post, on that reader's screen alone. Smoke and ads are still there.
+- Tape peeled and goop washed on the way up stay gone from the opened post, on that reader's screen alone. Goop smeared goes back to where it was: it is the same spill, and the smear was the climb's. Smoke and ads are still there.
 - **A rewind** shows the tower as it shows Cut to Pieces' heap. **A moment** can be climbed, and keeps and sends nothing: its reactions are there, and taking one sends nothing.
 - **Where a post has no row** (History, a rewind's Present, Stick Around's lifted view) the words are shown plain.
 - **A spun thread's ORIGIN box** is a row, and holds the tower.
@@ -103,7 +109,8 @@ the ending. Focus goes to the post.
 | The arrival (4 s) | By itself; a press or leaving the page skips it |
 | Paused | Keep climbing, or leave it |
 | The screen filled, on a phone | Its button, Escape, the device's Back, or reaching the star |
-| Knocked down, slipping, oiled | By itself, within seconds |
+| Knocked down, slipping, oiled, rolled or tipped off | By itself, within seconds |
+| A bridge that has fallen | It is back within five seconds |
 | No 3D, or the 3D is lost in the middle | The title says so, with Climb in words |
 | The picture of the post cannot be made | Plain platforms; the climb in words still reads the words |
 | The card's code cannot be loaded | The engine's cover that says so, with a way to reload |
@@ -147,7 +154,7 @@ solid and not a world of fog, lights, text and shadows.
 
 The tagline, face line, cue and log line are the owner's approved words. The rest are settled here.
 
-**Sounds.** Seventeen noises, each captioned, from ElevenLabs takes under its terms and declared as the others are. The warning of a chair is `important`, since it can come from out of sight. The rest are `incidental`.
+**Sounds.** Seventeen noises, each captioned, from ElevenLabs takes under its terms and declared as the others are. The warning of a chair is `important`, since it is the one that has to be answered. The rest are `incidental`.
 
 **Music.** The tune and the star's fanfare are made in the repository and shipped as two MP3s under the sounds' music rule (1 MiB each): the tune is 76 seconds, its opening once and then its loop. They are fetched when Start is pressed, never
 before. Both are on the game's sound bus. The climb in words has the noises and the fanfare and no tune, since a screen reader is talking.
