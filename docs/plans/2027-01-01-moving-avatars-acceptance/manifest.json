@@ -1,0 +1,28 @@
+{
+  "plan": "docs/plans/2027-01-01-moving-avatars-plan.md",
+  "boundary": {
+    "1": ["engine/rules/moving-avatar.ts", "engine/flags.ts", "supabase/functions/avatar/core.ts", "supabase/functions/_shared/rpc.ts", "supabase/functions/_shared/storage.ts", "tools/instance-files.mjs"],
+    "2": ["engine/ui/moving-picture.ts", "engine/ui/postbit/Postbit.tsx", "engine/ui/profile/Avatar.tsx", "engine/ui/glass/Avatar.tsx", "engine/ui/data/api.ts", "engine/ui/test-world.tsx", "engine/ui/context.tsx", "engine/ui/router.tsx"],
+    "3": ["engine/ui/profile-edit/moving/split.ts", "engine/ui/profile-edit/moving/motion.ts", "engine/ui/profile-edit/moving/assemble.ts", "engine/ui/profile-edit/crops.ts", "engine/ui/profile-edit/Cropper.tsx", "engine/rules/moving-avatar.ts", "engine/flags.ts", "supabase/functions/avatar/core.ts", "supabase/functions/_shared/rpc.ts", "supabase/functions/_shared/storage.ts", "engine/ui/data/api.ts", "engine/ui/test-world.tsx", "engine/ui/context.tsx", "engine/ui/router.tsx"]
+  },
+  "files": [
+    {"source": "files/engine/rules/moving-avatar.ts", "target": "engine/rules/moving-avatar.ts", "task": "1", "kind": "stub"},
+    {"source": "files/engine/flags.ts.patch", "target": "engine/flags.ts", "task": "1", "kind": "stub-patch"},
+    {"source": "files/supabase/functions/avatar/core.ts.patch", "target": "supabase/functions/avatar/core.ts", "task": "1", "kind": "stub-patch"},
+    {"source": "files/engine/rules/moving-avatar.acceptance.test.ts", "target": "engine/rules/moving-avatar.acceptance.test.ts", "task": "1", "kind": "test"},
+    {"source": "files/supabase/functions/avatar/core.moving.acceptance.test.ts", "target": "supabase/functions/avatar/core.moving.acceptance.test.ts", "task": "1", "kind": "test"},
+    {"source": "files/tools/moving-files.acceptance.test.ts", "target": "tools/moving-files.acceptance.test.ts", "task": "1", "kind": "test"},
+    {"source": "files/engine/ui/moving-picture.ts", "target": "engine/ui/moving-picture.ts", "task": "2", "kind": "stub"},
+    {"source": "files/engine/ui/moving-picture.acceptance.test.tsx", "target": "engine/ui/moving-picture.acceptance.test.tsx", "task": "2", "kind": "test"},
+    {"source": "files/engine/ui/profile-edit/moving/split.ts", "target": "engine/ui/profile-edit/moving/split.ts", "task": "3", "kind": "stub"},
+    {"source": "files/engine/ui/profile-edit/moving/motion.ts", "target": "engine/ui/profile-edit/moving/motion.ts", "task": "3", "kind": "stub"},
+    {"source": "files/engine/ui/profile-edit/moving/assemble.ts", "target": "engine/ui/profile-edit/moving/assemble.ts", "task": "3", "kind": "stub"},
+    {"source": "files/engine/ui/profile-edit/crops.ts.patch", "target": "engine/ui/profile-edit/crops.ts", "task": "3", "kind": "stub-patch"},
+    {"source": "files/engine/ui/data/api.ts.patch", "target": "engine/ui/data/api.ts", "task": "3", "kind": "stub-patch"},
+    {"source": "files/engine/ui/profile-edit/moving/split.acceptance.test.ts", "target": "engine/ui/profile-edit/moving/split.acceptance.test.ts", "task": "3", "kind": "test"},
+    {"source": "files/engine/ui/profile-edit/moving/motion.acceptance.test.ts", "target": "engine/ui/profile-edit/moving/motion.acceptance.test.ts", "task": "3", "kind": "test"},
+    {"source": "files/engine/ui/profile-edit/moving/assemble.acceptance.test.ts", "target": "engine/ui/profile-edit/moving/assemble.acceptance.test.ts", "task": "3", "kind": "test"},
+    {"source": "files/engine/ui/profile-edit/moving-cut.acceptance.test.tsx", "target": "engine/ui/profile-edit/moving-cut.acceptance.test.tsx", "task": "3", "kind": "test"},
+    {"source": "files/supabase/functions/avatar/core.lift.acceptance.test.ts", "target": "supabase/functions/avatar/core.lift.acceptance.test.ts", "task": "3", "kind": "test"}
+  ]
+}

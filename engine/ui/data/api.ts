@@ -2663,6 +2663,8 @@ export interface AvatarUpload {
   readonly portrait: Blob | null;
   readonly squareFrame: Frame;
   readonly portraitFrame: Frame | null;
+  /** The files that move, beside the stills; absent or null for a still avatar. */
+  readonly moving?: { readonly square: Blob; readonly portrait: Blob | null } | null;
 }
 
 /* --------------------------------------------------------------------- live ---- */

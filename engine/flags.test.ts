@@ -22,7 +22,7 @@ test('the engine\'s registry holds the flags its plans name, each dark where dep
   assert.equal(engineFlags.planOf('landscape-phone'), 'docs/plans/2026-12-30-landscape-phone-plan.md');
   assert.equal(engineFlags.lit('landscape-phone', 'deployed'), false);
   assert.equal(engineFlags.lit('landscape-phone', 'dev'), true);
-  for (const name of ['application-form', 'the-pound', 'moment-plate', 'window-toy']) {
+  for (const name of ['application-form', 'the-pound', 'moment-plate', 'window-toy', 'moving-avatars']) {
     assert.throws(() => engineFlags.planOf(name as never), /not in this registry/);
     assert.throws(() => engineFlags.lit(name as never, 'dev'), /not in this registry/);
   }

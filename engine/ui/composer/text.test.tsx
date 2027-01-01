@@ -49,7 +49,7 @@ describe('what a toolbar press does to the text', () => {
   test('a post that ends inside an open inline spoiler or link is closed before the quote ends, so the quote is never forged', () => {
     const POST = '2a8fad5b-d9cb-469f-a165-70867728950e';
     const bodies = [
-      '[quote="Geno"x]a[/quote] [ispoiler]a[quote=x]b[/quote]c [img=x]https://a.example/c.png[/img]',
+      '[quote="Geno"x]a[/quote] [ispoiler]a[quote=x]b[/quote]c [b=x]https://a.example/c.png[/b]',
       '[b]bold [ispoiler]hidden [i]more',
       'see [url=https://a.example/x]a link [quote=x]b[/quote] and more',
       '[url]https://a.example/y',

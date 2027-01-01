@@ -8,16 +8,19 @@
  * Save each crop is drawn to a canvas and re-encoded as a WebP (crops.ts), so nothing but pixels is
  * sent; a file that would carry anything else is refused here. A recrop of the square alone cuts it
  * from the stored portrait, loaded from its public address, and sends only the square.
+ *
+ * A picture that moves is cut into moving files too (crops.ts), which takes long enough to count its
+ * frames aloud and to be canceled. With motion reduced the stage and previews show its first frame.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { GlassButton } from '../glass/Button.tsx';
+import { useMotionReduced } from '../appearance.ts';
+import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useKayfa } from '../context.tsx';
 import type { Character, Frame } from '../data/api.ts';
 import { cutAvatar, type Picture, type PictureIo } from './crops.ts';
-import { composeFrames, defaultPortrait, defaultSquare, framePixels, moveFrame, portraitProblem, reshapeSquare, scaleFrame, stretchFrame, tallness } from './frames.ts';
+import { composeFrames, defaultPortrait, defaultSquare, dragCorner, framePixels, moveFrame, moveInside, portraitProblem, reshapeSquare, scaleFrame, stepSide, tallness } from './frames.ts';
 import { browserIo } from './picture.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
-import { BoardButton } from '../button/BoardButton.tsx';
 
 type Cutting =
   | { readonly kind: 'new'; readonly picture: Picture; readonly portrait: Frame; readonly square: Frame }
@@ -44,13 +47,15 @@ interface FrameBoxProps {
   readonly help: string;
   readonly onMove: (dx: number, dy: number) => void;
   readonly onScale: (factor: number) => void;
-  /** Dragging the corner: a change of size, in fractions of the picture. */
-  readonly onCorner: (dw: number, dh: number) => void;
+  /** Dragging the handle: how far across since the last movement, and where the frame's bottom right corner would be if it had followed the pointer all the way, in fractions of the picture. */
+  readonly onCorner: (dx: number, corner: { readonly x: number; readonly y: number }) => void;
 }
 
 function FrameBox({ label, tone, place, help, onMove, onScale, onCorner }: FrameBoxProps) {
   const last = useRef<{ x: number; y: number } | null>(null);
   const mode = useRef<'move' | 'corner'>('move');
+  /* The press, and the corner as it was then. */
+  const press = useRef({ x: 0, y: 0, corner: { x: 0, y: 0 } });
   const key = (e: KeyboardEvent) => {
     const big = e.shiftKey ? 5 : 1;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-STEP * big, 0], ArrowRight: [STEP * big, 0], ArrowUp: [0, -STEP * big], ArrowDown: [0, STEP * big] };
@@ -64,6 +69,7 @@ function FrameBox({ label, tone, place, help, onMove, onScale, onCorner }: Frame
     e.stopPropagation();
     mode.current = how;
     last.current = { x: e.clientX, y: e.clientY };
+    press.current = { x: e.clientX, y: e.clientY, corner: { x: place.x + place.w, y: place.y + place.h } };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
   const drag = (e: PointerEvent<HTMLElement>) => {
@@ -75,7 +81,10 @@ function FrameBox({ label, tone, place, help, onMove, onScale, onCorner }: Frame
     const [dx, dy] = [(e.clientX - from.x) / r.width, (e.clientY - from.y) / r.height];
     last.current = { x: e.clientX, y: e.clientY };
     if (mode.current === 'move') onMove(dx, dy);
-    else onCorner(dx, dy);
+    else {
+      const { x, y, corner } = press.current;
+      onCorner(dx, { x: corner.x + (e.clientX - x) / r.width, y: corner.y + (e.clientY - y) / r.height });
+    }
   };
   const up = () => { last.current = null; };
   return (
@@ -98,17 +107,23 @@ function FrameBox({ label, tone, place, help, onMove, onScale, onCorner }: Frame
   );
 }
 
+const SQUARE_STILL = 'The moving version of your portrait could not be read, so the new square will stay still.';
+
 export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEditorProps) {
   const { api } = useKayfa();
   const [cutting, setCutting] = useState<Cutting | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
+  const [cut, setCut] = useState<{ readonly picture: Picture; readonly done: number; readonly total: number } | null>(null);
+  const reduced = useMotionReduced();
   const helpId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const current = useRef<Cutting | null>(null);
   current.current = cutting;
-  useEffect(() => () => current.current?.picture.release(), []);
+  /* Pictures load in any order: only the last one asked for is shown, and Cancel or leaving asks for none. */
+  const loads = useRef(0);
+  useEffect(() => () => { loads.current++; current.current?.picture.release(); }, []);
 
   const replace = (next: Cutting | null) => {
     current.current?.picture.release();
@@ -119,12 +134,14 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     if (!file) return;
     setProblem(null);
     setSaved('');
+    const load = ++loads.current;
     try {
       const picture = await io.loadFile(file);
+      if (load !== loads.current) { picture.release(); return; }
       const portrait = defaultPortrait(picture);
       replace({ kind: 'new', picture, portrait, square: defaultSquare(framePixels(portrait, picture)) });
     } catch (error) {
-      setProblem(words(error));
+      if (load === loads.current) setProblem(words(error));
     }
   };
 
@@ -132,11 +149,13 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     if (!character.avatarPortrait) return;
     setProblem(null);
     setSaved('');
+    const load = ++loads.current;
     try {
       const picture = await io.loadUrl(character.avatarPortrait);
+      if (load !== loads.current) { picture.release(); return; }
       replace({ kind: 'recrop', picture, square: character.squareFrame ?? defaultSquare(picture) });
     } catch (error) {
-      setProblem(words(error));
+      if (load === loads.current) setProblem(words(error));
     }
   };
 
@@ -146,12 +165,12 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
   const withPortrait = (c: Cutting & { kind: 'new' }, portrait: Frame): Cutting => ({ ...c, portrait, square: reshapeSquare(c.square, framePixels(portrait, c.picture)) });
   const movePortrait = (dx: number, dy: number) => update((c) => (c.kind === 'new' ? withPortrait(c, moveFrame(c.portrait, dx, dy)) : c));
   const scalePortrait = (k: number) => update((c) => (c.kind === 'new' ? withPortrait(c, scaleFrame(c.portrait, k)) : c));
-  const shapePortrait = (dw: number, dh: number) => update((c) => (c.kind === 'new' ? withPortrait(c, stretchFrame(c.portrait, dw, dh)) : c));
-  /* The square's frame is in the portrait: a move on the picture is a smaller move in the portrait. */
-  const unit = (c: Cutting) => (c.kind === 'new' ? { w: c.portrait.w, h: c.portrait.h } : { w: 1, h: 1 });
-  const moveSquare = (dx: number, dy: number) => update((c) => ({ ...c, square: moveFrame(c.square, dx / unit(c).w, dy / unit(c).h) }));
+  const shapePortrait = (side: 'w' | 'h', by: number) => update((c) => (c.kind === 'new' ? withPortrait(c, stepSide(c.portrait, side, by, c.picture)) : c));
+  const cornerPortrait = (_dx: number, corner: { readonly x: number; readonly y: number }) => update((c) => (c.kind === 'new' ? withPortrait(c, dragCorner(c.portrait, corner, c.picture)) : c));
+  const moveSquare = (dx: number, dy: number) => update((c) => (c.kind === 'new' ? { ...c, ...moveInside(c.portrait, c.square, dx, dy) } : { ...c, square: moveFrame(c.square, dx, dy) }));
   const scaleSquare = (k: number) => update((c) => ({ ...c, square: scaleFrame(c.square, k) }));
-  const cornerSquare = (dw: number) => update((c) => ({ ...c, square: scaleFrame(c.square, 1 + dw / (unit(c).w * c.square.w)) }));
+  /* Its handle is at its left (profile-edit.css), so a pull to the left makes it bigger. Its frame is in the portrait, where a pull on the picture is a longer one. */
+  const cornerSquare = (dx: number) => update((c) => ({ ...c, square: scaleFrame(c.square, 1 - dx / ((c.kind === 'new' ? c.portrait.w : 1) * c.square.w)) }));
 
   const shapeProblem = cutting?.kind === 'new' ? portraitProblem(cutting.portrait, cutting.picture) : null;
 
@@ -159,17 +178,32 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     if (!cutting || busy || shapeProblem) return;
     setBusy(true);
     setProblem(null);
+    setSaved('');
+    const { picture } = cutting;
+    /* Canceled, or another picture chosen, while this one was being cut. */
+    const left = () => current.current?.picture !== picture;
+    let sent = false;
     try {
       const frames = { portrait: cutting.kind === 'new' ? cutting.portrait : null, square: cutting.square };
-      const files = await cutAvatar(io, cutting.picture, frames);
-      const answer = await api.setAvatar({ character: character.id, square: files.square, portrait: files.portrait, squareFrame: frames.square, portraitFrame: frames.portrait });
+      const { moving, held, ...files } = await cutAvatar(io, picture, frames, (done, total) => {
+        /* Thrown into the encoder, which stops there; cutAvatar answers, and nothing is sent. */
+        if (left()) throw new Error('left');
+        setCut({ picture, done, total });
+      });
+      setCut(null);
+      if (left()) return;
+      sent = true;
+      const answer = await api.setAvatar({ character: character.id, square: files.square, portrait: files.portrait, squareFrame: frames.square, portraitFrame: frames.portrait, ...(moving ? { moving } : {}) });
       if (!answer.ok) { setProblem(answer.error); return; }
-      replace(null);
-      setSaved('Avatar saved.');
+      if (!left()) replace(null);
+      /* A reason known on choosing was told then. */
+      const still = held && picture.motion?.kind !== 'held';
+      setSaved(still ? `${frames.portrait ? 'Avatar' : 'Square'} saved, but it stays still. ${held}` : 'Avatar saved.');
       onSaved(answer.value);
     } catch (error) {
-      setProblem(words(error));
+      if (sent || !left()) setProblem(words(error));
     } finally {
+      setCut(null);
       setBusy(false);
     }
   };
@@ -177,12 +211,18 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
   const portraitPixels = cutting?.kind === 'new' ? framePixels(cutting.portrait, cutting.picture) : null;
   const squarePlace = cutting ? (cutting.kind === 'new' ? composeFrames(cutting.portrait, cutting.square) : cutting.square) : null;
 
+  /* On a recrop the stored portrait goes on moving, so only the square is said to stay still. */
+  const held = cutting?.picture.motion?.kind === 'held' ? (cutting.kind === 'new' ? cutting.picture.motion.why : SQUARE_STILL) : null;
+  /* What the stage and the previews draw: the first frame alone for a reader with motion reduced. */
+  const shown = cutting && ((reduced && cutting.picture.stillUrl) || cutting.picture.url);
+
   return (
     <section className="kb-avatar-editor" aria-labelledby={`${helpId}-head`}>
       <h2 id={`${helpId}-head`} className="kb-heading">Avatar</h2>
       <p className="kb-small kb-muted">
         Choose one picture. It is cut in your browser and only the two crops are sent, as plain pictures with nothing else in them; the original stays with you.
         The portrait is shown beside your posts on a wide screen; the square is shown in lists and on a phone.
+        {' '}A GIF, an animated WebP or an APNG moves beside your posts and on your profile, and is a still everywhere else.
       </p>
       <div className="kb-avatar-pick">
         {/* The two crops' frames: what is saved now, or empty ones, as the Edit profile board draws them. */}
@@ -199,28 +239,28 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
         </div>
       </div>
       {character.avatarPortrait && (
-        <p><BoardButton type="button" press="quiet" onClick={() => void recrop()}>Recrop the square from my stored portrait</BoardButton></p>
+        <p><GlassButton size="s" onClick={() => void recrop()}>Recrop the square from my stored portrait</GlassButton></p>
       )}
 
-      {cutting && squarePlace && (
+      {cutting && squarePlace && shown && (
         <div className="kb-crop">
           <div className="kb-crop-stage" style={{ ['--kb-aspect' as string]: `${cutting.picture.width} / ${cutting.picture.height}`, aspectRatio: `${cutting.picture.width} / ${cutting.picture.height}` }}>
-            <img src={cutting.picture.url} alt="" draggable={false} />
+            <img src={shown} alt="" draggable={false} />
             {cutting.kind === 'new' && (
               <FrameBox
                 label="Portrait frame" tone="portrait" place={cutting.portrait}
                 help="Arrow keys move it, plus and minus resize it. The buttons below change its shape."
-                onMove={movePortrait} onScale={scalePortrait} onCorner={shapePortrait}
+                onMove={movePortrait} onScale={scalePortrait} onCorner={cornerPortrait}
               />
             )}
             <FrameBox
               label="Square frame" tone="square" place={squarePlace}
-              help="Arrow keys move it, plus and minus resize it."
+              help={cutting.kind === 'new' ? 'Arrow keys move it, and the portrait with it at the portrait\'s edge. Plus and minus resize it.' : 'Arrow keys move it, plus and minus resize it.'}
               onMove={moveSquare} onScale={scaleSquare} onCorner={cornerSquare}
             />
           </div>
           <div className="kb-crop-side">
-            <p className="kb-legend kb-small"><span className="kb-crop-key" data-kb-frame="portrait" aria-hidden="true" /> Portrait, up to twice as tall as wide. <span className="kb-crop-key" data-kb-frame="square" aria-hidden="true" /> Square, cut from inside the portrait.</p>
+            <p className="kb-legend kb-small"><span className="kb-crop-key" data-kb-frame="portrait" aria-hidden="true" /> Portrait: square, or up to twice as tall as wide. <span className="kb-crop-key" data-kb-frame="square" aria-hidden="true" /> Square, cut from inside the portrait.</p>
             {portraitPixels && cutting.kind === 'new' && (
               <p className="kb-small">
                 Portrait: {Math.round(portraitPixels.width)} by {Math.round(portraitPixels.height)} pixels, {tallness(cutting.portrait, cutting.picture).toFixed(2)} times as tall as wide.
@@ -228,15 +268,17 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
             )}
             {cutting.kind === 'new' && (
               <div className="kb-crop-shape" role="group" aria-label="Portrait shape">
-                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(0, SHAPE)}>Make the portrait taller</BoardButton>
-                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(0, -SHAPE)}>Make the portrait shorter</BoardButton>
-                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(SHAPE, 0)}>Make the portrait wider</BoardButton>
-                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(-SHAPE, 0)}>Make the portrait narrower</BoardButton>
+                <ButtonRow>
+                  <GlassButton size="s" onClick={() => shapePortrait('h', SHAPE)}>Make the portrait taller</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait('h', -SHAPE)}>Make the portrait shorter</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait('w', SHAPE)}>Make the portrait wider</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait('w', -SHAPE)}>Make the portrait narrower</GlassButton>
+                </ButtonRow>
               </div>
             )}
             <div className="kb-crop-previews" aria-hidden="true">
-              <Preview picture={cutting.picture} frame={cutting.kind === 'new' ? cutting.portrait : { x: 0, y: 0, w: 1, h: 1 }} className="kb-crop-preview-portrait" aspect={cutting.kind === 'new' ? Math.min(2, Math.max(1, tallness(cutting.portrait, cutting.picture))) : cutting.picture.height / cutting.picture.width} />
-              <Preview picture={cutting.picture} frame={squarePlace} className="kb-crop-preview-square" aspect={1} />
+              <Preview url={shown} frame={cutting.kind === 'new' ? cutting.portrait : { x: 0, y: 0, w: 1, h: 1 }} className="kb-crop-preview-portrait" aspect={cutting.kind === 'new' ? Math.min(2, Math.max(1, tallness(cutting.portrait, cutting.picture))) : cutting.picture.height / cutting.picture.width} />
+              <Preview url={shown} frame={squarePlace} className="kb-crop-preview-square" aspect={1} />
             </div>
             {shapeProblem && <RefusalLine className="kb-notice" data-kb-tone="refusal">{shapeProblem}</RefusalLine>}
           </div>
@@ -245,25 +287,29 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
       {problem && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem}</RefusalLine>}
       {cutting && (
         <p className="kb-dialog-actions">
-          <GlassButton kind="secondary" onClick={() => replace(null)}>Cancel</GlassButton>
+          <GlassButton kind="secondary" onClick={() => { loads.current++; replace(null); }}>Cancel</GlassButton>
           <GlassButton kind="primary" busy={busy} disabled={shapeProblem !== null} onClick={() => void save()}>
             {cutting.kind === 'new' ? 'Save the avatar' : 'Save the new square'}
           </GlassButton>
         </p>
       )}
-      <div role="status">{saved && <p className="kb-notice">{saved}</p>}</div>
+      <div role="status">
+        {held && <p className="kb-notice">{held}</p>}
+        {cut && cut.picture === cutting?.picture && <p className="kb-small">Cutting frame {cut.done} of {cut.total}.</p>}
+        {saved && <p className="kb-notice">{saved}</p>}
+      </div>
     </section>
   );
 }
 
 /** A box showing the part of the picture a frame cuts, by background position. */
-function Preview({ picture, frame, className, aspect }: { readonly picture: Picture; readonly frame: Frame; readonly className: string; readonly aspect: number }) {
+function Preview({ url, frame, className, aspect }: { readonly url: string; readonly frame: Frame; readonly className: string; readonly aspect: number }) {
   const x = frame.w >= 1 ? 0 : (frame.x / (1 - frame.w)) * 100;
   const y = frame.h >= 1 ? 0 : (frame.y / (1 - frame.h)) * 100;
   return (
     <span
       className={`kb-crop-preview ${className}`}
-      style={{ aspectRatio: `1 / ${aspect}`, backgroundImage: `url("${picture.url}")`, backgroundSize: `${100 / frame.w}% ${100 / frame.h}%`, backgroundPosition: `${x}% ${y}%` }}
+      style={{ aspectRatio: `1 / ${aspect}`, backgroundImage: `url("${url}")`, backgroundSize: `${100 / frame.w}% ${100 / frame.h}%`, backgroundPosition: `${x}% ${y}%` }}
     />
   );
 }

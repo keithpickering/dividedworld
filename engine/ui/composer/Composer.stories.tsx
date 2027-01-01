@@ -176,3 +176,23 @@ export const ApologyWasPosted: Story = {
     await said(c, /^That apology was posted/u);
   },
 };
+
+/** "Describe your pictures" under the reply box, for a draft holding `files` (pictures the instance's site serves, /intro/); the second starts with words of its own. */
+const describing = (files: readonly string[], open: boolean): Story => ({
+  parameters: { world },
+  play: async ({ canvasElement }) => {
+    const box = await within(canvasElement).findByRole('textbox', { name: 'Your reply' });
+    const draft = files.map((file, i) => `[img${i === 1 ? '=Gabe waving from an island' : ''}]${location.origin}/intro/${file}[/img]`).join('\n');
+    /* The box may start with a reply kept from before. */
+    await userEvent.clear(box);
+    await userEvent.paste(draft);
+    const heading = await within(canvasElement).findByText('Describe your pictures');
+    if (open) await userEvent.click(heading);
+  },
+});
+const FIVE = ['gif-masks.gif', 'gabe-island.png', 'gif-whoops.gif', 'gif-boos.gif', 'gif-adflock.gif'];
+
+export const OnePictureFolded: Story = describing(FIVE.slice(0, 1), false);
+export const OnePictureOpen: Story = describing(FIVE.slice(0, 1), true);
+export const FivePicturesFolded: Story = describing(FIVE, false);
+export const FivePicturesOpen: Story = describing(FIVE, true);

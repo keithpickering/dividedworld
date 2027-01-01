@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decideOptions, POOL_DEADLINE_MS, runChatter } from './core.ts';
+import { decideOptions, POOL_DEADLINE_MS, runChatter, repairQuoting } from './core.ts';
 import { handle as deployed } from './handler.ts';
 import { CHATTER_TOKENS, CHATTER_WORDS_MOST } from '../../../engine/system/chatter.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
@@ -2143,4 +2143,14 @@ test('the round writes no turn while a summons waits, and reads nothing for one'
   assert.ok(!('turns' in out));
   assert.equal(m.chats.length, 0);
   for (const fn of ['sessions_awake', 'pool_waiting', 'pool_chars_today', 'turn_chars_since', 'write_staff_turn']) assert.equal(d.count(fn), 0, fn);
+});
+
+test('a post\'s words before its picture notes go to the quotes with it, where it has any', async () => {
+  const at = { act: Q1, seq: 1, own: 'see [img]https://i.example.com/a.gif[/img]', body: 'see [picture, which you cannot see: a.gif from i.example.com]' };
+  for (const unnoted of ['see [img]https://i.example.com/a.gif[/img]', undefined]) {
+    const post = { ...at, ...(unnoted === undefined ? {} : { unnoted }) };
+    let given: readonly unknown[] = [];
+    await repairQuoting({ shown: [post], repair: (quotable: readonly unknown[]) => { given = quotable; return { ok: false }; } } as unknown as Parameters<typeof repairQuoting>[0]);
+    assert.deepEqual(given, [post]);
+  }
 });

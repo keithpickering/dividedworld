@@ -1,7 +1,7 @@
 /**
  * The writing box the quick reply, a new thread's first post and an edit share: the toolbar, the text box, its count against
  * the longest post, and an in-place preview drawn by the same renderer the thread draws a post
- * with (so the preview is the post), with the same quote links.
+ * with (so the preview is the post), with the same quote links. Where the draft holds a picture, "Describe your pictures" stands under the box (PictureWords.tsx).
  */
 import { useEffect, useId, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
@@ -13,6 +13,7 @@ import { videoOf } from '../../bbcode/video.ts';
 import { parse, safeImageSrc } from '../../bbcode/parse.ts';
 import { QuoteSomeone } from './QuoteSomeone.tsx';
 import { MentionList } from './MentionList.tsx';
+import { PictureWords } from './PictureWords.tsx';
 import { useMention } from './useMention.ts';
 import { applyTool, diffRange, hasCut, quoteSomeone, type Tool } from './text.ts';
 import './composer.css';
@@ -284,6 +285,8 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
           </>
         )}
       </div>
+      {/* The offer of a pasted address is placed by its offset, which a description written before it moves: it is withdrawn. */}
+      <PictureWords draft={value} onChange={(next) => { setOffer(null); onChange(next); }} onSubmit={onSubmit} />
       <div className="kb-editor-foot">
         <span className={`kb-editor-count kb-small kb-num${over > 0 ? ' kb-editor-over' : ''}`}>{over > 0 ? `${n} of ${max} — ${over} over` : `${n} of ${max}`}</span>
         {onSubmit && <span id={hintId} className="kb-editor-hint kb-small kb-muted">Ctrl+Enter or Command+Enter {submitVerb}</span>}

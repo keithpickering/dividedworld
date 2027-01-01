@@ -118,6 +118,13 @@ describe('the postbit', () => {
     expect(slot().querySelector('source')).toBeNull();
   });
 
+  test('stacked, a mask with a portrait and no square shows the initial, never the tall picture in the square slot', () => {
+    widthOf(1440);
+    show(person({}, { avatarSquare: null }), 'stacked');
+    expect(slot().querySelector('img')).toBeNull();
+    expect(slot()).toHaveTextContent('P');
+  });
+
   test('no avatar at all shows the initial, which is decoration', () => {
     show(person({}, { avatarSquare: null, avatarPortrait: null }));
     expect(slot().querySelector('img')).toBeNull();

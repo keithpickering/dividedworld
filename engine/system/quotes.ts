@@ -16,8 +16,8 @@ import type { Trim } from './validate.ts';
 
 export const QUOTES_MOST = 5;
 export const QUOTE_WORDS_MOST = 280;
-/** A post the persona was shown. `own`: its body as written. `body`: its body as shown (covers and quote markers in it). */
-export interface QuotablePost { readonly act: string; readonly seq: number; readonly own: string; readonly body: string }
+/** A post the persona was shown. `own`: its body as written. `body`: its body as shown (covers, quote markers and picture notes in it). `unnoted`: `body` before its notes, where it has any. */
+export interface QuotablePost { readonly act: string; readonly seq: number; readonly own: string; readonly body: string; readonly unnoted?: string }
 
 /* ------------------------------------------------------------------------------------------------- the markers ---- */
 
@@ -281,7 +281,7 @@ function finder(posts: readonly QuotablePost[]): Find {
   const work = { left: ANSWER_MOST };
   const sources = (p: QuotablePost): Sources => {
     let s = cache.get(p);
-    if (s === undefined) { s = sourcesOf(p.own, p.body); cache.set(p, s); }
+    if (s === undefined) { s = sourcesOf(p.own, p.unnoted ?? p.body); cache.set(p, s); }
     return s;
   };
   const search = (seq: number | null, passage: string, named: readonly Named[]): Found | null => {

@@ -24,10 +24,14 @@ const repo = fileURLToPath(new URL('..', import.meta.url));
  * Build options. A sound is never inlined, however small: the mixer fetches it, and the policy's connect-src allows no `data:` URL (e2e/csp.spec.ts holds it).
  * Nor is a baked haze mask (ui/haze/): the engine decodes it from its URL (engine/ui/glass/field.ts), and a mask the bundler inlined would be a `data:` URL the cache cannot share.
  * Nor is Steel Chair's art (steel-chair/art/): solid.ts fetches it, and a file the bundler inlined (meshes.json) is a `data:` URL that connect-src refuses, so the solids would never be drawn.
+ * Nor is a moving avatar or its still, and both keep their names (`assetFileNames`): the still's name, `.moves.webp`, is what says there is a `.moving.webp`
+ * beside it (engine/rules/moving-avatar.ts), which a hash in the name or a `data:` URL would lose. Only a story ships such a pair.
  * Every other asset keeps the bundler's own limit.
  */
+const MOVING_PAIR = /\.(moves|moving)\.webp$/u;
 export function buildOptions() {
-  return { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: (file: string) => (/\.(mp3|wav|ogg|m4a)$/u.test(file) || /\/ui\/haze\/[^/]+\.webp$/u.test(file) || /\/steel-chair\/art\//u.test(file) ? false : undefined) };
+  const assetFileNames = (asset: { readonly names: readonly string[] }) => (asset.names.some((name) => MOVING_PAIR.test(name)) ? 'assets/[name][extname]' : 'assets/[name]-[hash][extname]');
+  return { rolldownOptions: { output: { assetFileNames } }, outDir: 'dist', emptyOutDir: true, assetsInlineLimit: (file: string) => (/\.(mp3|wav|ogg|m4a)$/u.test(file) || MOVING_PAIR.test(file) || /\/ui\/haze\/[^/]+\.webp$/u.test(file) || /\/steel-chair\/art\//u.test(file) ? false : undefined) };
 }
 
 export default defineConfig({

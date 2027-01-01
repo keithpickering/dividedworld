@@ -1,6 +1,7 @@
 /**
  * Sweep the avatars bucket: remove every file that no profile names and that was written more than
- * an hour ago (supabase/migrations/0025_avatars.sql; the clues design, section 5). An operator's
+ * an hour ago (supabase/migrations/0025_avatars.sql; the clues design, section 5). A moving file is
+ * named by its still (instance-files.mjs's withBeside), so it is kept while the still is. An operator's
  * tool, as the export is, run by hand or on a schedule the operator keeps.
  *
  *   KAYFABB_STORAGE_KEY=<a secret key> node tools/sweep-avatars.mjs --from postgres://… --storage https://<project>
@@ -19,7 +20,7 @@
  * the secret key (instance-files.mjs's scrub). supabase/tests/e2e/0007-avatar-sweep-across-0025.ts runs it
  * against a scratch database and a stand-in for Storage.
  */
-import { BUCKETS, answered, connection, fail, psql, storage, unnamed } from './instance-files.mjs';
+import { BUCKETS, answered, connection, fail, psql, storage, unnamed, withBeside } from './instance-files.mjs';
 
 /** How many originals are removed, and their rows deleted, at once. */
 const CHUNK = 1000;
@@ -43,7 +44,7 @@ async function main() {
   const store = storage(storageUrl);
   console.log(`sweeping avatars in ${store.named}, named by ${db.named}; the server says it is ${answered(db)}`);
   const avatars = BUCKETS.find((b) => b.bucket === 'avatars');
-  const namedNow = () => new Set(JSON.parse(psql(db, `select coalesce(json_agg(k), '[]') from (${avatars.columns.map((c) => `select ${c} as k from ${avatars.table} where ${c} is not null`).join(' union ')}) x`)));
+  const namedNow = () => withBeside(avatars, JSON.parse(psql(db, `select coalesce(json_agg(k), '[]') from (${avatars.columns.map((c) => `select ${c} as k from ${avatars.table} where ${c} is not null`).join(' union ')}) x`)));
 
   // The bucket, then the names, read after it: a file listed and named since is named here.
   const listedAt = Date.now();

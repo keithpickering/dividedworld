@@ -1736,7 +1736,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return a.ok ? { ok: true, value: {} } : a;
     },
     async requestCode(email, invite, next, conduct, door, application) {
-      const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor, website: door.website } : {}), ...(application ? { application: { ...application, pronouns: normalizePronouns(application.pronouns) } } : {}) }, NOT_DONE);
+      /* `door.website` stays here: the account function drops a request that carries it without a word, and a browser or an extension may have filled it for a real person (#3104, until #3103). */
+      const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor } : {}), ...(application ? { application: { ...application, pronouns: normalizePronouns(application.pronouns) } } : {}) }, NOT_DONE);
       return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? '') } } : a;
     },
     verifyCode: async (email, code) => signedIn(await edge('account', { action: 'verifyCode', email, code }, NOT_DONE)),
@@ -3027,6 +3028,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       form.append('frames', JSON.stringify({ square: upload.squareFrame, portrait: upload.portraitFrame }));
       form.append('square', upload.square, 'square.webp');
       if (upload.portrait) form.append('portrait', upload.portrait, 'portrait.webp');
+      if (upload.moving) {
+        form.append('movingSquare', upload.moving.square, 'square.moving.webp');
+        if (upload.moving.portrait) form.append('movingPortrait', upload.moving.portrait, 'portrait.moving.webp');
+      }
       const a = await edge('avatar', form, LOST);
       return a.ok ? { ok: true, value: await profileCharacter(a.value) } : a;
     },

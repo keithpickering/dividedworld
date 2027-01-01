@@ -10,7 +10,7 @@
  * the left, and on the right "What everyone will see", the postbit as the board draws it (ProfilePreview.tsx),
  * given the form's own values and following what is typed, never saved or sent. One column below that.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Character, Id, MyCharactersPage } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
@@ -72,7 +72,8 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
   const [signature, setSignature] = useState(profile?.signature ?? '');
   const [pip, setPip] = useState(profile?.pipStyle ?? 'default');
   const [pronouns, setPronouns] = useState<PronounDraft | null>(draftFrom(profile));
-  const [busy, setBusy] = useState(false);
+  /* The characters whose save is out: each holds its own Save alone. */
+  const [saving, setSaving] = useState<readonly Id[]>([]);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
   const [formFor, setFormFor] = useState<Id | null>(id);
@@ -88,6 +89,10 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
     setRefusal(null);
   }
   else if (pronouns === null && draftFrom(profile) !== null) setPronouns(draftFrom(profile));
+
+  /* The character on the screen now, for a save that answers after another was chosen: what it says is about the one it was sent for, so it is never said under another. */
+  const shown = useRef(id);
+  shown.current = id;
 
   const back = <CalmRegion><ButtonRow><GlassButton to="/characters" state={id === null ? undefined : { character: id }}>Back to your characters</GlassButton></ButtonRow></CalmRegion>;
   if (!mine || id === null) {
@@ -137,21 +142,23 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
 
   /* Null while there is no draft, or it cannot be saved yet. */
   const set = pronouns && setOfDraft(pronouns);
+  const busy = saving.includes(id);
   const save = async () => {
     if (busy || set === null) return;
-    setBusy(true);
+    const say = (tell: (line: string) => void, line: string) => { if (shown.current === id) tell(line); };
+    setSaving((out) => [...out, id]);
     setRefusal(null);
     setSaved('');
     try {
       const answer = await api.setProfile(id, title, signature, pip, set);
-      if (!answer.ok) { setRefusal(answer.error); return; }
+      if (!answer.ok) { say(setRefusal, answer.error); return; }
       setFace(answer.value);
       reload();
-      setSaved('Profile saved.');
+      say(setSaved, 'Profile saved.');
     } catch {
-      setRefusal('The profile could not be saved. Check your connection and try again.');
+      say(setRefusal, 'The profile could not be saved. Check your connection and try again.');
     } finally {
-      setBusy(false);
+      setSaving((out) => out.filter((x) => x !== id));
     }
   };
 
@@ -184,7 +191,8 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
         <ButtonRow><GlassButton type="submit" kind="primary" busy={busy} disabled={set === null}>Save the profile</GlassButton></ButtonRow>
         <div role="status">{saved && <p className="kb-notice">{saved}</p>}</div>
       </CalmRegion>
-      <CalmRegion><AvatarEditor character={profile} onSaved={(c) => { setFace(c); keepFace(c); reload(); }} io={io} /></CalmRegion>
+      {/* Keyed, so a picture, a line or a save still out stays with the character it was for. */}
+      <CalmRegion><AvatarEditor key={profile.id} character={profile} onSaved={(c) => { setFace(c); keepFace(c); reload(); }} io={io} /></CalmRegion>
     </>,
     { lead: true, preview: <ProfilePreview character={profile} title={title} signature={signature} pipStyle={pip} facts={factsOf(page, profile.id)} /> },
   );
