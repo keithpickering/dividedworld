@@ -53,10 +53,6 @@ const manifest: BoardManifest = {
     { id: 'tab-pipewrench', role: 'link', buildRole: 'button', name: 'Pipewrench', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
     { id: 'tab-hooligan', role: 'link', buildRole: 'button', name: 'Mrs. Hooligan', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
     { id: 'tab-spritey', role: 'link', buildRole: 'button', name: 'Spritey', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
-    {
-      id: 'lead', role: 'text', buildShift: { y: 19 },
-      name: 'Everything on this page is true. Each line names the Act that did it, what it changed and how much Aura moved. It never says who reacted, or any character\'s class but your own.',
-    },
 
     { id: 'table', role: 'table', name: 'Pipewrench\'s log, newest first', type: false, box: 'position', buildShift: { y: 22 } },
     { id: 'head-when', role: 'columnheader', name: 'When (UTC)', within: 'table', buildShift: { y: 22 } },
@@ -115,7 +111,6 @@ const LOCKUP: Moves = {
   'tab-pipewrench': { y: -4 },
   'tab-hooligan': { y: -4 },
   'tab-spritey': { y: -4 },
-  lead: { y: -8 },
   table: { y: -8 },
   'head-when': { y: -8 },
   'head-what': { y: -8 },
@@ -129,4 +124,19 @@ const LOCKUP: Moves = {
   'row-wallet': { y: -8 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/** The wordiness pass (2027-01-01, the owner): the page lost a lead or a sentence that said what the screen already shows, so what follows it stands where it was measured without it. */
+const WORDS: Moves = {
+  table: { y: -95 },
+  'head-when': { y: -95 },
+  'head-what': { y: -95 },
+  'head-details': { y: -95 },
+  'head-aura': { y: -95 },
+  'head-wallet': { y: -95 },
+  'row-when': { y: -95 },
+  'row-what': { y: -95 },
+  'row-details': { y: -95 },
+  'row-aura': { y: -95 },
+  'row-wallet': { y: -95 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), WORDS);

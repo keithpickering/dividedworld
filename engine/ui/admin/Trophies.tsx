@@ -142,9 +142,6 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
   return (
     <div className="kb-trophies-page">
       <PageHead title="Trophies" />
-      <CalmRegion as="p" className="kb-trophies-lead">
-        Give a trophy, grant gear, make a one-off trophy for an event run by hand, and take an award back. Plain words: nothing here is in character.
-      </CalmRegion>
       <AdminPages current="trophies" />
       {/* refusal-line: the screen's own sentence, never server text */}
       {failed && <CalmRegion as="p" className="kb-trophies-note" role="alert">This page could not be read. Reload the page to try again.</CalmRegion>}

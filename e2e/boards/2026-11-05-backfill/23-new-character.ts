@@ -51,7 +51,7 @@ const manifest: BoardManifest = {
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     { id: 'title', role: 'heading', name: 'New character', box: 'position' },
-    { id: 'lead', role: 'text', name: 'This page is out of character and only you can see it. Nobody else can tell who plays a character.', buildName: 'This page is out of character, and no other player can see it. No other player can tell who plays a character.', box: 'none', type: false },
+    { id: 'lead', role: 'text', name: 'This page is out of character and only you can see it. Nobody else can tell who plays a character.', buildName: 'No other player can tell who plays a character.', box: 'none', type: false },
     { id: 'form', role: 'form', name: 'New character', type: false, box: 'across' },
 
     at('name-label', 'text', 'NAME'),
@@ -67,7 +67,7 @@ const manifest: BoardManifest = {
     at('face-hurt', 'text', 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', { buildName: 'Hurt by bored reactions, and by stealing a non-Salty post\'s thunder.', within: 'classes', box: 'none', type: false }),
     at('note', 'text', 'Only you will know its class, unless you choose to reveal it.', { buildName: 'No other player will know its class, unless you choose to reveal it.', type: false, origin: 'classes', originEdge: 'bottom', buildShift: { y: 0 } }),
 
-    at('foot-line', 'text', 'Waiting Wanda is on the board as soon as you make it, and The System announces it. Its class stays yours alone.', { buildName: 'Waiting Wanda is on the board as soon as you make it. Nobody is told, and its first post is its entrance. Its class stays hidden from every other player.', box: 'none' }),
+    at('foot-line', 'text', 'Waiting Wanda is on the board as soon as you make it, and The System announces it. Its class stays yours alone.', { buildName: 'Waiting Wanda is on the board as soon as you make it.', box: 'none' }),
     at('cancel', 'button', 'CANCEL', { buildName: 'Cancel', buildRole: 'link', type: false, box: 'none' }),
     at('make', 'button', 'MAKE THE CHARACTER', { buildName: 'Make the character', type: false, box: 'none' }),
   ],
@@ -205,7 +205,7 @@ const phoneDrawn: BoardManifest = withMoves({
         ...bar(2),
         held('menu', 'title', 'heading', 'YOUR CHARACTERS', { y: 51 }, { buildName: 'Your characters (3 of 6)' }),
         held('menu', 'count', 'text', '3 OF 6', { y: 51 }, { buildName: '(3 of 6)' }),
-        held('menu', 'lead', 'text', 'This page is out of character and only you can see it. Classes are shown here and nowhere else unless you reveal them.', { y: 35 }, { buildName: 'This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them.' }),
+        held('menu', 'lead', 'text', 'This page is out of character and only you can see it. Classes are shown here and nowhere else unless you reveal them.', { y: 35 }, { buildName: 'No other player can see this page.' }),
       ],
     },
   ],

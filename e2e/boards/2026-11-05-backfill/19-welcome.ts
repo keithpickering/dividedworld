@@ -66,12 +66,12 @@ const manifest: BoardManifest = {
     { id: 'p3', role: 'text', name: 'Everything anyone does here is public. Who\'s doing it isn\'t. Work it out, or don\'t.', buildName: 'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to post.', box: 'none', type: false, origin: 'headline', originEdge: 'bottom' },
     { id: 'p4', role: 'text', name: 'Go make somebody.', buildName: 'Have fun,Gabe', type: false, buildSize: 22, buildShift: { y: 2, height: 33.5 }, origin: 'p3', originEdge: 'bottom' },
     { id: 'start', role: 'heading', name: 'BEFORE YOU START', box: 'across', buildSize: 40 },
-    { id: 'start-lede', role: 'text', name: 'How the board and the glass look and move. None of it changes how the game plays.', box: 'position', buildShift: PROSE, origin: 'start' },
+    { id: 'start-lede', role: 'text', name: 'How the board and the glass look and move. None of it changes how the game plays.', buildName: 'How the board and the glass look and move.', box: 'position', buildShift: PROSE, origin: 'start' },
     { id: 'theme', role: 'heading', name: 'THEME', box: 'position', buildShift: PROSE, origin: 'start' },
     { id: 'motion', role: 'heading', name: 'MOTION', box: 'position', buildShift: TILES, origin: 'start' },
     { id: 'motion-note', role: 'text', name: 'Off stops every animation. A card\'s effect still happens: Stick Around still snaps you back, only instantly. Smooth and Snappy are two speeds of the same animations.', box: 'position', buildShift: TILES, origin: 'start' },
     { id: 'size', role: 'heading', name: 'TEXT SIZE', box: 'position', buildShift: TILES, origin: 'start' },
-    { id: 'size-note', role: 'text', name: 'Applies to the board and the glass together. Past 150% the glass folds into one column, and nothing is cut off.', buildName: 'Applies to the board and the glass together, and nothing is cut off at any size.', box: 'position', buildShift: TILES, origin: 'start' },
+    { id: 'size-note', role: 'text', name: 'Applies to the board and the glass together. Past 150% the glass folds into one column, and nothing is cut off.', buildName: 'Applies to the board and the glass together.', box: 'position', buildShift: TILES, origin: 'start' },
     { id: 'make', role: 'link', name: 'MAKE YOUR FIRST CHARACTER', box: 'tall', buildShift: { height: -6 }, origin: 'start' },
     { id: 'read', role: 'link', name: 'READ THE STRATEGY GUIDE FIRST', box: 'tall', buildShift: { height: -6 }, origin: 'start' },
   ],
@@ -194,4 +194,5 @@ const phoneDrawn: BoardManifest = withMoves({
   ],
 }, PHONE_SCALES);
 
-export const phone: BoardManifest = withMoves(phoneDrawn, {});
+/** The wordiness pass (2027-01-01, the owner): the setup's lede is a line shorter on the phone, so what follows it stands that much higher. */
+export const phone: BoardManifest = withMoves(phoneDrawn, { theme: { y: -25.5 }, motion: { y: -25.5 }, 'motion-note': { y: -25.5 } });

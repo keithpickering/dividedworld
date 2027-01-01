@@ -22,7 +22,6 @@
   outline-offset: 3px;
 }
 
-.kb-alerts-lede,
 .kb-alerts-empty,
 .kb-alerts-nothing {
   max-width: 720px;
@@ -204,7 +203,6 @@
   padding-top: var(--kb-glass-space-m);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-alerts-lede,
 :where(:root[data-kb-layout='phone']) .kb-alerts-empty,
 :where(:root[data-kb-layout='phone']) .kb-alerts-nothing,
 :where(:root[data-kb-layout='phone']) .kb-alerts-detail,

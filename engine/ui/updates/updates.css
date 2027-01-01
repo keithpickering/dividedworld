@@ -22,13 +22,9 @@
   margin-top: 1px;
 }
 
-.kb-updates-lede {
-  max-width: 720px;
-  /* The board sets the lede 22px under the heading's foot, 20px lower than the post beside it starts; the l step, 24px, sets it 4px lower. */
-  margin: var(--kb-glass-space-l) 0 0;
-  font-size: var(--kb-glass-type-body-size);
-  line-height: var(--kb-glass-leading-open);
-  color: var(--kb-glass-text);
+/* With no update yet there is no archive, and the page is one column. */
+.kb-updates-main:only-child {
+  grid-column: 1 / -1;
 }
 
 .kb-updates-empty {
@@ -215,10 +211,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--kb-glass-space-m);
   margin-top: var(--kb-glass-space-xs);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-updates-lede {
-  margin-top: 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-updates-archive {

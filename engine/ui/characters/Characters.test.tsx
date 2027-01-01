@@ -1118,7 +1118,7 @@ describe('My characters on the glass (the Roster board)', () => {
     expect(within(panel).getByText(/this season/u)).toBeInTheDocument();
     expect(within(panel).getByText('Wallet')).toBeInTheDocument();
     expect(await within(panel).findByText(/joined Oct 2026/u)).toBeInTheDocument();
-    expect(within(panel).getByText(/characters at most/u)).toBeInTheDocument();
+    expect(within(panel).getByText(/^Giving one up frees its slot/u)).toBeInTheDocument();
   });
 
   test('a character that Turned, announced with its old class, says what it was', async () => {
@@ -1536,7 +1536,7 @@ describe('the panel\'s online status', () => {
     const select = await status();
     expect(select).toHaveValue('shown');
     expect(screen.getByTestId('hud')).toHaveTextContent('Hidden: none');
-    expect(within(row('Pipewrench')).getByText(/A hidden character isn't listed in Who is online or Users browsing\. While you post as her, no other player sees her there\./u)).toBeInTheDocument();
+    expect(within(row('Pipewrench')).getByText(/A hidden character isn't listed in Who is online or Users browsing\.$/u)).toBeInTheDocument();
     await userEvent.selectOptions(select, 'hidden');
     await waitFor(() => expect(hide).toHaveBeenCalledWith(w.pipe, true));
     await waitFor(() => expect(select).toHaveValue('hidden'));

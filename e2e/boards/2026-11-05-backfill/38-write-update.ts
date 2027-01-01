@@ -38,7 +38,7 @@ const manifest: BoardManifest = {
   landmarks: [
     { id: 'form', role: 'form', name: 'WRITE AN UPDATE', buildName: 'Write an update', type: false, box: 'none' },
     at('head', 'heading', 'WRITE AN UPDATE', { buildName: 'Write an update', buildSize: 40 }),
-    at('note', 'text', 'This posts as Gabe. Every player gets it as an alert. No model writes it, and the page says it is always true, so check the facts.'),
+    at('note', 'text', 'This posts as Gabe. Every player gets it as an alert. No model writes it, and the page says it is always true, so check the facts.', { buildName: 'This posts as Gabe, and every player gets it as an alert. Check the facts before you post it.' }),
     at('title-label', 'text', 'TITLE'),
     at('words-label', 'text', 'WORDS'),
     at('count', 'text', '78 of 20000', { buildName: '76 of 20000', type: false, buildShift: { x: -20 } }),
@@ -82,4 +82,16 @@ const SCALES: Moves = {
   'preview-changed': { x: 2, y: -10.8, width: -4 },
 };
 
-export default withMoves(manifest, SCALES);
+/** The wordiness pass (2027-01-01, the owner): the form's note is a line shorter, so what follows it stands higher; and with no update there is no column beside the form, so it is wider. */
+const WORDS: Moves = {
+  'title-label': { y: -35.5 },
+  'words-label': { y: -35.49 },
+  count: { x: 80.05, y: -28.49 },
+  'changed-label': { y: -31.49 },
+  'changed-hint': { y: -30.48 },
+  remove: { x: 81.17, y: -31.48 },
+  add: { y: -26.48 },
+  post: { y: -26.48 },
+};
+
+export default withMoves(withMoves(manifest, SCALES), WORDS);

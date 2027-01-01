@@ -5,7 +5,7 @@
  * after; a toggle for All and one per character (the glass's `Tabs` as toggles, in a navigation of the same name; the row that scrolls on the phone is the part's). The open window's estimate comes first, each reaction's
  * own amount at its own time, labeled as an estimate.
  *
- * Beside the lead, or under it where they cannot stand side by side (log.css), what the open window counts by, where it counts by a multiplier
+ * Under the heading, what the open window counts by, where it counts by a multiplier
  * (`useAuraMultiplier`). Each settlement's row says what it counted by.
  *
  * A settlement's row carries one Show posts control (the design, section 4) that opens a breakdown
@@ -284,14 +284,7 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle',
           </CalmRegion>
         )}
       />
-      {/* The lead keeps its place and its width with a readout or without (log.css). */}
-      <div className="kb-log-top">
-        <CalmRegion as="p" className="kb-log-lead">
-          Everything on this page is true. Each line names the Act that did it, what it changed and how much Aura moved. It never says who reacted, or
-          any character's class but your own.
-        </CalmRegion>
-        {typeof auraMultiplier === 'number' && <Readout multiplier={auraMultiplier} />}
-      </div>
+      {typeof auraMultiplier === 'number' && <Readout multiplier={auraMultiplier} />}
       {spinOrigin && (
         <SpinForm
           key={spinOrigin.id} origin={spinOrigin.id} label={spinOrigin.label}

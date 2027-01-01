@@ -4,7 +4,7 @@
  * and a plain "What changed" list, with an archive of the earlier ones beside it. This is the one place the glass has an in-character voice, and
  * what keeps it true is that an update is written only by an admin (the Write an update form, engine/ui/admin/WriteUpdate.tsx, which posts
  * through `post_update`): nothing a model returns reaches this page, and it reads nothing but `api.updates()`. Everything else on the page is the
- * glass's plain words, and the one claim it makes about the voice ("every fact in it is true") is the rule that makes it a rule.
+ * glass's plain words.
  *
  * An update is an Act, so it can be reacted to and spun from. React is the board's Reactions drawn on the glass (glass chips and the kit's
  * tile), reacting as the HUD's character: reactions are player-level, so the button is plain "React". They pay no one (the developer is
@@ -40,7 +40,6 @@ import './updates.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageTitle } from '../title.ts';
 
-const possessive = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 const updatesAt = (act: Id) => `/updates?update=${encodeURIComponent(act)}`;
 
 export interface UpdatesProps {
@@ -116,7 +115,7 @@ function Post({ update, seed }: { readonly update: Update; readonly seed: Seed |
           <SpinForm origin={update.act} label={`the update “${update.title}”`} draft={drafts.get(update.act)} onDraft={(d) => drafts.set(update.act, d)} onClose={() => setSpinning(false)} />
         </div>
       )}
-      <p className="kb-updates-note">Reactions here pay no one. A spun thread opens on the board with this update in its origin box.</p>
+      <p className="kb-updates-note">Reactions here pay no one.</p>
     </UpdateArticle>
   );
 }
@@ -125,17 +124,12 @@ export function Updates({ updates, open, more, onMore, paging = false, scope, en
   const current = updates.find((u) => u.act === open) ?? updates[0];
   const [writing, setWriting] = useState(initial !== undefined || handoverGone !== undefined || handoverProblem !== undefined);
   useEffect(() => { if (initial !== undefined || handoverGone !== undefined || handoverProblem !== undefined) setWriting(true); }, [initial, handoverGone, handoverProblem]);
-  const voice = updates[0]?.name;
   return (
     <div className="kb-updates">
       <PageHead title="Updates" />
       <div className="kb-updates-cols">
-        <aside className="kb-updates-side">
-          <CalmRegion as="p" className="kb-updates-lede">
-            What changed in the game, from the people who make it.
-            {voice !== undefined && <> The voice is {possessive(voice)}; every fact in it is true.</>}
-          </CalmRegion>
-          {updates.length > 0 && (
+        {updates.length > 0 && (
+          <aside className="kb-updates-side">
             <CalmRegion as="nav" aria-label="All updates" className="kb-updates-archive" ref={scope as RefObject<HTMLElement>}>
               <ul>
                 {updates.map((u) => (
@@ -149,8 +143,8 @@ export function Updates({ updates, open, more, onMore, paging = false, scope, en
               </ul>
               {more && <ButtonRow><GlassButton className="kb-updates-more" busy={paging} onClick={onMore}>Show earlier updates</GlassButton></ButtonRow>}
             </CalmRegion>
-          )}
-        </aside>
+          </aside>
+        )}
         <div className="kb-updates-main">
           {admin && (
             <CalmRegion as="div" className="kb-updates-write">
