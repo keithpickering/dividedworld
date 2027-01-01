@@ -49,6 +49,8 @@ export const system: SystemContent = Object.freeze({
   // filed the act in question, whoever is on the board's beat now.
   duties: Object.freeze({ meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'filer', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'filer', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss', adoption: 'agency' } as const),
   stockLines,
+  // Told to the model that describes a posted picture (docs/plans/2027-01-01-picture-descriptions-design.md, section 4).
+  picturesAre: 'The board is for people who make and talk about fan games, so sprites, sprite sheets, screenshots and jokes about them are common.',
   feeds,
   realWorld,
   scrubWords,

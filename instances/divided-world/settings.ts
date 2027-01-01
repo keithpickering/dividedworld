@@ -254,6 +254,8 @@ export const defaults: Settings = deepFreeze<Settings>({
   auraMultiplier: { reactionsPerPost: 4, days: 7, typicalPosts: 10, least: 0.25, most: 3 },
   /** Equal to `pool` in data-api.json, the Data API's pool size: changed with it, as a test holds. */
   warmConnections: 2,
+  // A dollar a day is about 100 animations or 280 stills (docs/plans/2027-01-01-picture-descriptions-design.md, section 5).
+  pictures: { dollarsPerDay: 1, perCharacterPerDay: 40 },
   /** A board's name is at most 60 characters, whoever proposes it. */
   boardNameMaxLength: 60,
   /** A starting point: no move runs longer than six weeks. */

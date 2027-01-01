@@ -12,6 +12,7 @@ select set_config('kayfabb.seeding', 'on', false);
 insert into settings (key, value) values
   ('charactersPerPlayer', '6'),
   ('reactionCap', '3'),
+  ('pictures', '{"dollarsPerDay": 1, "perCharacterPerDay": 40}'),
   ('postEffects', '8'),
   ('crowdPayEach', '2'),
   ('crowdFloor', '2'),
