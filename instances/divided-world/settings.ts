@@ -21,11 +21,11 @@ export const defaults: Settings = deepFreeze<Settings>({
   revealPerk: 0.2,
   reactionCap: 3,
   postEffects: 8,
-  /** Minus World's ratio: giving a reaction paid a fifth of getting one, and a vote is 10. */
-  crowdPayEach: 2,
-  /** A fifth of a vote, as crowd pay pays for giving: a reaction a class neither pays nor charges still helps the character it lands on. */
+  /** Twice Minus World's ratio, where giving a reaction paid a fifth of getting one and a vote is 10: reacting is worth a player's while (docs/plans/2027-01-01-card-economy-design.md). */
+  crowdPayEach: 4,
+  /** A fifth of a vote: a reaction a class neither pays nor charges still helps the character it lands on. */
   crowdFloor: 2,
-  /** At most 0.20 orb a day, about a common card a week from reacting alone. */
+  /** At most 0.40 orb a day, near a common card a day from reacting alone. */
   crowdPayMost: 10,
   charactersPerPlayer: 6,
   /**
@@ -216,7 +216,7 @@ export const defaults: Settings = deepFreeze<Settings>({
   /**
    * The cosmetics (the cosmetics design): a character wears up to twelve pieces, each reaching up to 0.4 of the portrait's width past an
    * edge; a postbit shows three trophies; a Random Event gets one chance per character in a 15-minute window and at most four in a rolling
-   * day, and is mostly a line, now and then a found piece of gear or a found card, each about one event in twenty-five. An event's rarity is
+   * day, and is mostly a line, now and then a found piece of gear (about one event in twenty-six) or a found card (about one in sixteen). An event's rarity is
    * rolled after its outcome, by eventRarity, among the rarities that hold an event of that outcome; every event is common unless it says otherwise.
    * Starting points the season review replaces.
    */
@@ -226,7 +226,7 @@ export const defaults: Settings = deepFreeze<Settings>({
     events: {
       windowMinutes: 15,
       dayMost: 4,
-      outcomes: { line: 70, gear: 3, card: 3 },
+      outcomes: { line: 70, gear: 3, card: 5 },
       gearRarity: { common: 80, uncommon: 17, rare: 3 },
       cardRarity: { common: 80, uncommon: 17, rare: 3 },
       eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 },
@@ -355,18 +355,18 @@ export const defaults: Settings = deepFreeze<Settings>({
     'technician.evergreen': 5,
     /** How many whole days old a Technician's post is when a calm-positive vote on it first pays Evergreen. */
     'technician.evergreenDays': 3,
-    /** Playing Whoops! on a long post costs 0.25 per 500 characters of the target, at most 2.00 on top of its price at the machine. */
+    /** Playing Whoops! on a long post costs 0.25 per 1,000 characters of the target, at most 1.00 on top of its price at the machine. */
     'whoops.perLength': 25,
-    'whoops.lengthStep': 500,
-    'whoops.mostAdded': 200,
-    /** Console Slog is priced by length as Whoops! is: 0.25 per 500 characters of the target, at most 2.00 on top of its price at the machine. */
+    'whoops.lengthStep': 1000,
+    'whoops.mostAdded': 100,
+    /** Console Slog costs more on a long post: 0.25 per 500 characters of the target, at most 2.00 on top of its price at the machine. */
     'consoleSlog.perLength': 25,
     'consoleSlog.lengthStep': 500,
     'consoleSlog.mostAdded': 200,
-    /** Autocorrect, as in Minus World: playing it costs 0.25 per 50 characters it covers, at most 2.00 on top of its price at the machine. */
+    /** Autocorrect: playing it costs 0.25 per 100 characters it covers, at most 1.00 on top of its price at the machine. */
     'autocorrect.perVolume': 25,
-    'autocorrect.volumeStep': 50,
-    'autocorrect.mostAdded': 200,
+    'autocorrect.volumeStep': 100,
+    'autocorrect.mostAdded': 100,
     /** Autocorrect's author cannot save a peel until 24 hours after the play lands; 0 holds none. */
     'autocorrect.holdHours': 24,
     /** Hot Box's author cannot air it out until 24 hours after the play lands; 0 holds none. */

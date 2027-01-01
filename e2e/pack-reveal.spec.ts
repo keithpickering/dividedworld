@@ -12,9 +12,9 @@ async function buyTheBooster(page: Page, feel: 'smooth' | 'snappy') {
   await page.setViewportSize({ width: 1440, height: 1080 });
   await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
   await page.evaluate((name) => { document.documentElement.setAttribute('data-kb-motion', 'full'); document.documentElement.setAttribute('data-kb-motion-feel', name); }, feel);
-  const slot = page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/ });
+  const slot = page.getByRole('button', { name: /^Buy Booster, 2\.50 orbs/ });
   await slot.click();
-  await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
+  await page.getByRole('button', { name: 'Buy Booster · 2.50' }).click();
   await expect(page.getByRole('dialog', { name: 'Opening a Booster' })).toBeVisible();
   return slot;
 }
@@ -52,7 +52,7 @@ for (const feel of ['smooth', 'snappy'] as const) {
     await page.setViewportSize({ width: 1440, height: 1080 });
     await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
     await page.evaluate((name) => { document.documentElement.setAttribute('data-kb-motion', 'full'); document.documentElement.setAttribute('data-kb-motion-feel', name); }, feel);
-    const slot = page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/ });
+    const slot = page.getByRole('button', { name: /^Buy Booster, 2\.50 orbs/ });
     await slot.click();
     const s = (await slot.boundingBox())!;
     await page.evaluate(() => {
@@ -76,7 +76,7 @@ for (const feel of ['smooth', 'snappy'] as const) {
       };
       requestAnimationFrame(() => setTimeout(sample, 0));
     });
-    await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
+    await page.getByRole('button', { name: 'Buy Booster · 2.50' }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { kbFrames: Drawn[] }).kbFrames.length), { timeout: 10_000 }).toBeGreaterThanOrEqual(120);
     const frames = await page.evaluate(() => (window as unknown as { kbFrames: Drawn[] }).kbFrames);
     const tear = frames.findIndex((f) => f.torn);
@@ -101,8 +101,8 @@ for (const [layout, viewport] of [['1440', { width: 1440, height: 1080 }], ['pho
     await page.setViewportSize(viewport);
     await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
     await page.evaluate(() => { document.documentElement.setAttribute('data-kb-motion', 'full'); document.documentElement.setAttribute('data-kb-motion-feel', 'smooth'); });
-    await page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/ }).click();
-    const buy = page.getByRole('button', { name: 'Buy Booster · 3.00' });
+    await page.getByRole('button', { name: /^Buy Booster, 2\.50 orbs/ }).click();
+    const buy = page.getByRole('button', { name: 'Buy Booster · 2.50' });
     await buy.scrollIntoViewIfNeeded();
     await page.evaluate(() => {
       type Box = { left: number; top: number; right: number; bottom: number };
@@ -143,8 +143,8 @@ test('on a phone, full motion: each tap or swipe on the pile turns exactly one c
   await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
   await page.evaluate(() => { document.documentElement.setAttribute('data-kb-motion', 'full'); document.documentElement.setAttribute('data-kb-motion-feel', 'smooth'); });
   await expect(page.locator('html')).toHaveAttribute('data-kb-layout', 'phone');
-  await page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/ }).click();
-  await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
+  await page.getByRole('button', { name: /^Buy Booster, 2\.50 orbs/ }).click();
+  await page.getByRole('button', { name: 'Buy Booster · 2.50' }).click();
   await expect(page.locator('.kb-opening')).toHaveAttribute('data-kb-stage', 'ready', { timeout: 6000 });
   const count = page.locator('.kb-opening-count');
   const pile = page.locator('.kb-opening-spot');

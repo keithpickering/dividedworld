@@ -504,7 +504,7 @@ test('the Vending Machine\'s Buy, a chamfered button, shows its focus ring insid
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?fixture=boards&moment=07-vending');
   /* The board's state: Whoops! picked by its slot, then the machine's own Buy, the chamfered one. */
-  await page.getByRole('button', { name: 'Buy Whoops!, 1.00 orb, common Move' }).click({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Buy Whoops!, 0.50 orbs, common Move' }).click({ timeout: 10_000 });
   const buy = page.locator('.kb-vending-buy');
   await expect(buy).toBeEnabled();
   expect(await ringShows(page, buy)).toBe(true);
@@ -520,7 +520,7 @@ test('Stick Around\'s Break free, a chamfered button, shows its focus ring insid
 /*
  * The phone's hand is a swiped row of one card per kind: every card can be brought into the window at the narrowest width the brief names (320), by the ends'
  * keys, and the middle card is never cut by the window's edge. The moment's hand holds two kinds, which never need the row to scroll, so the check first
- * widens the hand the way a player does: through the page's own Vending Machine, buying the four kinds the moment's wallet (4.62 orbs) pays for, which makes six.
+ * widens the hand the way a player does: through the page's own Vending Machine, buying the four kinds the moment's wallet (5.12 orbs) pays for, which makes six.
  * There is no fixture option for a larger hand; this is the real purchase path on the in-memory backend, and it needs nothing outside the page.
  */
 for (const width of [320, 390]) {

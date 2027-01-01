@@ -64,7 +64,7 @@ test('a player starts a thread, replies quoting it, edits, spins a thread from i
   assert.deepEqual(payload, { card: 'whoops', layer: 1, message: 'Oops.', config: { color: 'teal' }, tally: { tomato: 1 } });
   assert.ok(Number.isSafeInteger(seed) && (seed as number) >= 0 && (seed as number) < 2 ** 31, `the server's seed: ${seed}`);
   const k = (played.body as { id: string }).id;
-  assert.equal(Number(sql(`select balance from wallets where account = '${ann.account}'`)), 200, 'a short post: the play costs nothing more');
+  assert.equal(Number(sql(`select balance from wallets where account = '${ann.account}'`)), 250, 'a short post: the play costs nothing more');
   const caster = await runAction(asAnn, instance, { action: 'saveEffect', play: k, character: ann.character, state: { strokes: [] } });
   assert.equal(caster.status, 200, 'Ann wrote the post she splatted, so she is its author here');
   const notAuthor = await runAction(asBob, instance, { action: 'saveEffect', play: k, character: bob.character, state: { strokes: [] } });

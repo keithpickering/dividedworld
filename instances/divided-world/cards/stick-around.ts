@@ -45,4 +45,4 @@ export const stickAround: CardRules<{ sentence: string }> = {
 };
 
 /** What the Vending Machine sells it for, in hundredths of an orb. */
-export const price: Hundredths = 100;
+export const price: Hundredths = 50;

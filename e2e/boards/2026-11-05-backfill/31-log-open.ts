@@ -22,7 +22,7 @@ const manifest: BoardManifest = {
     /* The rows stand 12px higher than the board's: the page head's 32px clearance, where it was 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), and the table's other 8px. */
     { id: 'row-what', role: 'text', name: 'Settlement', within: 'table', box: 'position', type: false, buildShift: { y: -12 } },
     { id: 'row-aura', role: 'text', name: '+0.35', within: 'table', box: 'none', type: false },
-    { id: 'row-wallet', role: 'text', name: '4.72', within: 'table', box: 'position', type: false, buildShift: { y: -12 } },
+    { id: 'row-wallet', role: 'text', name: '4.72', buildName: '5.22', within: 'table', box: 'position', type: false, buildShift: { y: -12 } },
     { id: 'hide', role: 'button', name: 'HIDE POSTS', buildName: 'Hide posts', within: 'table', box: 'none', type: false },
     { id: 'reason-1', role: 'text', name: 'Drew heat: excited, negative reactions to its posts and cards', buildName: "Drew heat: excited, negative reactions to the character's posts and cards", within: 'table', origin: 'hide', originEdge: 'bottom', box: 'position', type: false },
     { id: 'reason-1-amount', role: 'text', name: '+0.20', within: 'table', origin: 'hide', originEdge: 'bottom', box: 'position', type: false, buildShift: { x: 9.3 } },

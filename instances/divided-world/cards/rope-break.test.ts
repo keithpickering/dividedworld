@@ -10,7 +10,7 @@ import { defaults as settings } from '../settings.ts';
 import { decidePlay, decideSet, staffConfigOf } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 
-test('Rope Break is a Sweet common Set card that springs on a Salty common cast, and the machine sells it for 100', async () => {
+test('Rope Break is a Sweet common Set card that springs on a Salty common cast, and the machine sells it for 50', async () => {
   const { ropeBreak } = await import('./rope-break.ts');
   assert.equal(ropeBreak.key, 'rope-break');
   assert.equal(ropeBreak.name, 'Rope Break');
@@ -20,7 +20,7 @@ test('Rope Break is a Sweet common Set card that springs on a Salty common cast,
   assert.deepEqual(ropeBreak.trap, { trigger: { on: 'cast' }, match: { flavors: ['salty'], upTo: 'common' } });
   assert.equal('catches' in ropeBreak, false);
   assert.equal('lasts' in ropeBreak, false);
-  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'rope-break')?.price, 100);
+  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'rope-break')?.price, 50);
 });
 
 test('Rope Break is set face down on a post with no price and no catch, with or without a configuration', async () => {

@@ -834,7 +834,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ac.ConfigForm).toBeDefined();
     expect(ac.art.mark).toBeTruthy();
     expect(ac.effect({ ...instance.settings, economy: { ...instance.settings.economy, 'autocorrect.holdHours': 0 } })).not.toContain("can't peel any");
-    expect(ac.surcharge!(instance.settings)).toBe('Covers a lot, +0.25 per 50 characters covered');
+    expect(ac.surcharge!(instance.settings)).toBe('Covers a lot, +0.25 per 100 characters covered');
     expect(ac.logPlay!({ phrase: 'Mario', replacement: 'Luigi' }, {})).toBe('It covers “Mario” with “Luigi”.');
     expect(ac.logPlay!({}, {})).toBeUndefined();
     expect(ac.logSave!({ peeled: [0, 2] })).toEqual({ what: 'Strips peeled', said: 'You peeled 2 of its strips.' });
@@ -2279,11 +2279,11 @@ describe('the copy pass: a retuned card says its new numbers', () => {
   const rowOf = (key: string, name: string) => cardFacts(rulesOf(key), card(key), instance.settings).rows.find((r) => r.key === name)!.value;
 
   test('Whoops!\'s extra follows whoops.perLength', () => {
-    expect(card('whoops').extra!(instance.settings)).toContain('+0.25 per 500 characters');
+    expect(card('whoops').extra!(instance.settings)).toContain('+0.25 per 1000 characters');
     expect(card('whoops').extra!(economy({ 'whoops.perLength': 250 }))).toContain('+2.50 per');
   });
   test('Autocorrect\'s extra follows autocorrect.volumeStep', () => {
-    expect(card('autocorrect').extra!(instance.settings)).toContain('per 50 characters it covers');
+    expect(card('autocorrect').extra!(instance.settings)).toContain('per 100 characters it covers');
     expect(card('autocorrect').extra!(economy({ 'autocorrect.volumeStep': 40 }))).toContain('per 40 characters it covers');
   });
   test('Hot Box\'s effect follows the hold and the thinning span', () => {

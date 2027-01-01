@@ -24,9 +24,9 @@ test('the pack opening holds the haze, whose still masks stand still and are no 
   const stands = (ls: Layer[]) => expect(ls.filter((l) => l.animation !== 'none' || l.willChange !== 'auto' || l.x !== 0), 'layers that move or are composited').toEqual([]);
   stands(await layers(page));
 
-  const slot = page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/ });
+  const slot = page.getByRole('button', { name: /^Buy Booster, 2\.50 orbs/ });
   await slot.click();
-  await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
+  await page.getByRole('button', { name: 'Buy Booster · 2.50' }).click();
   await expect(page.getByRole('dialog', { name: 'Opening a Booster' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
   stands(await layers(page));

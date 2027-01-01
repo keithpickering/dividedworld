@@ -11,7 +11,7 @@ import { defaults as settings } from '../settings.ts';
 import { decidePlay, decideSet, staffOffers } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 
-test('Whoopee Cushion is a Pepperoni common Set card that springs on a common cast and pays a quarter of each vote, and the machine sells it for 100', async () => {
+test('Whoopee Cushion is a Pepperoni common Set card that springs on a common cast and pays a quarter of each vote, and the machine sells it for 50', async () => {
   const { whoopeeCushion } = await import('./whoopee-cushion.ts');
   assert.equal(whoopeeCushion.key, 'whoopee-cushion');
   assert.equal(whoopeeCushion.name, 'Whoopee Cushion');
@@ -21,7 +21,7 @@ test('Whoopee Cushion is a Pepperoni common Set card that springs on a common ca
   assert.deepEqual(whoopeeCushion.trap, { trigger: { on: 'cast' }, match: { upTo: 'common' }, outcome: { kind: 'ride', share: 0.25, every: true } });
   assert.equal('catches' in whoopeeCushion, false);
   assert.equal('lasts' in whoopeeCushion, false);
-  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'whoopee-cushion')?.price, 100);
+  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'whoopee-cushion')?.price, 50);
 });
 
 test('Whoopee Cushion is set face down on a post with no price and no catch, with or without a configuration', async () => {

@@ -13,8 +13,8 @@ const PLAYS = ['cast', 'set', 'use'] as const;
 const slotKey = (s: (typeof machine)[number]): string | undefined => ('card' in s.item ? s.item.card : undefined);
 const cardSlots = machine.slice(1);
 
-test('the first slot is the Booster, on sale at 3.00', () => {
-  assert.deepEqual(machine[0], { item: { pack: 'booster' }, availability: 'onSale', price: 300 });
+test('the first slot is the Booster, on sale at 2.50', () => {
+  assert.deepEqual(machine[0], { item: { pack: 'booster' }, availability: 'onSale', price: 250 });
 });
 
 test('the on-sale cards after the Booster are exactly the commons: Moves, then Reversals, then Gimmicks, each by name', () => {
