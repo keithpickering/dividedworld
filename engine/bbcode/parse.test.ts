@@ -1312,3 +1312,9 @@ test('parse reports where each picture of the tree lies, from its opener to past
   parseInput(deep, undefined, undefined, undefined, undefined, cut);
   assert.equal(cut.size, 0, 'a picture past the cap is not in the tree');
 });
+
+test('unclosed: a bare link the end of the input leaves as text is not among the tags it closed', () => {
+  const unclosed = (body: string) => { const names: string[] = []; parse(body, undefined, undefined, undefined, names); return names; };
+  assert.deepEqual(unclosed('[b][url]https://a.example/x and [i]more'), ['i', 'b']);
+  assert.deepEqual(unclosed('[url=https://a.example/x]more'), ['url']);
+});

@@ -906,7 +906,8 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
   while (stack.length > 1) {
     const f = pop();
     if (f.kind !== 'literal') {
-      unclosed?.push(f.name);
+      // A bare link with no closer is its words as text, so a closer written for it would be words too.
+      if (f.kind !== 'bareurl') unclosed?.push(f.name);
       finish(f, null);
     }
   }

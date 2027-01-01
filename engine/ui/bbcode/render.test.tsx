@@ -1,3 +1,4 @@
+import { shownWords } from '../cards/shown.ts';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { BbCode, type QuoteOf } from './render.tsx';
@@ -119,6 +120,13 @@ describe('the BBCode renderer', () => {
     expect(link).toHaveAttribute('href', 'http://img.example.com/a/pic.png');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow ugc');
     expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
+  });
+
+  test('an http: picture is one gap in a quote, as the post\'s own text has it, so the words either side never run together', () => {
+    show('a[img]http://img.example.com/a/pic.png[/img]b');
+    const range = document.createRange();
+    range.selectNodeContents(out());
+    expect(shownWords(out(), range)).toBe('a b');
   });
 
   test('a linked http: picture with words keeps its visible text, and its accessible name holds the words', () => {

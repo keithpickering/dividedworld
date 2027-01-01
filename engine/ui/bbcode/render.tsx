@@ -397,9 +397,9 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
     /* A mention has no words in the walk (visible.ts), so no layer, cover or standing trail ever lands on it: it is drawn whole, as an atom, whatever covers the words around it, and the span it is drawn in, `data-kb-quotable="gap"`, makes a quote or a copy read it as one gap (the name it is drawn with is the current name, never the typed one). */
     case 'mention': return <span key={key} data-kb-quotable="gap">{imgs.mention ? imgs.mention({ id: n.id, name: n.name }) : <strong className="kb-mention">@{n.name}</strong>}</span>;
     case 'img':
-      /* The parser keeps what the player wrote, http: included; the page's img-src is https only (web/headers.ts), so an http: image would be a broken picture. A link to it is what can be shown; its "image: " words are the page's, and an image has no words in a post's text, so a highlight leaves them out (a quote holds only the post's own words, forged-quotes design, section 4). */
+      /* The parser keeps what the player wrote, http: included; the page's img-src is https only (web/headers.ts), so an http: image would be a broken picture. A link to it is what can be shown; its "image: " words are the page's, and an image has no words in a post's text, so a quote reads them as the one gap a picture is (a quote holds only the post's own words, forged-quotes design, section 4). */
       /* The player's own words for it are what a screen reader reads: a picture's alt, and on such a link part of its name, after the words it shows. */
-      if (/^http:/i.test(n.src)) return <a key={key} href={n.src} rel={REL} referrerPolicy="no-referrer" data-kb-quotable="hidden" aria-label={n.words === undefined ? undefined : `image: ${n.src} (${n.words})`}>image: {n.src}</a>;
+      if (/^http:/i.test(n.src)) return <a key={key} href={n.src} rel={REL} referrerPolicy="no-referrer" data-kb-quotable="gap" aria-label={n.words === undefined ? undefined : `image: ${n.src} (${n.words})`}>image: {n.src}</a>;
       return <img key={key} className="kb-bb-img" src={n.src} alt={n.words ?? altFor(n.src)} loading={imgs.loading} referrerPolicy="no-referrer" data-kb-img={imgs.n++} />;
     case 'video': return <Video key={key} video={n.video} />;
     case 'quote':
