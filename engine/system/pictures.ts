@@ -11,16 +11,18 @@ export const PICTURE_WORDS = 'A note like [picture, which you cannot see: …] s
 
 export const hasPictureNote = (text: string): boolean => text.includes('[picture, which you cannot see: ');
 
-/** The note that position `at` of a text falls inside, or null (no name or host in a note holds a bracket). */
-export function noteAcross(text: string, at: number): { readonly from: number; readonly to: number } | null {
-  for (const m of text.matchAll(/\[picture, which you cannot see: [^[\]]*\]/g)) if (m.index < at && at < m.index + m[0].length) return { from: m.index, to: m.index + m[0].length };
-  return null;
-}
-
 /** The most code points of a file's name a note shows. */
 const NAME_MOST = 60;
 /** The longest name a host can have (DNS). */
 const HOST_MOST = 253;
+/** The longest a note can be: a name of characters two units long and a host, each cut and marked. The parser takes only a host in plain letters. */
+const NOTE_MOST = '[picture, which you cannot see: '.length + 2 * NAME_MOST + '… from '.length + HOST_MOST + '…]'.length;
+
+/** The note that position `at` of a text falls inside, or null (no name or host in a note holds a bracket). A player can type a note's shape round any words, so what is longer than a note can be is not one. */
+export function noteAcross(text: string, at: number): { readonly from: number; readonly to: number } | null {
+  for (const m of text.matchAll(/\[picture, which you cannot see: [^[\]]*\]/g)) if (m.index < at && at < m.index + m[0].length) return m[0].length > NOTE_MOST ? null : { from: m.index, to: m.index + m[0].length };
+  return null;
+}
 
 const capped = (s: string, most: number): string => { const chars = [...s]; return chars.length > most ? `${chars.slice(0, most).join('')}…` : s; };
 
