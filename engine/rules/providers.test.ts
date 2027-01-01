@@ -51,7 +51,7 @@ test('clientMetadata takes an https origin and nothing more', () => {
 
 test('the list: null, a non-string, an inherited name, and each key named once', () => {
   assert.equal(providersProblems(null).length, 1);
-  assert.match(providersProblems([5]).join(), /\b5 is not a provider/);
+  assert.deepEqual(providersProblems([5]), ['5 is not a provider; a provider is atproto or discord']);
   assert.equal(providersProblems(['toString', 'constructor']).length, 2);
   assert.equal(providersProblems(['discord', 'discord', 'discord']).length, 1);
   assert.equal(providersProblems(['x', 'x']).filter((p) => p.includes('is not a provider')).length, 1);
