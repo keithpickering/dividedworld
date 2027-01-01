@@ -20,7 +20,7 @@ export interface Stage<Image> {
   save(box: Box): () => void;
   /** The animation's canvas, cut and drawn at the file's size, read back. */
   cut(): Pixels;
-  /** That cut drawn over white, as `flashes` reads it. */
+  /** That cut drawn small, for `flashes`. */
   cells(): Uint8ClampedArray;
   /** A still WebP of these pixels. */
   encode(pixels: Pixels): Promise<Uint8Array>;
@@ -38,6 +38,14 @@ function part(pixels: Pixels, { x, y, width, height }: Box): Pixels {
     data.set(pixels.data.subarray(from, from + width * 4), row * width * 4);
   }
   return { data, width, height };
+}
+
+/** The pixels as a white page shows them, which is where what is see-through flashes most against what is dark. */
+export function overWhite(pixels: Uint8ClampedArray): Uint8ClampedArray {
+  return pixels.map((value, i) => {
+    const alpha = pixels[i - (i % 4) + 3]! / 255;
+    return i % 4 === 3 ? 255 : value * alpha + 255 * (1 - alpha);
+  });
 }
 
 type Written = Box & { readonly ms: number; readonly file: Uint8Array };
@@ -72,7 +80,7 @@ export async function encodeFrames<Image>(stage: Stage<Image>, motion: Extract<M
     }
     if (ms !== undefined) {
       const pixels = stage.cut();
-      seen.push({ ms, cells: stage.cells() });
+      seen.push({ ms, cells: overWhite(stage.cells()) });
       lastMs = ms;
       const box: Box | null = last ? changedBox(last.data, pixels.data, out.width, out.height) : { x: 0, y: 0, ...out };
       if (box) {

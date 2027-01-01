@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readMoving } from '../../../rules/moving-avatar.ts';
-import { encodeFrames, type Pixels, type Stage } from './encode.ts';
+import { encodeFrames, overWhite, type Pixels, type Stage } from './encode.ts';
 import type { SplitFrame } from './split.ts';
 import type { Motion } from './motion.ts';
 import type { Box } from './assemble.ts';
@@ -75,6 +75,11 @@ test('the first frame is written whole, then only what changed since the last wr
   assert.equal(s.closed(), true);
 });
 
+test('what changed is told from the last written cut, not the first', async () => {
+  const made = await encodeFrames(stage().s, motion([frame(10), frame(20), frame(10)]), out, LIMIT);
+  assert.deepEqual(written(made.file).map((f) => f[4]), [100, 100, 100]);
+});
+
 test('a frame that changes nothing lends its time to the one before', async () => {
   const made = await encodeFrames(stage().s, motion([frame(10), frame(10, { ms: 30 }), frame(20)]), out, LIMIT);
   assert.deepEqual(written(made.file).map((f) => f[4]), [130, 100]);
@@ -117,6 +122,10 @@ test('frames are counted as the kept ones are done, and the page gets a turn bet
   await encodeFrames(s.s, motion([frame(1), frame(2), frame(3)], [{ index: 0, ms: 200 }, { index: 2, ms: 100 }]), out, LIMIT, (done, total) => counts.push(`${done}/${total}`));
   assert.deepEqual(counts, ['1/2', '2/2']);
   assert.equal(s.log.length, 3);
+  counts.length = 0;
+  /* One that changes nothing is counted too. */
+  await encodeFrames(stage().s, motion([frame(1), frame(1), frame(2)]), out, LIMIT, (done, total) => counts.push(`${done}/${total}`));
+  assert.deepEqual(counts, ['1/3', '2/3', '3/3']);
 });
 
 test('a pass stops once the finished file would be past the limit', async () => {
@@ -156,4 +165,13 @@ test('an onFrame that throws stops the pass at once, with the frame closed', asy
   await assert.rejects(encodeFrames(s.s, motion([frame(1), frame(2), frame(3)]), out, LIMIT, () => { throw stop; }), stop);
   assert.equal(s.closed(), true);
   assert.equal(s.encoded.length, 1);
+});
+
+test('a see-through picture is judged for flashing over white, as a light page shows it', () => {
+  assert.deepEqual([...overWhite(Uint8ClampedArray.from([0, 0, 0, 0, 0, 100, 255, 255, 0, 50, 255, 51]))], [255, 255, 255, 255, 0, 100, 255, 255, 204, 214, 255, 255]);
+});
+
+test('black that comes and goes over nothing flashes', async () => {
+  const blink = motion([frame(0, { ms: 50, after: 'clear' }), frame(0, { ms: 50, x: 1, width: W - 1 })]);
+  assert.equal((await encodeFrames(stage().s, blink, out, LIMIT)).flashes, true);
 });

@@ -66,8 +66,8 @@ beforeEach(() => {
     const note = (name: string) => (...args: unknown[]) => { calls.push(`${name} ${args.filter((a) => typeof a === 'number' || typeof a === 'string').join(' ')}`.trim()); };
     canvases.push(canvas);
     const ctx = {
-      imageSmoothingQuality: 'low', fillStyle: '',
-      drawImage: (...args: unknown[]) => { if (drawFails) throw new Error('draw'); note('draw')(...args); }, clearRect: note('clear'), fillRect: note('fill'), putImageData: note('put'),
+      imageSmoothingQuality: 'low',
+      drawImage: (...args: unknown[]) => { if (drawFails) throw new Error('draw'); note('draw')(...args); }, clearRect: note('clear'), putImageData: note('put'),
       getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
     };
     canvas.getContext = () => ctx;
@@ -129,11 +129,11 @@ describe('browserIo.loadFile', () => {
     expect(picture.stillUrl).toBeUndefined();
   });
 
-  test('a file that cannot be read for its motion still loads', async () => {
+  test('a file that cannot be read for its motion still loads, held with why', async () => {
     const broken = file(gif(2));
     broken.slice = () => { throw new Error('unreadable'); };
     const picture = await browserIo.loadFile(broken);
-    expect(picture.motion).toBeUndefined();
+    expect(picture.motion).toEqual({ kind: 'held', why: 'This picture\'s frames could not be read, so your avatar will stay still.' });
     expect(picture.url).toBe('blob:0');
   });
 });
@@ -194,7 +194,7 @@ describe('browserIo.encodeMoving', () => {
     return new Uint8Array([...ascii('RIFF'), 18, 0, 0, 0, ...ascii('WEBP'), ...ascii('VP8L'), data.length, 0, 0, 0, ...data]);
   };
 
-  test('draws each frame, cuts it at the size asked, reads it over white at 24 by 24, and encodes at the quality', async () => {
+  test('draws each frame, cuts it at the size asked, reads it at 24 by 24, and encodes at the quality', async () => {
     encodeWebpPixels.mockImplementation(async (pixels: { width: number; height: number }) => new Blob([still(pixels.width, pixels.height) as BlobPart]));
     const counts: number[] = [];
     const got = await browserIo.encodeMoving!(motion(), { x: 1, y: 0, width: 2, height: 3 }, { width: 6, height: 8 }, 0.6, 1000, (done) => counts.push(done));
@@ -203,8 +203,8 @@ describe('browserIo.encodeMoving', () => {
     expect(counts).toEqual([1, 2]);
     expect(encodeWebpPixels.mock.calls[0]![1]).toEqual({ quality: 0.6 });
     expect([encodeWebpPixels.mock.calls[0]![0].width, encodeWebpPixels.mock.calls[0]![0].height]).toEqual([6, 8]);
-    /* The first frame: kept beneath, cleared, drawn, cut, read over white, then put back. */
-    expect(calls.slice(0, 7)).toEqual(['clear 0 0 4 4', 'draw 0 0', 'clear 0 0 6 8', 'draw 1 0 2 3 0 0 6 8', 'fill 0 0 24 24', 'draw 0 0 24 24', 'put 0 0']);
+    /* The first frame: kept beneath, cleared, drawn, cut, read small, then put back. */
+    expect(calls.slice(0, 7)).toEqual(['clear 0 0 4 4', 'draw 0 0', 'clear 0 0 6 8', 'draw 1 0 2 3 0 0 6 8', 'clear 0 0 24 24', 'draw 0 0 24 24', 'put 0 0']);
     expect(bitmaps.every((b) => b.closed)).toBe(true);
   });
 

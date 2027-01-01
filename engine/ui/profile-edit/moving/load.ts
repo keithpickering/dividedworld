@@ -49,7 +49,10 @@ async function movesUnread(file: Blob, head: string): Promise<boolean> {
   return splitMoving(await read(file.slice(0, PEEK))).kind !== 'still';
 }
 
-export async function motionOfFile(file: Blob): Promise<Motion> {
+/** What the player's own file does over time; held where its bytes cannot be read, since it was a picture to the browser. */
+export const motionOfFile = (file: Blob): Promise<Motion> => plan(file).catch(() => unreadable);
+
+async function plan(file: Blob): Promise<Motion> {
   /* A photograph is not read a second time. */
   const head = text(await read(file.slice(0, 12)));
   if (!canMove(head)) return { kind: 'still' };

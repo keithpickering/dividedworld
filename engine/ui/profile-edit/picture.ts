@@ -157,7 +157,7 @@ async function firstFrame(motion: Motion, picture: Picture): Promise<string> {
 
 /** The picture with what it does over time. Whatever fails here, the picture itself still loads. */
 async function withMotion(picture: Picture, read: () => Promise<Motion | undefined>, by: 'size' | 'shape'): Promise<Picture> {
-  let motion = await read().catch(() => undefined);
+  let motion = await read();
   if (!motion) return picture;
   if (motion.kind === 'still') return { ...picture, motion };
   const held: Motion = { kind: 'held', why: UNREADABLE };
@@ -207,8 +207,7 @@ function stage(motion: Size, cut: Rect, out: Size, quality: number, made: HTMLCa
       return cropped.ctx.getImageData(0, 0, out.width, out.height);
     },
     cells: () => {
-      cells.ctx.fillStyle = '#fff';
-      cells.ctx.fillRect(0, 0, CELLS, CELLS);
+      cells.ctx.clearRect(0, 0, CELLS, CELLS);
       cells.ctx.drawImage(cropped.canvas, 0, 0, CELLS, CELLS);
       return cells.ctx.getImageData(0, 0, CELLS, CELLS).data;
     },

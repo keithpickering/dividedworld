@@ -71,6 +71,7 @@ test('the split has to be the size the browser opened the picture at', () => {
   assert.equal(fitsMotion({ width: 200, height: 200 }, moves(100, 100), 'size'), false);
   assert.equal(fitsMotion({ width: 100, height: 101 }, moves(100, 100), 'size'), true);
   assert.equal(fitsMotion({ width: 100, height: 102 }, moves(100, 100), 'size'), false);
+  assert.equal(fitsMotion({ width: 102, height: 100 }, moves(100, 100), 'size'), false);
   /* Over 4096 on a side the browser's picture was shrunk; the motion keeps its own pixels. */
   assert.equal(fitsMotion({ width: 4096, height: 205 }, moves(8000, 400), 'size'), true);
   assert.equal(fitsMotion({ width: 512, height: 768 }, moves(320, 480), 'shape'), true);
