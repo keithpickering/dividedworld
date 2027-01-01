@@ -43,3 +43,10 @@ test('a cut that would fall inside a picture note leaves the whole note out', ()
   assert.equal(excerpt(`${note} ${note} tail`, note.length + 20), `${note}…`);
   assert.equal(excerpt(`${note} tail`, 20), `${note}…`, 'a note that opens the text is kept whole');
 });
+
+test('a word cut that would back into a note takes all of it, whatever follows the note', () => {
+  const note = '[picture, which you cannot see: w.gif from i.example.com]';
+  assert.equal(excerpt(`look [spoiler]${note}[/spoiler]`, 300, true), `look [spoiler]${note}…`);
+  assert.equal(excerpt(`look ${note}. Then more`, 5 + note.length + 1), `look ${note}…`);
+  assert.equal(excerpt(`look ${note} and mo`, 300, true), `look ${note} and…`);
+});

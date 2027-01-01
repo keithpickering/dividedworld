@@ -66,3 +66,8 @@ test('a cut text notes its whole pictures too, and reads past a closed code bloc
   assert.equal(excerptNotes('[img]https://i.example.com/wiggler.gif[/img] and [img]https://i.example.com/two', true), `${NOTE} and ${HOST}`);
   assert.equal(excerptNotes('[code]x[/code] [img]https://i.example.com/wiggler.gif?a', true), `[code]x[/code] ${NOTE}`);
 });
+
+test('a host no name server could hold is cut, so a note has a longest', () => {
+  const host = `${'a'.repeat(1_000)}.example.com`;
+  assert.equal(pictureNotes(`[img]https://${host}/x.gif[/img]`), `[picture, which you cannot see: x.gif from ${'a'.repeat(253)}…]`);
+});

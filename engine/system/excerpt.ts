@@ -8,7 +8,7 @@
  *
  * Names, titles and other strings that are not a post keep the cut they have.
  */
-import { endsInNote, noteAcross } from './pictures.ts';
+import { noteAcross } from './pictures.ts';
 import { cutAtWord } from './validate.ts';
 
 export const EXCERPT_WORDS = 'An excerpt that ends in … was shortened by the game for space; its author wrote more.';
@@ -16,9 +16,9 @@ export const EXCERPT_WORDS = 'An excerpt that ends in … was shortened by the g
 export function excerpt(text: string, most: number, cut = false): string {
   const line = text.replace(/\s+/g, ' ').trim();
   if (line === '' || (line.length <= most && !cut)) return line;
-  // A note the text ends with is whole, so the word cut never takes its host.
-  if (line.length <= most && endsInNote(line)) return `${line}…`;
-  const note = noteAcross(line, most);
-  if (note !== null) return `${note.from === 0 || note.to <= most ? line.slice(0, note.to) : line.slice(0, note.from).trimEnd()}…`;
-  return `${cutAtWord(line, Math.min(line.length, most))}…`;
+  const words = cutAtWord(line, Math.min(line.length, most));
+  // No piece of a picture's note is read: one the cut falls in is kept whole where it fits, or where it opens the text, and left out where not.
+  const note = noteAcross(line, words.length);
+  if (note === null) return `${words}…`;
+  return `${note.from === 0 || note.to <= most ? line.slice(0, note.to) : line.slice(0, note.from).trimEnd()}…`;
 }
