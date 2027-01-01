@@ -37,8 +37,8 @@ jobs:
     # On 2026-12-18 the suite was 8,470 tests and the check put the busiest of ten at 20.3 minutes, past the hard line, so
     # the matrix went to fourteen, the fewest that the check puts within the budget, at 14.5 minutes.
     # On 2027-01-01 the suite was 10,043 tests and the check put the busiest of fourteen at 19.0 minutes, a minute under
-    # the hard line, and two shards were cancelled at the limit (issues #2451 and #3120), so the matrix went to eighteen,
-    # the fewest that the check puts within the budget, at 14.8 minutes.
+    # the hard line (issue #2451), and two shards were cancelled at the limit that day (runs 53188291422 and 53189840520),
+    # so the matrix went to eighteen, the fewest that the check puts within the budget, at 14.8 minutes.
     # The build's check (tools/check-e2e-cost.mjs) reports when the suite needs another shard, and fails past 20 minutes.
     # The total comes from strategy.job-total, so the matrix is the one list: to add a shard, add a number to it.
     # tools/check-release-workflows.mjs holds that shape (issue #605).

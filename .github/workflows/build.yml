@@ -65,14 +65,14 @@ jobs:
     # the story sweep (web/a11y.test.tsx, the longest files by far) all landed in one shard. tools/vitest-sequencer.ts
     # (vitest.config.ts) sorts the files by project and path and deals them round-robin.
     # Eight shards, one for each part of the sweep, measured on 2027-01-01 (issue #3120). The suite was 805 files. Of
-    # three shards the busiest took about 1,020 s on a good runner and 1,540 s on a slower one that passed, and shard 1 was
-    # twice cut off at the limit. A part of the sweep runs on one worker from start to end,
-    # 420 to 530 s on a good runner, and the next longest file takes 111 s. Each file's measured time, dealt again and
-    # laid on a runner's three workers, puts the busiest shard at 766 s of five (shard 1 gets two parts and the most of
-    # the other slow files), 576 s of six, and 530 s, the longest part alone, of seven or eight. Eight leaves the other
-    # files the most room to grow. A runner twice as slow then takes about 19 of the 30 minutes, setup included, and the
-    # limit still ends a hang. Past eight a shard more gains nothing: when the sweep grows, raise A11Y_PARTS
-    # (vitest.config.ts) and the shards together.
+    # three shards the busiest took 1,027 s on a good runner and 1,539 s on a slower one that passed, and shard 1 was
+    # twice cut off at the limit. A part of the sweep runs on one worker from start to end, 420 to 530 s on a good
+    # runner (up to 864 s on a slow one), and the next longest file takes 111 s. Each file's time on a good runner,
+    # dealt again and laid on a runner's three workers, puts the busiest shard at 766 s of five (shard 1 gets two parts
+    # and the most of the other slow files), 576 s of six, and 530 s, the longest part alone, of seven or eight. Eight
+    # leaves the other files the most room to grow. A runner twice as slow then takes about 19 of the 30 minutes, setup
+    # included, and the limit still ends a hang. Past eight, another shard gains nothing: when the sweep grows, raise
+    # A11Y_PARTS (vitest.config.ts) and the shards together.
     # Every shard runs to its end (fail-fast off), so one failure never hides another.
     # The total comes from strategy.job-total, so the matrix is the one list: to add a shard, add a number to it.
     # tools/test-vitest-shards.mjs reads that list and fails unless the shards together run every vitest file exactly
