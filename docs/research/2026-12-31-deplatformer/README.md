@@ -127,6 +127,29 @@ note sample and play it as a midi on our end)", in "4/4 swing with a drum kit, e
 The last two were stopped at 600 presses. Two first tries were thrown out: a jump that took a whole beat, and a leap that fell for overshooting. A reader who judged well did worse with them than one who did not. No person has timed it,
 and no screen reader has been run on it. A tower of 36 with every effect is long: the reader who judges well was not at the top by 600 presses in 4 of 60.
 
+## The fourth round, from the owner's play of the finished bench
+
+The owner asked for it before the build: "probably easier to work on gameplay now than after the card is already built". Built and checked here; not yet played by the owner.
+
+- **The star** was left at its title spot by the arrival, so it hung away from the tower. It goes back to the middle of the top whenever a picture is done with it, and touching it is enough, in the air too.
+- **Chairs** (`chairs.js`, `chair-bot.mjs`) came from out of sight, and the ring was drawn round the climber. Now a chair is picked up over the reader's own shoulder, on the screen for 0.6 seconds, and thrown into the picture. Where it lands is fixed
+  as it leaves the hand, rides its platform, and is marked there: a disc the size of what it hits, and a ring that closes on the disc as the chair arrives, 1.3 seconds later. It hits whoever is inside the disc and not a jump above it. It is thrown only
+  at a climber standing on a platform that stays level, so never on a roller or a turning block.
+  - 300 throws each: standing still was hit 251 times, and the 49 missed were all on belts, which had carried the climber off. Walking off at the throw, half a second late or a second late, and jumping at the last, were never hit. The chair came down on its mark every time.
+- **Jumps.** A second jump within 0.2 seconds of landing goes higher, and a third, at a run, higher still, with a somersault. Turning back hard at a run skids, and a jump in the skid is a sideways somersault. A jump against the column kicks off it, once until the
+  feet are down. Held, they rise 2.2, 2.7, 3.8 and 2.4. No platform needs any but the first. The owner on wall kicks: "maybe not super high priority unless the level design can call for it with more vertical surfaces"; the column is the only wall.
+- **Goop is smeared.** A slide ploughs it into streaks and carries some on to clean words, and a landing or a chair splashes it. It is the same field the slip and the hose read, so a smear is as slippery as it looks.
+- **Three more platforms**: a roller, six-sided, with pegs; a block that shakes and then turns over a quarter; a bridge of five blocks, each falling half a second after it is stood on and back 3.4 seconds later. Each side of the turning ones wears the platform's piece of the post.
+- **The bot**, with plain jumps alone and one try at each tower, climbed 178 of 180 towers of 12 platforms, 180 of 180 of 18 and 177 of 180 of 36, in a median of 13, 19 and 37 seconds.
+- **In words** the roller and the turning block throw a reader off after four beats and the bridge goes after three. The table above is from before them; now, with no effects and then with all:
+
+| Reader | Reached the top | Presses, median | Falls each |
+|---|---|---|---|
+| Knows where everything will be | 100, 100 | 19, 29 | 0.0, 0.3 |
+| Reads which way things are going | 100, 99 | 24, 32 | 0.1, 2.4 |
+| Takes the numbers as they stand | 98, 95 | 20, 31 | 3.1, 6.8 |
+| Presses anything | 0, 0 | none | 62, 69 |
+
 ## The third round
 
 - The avatar is the whole of the ball's near side, with no border.

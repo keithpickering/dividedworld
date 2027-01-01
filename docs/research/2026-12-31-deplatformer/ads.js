@@ -4,10 +4,11 @@
  */
 import { R, TALL, STEP, into, outOf } from './sim.js';
 export const AD = { w: 1.4, h: 1.3, d: 0.3, turn: -0.35, push: 3.7, hop: 8.5 };
-/** One on every third platform, never on a belt (it would carry it off) or the first two or the last. */
+/** One on every third platform, never on a belt (it would carry it off), a bridge or one that turns over or the first two or the last. */
+const NOT = new Set(['belt', 'bridge', 'roll', 'tick']);
 export function flock(w, rnd) {
   const out = []; let next = 2 + Math.floor(rnd() * 2);
-  for (const p of w.platforms.slice(0, -1)) if (p.id >= next && p.kind !== 'belt') { out.push(ad(p, out.length, 0.08 * p.w, 0)); next = p.id + 3; }
+  for (const p of w.platforms.slice(0, -1)) if (p.id >= next && !NOT.has(p.kind)) { out.push(ad(p, out.length, 0.08 * p.w, 0)); next = p.id + 3; }
   return out;
 }
 export const ad = (p, n, lx, lz) => ({ p, n, lx, lz, state: 'up', drop: 0 });

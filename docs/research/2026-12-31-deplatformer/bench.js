@@ -7,7 +7,8 @@ import { climb, HOP, LEAP } from './words.js';
 import takes from './sounds.js';
 import { band } from './music.js';
 import { AD, ad, flock, shove } from './ads.js';
-import { tower, pose, body, step, knock, under, chance, STEP, COLUMN, FLOOR } from './sim.js';
+import { tower, pose, body, step, knock, under, chance, topAt, turned, ticking, crest, side as broad, ROLLS, PEG, STEP, COLUMN, FLOOR } from './sim.js';
+import { pick, fly, mark, wide as ringWide, MARK } from './chairs.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), post = $('post'), row = $('row');
@@ -182,8 +183,27 @@ function skyOf(skin, fab) {
   });
 }
 
+/** The star's own place, over the middle of the top. The title and the arrival borrow it, and put it back. */
+const starHome = () => { star.position.set(0, W.top + 1.5, 0); star.scale.setScalar(1); star.rotation.set(0, 0, 0); };
+
 /** Where on the post a piece of the picture is, in the post's own px. */
 const region = (geo, face, r) => { const uv = geo.attributes.uv, { w, h } = picture; const at = [[0, 0], [1, 0], [0, 1], [1, 1]]; at.forEach(([u, v], i) => uv.setXY(face * 4 + i, (r.x + u * r.w) / w, 1 - (r.y + v * r.h) / h)); uv.needsUpdate = true; };
+
+/** The kinds whose tape is part of their picture, since their tops move or come apart. */
+const PRINTED = new Set(['belt', 'roll', 'tick', 'bridge']);
+/** Several shapes as one, each keeping its faces' order, so a face can be given its piece of the post. `of(i, g)` is the material of a part's group. */
+function joined(list, of) {
+  const out = new T.BufferGeometry(), all = { position: [], normal: [], uv: [] }, index = []; let from = 0;
+  list.forEach((g, i) => { for (const k of Object.keys(all)) all[k].push(...g.attributes[k].array); const start = index.length; for (const v of g.index.array) index.push(v + from); from += g.attributes.position.count; if (g.groups.length) for (const q of g.groups) out.addGroup(start + q.start, q.count, of(i, q.materialIndex)); else out.addGroup(start, g.index.count, of(i, 0)); g.dispose(); });
+  out.setAttribute('position', new T.Float32BufferAttribute(all.position, 3)); out.setAttribute('normal', new T.Float32BufferAttribute(all.normal, 3)); out.setAttribute('uv', new T.Float32BufferAttribute(all.uv, 2)); out.setIndex(index); out.boundingSphere = new T.Sphere(new T.Vector3(), 30); return out;
+}
+/** One that turns about its own length: a piece of the post on every side. */
+function prism(p) {
+  const { n, a } = ROLLS[p.kind], c = a / Math.cos(Math.PI / n), end = new T.Shape(); for (let k = 0; k < n; k++) { const q = ((k + 0.5) * 2 * Math.PI) / n; end[k ? 'lineTo' : 'moveTo'](Math.sin(q) * c, Math.cos(q) * c); }
+  return joined([...Array.from({ length: n }, (_, k) => new T.PlaneGeometry(p.w, broad(p)).rotateX(-Math.PI / 2).translate(0, a, 0).rotateX((k * 2 * Math.PI) / n)), ...[1, -1].map((s) => new T.ShapeGeometry(end).rotateY((s * Math.PI) / 2).translate((s * p.w) / 2, 0, 0))], (i) => (i < n ? 0 : 1));
+}
+/** A bridge's blocks, side by side. */
+const blocks = (p) => joined(p.blocks.map((_, j) => new T.BoxGeometry(p.w / p.blocks.length - 0.05, p.h, p.d).translate(((j + 0.5) / p.blocks.length - 0.5) * p.w, 0, 0)), (_, g) => g);
 
 async function build() {
   if (arriving) settle(); leave(); $('words-go').hidden = false;
@@ -234,17 +254,25 @@ async function build() {
   goo = on('ink') ? goop(picture.w, picture.h, words, chance(seed + 5)) : null;
   $('diag').dataset.pieces = `${Math.min(cols * rows, W.platforms.length)} of the post's ${cols * rows} pieces are on it.`;
   W.platforms.forEach((p, i) => {
-    const n = i % (cols * rows), fh = (fw * p.d) / p.w, r = { x: words.x + (n % cols) * fw, y: Math.min(words.y + Math.floor(n / cols) * fw * 0.76, picture.h - fh - 2), w: fw, h: fh };
-    const geo = new T.BoxGeometry(p.w, p.h, p.d); region(geo, 2, r); region(geo, 4, { x: r.x, y: Math.max(words.y, r.y), w: fw, h: (fw * p.h) / p.w });
-    const trim = p.kind === 'sink' ? warn : edge, m = new T.Mesh(geo, [trim, trim, p.kind === 'belt' ? face : top, low, face, trim]); scene.add(m); meshes.push(m); m.userData = { r, geo, p, fr: { x: r.x, y: Math.max(words.y, r.y), w: fw, h: (fw * p.h) / p.w } };
-    if (goo) for (const front of [false, true]) { const c = sheet(goo, p.w, front ? p.h : p.d, S.sky[1], front); if (front) c.position.z = p.d / 2; else c.position.y = p.h / 2; m.add(c); coats.push({ c, m, front }); }
+    const n = i % (cols * rows), fh = (fw * (ROLLS[p.kind] ? broad(p) : p.d)) / p.w, r = { x: words.x + (n % cols) * fw, y: Math.min(words.y + Math.floor(n / cols) * fw * 0.76, picture.h - fh - 2), w: fw, h: fh };
+    const geo = ROLLS[p.kind] ? prism(p) : p.blocks ? blocks(p) : new T.BoxGeometry(p.w, p.h, p.d), fr0 = { x: r.x, y: Math.max(words.y, r.y), w: fw, h: (fw * p.h) / p.w }, part = (q, j) => ({ ...q, x: q.x + (j * q.w) / p.blocks.length, w: q.w / p.blocks.length });
+    if (ROLLS[p.kind]) for (let k = 0; k < ROLLS[p.kind].n; k++) region(geo, k, r); else if (p.blocks) p.blocks.forEach((_, j) => { region(geo, j * 6 + 2, part(r, j)); region(geo, j * 6 + 4, part(fr0, j)); }); else { region(geo, 2, r); region(geo, 4, fr0); }
+    const trim = p.kind === 'sink' ? warn : edge, m = new T.Mesh(geo, ROLLS[p.kind] ? [face, low] : [trim, trim, PRINTED.has(p.kind) ? face : top, low, face, trim]); scene.add(m); meshes.push(m); m.userData = { r, geo, p, fr: fr0, lips: [] }; m.rotation.order = 'YXZ';
+    if (goo && ROLLS[p.kind]) for (let k = 0; k < ROLLS[p.kind].n; k++) { const g = new T.Group(), c = sheet(goo, p.w, broad(p), S.sky[1], false); c.position.y = ROLLS[p.kind].a; g.rotation.x = (k * 2 * Math.PI) / ROLLS[p.kind].n; g.add(c); m.add(g); coats.push({ c, m, q: r }); }
+    else if (goo && p.blocks) p.blocks.forEach((_, j) => { for (const front of [false, true]) { const c = sheet(goo, p.w / p.blocks.length - 0.05, front ? p.h : p.d, S.sky[1], front); c.position.x = ((j + 0.5) / p.blocks.length - 0.5) * p.w; if (front) c.position.z = p.d / 2; m.add(c); coats.push({ c, m, q: part(front ? fr0 : r, j), block: p.blocks[j], y: front ? 0 : p.h / 2 }); } });
+    else if (goo) for (const front of [false, true]) { const c = sheet(goo, p.w, front ? p.h : p.d, S.sky[1], front); if (front) c.position.z = p.d / 2; else c.position.y = p.h / 2; m.add(c); coats.push({ c, m, front }); }
     if (p.kind === 'spin') { const ax = new T.Mesh(new T.CylinderGeometry(0.34, 0.34, 1.5, 16), low); ax.position.y = -0.9; m.add(ax); }
     if (p.kind === 'lift') { const rod = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 5, 10), low); rod.position.y = -2.8; m.add(rod); }
-    for (const s of [-1, 1]) { const lip = new T.Mesh(new T.BoxGeometry(p.w + 0.1, 0.1, 0.09), trim); lip.position.set(0, p.h / 2 - 0.02, (s * p.d) / 2); m.add(lip); (m.userData.lips ??= []).push(lip); }
+    if (ROLLS[p.kind]) {
+      const { n: N, a: A } = ROLLS[p.kind], C = A / Math.cos(Math.PI / N);
+      for (let k = 0; k < N; k++) { const q = ((k + 0.5) * 2 * Math.PI) / N, e = new T.Mesh(new T.BoxGeometry(p.w + 0.06, 0.11, 0.11), edge); e.position.set(0, Math.cos(q) * C * 0.985, Math.sin(q) * C * 0.985); e.rotation.x = q; m.add(e); m.userData.lips.push(e); }
+      for (const g of p.pegs ?? []) { const q = (g.k * 2 * Math.PI) / N, e = new T.Mesh(new T.CylinderGeometry(PEG.r, PEG.r, PEG.h, 14), warn); e.position.set(g.x, Math.cos(q) * (A + PEG.h / 2), Math.sin(q) * (A + PEG.h / 2)); e.rotation.x = q; m.add(e); m.userData.lips.push(e); }
+      const ax = new T.Mesh(new T.CylinderGeometry(0.2, 0.2, p.w + 0.7, 12).rotateZ(Math.PI / 2), low); m.add(ax); m.userData.lips.push(ax);
+    } else if (!p.blocks) for (const s of [-1, 1]) { const lip = new T.Mesh(new T.BoxGeometry(p.w + 0.1, 0.1, 0.09), trim); lip.position.set(0, p.h / 2 - 0.02, (s * p.d) / 2); m.add(lip); m.userData.lips.push(lip); }
     /* Autocorrect's tape lies over the word it changed, and curls off when it is stepped on. */
     /* A strip that runs off the edge of this piece of the post is cut there, and the next platform wears the rest of it. */
     for (const { box: q, map } of tapeEls) {
-      if (p.kind === 'belt') continue;
+      if (PRINTED.has(p.kind)) continue;
       const x0 = Math.max(q.x, r.x), x1 = Math.min(q.x + q.w, r.x + r.w), cy = q.y + q.h / 2; if (x1 - x0 < 5 || cy < r.y + 4 || cy > r.y + r.h - 4) continue;
       const k = p.w / fw, tw = (x1 - x0) * k, th = q.h * k, g = new T.PlaneGeometry(tw, th, 24, 1); g.rotateX(-Math.PI / 2);
       for (let v = 0; v < g.attributes.uv.count; v++) g.attributes.uv.setX(v, (x0 - q.x + g.attributes.uv.getX(v) * (x1 - x0)) / q.w);
@@ -270,16 +298,17 @@ async function build() {
   for (let i = 0; i < at3.count; i++) { ball.attributes.uv.setXY(i, 0.5 + at3.getX(i) / 0.95, 0.5 + at3.getY(i) / 0.95); }
   head.position.y = 0.95; torso.position.y = 0.38; const f1 = new T.Mesh(foot, shoe), f2 = new T.Mesh(foot, shoe); f1.position.set(-0.15, 0.1, 0); f2.position.set(0.15, 0.1, 0); me.add(head, torso, f1, f2); me.userData = { head, torso, f1, f2 }; scene.add(me);
   shadow = new T.Mesh(new T.CircleGeometry(0.46, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); scene.add(shadow);
-  ring = new T.Mesh(new T.RingGeometry(0.9, 1.08, 32), new T.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, side: T.DoubleSide, depthTest: false })); ring.visible = false; scene.add(ring);
+  const red = (o) => new T.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: o, side: T.DoubleSide, depthWrite: false }), flat = (g) => g.rotateX(-Math.PI / 2);
+  ring = new T.Group(); ring.add(new T.Mesh(flat(new T.RingGeometry(0.95, 1.01, 48)), red(1)), new T.Mesh(flat(new T.CircleGeometry(MARK, 32)), red(0.3)), new T.Mesh(flat(new T.RingGeometry(MARK - 0.05, MARK + 0.02, 40)), new T.MeshBasicMaterial({ color: '#fff', transparent: true, side: T.DoubleSide, depthWrite: false }))); ring.visible = false; scene.add(ring);
   /* Water and splashes: one cloud of points, reused. */
   const N = 260, dg = new T.BufferGeometry(); dg.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3).fill(-99), 3)); dg.setAttribute('color', new T.BufferAttribute(new Float32Array(N * 3), 3));
   const dm = new T.Points(dg, new T.PointsMaterial({ size: 0.24, vertexColors: true, map: paint(32, 32, (x) => { x.fillStyle = '#fff'; x.beginPath(); x.arc(16, 16, 15, 0, 7); x.fill(); }), alphaTest: 0.5 })); dm.frustumCulled = false; scene.add(dm);
   drops = { dg, next: 0, N, v: Array.from({ length: N }, () => ({ life: 0, x: 0, y: 0, z: 0 })) };
   const ss = new T.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + (i / 10) * Math.PI * 2, k = i % 2 ? 0.46 : 1.05; ss[i ? 'lineTo' : 'moveTo'](Math.cos(a) * k, Math.sin(a) * k); }
-  star = new T.Mesh(new T.ExtrudeGeometry(ss, { depth: 0.3, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.1, bevelSegments: 2 }).translate(0, 0, -0.15), new T.MeshPhongMaterial({ color: '#ffc400', emissive: '#a65a00', shininess: 90 })); star.position.set(0, W.top + 1.5, 0); scene.add(star); scene.add(chair);
+  star = new T.Mesh(new T.ExtrudeGeometry(ss, { depth: 0.3, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.1, bevelSegments: 2 }).translate(0, 0, -0.15), new T.MeshPhongMaterial({ color: '#ffc400', emissive: '#a65a00', shininess: 90 })); starHome(); scene.add(star); scene.add(chair);
 
   tune?.stop(0); keep('gears', false); stood = walked = spraying = 0; whistle?.stop(); whistle = null;
-  b = body(); t = 0; clock = 0; won = false; falls = hits = best = 0; camA = Math.PI / 2; camY = 0; nudge = 0; held = []; sent = []; thrown = null; nextThrow = 5; chair.visible = false; acc = 0; frames = 0; slow = 0; wonAt = 0; $('say').textContent = '';
+  b = body(); foot.load = 0; print = null; t = 0; clock = 0; won = false; falls = hits = best = 0; camA = Math.PI / 2; camY = 0; nudge = 0; held = []; sent = []; thrown = null; nextThrow = 5; chair.visible = false; acc = 0; frames = 0; slow = 0; wonAt = 0; $('say').textContent = '';
   size(); title();
   const gpu = (() => { const e = gl.getContext().getExtension('WEBGL_debug_renderer_info'); return e ? gl.getContext().getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unnamed'; })();
   $('diag').textContent = `${trouble ? `The post could not be pictured: ${trouble}` : `Post pictured in ${took.toFixed(0)} ms (${picture.canvas.width} by ${picture.canvas.height}, ${picture.tries + 1} passes)`}. Graphics: ${gpu}. Tower ${seed}, ${W.platforms.length} platforms for ${chars} characters. ${$('diag').dataset.pieces}`;
@@ -311,7 +340,7 @@ function letGo(it) { if (!it || it.state !== 'held') return; held = held.filter(
 function splash(n, from, to, spread, color) { for (let i = 0; i < n; i++) { const j = drops.next = (drops.next + 1) % drops.N, d = drops.v[j]; drops.dg.attributes.position.setXYZ(j, from.x, from.y, from.z); drops.dg.attributes.color.setXYZ(j, ...color.map((c) => c * (0.75 + Math.random() * 0.35))); Object.assign(d, { x: to.x + (Math.random() - 0.5) * spread, y: to.y + (Math.random() - 0.5) * spread, z: to.z + (Math.random() - 0.5) * spread, life: 0.45 + Math.random() * 0.2 }); } drops.dg.attributes.color.needsUpdate = true; }
 /** What part of the post is at a point of a platform's top (its own frame), as it stands now: a belt carries its words along. */
 const beltAt = (p, r) => (p.kind === 'belt' ? r.x - (p.dir * t * 2 * r.w) / p.w : r.x);
-const postAt = (p, lx, lz) => { const r = meshes[p.id].userData.r; return [beltAt(p, r) + (lx / p.w + 0.5) * r.w, r.y + (lz / p.d + 0.5) * r.h]; };
+const postAt = (p, lx, lz) => { const r = meshes[p.id].userData.r; if (ROLLS[p.kind]) { const c = crest(p, lz, t), q = turned(p, t) + (c.k * 2 * Math.PI) / ROLLS[p.kind].n; return [r.x + (lx / p.w + 0.5) * r.w, r.y + ((lz * Math.cos(q) - c.h * Math.sin(q)) / broad(p) + 0.5) * r.h]; } return [beltAt(p, r) + (lx / p.w + 0.5) * r.w, r.y + (lz / p.d + 0.5) * r.h]; };
 /* Washing: the water goes where the finger is, and what it lands on is washed. */
 const ray = new T.Raycaster();
 function aimAt(x, y) { const r = $('view').getBoundingClientRect(); ray.setFromCamera(new T.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), cam); return ray.intersectObjects(meshes, false)[0] ?? null; }
@@ -329,7 +358,8 @@ function hose(dt) {
   spraying = 0.12;
   if (!hit || mouth.distanceTo(hit.point) > REACH) return;
   const { p, fr } = hit.object.userData, l = hit.object.worldToLocal(hit.point.clone()), n = hit.face.normal;
-  const [x, y] = n.y > 0.5 ? postAt(p, l.x, l.z) : n.z > 0.5 ? [fr.x + (l.x / p.w + 0.5) * fr.w, fr.y + (0.5 - l.y / p.h) * fr.h] : [-1, -1];
+  const roll = ROLLS[p.kind], q = roll && Math.round(Math.atan2(n.z, n.y) / ((2 * Math.PI) / roll.n)) * ((2 * Math.PI) / roll.n), rr = hit.object.userData.r;
+  const [x, y] = roll ? (Math.abs(n.x) > 0.5 ? [-1, -1] : [rr.x + (l.x / p.w + 0.5) * rr.w, rr.y + ((l.z * Math.cos(q) - l.y * Math.sin(q)) / broad(p) + 0.5) * rr.h]) : n.y > 0.5 ? postAt(p, l.x, l.z) : n.z > 0.5 ? [fr.x + (l.x / p.w + 0.5) * fr.w, fr.y + (0.5 - l.y / p.h) * fr.h] : [-1, -1];
   if (y >= 0 && goo.wash(x, y, (HOSE * fr.w) / p.w)) splash(2, hit.point, new T.Vector3(0, 4, 0), 5, [0.12, 0.07, 0.2]);
 }
 let pourFace = 0;
@@ -339,15 +369,28 @@ function drop(why) {
   for (const it of held) { it.state = 'loose'; it.lock = true; it.age = 0; it.v = [(rnd() - 0.5) * 6, 7, (rnd() - 0.5) * 6]; it.at = [b.x, b.y + 1, b.z]; }
   held = [];
 }
+const DUST = [0.93, 0.93, 0.9], foot = { load: 0 }; let print = null;
+/** What a foot does to goop: lands in it, and drags it about. */
+function tread(did) {
+  if (!goo) return; if (typeof b.on !== 'number') { print = null; return; }
+  const p = W.platforms[b.on], r = meshes[p.id].userData.r, px = r.w / p.w, [x, y] = postAt(p, ...local(p));
+  if (did.landed > 0.6 && goo.wet(x, y) && goo.splat(x, y, 0.5 * px)) { foot.load += 60; splash(8, new T.Vector3(b.x, b.y + 0.05, b.z), new T.Vector3(0, 3.5, 0), 5, [0.12, 0.07, 0.2]); }
+  if (!print || print.on !== b.on || Math.hypot(x - print.x, y - print.y) > 40) print = { on: b.on, x, y };
+  if (Math.hypot(x - print.x, y - print.y) < 1.5) return; if (b.slick || foot.load > 20) goo.smear(print.x, print.y, x, y, 0.3 * px, foot); print = { on: b.on, x, y };
+}
 function tick() {
   const did = step(W, b, t, want()); t += STEP; clock += STEP;
   b.slick = false; if (goo && typeof b.on === 'number') { const p = W.platforms[b.on]; if (goo.wet(...postAt(p, ...local(p)))) b.oil = OIL; else b.oil = Math.max(0, (b.oil ?? 0) - STEP); b.slick = b.oil > 0; }
   if (did.slipped) { vary('slip'); splash(14, new T.Vector3(b.x, b.y + 0.1, b.z), new T.Vector3(b.vx * 0.4, 3, b.vz * 0.4), 5, [0.12, 0.07, 0.2]); if (!slipped) say('Whoops!'); slipped = true; }
   best = Math.max(best, b.y);
-  if (did.jumped) vary('jump', 1, 0.05);
+  if (did.jumped) play('jump', { jump: 0.97 + Math.random() * 0.06, double: 1.14, triple: 1.32, flip: 1.24, kick: 1.18 }[did.jumped]);
+  if (did.jumped === 'triple' || did.jumped === 'flip') vary('away', 0.3); if (did.kicked) { play('land', 1.3, 0.7); splash(8, new T.Vector3(b.x, b.y + 0.3, b.z), new T.Vector3(0, 1, 0), 4, DUST); }
+  if (did.skidded) play('shove', 1.5, 0.7); if (b.skid > 0 && b.on !== null) splash(1, new T.Vector3(b.x, b.y + 0.08, b.z), new T.Vector3(b.vx * 0.3, 1.6, b.vz * 0.3), 2, DUST);
+  for (const p of W.platforms) if (ROLLS[p.kind]?.every && Math.abs(p.y - b.y) < 7) { const now = ticking(p, t); if (now && !p.told) { p.told = true; play('step', 0.6, 2); } if (!now && p.told) { p.told = false; play('bump', 0.7, 0.35); } }
+  tread(did);
   if (b.on !== null) { stood = b.y; if (whistle) { whistle.stop(0.03); whistle = null; } walked += Math.hypot(b.vx, b.vz) * STEP; if (walked > 1.25) { walked = 0; if (!b.slick) vary('step', 1, 0.14); } } else { walked = 0.9; if (!whistle && b.vy < 0 && b.y < stood - 2.4) whistle = play('fall') ?? { stop() {} }; }
-  if (did.landed > 5) vary('flop'); else if (did.landed > 0.5) vary('land', Math.min(1.2, 0.5 + did.landed * 0.2));
-  if (did.landed > 5) { falls++; drop('fall'); }
+  if (did.fell > 5) vary('flop'); else if (did.landed > 0.5) vary('land', Math.min(1.2, 0.5 + did.landed * 0.2));
+  if (did.fell > 5) { falls++; drop('fall'); }
   for (const it of items) {
     if (it.state === 'held') { it.left -= STEP; if (it.left <= 0) { it.state = 'sent'; sent.push(it.kind); held = held.filter((x) => x !== it); say(`${it.kind} sent`); play('send'); $('reacts').innerHTML = tally(); } continue; }
     if (it.state === 'loose') {
@@ -368,31 +411,29 @@ function tick() {
   }
   adsTick();
   if ($('chair').checked) chairs();
-  if (!won && b.on === 'top' && Math.hypot(b.x, b.z) < 1.5) { won = true; wonAt = 0; for (const it of held) { it.state = 'sent'; sent.push(it.kind); } held = []; $('reacts').innerHTML = tally(); honor(); }
+  if (!won && (Math.hypot(b.x, b.z, b.y + 0.75 - W.top - 1.5) < 1.3 || (b.on === 'top' && Math.hypot(b.x, b.z) < 1.5))) { won = true; wonAt = 0; for (const it of held) { it.state = 'sent'; sent.push(it.kind); } held = []; $('reacts').innerHTML = tally(); honor(); }
 }
 const local = (p) => { const q = pose(p, t), dx = b.x - q.x, dz = b.z - q.z, c = Math.cos(q.yaw), s = Math.sin(q.yaw); return [dx * c - dz * s, dx * s + dz * c]; };
 function chairs() {
   if (!thrown) {
-    /* Out of reach, or thrown already: the count begins again, and its ring with it. */
-    if (b.y < 2.5 || b.stun > 0 || won) { nextThrow = Math.max(nextThrow, 2.5); ring.visible = false; return; }
-    if (nextThrow >= 0.9 && nextThrow - STEP < 0.9) play('bell'); nextThrow -= STEP; ring.visible = nextThrow < 0.9;
-    if (nextThrow > 0) return;
-    ring.visible = false;
-    const a = Math.atan2(b.z, b.x) + (rnd() < 0.5 ? -1 : 1) * (0.75 + rnd() * 0.3), from = new T.Vector3(Math.cos(a) * 17, b.y + 5, Math.sin(a) * 17), T1 = 0.95;
-    const aim = new T.Vector3(b.x + b.vx * 0.55, b.y + 0.7, b.z + b.vz * 0.55);
-    thrown = { p: from, v: new T.Vector3((aim.x - from.x) / T1, (aim.y - from.y) / T1 + 0.5 * 9 * T1, (aim.z - from.z) / T1), hit: false }; chair.visible = true; vary('chair');
-    return;
+    if (b.y < 2.5 || b.stun > 0 || won) { nextThrow = Math.max(nextThrow, 2.5); return; }
+    if ((nextThrow -= STEP) > 0) return;
+    thrown = pick(); thrown.across = (rnd() < 0.5 ? -1 : 1) * 0.115 * Math.min(1, cam.aspect / 1.35); play('bell');
   }
-  const c = thrown; c.v.y -= 9 * STEP; c.p.addScaledVector(c.v, STEP); chair.position.copy(c.p); chair.rotation.x += 9 * STEP; chair.rotation.z += 6 * STEP;
-  if (!c.hit && b.stun <= 0 && Math.hypot(c.p.x - b.x, c.p.y - b.y - 0.7, c.p.z - b.z) < 1.05) { c.hit = true; hits++; const n = Math.hypot(c.v.x, c.v.z); drop('hit'); knock(b, c.v.x / n, c.v.z / n); play('hit', 1, 0.8); c.v.multiplyScalar(-0.25); c.v.y = 6; if (!$('say').textContent) say('Steel chair!'); }
-  const r = Math.hypot(c.p.x, c.p.z);
-  if (!c.hit && r < COLUMN + 0.5 && c.p.y < W.top) { c.v.x *= -0.5; c.v.z *= -0.5; c.p.x *= 1.15; c.p.z *= 1.15; play('clang', 1, 0.4); }
-  if (c.p.y < 0) { play('clang', 1, 0.35); thrown = null; chair.visible = false; nextThrow = 4 + rnd() * 4; }
+  const c = thrown, did = b.y < 2 && c.state === 'wind' ? 'over' : fly(c, W, b, t, STEP, camA + nudge, c.across);
+  if (did === 'thrown') vary('chair');
+  if (did === 'hit' || did === 'missed') {
+    const p = W.platforms[c.on], [x, y, z] = mark(c, W, t); play('clang', 1, 0.45); splash(10, new T.Vector3(x, y + 0.1, z), new T.Vector3(0, 2.5, 0), 6, DUST); if (goo) goo.splat(...postAt(p, c.lx, c.lz), (0.8 * meshes[p.id].userData.r.w) / p.w);
+    if (did === 'hit') { hits++; drop('hit'); knock(b, ...c.way); play('hit', 1, 0.8); if (!$('say').textContent) say('Steel chair!'); }
+  }
+  if (did === 'over') { if (c.state === 'off' && c.p[1] < 1) play('clang', 1, 0.25); thrown = null; nextThrow = 4 + rnd() * 4; }
 }
 
 function draw(dt) {
-  meshes.forEach((m, i) => { const p = W.platforms[i], q = pose(p, t), shake = p.kind === 'sink' && p.load > 0 ? Math.sin(t * 60) * 0.035 : 0; m.position.set(q.x + shake, q.y - p.h / 2, q.z); m.rotation.y = q.yaw; if (p.kind === 'belt') { const r = m.userData.r; region(m.userData.geo, 2, { ...r, x: beltAt(p, r) }); } });
-  for (const { c, m, front } of coats) { const { r, fr, p } = m.userData, q = front ? fr : r; c.material.uniforms.reg.value.set((front ? q.x : beltAt(p, q)) / picture.w, q.y / picture.h, q.w / picture.w, q.h / picture.h); c.material.uniforms.time.value = t; }
+  meshes.forEach((m, i) => { const p = W.platforms[i], q = pose(p, t), shake = p.kind === 'sink' && p.load > 0 ? Math.sin(t * 60) * 0.035 : 0; m.position.set(q.x + shake, q.y - p.h / 2, q.z); m.rotation.set(ROLLS[p.kind] ? turned(p, t) + (ROLLS[p.kind].every && ticking(p, t) ? Math.sin(t * 70) * 0.035 : 0) : 0, q.yaw, 0);
+    if (p.blocks) { const at = m.userData.geo.attributes.position, base = (m.userData.base ??= at.array.slice()); p.blocks.forEach((k, j) => { k.show = k.drop > 9 ? -999 : -k.drop - Math.max(0, k.back ?? 0) * 2.5 + (k.load > 0 && !k.drop ? Math.sin(t * 65 + j) * 0.045 : 0); for (let v = j * 24; v < j * 24 + 24; v++) at.setY(v, base[v * 3 + 1] + k.show); }); at.needsUpdate = true; }
+    if (p.kind === 'belt') { const r = m.userData.r; region(m.userData.geo, 2, { ...r, x: beltAt(p, r) }); } });
+  for (const { c, m, front, q: own, block, y } of coats) { const { r, fr, p } = m.userData, q = own ?? (front ? fr : r); if (block) c.position.y = y + block.show; c.material.uniforms.reg.value.set((front || own ? q.x : beltAt(p, q)) / picture.w, q.y / picture.h, q.w / picture.w, q.h / picture.h); c.material.uniforms.time.value = t; }
   if (dt) { const at = drops.dg.attributes.position; drops.v.forEach((d, i) => { if (d.life <= 0) return; d.life -= dt; d.y -= 20 * dt; if (d.life <= 0) at.setXYZ(i, 0, -99, 0); else at.setXYZ(i, at.getX(i) + d.x * dt, at.getY(i) + d.y * dt, at.getZ(i) + d.z * dt); }); at.needsUpdate = true; }
   for (const a of pops) {
     if (a.state === 'gone') continue;
@@ -407,7 +448,10 @@ function draw(dt) {
     else if (it.state === 'loose') { it.s.position.set(...it.at); it.s.scale.setScalar(0.7); it.s.material.opacity = 0.8; } else it.s.visible = false;
   }
   const { f1, f2, head, torso } = me.userData, run = Math.hypot(b.vx, b.vz), g = b.on !== null, k = Math.sin(t * 17) * Math.min(1, run / 4) * (g ? 1 : 0.3);
-  me.position.set(b.x, b.y, b.z); me.rotation.set(0, b.face, 0); if (b.stun > 0) me.rotation.set(t * 11, b.face, 0); else if (b.slick) me.rotation.set(-0.35, b.face, Math.sin(t * 19) * 0.3, 'YXZ');
+  /* Somersaults go round the middle of them, not their feet. */
+  const spin = b.trick === 'triple' ? ease(b.air / 0.85) * Math.PI * 2 : b.trick === 'flip' ? ease(b.air / 0.75) * Math.PI * 2 : 0;
+  me.rotation.set(0, b.face, 0, 'YXZ'); if (b.stun > 0) me.rotation.x = t * 11; else if (b.slick) me.rotation.set(-0.35, b.face, Math.sin(t * 19) * 0.3, 'YXZ'); else if (b.trick === 'triple') me.rotation.x = spin; else if (b.trick === 'flip') me.rotation.z = -spin; else if (b.skid > 0) me.rotation.x = -0.45; else if (b.trick === 'kick' && b.air < 0.3) me.rotation.x = 0.5;
+  me.position.set(0, -0.7, 0).applyEuler(me.rotation).add(spot.set(b.x, b.y + 0.7, b.z)); if (!spin && !b.stun) me.position.set(b.x, b.y, b.z);
   f1.position.z = k * 0.26; f2.position.z = -k * 0.26; f1.position.y = 0.1 + Math.max(0, k) * 0.14; f2.position.y = 0.1 + Math.max(0, -k) * 0.14; head.position.y = 0.95 + (g ? Math.abs(k) * 0.05 : 0.04); torso.rotation.x = g ? 0.08 * Math.min(1, run / 5) : -0.15;
   const uy = under(W, b, t); shadow.position.set(b.x, uy + 0.02, b.z); shadow.material.opacity = 0.5 - Math.min(0.28, (b.y - uy) * 0.06); shadow.scale.setScalar(1 - Math.min(0.45, (b.y - uy) * 0.07));
   star.rotation.y = t * 2;
@@ -421,10 +465,11 @@ function draw(dt) {
   cam.lookAt(Math.cos(a) * r * 0.62, camY + 1.5, Math.sin(a) * r * 0.62);
   if (swoop > 0) { swoop = Math.max(0, swoop - dt / 0.9); const e = swoop * swoop * (3 - 2 * swoop), q = cam.quaternion.clone(), at = cam.position.clone(); cam.position.copy(from); cam.lookAt(aimed); cam.position.lerpVectors(at, from, e); cam.quaternion.slerpQuaternions(q, cam.quaternion.clone(), e); }
   if (won && !calm()) ceremony(dt);
-  ring.position.set(b.x, b.y + 0.7, b.z); ring.quaternion.copy(cam.quaternion); if (ring.visible) ring.scale.setScalar(1 + nextThrow * 1.6);
+  chair.visible = Boolean(thrown); if (thrown) { chair.position.set(...thrown.p); const a = thrown.age; if (thrown.state === 'wind') chair.rotation.set(Math.sin(a * 16) * 0.25 - 0.3, camA, 0.2); else chair.rotation.set(t * 8, camA, t * 5); }
+  ring.visible = thrown?.state === 'fly'; if (ring.visible) { const [x, y, z] = mark(thrown, W, t); ring.position.set(x, y + (goo ? 0.2 : 0.06), z); ring.children[0].scale.setScalar(ringWide(thrown)); ring.children[1].material.opacity = 0.22 + 0.4 * Math.min(1, thrown.age / 1.3); }
   scene.userData.dome.position.copy(cam.position);
   /* The face keeps to the camera, and leans a little the way it runs. */
-  { cam.updateMatrixWorld(); me.updateMatrixWorld(); const look = new T.Vector3(b.vx, 0, b.vz).applyQuaternion(cam.quaternion.clone().invert()), lean = new T.Quaternion().setFromEuler(new T.Euler(0, Math.max(-0.4, Math.min(0.4, look.x * 0.065)), -Math.max(-0.2, Math.min(0.2, look.x * 0.03)))); head.quaternion.copy(me.quaternion).invert().multiply(cam.quaternion).multiply(lean); if (b.stun > 0) head.rotateZ(t * 11); }
+  { cam.updateMatrixWorld(); me.updateMatrixWorld(); const look = new T.Vector3(b.vx, 0, b.vz).applyQuaternion(cam.quaternion.clone().invert()), lean = new T.Quaternion().setFromEuler(new T.Euler(0, Math.max(-0.4, Math.min(0.4, look.x * 0.065)), -Math.max(-0.2, Math.min(0.2, look.x * 0.03)))); head.quaternion.copy(me.quaternion).invert().multiply(cam.quaternion).multiply(lean); if (b.stun > 0) head.rotateZ(t * 11); else if (spin) head.rotateZ((Math.sin(b.face - cam.rotation.y) > 0 ? -1 : 1) * spin); }
   gl.render(scene, cam);
   $('at').textContent = `${Math.min(100, Math.max(0, Math.round((b.y / W.top) * 100)))}% up · ${clock.toFixed(0)} s`;
   [...$('got').children].forEach((el, i) => { const k = i < sent.length ? sent[i] : held[i - sent.length]?.kind ?? '', it = i < sent.length ? null : held[i - sent.length], cls = `slot${i < sent.length ? ' sent' : it ? ' held' : ''}`; if (el.className !== cls) el.className = cls; if (el.firstChild.textContent !== k) { el.firstChild.textContent = k; el.setAttribute('aria-label', it ? `Let go of ${k}` : k ? `${k} sent` : 'Empty'); } if (it) el.style.setProperty('--left', (it.left / GRACE).toFixed(3)); el.disabled = !it; });
@@ -461,9 +506,9 @@ function named(x, w, h, drop = null, line = 1) {
 function title() {
   const w = stage.clientWidth, h = stage.clientHeight, k = gl.getPixelRatio(), c = $('title'); if (!w || !h) return;
   c.width = Math.round(w * k); c.height = Math.round(h * k); draw(0);
-  const was = [star.position.clone(), star.scale.x]; posed(w, h);
+  posed(w, h);
   gl.render(scene, cam); const x = c.getContext('2d'); x.drawImage($('view'), 0, 0, c.width, c.height);
-  star.position.copy(was[0]); star.scale.setScalar(was[1]); star.rotation.set(0, 0, 0); cam.fov = 50; cam.updateProjectionMatrix();
+  starHome(); cam.fov = 50; cam.updateProjectionMatrix();
   x.scale(k, k); named(x, w, h);
   stage.classList.add('title');
 }
@@ -518,14 +563,14 @@ function apart(A) {
 /** At 0 the words are lit as the page is, by nothing but themselves, so the break shows no change; at 1 the tower's sun lights them. */
 const page = (v) => { for (const m of scene.userData.words) { m.color.setScalar(v); m.emissiveIntensity = 1 - 0.72 * v; } };
 const pop = (v) => { const k = Math.max(0, Math.min(1, v)); return k <= 0 ? 0 : 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; };
-const turnTo = new T.Quaternion(), upright = new T.Vector3(0, 1, 0), spot = new T.Vector3();
+const turnTo = new T.Quaternion(), spot = new T.Vector3();
 function pieces(A, dt, w, h) {
   const e = A.e, kd = gl.getPixelRatio(), c = $('title'); t = e - COMES.end; draw(0); posed(w, h);
   const up = ease(e / 1.25); for (const [o, y] of A.works) o.position.y = y - 17 * (1 - up); if (A.fog) { scene.fog.near = A.fog.near + 40 * (1 - up); scene.fog.far = A.fog.far + 90 * (1 - up); }
   page(ease(e / 0.8)); const landed = (i) => e - (0.12 + i * A.gap + COMES.fly); let down = -1;
   meshes.forEach((m, i) => {
     const q = A.at[i], go = Math.max(0, Math.min(1, (e - 0.12 - i * A.gap) / COMES.fly)), k = ease(go), lift = Math.sin(Math.min(1, e / 0.12) * Math.PI / 2) * 0.5 * (1 - k), bow = Math.sin(k * Math.PI), to = m.position.clone(), since = landed(i);
-    if (since >= 0) down = i; turnTo.setFromAxisAngle(upright, m.rotation.y);
+    if (since >= 0) down = i; turnTo.copy(m.quaternion);
     m.position.lerpVectors(spot.copy(q.v).addScaledVector(A.back, lift - (i >= picture.grid.n ? 0.08 : 0) - i * 0.002), to, k).addScaledVector(A.back, bow * 1.2); m.position.y += bow * 2.4 - (since > 0 && since < 0.25 ? Math.sin(since / 0.25 * Math.PI) * 0.16 : 0);
     m.quaternion.slerpQuaternions(A.flat, turnTo, k); m.scale.setScalar(q.k + (1 - q.k) * k); m.visible = i < picture.grid.n || go > 0; for (const l of m.userData.lips) l.visible = go > 0; if (m.userData.p.kind === 'belt') region(m.userData.geo, 2, m.userData.r);
   });
@@ -668,7 +713,7 @@ const list = () => { $('runs').innerHTML = runs.length ? runs.map((r) => `<li>${
 function start() { void hear(); $('white').classList.toggle('full', stage.classList.contains('coarse') || stage.classList.contains('full')); $('card').classList.toggle('full', $('white').classList.contains('full')); if (stage.classList.contains('coarse') && !stage.classList.contains('full')) { stage.classList.add('full'); $('full').setAttribute('aria-label', 'Back to the post'); size(); } if (stage.classList.contains('title')) { stage.classList.remove('title'); titlePose(stage.clientWidth, stage.clientHeight); swoop = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1; } $('press').hidden = true; stage.classList.add('on'); stage.focus({ preventScroll: true }); running = true; score(); last = performance.now(); requestAnimationFrame(loop); }
 function pause() { if (!running || won) return; if (stage.classList.contains('coarse')) stage.classList.remove('full'); running = false; keep('hose', false); void audio?.suspend(); keys.clear(); leap = false; pour = null;
   /* A chair on its way, or being aimed, is called off: nobody comes back to one in the face. */
-  thrown = null; chair.visible = false; ring.visible = false; nextThrow = Math.max(nextThrow, 3); stick.x = stick.y = 0; stage.classList.remove('on'); $('press').hidden = false; $('words-go').hidden = true; $('go').textContent = 'Keep climbing'; $('how').textContent = 'Paused.'; }
+  thrown = null; chair.visible = false; ring.visible = false; nextThrow = Math.max(nextThrow, 3); stick.x = stick.y = 0; stage.classList.remove('on'); $('press').hidden = false; $('words-go').hidden = true; $('go').textContent = 'Keep climbing'; $('how').textContent = 'Paused. Jump again as you land to go higher. Turn hard at a run and jump to flip.'; }
 
 $('go').onclick = () => { if (W && !/Loading/.test($('go').textContent)) start(); };
 $('full').onclick = () => { const f = stage.classList.toggle('full'); $('white').classList.toggle('full', f); $('card').classList.toggle('full', f); $('full').setAttribute('aria-label', f ? 'Back to the post' : 'Fill the screen'); size(); if (!running && !arriving && W) (stage.classList.contains('title') ? title : draw)(0); };

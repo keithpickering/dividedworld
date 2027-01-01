@@ -11,8 +11,10 @@ export const BEAT = 0.91;
 /** How long a jump is in the air, as the 3D's is. */
 export const AIR = 0.5;
 export const HOP = { off: 3, up: 2 }, LEAP = { off: 6, up: 3 };
-const HOLD = { beats: 4, ms: 5000 }, BELT = 2, SINK = 3;
-export const NAMES = { slab: 'a still one', belt: 'a conveyor belt', lift: 'a lift', slide: 'a slider', sink: 'one that sinks', spin: 'one that turns', top: 'the top' };
+/** How many beats can be spent on one that does not keep a reader: one more, and they are off it. */
+const HOLD = { beats: 4, ms: 5000 }, STAYS = { belt: 2, sink: 3, bridge: 2, roll: 3, tick: 3 };
+const OFF = { belt: 'The belt carries you off the end.', sink: 'It sinks out from under you.', bridge: 'The bridge falls out from under you.', roll: 'It rolls you off.', tick: 'It turns over and tips you off.' };
+export const NAMES = { slab: 'a still one', belt: 'a conveyor belt', lift: 'a lift', slide: 'a slider', sink: 'one that sinks', spin: 'one that turns', roll: 'a roller with pegs', tick: 'a block that turns over', bridge: 'a bridge of falling blocks', top: 'the top' };
 const makes = (j, d) => d.off <= j.off && d.up <= j.up;
 /** Half of how wide a platform is along the way round, as it is turned now. */
 const half = (p, t) => { if (p.kind !== 'spin') return p.w / 2; const s = p.dir * t * 0.65 + p.phase; return Math.abs(Math.cos(s)) * p.w / 2 + Math.abs(Math.sin(s)) * p.d / 2; };
@@ -52,8 +54,8 @@ export function climb(w, { at, can, send, wash, chairs, seed, now }) {
   function perils() {
     const out = []; if (s.chair === 0) out.push('A chair is coming at you!');
     if (s.slide) out.push('You’re sliding!');
-    const p = here(); if (p?.kind === 'belt') out.push(BELT - s.stay > 0 ? `The belt drops you in ${BELT - s.stay + 1} beats.` : 'The belt drops you next beat.');
-    if (p?.kind === 'sink') out.push(SINK - s.stay > 0 ? 'You’re sinking.' : 'It goes under next beat.');
+    const p = here(), left = p && p.kind in STAYS ? STAYS[p.kind] - s.stay : null, when = left > 0 ? `in ${left + 1} beats` : 'next beat';
+    if (left !== null) out.push({ belt: `The belt drops you ${when}.`, sink: left > 0 ? 'You’re sinking.' : 'It goes under next beat.', bridge: left > 0 ? 'The blocks are falling.' : 'The last block goes next beat.', roll: `It rolls you off ${when}.`, tick: `It turns over ${when}.` }[p.kind]);
     return out;
   }
   const look = (all) => [...perils(), next(), ...(all && s.on >= 0 ? extras() : [])].join(' ');
@@ -93,12 +95,11 @@ export function climb(w, { at, can, send, wash, chairs, seed, now }) {
       s.stay++;
       if (chaired && key !== 'duck') { s.hits++; said.push(fall('The chair hits you.')); }
       else if (slid && s.slide) said.push(fall('You slide off the edge.'));
-      else if (here().kind === 'belt' && s.stay > BELT) said.push(fall('The belt carries you off the end.'));
-      else if (here().kind === 'sink' && s.stay > SINK) said.push(fall('It sinks out from under you.'));
+      else if (s.stay > (STAYS[here().kind] ?? Infinity)) said.push(fall(OFF[here().kind]));
     }
     if (s.won) return said.join(' ');
     for (const h of [...s.held]) { h.beats--; if (h.beats <= 0 && now() - h.at >= HOLD.ms) { s.held = s.held.filter((o) => o !== h); send(h.kind); said.push(`${h.kind} sent.`); } }
-    if (chairs) s.chair = s.chair === 0 ? 5 + Math.floor(rnd() * 5) : s.on > 0 ? Math.max(s.slide || (here()?.kind === 'belt' && s.stay >= BELT) || (here()?.kind === 'sink' && s.stay >= SINK) ? 1 : 0, s.chair - 1) : Math.max(s.chair, 3); /* Never the beat another thing has to be answered on. */
+    if (chairs) s.chair = s.chair === 0 ? 5 + Math.floor(rnd() * 5) : s.on > 0 ? Math.max(s.slide || s.stay >= (STAYS[here()?.kind] ?? Infinity) ? 1 : 0, s.chair - 1) : Math.max(s.chair, 3); /* Never the beat another thing has to be answered on. */
     said.push(look(s.landed && s.on >= 0)); if (washed && s.on === was && reads()) said.push(reads());
     return said.join(' ');
   }
