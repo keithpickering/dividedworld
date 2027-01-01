@@ -9,7 +9,7 @@
  *
  * The wallet and the hand read what the fixture holds at the moment, which is the minute before the
  * buy: 5.62 and a hand of 2. The board's "4.62 → 3.62" and "3 → 4" are the Log board's timeline
- * shifted a purchase (section 3, the fourth departure), so the build reads 5.62 → 4.62 and 2 → 3.
+ * shifted a purchase (section 3, the fourth departure), so the build reads 5.62 → 5.12 and 2 → 3. Its "5.12" is 4px narrower than the board's "3.62" (a narrower figure).
  *
  * Not built: the board's "In the machine" list (its heading, the two cards' names, prices and descriptions). The owner's
  * answer on #75 (docs/plans/2026-10-29-screens-cards-plan.md, Task 2) took it out at every width, since it grows with every
@@ -32,7 +32,7 @@ const manifest: BoardManifest = {
   board: '07-vending',
   size: { width: 1440, height: 1148 },
   build: { moment: '07-vending' },
-  press: [{ role: 'button', name: 'Buy Whoops!, 1.00 orb, common Move' }],
+  press: [{ role: 'button', name: 'Buy Whoops!, 0.50 orbs, common Move' }],
   landmarks: [
     /* The menu bar every glass page shares, the Market tab current (the strip under it holds its two pages). */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
@@ -72,8 +72,8 @@ const manifest: BoardManifest = {
     /* The wallet panel, chamfer step 3. */
     { id: 'wallet', role: 'region', name: 'Your wallet', box: 'across' },
     { id: 'wallet-label', role: 'text', name: 'Wallet · solid only', within: 'wallet', box: 'none' },
-    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 4.62 of 6.00; buying Whoops! leaves 3.62', buildName: 'Wallet: 5.62 of 6.00; buying Whoops! leaves 4.62', within: 'wallet', box: 'across', buildShift: { x: 4 } },
-    { id: 'wallet-after', role: 'text', name: '3.62', buildName: '4.62', within: 'wallet', box: 'across', buildShift: { x: 4 } },
+    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 4.62 of 6.00; buying Whoops! leaves 3.62', buildName: 'Wallet: 5.62 of 6.00; buying Whoops! leaves 5.12', within: 'wallet', box: 'across', buildShift: { x: 4 } },
+    { id: 'wallet-after', role: 'text', name: '3.62', buildName: '5.12', within: 'wallet', box: 'across', buildShift: { x: 4, width: -4 } },
     /*
      * "Your hand" is a Salty primary `GlassButton` (the owner's correction of 2026-11-04, "matching the HUD's Hand button"), where the board draws a wider
      * piece with its own spacing: its box and type are the button's, so they are not compared here (`box: 'none'`, `type: false`; the HUD's Hand button
@@ -93,20 +93,20 @@ const manifest: BoardManifest = {
        Its Part 2 (docs/plans/2026-11-01-card-reach-plan.md, Task 7) departs once more: Glitter Bomb stocks C2, and Main Event a fourth
        row the board does not draw, so the machine holds four rows of shorter slots in the same body. So no slot's box is compared (`box: 'none'`);
        its name and role still are, and they say which card stocks it. */
-    { id: 'slot-a1', role: 'button', name: 'Buy Stick Around, 1.00 orb', buildName: 'Buy Stick Around, 1.00 orb, common Move', type: false, box: 'none' },
-    { id: 'slot-a2', role: 'button', name: 'Buy Whoops!, 1.00 orb, selected', buildName: 'Buy Whoops!, 1.00 orb, common Move, selected', type: false, box: 'none' },
+    { id: 'slot-a1', role: 'button', name: 'Buy Stick Around, 1.00 orb', buildName: 'Buy Stick Around, 0.50 orbs, common Move', type: false, box: 'none' },
+    { id: 'slot-a2', role: 'button', name: 'Buy Whoops!, 1.00 orb, selected', buildName: 'Buy Whoops!, 0.50 orbs, common Move, selected', type: false, box: 'none' },
     /* The machine is now computed by rule (docs/plans/2026-11-14-base-set-design.md, section 4.3): the Booster, then the commons by name, and every uncommon and rarer card hidden, which draws no slot.
        So the build's slots after Stick Around and Whoops! are the commons Autocorrect, Below the Fold, Feelin' Fab and Hype-Up, held by name, and Whoops! stands at E1 where the board draws A2. */
-    { id: 'slot-b1', role: 'img', name: 'Empty slot B1, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Autocorrect, 1.00 orb, common Move', type: false, box: 'none' },
-    { id: 'slot-b2', role: 'img', name: 'Empty slot B2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Below the Fold, 1.00 orb, common Move', type: false, box: 'none' },
+    { id: 'slot-b1', role: 'img', name: 'Empty slot B1, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Autocorrect, 0.50 orbs, common Move', type: false, box: 'none' },
+    { id: 'slot-b2', role: 'img', name: 'Empty slot B2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Below the Fold, 0.50 orbs, common Move', type: false, box: 'none' },
     { id: 'slot-c1', role: 'img', name: 'Empty slot C1, waiting for a future postcard', buildRole: 'button', buildName: "Buy Feelin' Fab, 0.20 orbs, common Move", type: false, box: 'none' },
-    { id: 'slot-c2', role: 'img', name: 'Empty slot C2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Hype-Up, 1.00 orb, common Move', type: false, box: 'none' },
+    { id: 'slot-c2', role: 'img', name: 'Empty slot C2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Hype-Up, 0.50 orbs, common Move', type: false, box: 'none' },
 
     /* The control panel: the price display, the buy button and the note under it. The display's lit words are the machine's
        printing (`data-kb-art`) and the text a reader gets is visually hidden, so its box is compared and its type is not. */
-    { id: 'price', role: 'status', name: 'Selected: A2, Whoops!, 1.00', buildName: 'Selected: E1, Whoops!, 1.00', type: false, box: 'across', buildShift: { x: -4 } },
-    { id: 'buy', role: 'button', name: 'Buy Whoops! · 1.00', box: 'across', buildShift: { x: -4 }, buildSize: 34 },
-    { id: 'price-note', role: 'text', name: 'Playing it on a long post costs up to 2.00 more, never more than 3.00 in all.', box: 'none' },
+    { id: 'price', role: 'status', name: 'Selected: A2, Whoops!, 1.00', buildName: 'Selected: E1, Whoops!, 0.50', type: false, box: 'across', buildShift: { x: -4 } },
+    { id: 'buy', role: 'button', name: 'Buy Whoops! · 1.00', buildName: 'Buy Whoops! · 0.50', box: 'across', buildShift: { x: -4 }, buildSize: 34 },
+    { id: 'price-note', role: 'text', name: 'Playing it on a long post costs up to 2.00 more, never more than 3.00 in all.', buildName: 'Playing it on a long post costs up to 1.00 more, never more than 1.50 in all.', box: 'none' },
 
     /* The board's line about the empty slots ("4 slots empty", "More postcards arrive in later seasons.") is not compared. The instance
        now stocks every slot (Feelin' Fab took the last, D2: eight cards fill the machine's eight slots), and the engine draws that line only while a slot is

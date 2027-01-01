@@ -1,7 +1,7 @@
 /**
  * Board 34, the Vending Machine's card info (docs/research/2026-11-05-backfill/34-vending-info.html, 1440 by 1000): About Whoops!, from slot A2, in the
  * dialog frame (the backfill design's section 7, the plan's Task 11): the card's face at the sheet's size (276px) beside its rules, over them the slot and the
- * card's kind, the title at the frame's heading size, and the price said in words ("1.00 to buy · more to play on a long post") where the build said "1.00+".
+ * card's kind, the title at the frame's heading size, and the price said in words ("0.50 to buy · more to play on a long post") where the build said "1.00+".
  * The build is the Vending page at the boards fixture's `07-vending` moment, reached as a player reaches it: About Whoops!.
  *
  * Every part is compared from the dialog's own top-left corner (`origin`), as the glass's other dialogs' boards are, and the dialog by its x and its width.
@@ -53,7 +53,7 @@ const manifest: BoardManifest = {
     /*
      * The face and the rules stand a `2xl` step apart, 48px where the board draws 40 (docs/plans/2026-12-03-glass-language-design.md section 10), so the column of the words begins 8px further right (16px in all with the shift above).
      */
-    part('price', 'text', '1.00 to buy · more to play on a long post', { buildShift: { x: 16, y: -2 } }),
+    part('price', 'text', '1.00 to buy · more to play on a long post', { buildName: '0.50 to buy · more to play on a long post', buildShift: { x: 16, y: -2 } }),
     part('rules', 'text', "It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink.", { buildRole: 'row', buildName: 'Rarity Common', buildShift: { x: 16, y: -11 } }),
   ],
 };

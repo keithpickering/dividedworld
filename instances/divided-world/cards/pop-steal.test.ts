@@ -10,7 +10,7 @@ import { defaults as settings } from '../settings.ts';
 import { decidePlay, decideSet, staffConfigOf } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 
-test('Pop Steal is a Salty common Set card that springs on a Sweet common cast, and the machine sells it for 100', async () => {
+test('Pop Steal is a Salty common Set card that springs on a Sweet common cast, and the machine sells it for 50', async () => {
   const { popSteal } = await import('./pop-steal.ts');
   assert.equal(popSteal.key, 'pop-steal');
   assert.equal(popSteal.name, 'Pop Steal');
@@ -20,7 +20,7 @@ test('Pop Steal is a Salty common Set card that springs on a Sweet common cast, 
   assert.deepEqual(popSteal.trap, { trigger: { on: 'cast' }, match: { flavors: ['sweet'], upTo: 'common' } });
   assert.equal('catches' in popSteal, false);
   assert.equal('lasts' in popSteal, false);
-  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'pop-steal')?.price, 100);
+  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'pop-steal')?.price, 50);
 });
 
 test('Pop Steal is set face down on a post with no price and no catch, with or without a configuration', async () => {

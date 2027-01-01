@@ -30,8 +30,12 @@ test('a play costs 0.25 for every 500 characters of the post, at most 2.00 more,
   assert.equal(consoleSlog.playPrice(settings, { reach: 'character' } as never, {}, []), 0, 'a target that is no post is priced nothing');
 });
 
-test('its price is the same as Whoops!\'s for the same post', () => {
-  for (const n of [0, 600, 5000]) assert.equal(consoleSlog.playPrice(settings, post(n), {}, []), by('whoops').playPrice(settings, post(n), { color: 'red' }, []));
+test('its length price is its own numbers, not Whoops!\'s', () => {
+  const posts = [0, 600, 5000];
+  assert.deepEqual(posts.map((n) => consoleSlog.playPrice(settings, post(n), {}, [])), [0, 25, 200]);
+  assert.deepEqual(posts.map((n) => by('whoops').playPrice(settings, post(n), { color: 'red' }, [])), [0, 0, 100]);
+  const whoopsRetuned = withOverrides(settings, { economy: { 'whoops.perLength': 100, 'whoops.lengthStep': 100, 'whoops.mostAdded': 900 } });
+  assert.deepEqual(posts.map((n) => consoleSlog.playPrice(whoopsRetuned, post(n), {}, [])), [0, 25, 200]);
 });
 
 test('it lands on a post with words of its own, and not on one with none', () => {

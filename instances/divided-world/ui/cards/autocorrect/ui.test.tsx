@@ -21,7 +21,7 @@ describe('Autocorrect summary', () => {
 
 describe('Autocorrect extra and lasts', () => {
   test('say the surcharge from the settings, its ceiling included, and how long it lasts', () => {
-    expect((ui.extra as (s: typeof settings) => string)(settings)).toBe('+0.25 per 50 characters it covers, 2.00 at most');
+    expect((ui.extra as (s: typeof settings) => string)(settings)).toBe('+0.25 per 100 characters it covers, 1.00 at most');
     expect(ui.lasts?.(settings)).toBe('Until the author peels it');
   });
 });

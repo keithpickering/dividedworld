@@ -31,7 +31,7 @@ const manifest: BoardManifest = {
     { id: 'hud-secret', role: 'text', name: 'Only you see this', buildName: 'Secret', within: 'hud', buildShift: { width: -93.2 }, buildType: { weight: 800 } }, // #1147: the HUD's class badge says "Secret" (the owner, 2026-11-26), 84.4px where the board's "Only you see this" is 182.4; 4.8px wider than it was by the `strong` weight and the `label` tracking (the weight and tracking scales, docs/plans/2026-12-03-glass-language-design.md section 10)
     { id: 'hud-swap', role: 'combobox', name: 'Swap mask', within: 'hud' },
     /* The orbs stand 7px lower than the board draws them (5px before the spacing scale): the aura's top margin is the `s` step, 12px where the board draws 10px, and the legend's own height, the `label` role's 20px line, is 2px taller than the board's (docs/plans/2026-12-03-glass-language-design.md section 10). */
-    { id: 'hud-orbs', role: 'img', name: 'Aura: 4.62 of 6.00 settled, about 0.30 more estimated', buildName: 'Wallet 4.62 of 6 orbs, 0.30 pending until the next settlement (estimate)', within: 'hud', type: false, buildShift: { y: 7 } },
+    { id: 'hud-orbs', role: 'img', name: 'Aura: 4.62 of 6.00 settled, about 0.30 more estimated', buildName: 'Wallet 5.12 of 6 orbs, 0.30 pending until the next settlement (estimate)', within: 'hud', type: false, buildShift: { y: 7 } },
     /* The estimate is the `read` role's 22px at the `strong` weight, 800 where the board draws 700: 6.1px wider and, with the orbs' own gap (the `s` step, 12px where the board draws 10px), 6.1px left (docs/plans/2026-12-03-glass-language-design.md section 10). */
     { id: 'hud-estimate', role: 'text', name: '+0.30 est.', within: 'hud', buildShift: { x: -6.1, width: 6.1 }, buildType: { weight: 800 } },
     /*
