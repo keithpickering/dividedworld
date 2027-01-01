@@ -72,11 +72,11 @@ begin
   for one in select distinct u from unnest(pictures_read.addresses) u where starts_with(u, 'https://') and char_length(u) <= 2048 order by u loop
     insert into pictures as p (address, asked_by, asked_at, due_at) values (one, pictures_read.by_character, asked, asked)
     on conflict (md5(address)) do update set asked_by = excluded.asked_by, asked_at = excluded.asked_at, (due_at, tries) = (
-      -- Due again where the file may have changed (described a week ago) or a picture given up on is a day past its last try.
+      -- Due again where the file may have changed (described a week ago) or was never described, once it has stopped being tried and a day has passed since. So posting it over and over has it tried no oftener.
       select case when x.again then excluded.asked_at else p.due_at end, case when x.again then 0 else p.tries end
-      from (select coalesce(p.described_at <= excluded.asked_at - interval '7 days', false)
-              or coalesce(p.description is null and (p.due_at is null or p.tries >= 3) and (p.claimed_until is null or p.claimed_until <= excluded.asked_at)
-                          and p.tried_at <= excluded.asked_at - interval '1 day', false) as again) x);
+      from (select coalesce(p.description is null or p.described_at <= excluded.asked_at - interval '7 days', false)
+              and (p.due_at is null or p.tries >= 3) and (p.claimed_until is null or p.claimed_until <= excluded.asked_at)
+              and coalesce(p.tried_at <= excluded.asked_at - interval '1 day', false) as again) x);
   end loop;
   delete from picture_asks k where k.post = pictures_read.post and k.n <= pictures_read.n;
 end $$;

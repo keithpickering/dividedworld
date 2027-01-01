@@ -145,3 +145,10 @@ test('a canvas of many rows comes back as it went in', async () => {
     assert.ok(Buffer.from(back).equals(Buffer.from(canvas)), `by ${by}`);
   }
 });
+
+test('a picture is refused once its whole file passes the most it may be, and one of just that size is not', async () => {
+  const canvas = new Uint8Array(64 * 64 * 4).map((_, i) => (i * i * 31) >> 3);
+  const whole = (await encodePng(canvas, 64, 64, 1)).length;
+  assert.equal((await encodePng(canvas, 64, 64, 1, whole)).length, whole);
+  await assert.rejects(encodePng(canvas, 64, 64, 1, whole - 1), RangeError);
+});

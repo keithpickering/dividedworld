@@ -245,8 +245,8 @@ function busyApng(side: number, count: number): Uint8Array {
   ]));
 }
 
-/** A GIF whose first frame is noise in 256 colors, which hardly packs, and whose others each change one pixel. */
-function noisyGif(side: number, count: number): Uint8Array {
+/** A GIF whose first frame is noise in so many colors, and whose others each change one pixel. In 256 colors it hardly packs; in 4 the packing is slowest. */
+function noisyGif(side: number, count: number, shades = 256): Uint8Array {
   const packed: number[] = [];
   let held = 0;
   let bits = 0;
@@ -258,7 +258,7 @@ function noisyGif(side: number, count: number): Uint8Array {
   for (let i = 0, n = 1; i < side * side; i++) {
     if (i % 250 === 0) emit(256);
     n = (n * 48_271) % 2_147_483_647;
-    emit((n >> 8) & 255);
+    emit((n >> 8) % shades);
   }
   emit(257);
   packed.push(held & 255);
@@ -303,7 +303,8 @@ test('the files that cost the most are looked at inside the 2 seconds of process
     ['a GIF of as many pixels', runGif(1000, 50), 'image/gif'],
     ['a large GIF', runGif(2000, 12), 'image/gif'],
     ['a GIF whose picture hardly packs', noisyGif(2000, 12), 'image/gif'],
-    ['a smaller one', noisyGif(1100, 41), 'image/gif'],
+    ['a smaller one', noisyGif(1000, 50), 'image/gif'],
+    ['one slow to pack', noisyGif(2000, 12, 4), 'image/gif'],
   ];
   for (const [what, bytes, type] of files) {
     assert.ok(bytes.length <= OPEN.bytes, `${what}: a file that would be opened`);
@@ -343,6 +344,13 @@ test('work counts the frames decoded before one that is broken, and the pictures
   const small = await lookAt(gif(8, 8, [{ w: 8, h: 8, color: 0 }]), 'image/gif');
   assert.ok(small.work >= 64 + 296 * 296 && small.work < 64 + 296 * 296 + 3000, `${small.work}`);
   assert.equal((await lookAt(new Uint8Array(0), 'image/jpeg')).work, 0);
+});
+
+test('of a large canvas fewer are written, still evenly spaced, so that no more than 8,000,000 pixels are', async () => {
+  for (const [side, pictures] of [[1000, 8], [1001, 4], [1414, 4], [1415, 2], [2000, 2]] as const) {
+    const look = await lookAt(runGif(side, 8), 'image/gif');
+    assert.deepEqual(look.moving, { frames: pictures, ms: 800 }, `${side}`);
+  }
 });
 
 test('pictures that come to more than can be sent are thinned to half as many, still evenly spaced', async () => {

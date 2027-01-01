@@ -27,6 +27,8 @@ export const LOOK = { frames: 8, long: 760, stillLong: 300, canvas: PIXELS, deco
 export const SENT = 7_500_000;
 /** What an APNG's pixel costs beside a GIF's, which has no filters to undo and is never half see-through, and what starting a frame does. */
 const PNG = { pixel: 8, frame: 12_000 } as const;
+/** The most pixels written for one film. Packing them can cost more than decoding did, and the provider shrinks a large picture anyway. */
+const WRITE = 8_000_000;
 /** What a byte written costs, beside the pixels it is packed from. */
 const WRITTEN = 3;
 
@@ -100,6 +102,7 @@ function choose(lasts: readonly number[]): number[] {
 
 /** Every second one, which of evenly spaced ones are evenly spaced too. */
 const thinned = <T>(all: readonly T[]) => all.filter((_, i) => i % 2 === 0);
+/** Of pictures written here, one alone is never too many: `write` refuses it first. */
 const tooMany = (pictures: Look['pictures']) => total(pictures.map((p) => p.bytes.length)) > SENT;
 
 /** A moving WebP is not decoded here, so only its frames that are the whole picture can be sent. */
@@ -130,6 +133,7 @@ async function film({ width, height, frames }: Moves, most: number, spent: Spent
   if (shown.length < 2) return null;
   let picks = choose(shown.map((f) => f.ms));
   const by = Math.max(1, Math.floor(LOOK.long / Math.max(width, height)));
+  while (picks.length * width * height * by * by > WRITE) picks = thinned(picks);
   const canvas = new Uint32Array(width * height).fill(WHITE);
   let pictures: { type: string; bytes: Uint8Array }[] = [];
   for (const [i, frame] of shown.entries()) {

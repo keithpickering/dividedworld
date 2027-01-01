@@ -133,13 +133,15 @@ function toRgba(raw: Uint8Array, width: number, height: number, type: number, pa
   return rgba;
 }
 
+/** The bytes of a PNG beside its packed data: the signature, the header, and the ends of its data chunk and the last. */
+const AROUND = 57;
 const SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const word = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 
 /**
  * An opaque canvas as an RGB PNG, each of its pixels a block `by` on a side. A block's first row is written out and
  * the rest say "as above", so enlarging costs little. The rows are made as the compressor asks for them. It throws once
- * they have packed to more than `most` bytes, since packing a picture that hardly packs is what costs.
+ * the file would be more than `most` bytes, since packing on would be for nothing.
  */
 export async function encodePng(rgba: Uint8Array, width: number, height: number, by: number, most = Infinity): Promise<Uint8Array> {
   const line = 1 + width * by * 3;
@@ -165,7 +167,7 @@ export async function encodePng(rgba: Uint8Array, width: number, height: number,
   });
   const reader = rows.pipeThrough(new CompressionStream('deflate')).getReader();
   const packed: Uint8Array[] = [];
-  let size = 0;
+  let size = AROUND;
   for (let step = await reader.read(); !step.done; step = await reader.read()) {
     packed.push(step.value);
     size += step.value.length;
