@@ -1153,3 +1153,52 @@
 [data-kb-world='board'] .kb-acct .kb-glass-button:focus-visible {
   outline-color: var(--kb-focus);
 }
+
+/* world: glass */
+/* ---- connected accounts (providers/) ---- */
+
+.kb-connected,
+.kb-handle-step {
+  display: grid;
+  gap: var(--kb-glass-space-s);
+  min-width: 0;
+}
+
+.kb-connected-one p,
+.kb-handle-step p {
+  margin: 0 0 var(--kb-glass-space-xs);
+}
+
+.kb-provider {
+  display: inline-flex;
+  align-items: center;
+}
+
+/*
+ * The companies' marks, at their own shapes: 16px and 20px high, each with its clear space round it, which for the butterfly is the
+ * butterfly's own size and for the symbol at least half its width (13.2px of its 26.4). Nothing is drawn over or through them.
+ */
+.kb-provider-logo {
+  display: block;
+  flex: none;
+  width: auto;
+}
+
+.kb-provider-logo[data-provider='atproto'] {
+  height: 16px;
+  margin: var(--kb-glass-space-m) calc(var(--kb-glass-space-m) * 568 / 501);
+}
+
+.kb-provider-logo[data-provider='discord'] {
+  height: 20px;
+  margin: var(--kb-glass-space-m);
+}
+
+/* Forced colors may give a button a light face, where a white mark would be lost: it keeps the glass's dark ground under its clear space. */
+@media (forced-colors: active) {
+  .kb-provider-logo {
+    forced-color-adjust: none;
+    background: var(--kb-glass-ground);
+    padding: var(--kb-glass-space-2xs);
+  }
+}

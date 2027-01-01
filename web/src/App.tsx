@@ -20,6 +20,7 @@ import { cryptoChance, fromAddress, type Chance } from '../../engine/ui/chance.t
 import { KayfaProvider } from '../../engine/ui/context.tsx';
 import { BoardScreen } from '../../engine/ui/board/Board.tsx';
 import { LinkHandProvider } from '../../engine/ui/account/LinkHand.tsx';
+import { ConnectHandProvider } from '../../engine/ui/account/providers/hand.tsx';
 import { BoardPaths } from '../../engine/ui/account/move-on.ts';
 import { AccountGate } from '../../engine/ui/account/OpenAccount.tsx';
 import { ProfileScreen } from '../../engine/ui/profile/Profile.tsx';
@@ -63,6 +64,7 @@ const screens: GlassScreens = {
   characters: lazyScreen(() => import('../../engine/ui/characters/Characters.tsx').then((m) => ({ default: m.Characters }))),
   newCharacter: lazyScreen(() => import('../../engine/ui/characters/NewCharacter.tsx').then((m) => ({ default: m.NewCharacter }))),
   profileEdit: lazyScreen(() => import('../../engine/ui/profile-edit/ProfileEdit.tsx').then((m) => ({ default: m.ProfileEdit }))),
+  connect: lazyScreen(() => import('../../engine/ui/account/Connect.tsx').then((m) => ({ default: m.ConnectScreen }))),
   settings: lazyScreen(() => import('../../engine/ui/account/Settings.tsx').then((m) => ({ default: m.SettingsScreen }))),
   season: lazyScreen(() => import('../../engine/ui/season/Season.tsx').then((m) => ({ default: m.SeasonScreen }))),
   vending: lazyScreen(() => import('../../engine/ui/vending/Vending.tsx').then((m) => ({ default: m.Vending }))),
@@ -547,7 +549,10 @@ function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: 
   return (
     <PlayerProvider api={api} initial={initial} arrive={arrive}>
       <Booted api={api} known={known} boot={boot} setBoot={setBoot}>
-        <BoardPaths.Provider value={isBoard}><Shell routes={routes} /></BoardPaths.Provider>
+        <BoardPaths.Provider value={isBoard}>
+          {/* What a trip back from a provider carries (engine/ui/account/providers/hand.tsx), above both worlds, so a move between pages keeps it. */}
+          <ConnectHandProvider><Shell routes={routes} /></ConnectHandProvider>
+        </BoardPaths.Provider>
       </Booted>
     </PlayerProvider>
   );

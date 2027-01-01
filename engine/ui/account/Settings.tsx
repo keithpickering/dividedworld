@@ -15,7 +15,7 @@
  * Every section's rail ends with Reach a person, a sibling right after the sections' navigation, ruled off under it (board 33); signed out, where there is no rail, it stands at the foot.
  *
  * Account: the address the session signed in with, plainly and not as a field (it is changed nowhere
- * here), the player's invites (Invites.tsx), and Sign out at its foot. `/invites`, the page invites
+ * here), the accounts connected to it where the instance lists providers (providers/Connected.tsx), the player's invites (Invites.tsx), and Sign out at its foot. `/invites`, the page invites
  * had before, opens this section (web/src/App.tsx).
  *
  * Notifications: one switch for each kind of alert, saved the moment it is flipped, for whether that kind also toasts (it counts and waits in Alerts
@@ -45,6 +45,8 @@ import { GlassLink } from '../glass/Link.tsx';
 import { CaptionsRow, ChoiceRow, EffectsRow, MotionRow, SoundRow, Switch, TextSizeRow, TiltRow, TitleBarRow, type Option } from './appearanceRows.tsx';
 import { ModeRow, ThemeRow } from './ThemePicker.tsx';
 import { Invites } from './Invites.tsx';
+import { Connected } from './providers/Connected.tsx';
+import { connectsLit } from './providers/lit.ts';
 import { usePreferenceSaves, type TipsChange } from './preferences.ts';
 import { useSession } from './session.ts';
 import { useSignOut } from './sign-out.tsx';
@@ -105,10 +107,11 @@ const SECTIONS: readonly { readonly key: Section; readonly label: string }[] = [
 const sectionHref = (s: Section) => (s === 'accessibility' ? '/settings' : `/settings?section=${s}`);
 
 /** One of the board's rows: its label in the 230px column, and what it holds with its sentence under it. */
-function Row({ label, children, sentence }: { readonly label: string; readonly children: ReactNode; readonly sentence?: ReactNode }) {
+function Row({ label, children, sentence, group = false }: { readonly label: string; readonly children: ReactNode; readonly sentence?: ReactNode; /** A group named by its label, for a row of several controls. */ readonly group?: boolean }) {
+  const id = useId();
   return (
-    <div className="kb-acct-row kb-glass-stat-row">
-      <h3 className="kb-acct-row-label">{label}</h3>
+    <div className="kb-acct-row kb-glass-stat-row" {...(group ? { role: 'group', 'aria-labelledby': id } : {})}>
+      <h3 id={id} className="kb-acct-row-label">{label}</h3>
       <div className="kb-acct-row-body">
         {children}
         {sentence && <p className="kb-acct-row-sentence">{sentence}</p>}
@@ -184,7 +187,8 @@ function Frame({ section, children }: { readonly section: Section | null; readon
  * and is drawn from boot and the player's session. The session is the player's, and the preferences are boot's while it has them.
  */
 export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }) {
-  const { settings } = useKayfa();
+  const { settings, instance } = useKayfa();
+  const providers = instance.providers ?? [];
   const session = useSession();
   const boot = useBoot();
   const { query } = useLocation();
@@ -230,6 +234,11 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           <Row label="Sign-in address" sentence="The address the code and the link come to. It is not shown to anyone else.">
             <p className="kb-acct-value">{doc === undefined || isSignedOutDoc(doc) ? '' : doc.address ?? 'Your address could not be read right now. Reload the page to try again.'}</p>
           </Row>
+          {connectsLit() && providers.length > 0 && (
+            <Row label="Connected accounts" group sentence="Sign in with one of these instead of an emailed code. Only you can see them here.">
+              {doc === undefined || isSignedOutDoc(doc) ? <div aria-busy="true" /> : <Connected connections={doc.connections} providers={providers} />}
+            </Row>
+          )}
           {/* The invites are the route's document; between a change of account and the read that follows it there is none to draw. */}
           <Row label="Invites">{doc === undefined || isSignedOutDoc(doc) ? <div className="kb-invites" aria-busy="true" /> : <Invites invites={doc.invites} />}</Row>
           {said}

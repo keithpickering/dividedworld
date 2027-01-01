@@ -15,7 +15,10 @@ import {
   poundKey, queueKey, reportsKey, seasonKey, settingsKey, tradingKey, updatesKey, type GlassEnv, type Preload,
 } from './glass-docs.ts';
 import type { Route } from './routes.tsx';
+import { CONNECT_PATH } from '../rules/providers.ts';
+import { connectsLit } from './account/providers/lit.ts';
 import type { SignInScreen } from './account/SignIn.tsx';
+import type { ConnectScreen } from './account/Connect.tsx';
 import type { SettingsScreen } from './account/Settings.tsx';
 import type { Characters } from './characters/Characters.tsx';
 import type { NewCharacter } from './characters/NewCharacter.tsx';
@@ -55,6 +58,7 @@ type Props<C extends JSXElementConstructor<any>> = ComponentProps<C>;
 /** Every screen the glass routes draw. */
 export interface GlassScreens {
   readonly signIn: GlassScreen<Props<typeof SignInScreen>>;
+  readonly connect: GlassScreen<Props<typeof ConnectScreen>>;
   readonly characters: GlassScreen<Props<typeof Characters>>;
   readonly newCharacter: GlassScreen<Props<typeof NewCharacter>>;
   readonly profileEdit: GlassScreen<Props<typeof ProfileEdit>>;
@@ -117,6 +121,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
   const SettlementC = s.settlement.Component;
   const SettingsC = s.settings.Component;
   const SignInC = s.signIn.Component;
+  const ConnectC = s.connect.Component;
   const NewCharacterC = s.newCharacter.Component;
   const VendingC = s.vending.Component;
   const TradingC = s.trading.Component;
@@ -162,6 +167,8 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
     { path: '/log/settlement', load: loadLogDoc, key: logKey, render: (_, doc) => <SettlementC doc={doc as Props<typeof SettlementScreen>['doc']} /> },
     { path: '/sign-in', ...chunk(s.signIn), render: () => <SignInC mode="sign-in" /> },
     { path: '/register', ...chunk(s.signIn), render: () => <SignInC mode="register" /> },
+    /* One key whatever the query, so the screen takes it out of the address at once and stays as it was. */
+    ...(connectsLit() ? [{ path: CONNECT_PATH, ...chunk(s.connect), key: () => CONNECT_PATH, render: () => <ConnectC /> }] : []),
     {
       path: '/settings', load: ({ query }) => loadSettings(env, query, s.settings.preload), key: (_, query) => settingsKey(query),
       render: (_, doc) => <SettingsC doc={doc as Props<typeof SettingsScreen>['doc']} />,
