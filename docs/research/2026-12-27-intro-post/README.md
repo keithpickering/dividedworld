@@ -6,7 +6,7 @@ The owner's post introducing Divided World on other forums, its pictures, and wh
 are the owner's, with the changes below proposed to them.
 
 - `post.bbcode`: the post, ready to paste. It uses `[center]`, `[img]`, `[url]` and `[i]` alone, so any old board reads it.
-  The video is the teaser, https://youtu.be/L_Ft7clXlAQ, and the Effects Deck is https://youtu.be/0FWXDekkbKY.
+  The video is the teaser, https://youtu.be/69iQBpGvX38, and the Effects Deck is https://youtu.be/0FWXDekkbKY.
 - `logo.mjs`: films the logo, the Effects Deck's end card with its six themes opening one over another, slowly and in a loop.
 - `draw.mjs`: draws the headings, divider, buttons, rating, portraits and the video's still.
 - `gifs.mjs`: cuts the GIFs from takes of the site.
@@ -55,6 +55,9 @@ automated queue, and "booth" is Abraham Lincoln's assassination.
 
 The content rating under the buttons is the owner's idea, added on 2026-12-31: a game's rating label whose MATURE is MARIO.
 FanGaME's portrait got a ribbon with his name the same day, because nothing before his part of the post says who he is.
+
+The owner posted it on 2026-12-31 as "DIVIDED WORLD: Fight Your Friends", with the final cut of the teaser and closing lines of
+their own. `post.bbcode` is the post as it went up, so the last row of the table above tells of a line since rewritten.
 
 ## What the links need first
 
