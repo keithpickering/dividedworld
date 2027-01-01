@@ -85,30 +85,77 @@ describe('the avatar cropper', () => {
     expect(parseFloat(square().style.top)).toBeGreaterThan(parseFloat(portrait().style.top));
   });
 
-  test('refuses a portrait frame taller than 2:1, in plain words, and will not save it', async () => {
-    const w = world();
-    const setAvatar = vi.spyOn(w.fake, 'setAvatar');
-    await mount(w, io().api);
-    await pick();
-    expect(screen.queryByRole('alert')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Make the portrait taller' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('A portrait can be at most twice as tall as it is wide.');
-    expect(screen.getByRole('button', { name: 'Save the avatar' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Make the portrait shorter' }));
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save the avatar' })).toBeEnabled();
-    expect(setAvatar).not.toHaveBeenCalled();
-  });
-
-  test('refuses a portrait wider than tall', async () => {
+  test('the four buttons never leave the shapes allowed: at a limit the frame stops or takes the other side along, and Save stays on', async () => {
     const w = world();
     await mount(w, io({ file: pic(1000, 1000) }).api);
     await pick();
-    for (let i = 0; i < 3; i++) await userEvent.click(screen.getByRole('button', { name: 'Make the portrait wider' }));
-    // A whole-picture frame cannot grow wider; narrow the height instead.
-    for (let i = 0; i < 5; i++) await userEvent.click(screen.getByRole('button', { name: 'Make the portrait shorter' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('A portrait is at least as tall as it is wide.');
+    const press = (way: string) => userEvent.click(screen.getByRole('button', { name: `Make the portrait ${way}` }));
+    const shape = () => screen.getByText(/^Portrait: \d/u).textContent;
+    await press('wider');
+    expect(shape()).toBe('Portrait: 1000 by 1000 pixels, 1.00 times as tall as wide.');
+    await press('shorter');
+    expect(shape()).toBe('Portrait: 980 by 980 pixels, 1.00 times as tall as wide.');
+    await press('narrower');
+    expect(shape()).toBe('Portrait: 960 by 980 pixels, 1.02 times as tall as wide.');
+    await press('taller');
+    expect(shape()).toBe('Portrait: 960 by 1000 pixels, 1.04 times as tall as wide.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save the avatar' })).toBeEnabled();
+  });
+
+  test('a picture too long to cut any portrait from is refused in plain words, and cannot be saved', async () => {
+    const w = world();
+    await mount(w, io({ file: pic(100, 5000) }).api);
+    await pick();
+    expect(await screen.findByRole('alert')).toHaveTextContent('The frame is too small to cut a portrait from.');
     expect(screen.getByRole('button', { name: 'Save the avatar' })).toBeDisabled();
+  });
+
+  test('the legend says a portrait may be square', async () => {
+    const w = world();
+    await mount(w, io().api);
+    await pick();
+    expect(screen.getByText(/Square, cut from inside the portrait/u)).toHaveTextContent('Portrait: square, or up to twice as tall as wide. Square, cut from inside the portrait.');
+  });
+
+  describe('dragging a corner', () => {
+    /* The stage is 200 by 200 on the screen, and the picture 1000 by 1000: a pixel of the screen is 5 of the picture's. */
+    async function stage() {
+      const w = world();
+      await mount(w, io({ file: pic(1000, 1000) }).api);
+      await pick();
+      portrait().closest('.kb-crop-stage')!.getBoundingClientRect = () => ({ width: 200, height: 200, left: 0, top: 0, right: 200, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    }
+    const corner = (frame: HTMLElement) => frame.querySelector('.kb-crop-corner')!;
+    const size = (frame: HTMLElement) => [Number.parseFloat(frame.style.width), Number.parseFloat(frame.style.height)].map((n) => Math.round(n * 100) / 100);
+
+    test('the portrait\'s corner stays under the finger through many small moves, past a square and back out', async () => {
+      await stage();
+      const grip = corner(portrait());
+      /* Taken a little off the corner itself: the same distance is kept all the way. */
+      fireEvent.pointerDown(grip, { pointerId: 1, clientX: 197, clientY: 196 });
+      for (let i = 1; i <= 60; i++) fireEvent.pointerMove(grip, { pointerId: 1, clientX: 197 - i, clientY: 196 });
+      expect(size(portrait())).toEqual([70, 100]);
+      /* Up to where it would be 20 wider than tall: a square, halfway. */
+      for (let i = 1; i <= 80; i++) fireEvent.pointerMove(grip, { pointerId: 1, clientX: 137, clientY: 196 - i });
+      expect(size(portrait())).toEqual([65, 65]);
+      for (let i = 1; i <= 40; i++) fireEvent.pointerMove(grip, { pointerId: 1, clientX: 137, clientY: 116 + i });
+      expect(size(portrait())).toEqual([70, 80]);
+      fireEvent.pointerUp(grip, { pointerId: 1 });
+      fireEvent.pointerMove(grip, { pointerId: 1, clientX: 50, clientY: 50 });
+      expect(size(portrait())).toEqual([70, 80]);
+    });
+
+    test('the square\'s handle is at its left, clear of the portrait\'s, and pulling it out makes the square bigger', async () => {
+      await stage();
+      const grip = corner(square());
+      fireEvent.pointerDown(grip, { pointerId: 1, clientX: 0, clientY: 200 });
+      fireEvent.pointerMove(grip, { pointerId: 1, clientX: 40, clientY: 200 });
+      expect(size(square())).toEqual([80, 80]);
+      fireEvent.pointerMove(grip, { pointerId: 1, clientX: 20, clientY: 200 });
+      expect(size(square())).toEqual([90, 90]);
+      expect(size(portrait())).toEqual([100, 100]);
+    });
   });
 
   test('saves the portrait and the square cut from inside it, with their frames, and no original', async () => {

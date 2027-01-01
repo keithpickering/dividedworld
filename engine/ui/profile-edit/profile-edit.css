@@ -21,6 +21,7 @@
 
 .kb-crop-stage {
   position: relative;
+  isolation: isolate;
   flex: 0 1 auto;
   width: min(100%, calc(70vh * var(--kb-aspect, 1)), 30em);
   border: 1px solid var(--kb-rule);
@@ -55,6 +56,8 @@
 
 .kb-crop-corner {
   position: absolute;
+  /* Over both frames: the square lies on the portrait, and would take half of its handle. */
+  z-index: 1;
   right: -0.5em;
   bottom: -0.5em;
   width: 1em;
@@ -63,6 +66,13 @@
   border: 2px solid var(--kb-fg);
   cursor: nwse-resize;
   box-sizing: border-box;
+}
+
+/* The square grows about its center, so any corner will do for its handle: its left, since a square that fills its portrait would lay a right one over the portrait's. */
+.kb-crop-frame[data-kb-frame="square"] .kb-crop-corner {
+  right: auto;
+  left: -0.5em;
+  cursor: nesw-resize;
 }
 
 .kb-crop-side {

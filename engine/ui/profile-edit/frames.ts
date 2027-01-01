@@ -79,13 +79,78 @@ export function scaleFrame(frame: Frame, factor: number): Frame {
   };
 }
 
-/** One side or both changed by a fraction, the top left corner kept, held inside the picture. The shape is the caller's to check. */
-export function stretchFrame(frame: Frame, dw: number, dh: number): Frame {
-  return {
-    ...frame,
-    w: clamp(frame.w + dw, MIN_FRACTION, 1 - frame.x),
-    h: clamp(frame.h + dh, MIN_FRACTION, 1 - frame.y),
+/** How near a square a drag of the corner is taken for one, as a fraction of the frame's width. */
+const SNAP = 0.05;
+/** Held back from the picture's far edge, as a fraction: the server adds a frame's place and side as exact decimals, and allows no rounding past 1. */
+const HAIR = 1e-12;
+
+interface Span { readonly low: number; readonly high: number }
+interface Room { readonly width: Span; readonly height: Span }
+const held = (n: number, span: Span) => clamp(n, span.low, span.high);
+
+/** How wide and how tall, in the picture's pixels, a portrait may be whose top left corner is this frame's; null where no portrait fits. */
+function portraitRoom(frame: Frame, picture: Size): Room | null {
+  const most = (at: number) => (at === 0 ? 1 : 1 - at - HAIR);
+  const least = { width: MIN_FRACTION * picture.width, height: MIN_FRACTION * picture.height };
+  const room = { width: most(frame.x) * picture.width, height: most(frame.y) * picture.height };
+  const width = { low: Math.max(least.width, least.height / MOST_TALL), high: Math.min(room.width, room.height) };
+  const height = { low: Math.max(least.height, least.width), high: Math.min(room.height, MOST_TALL * room.width) };
+  /* A frame already at its least size against the edge may be over by the hair. */
+  const fits = (span: Span, side: number) => span.low <= span.high + EPSILON * side;
+  return fits(width, picture.width) && fits(height, picture.height) ? { width, height } : null;
+}
+
+/** The sides with this width kept and the height as near to `height` as the allowed shapes let it be. */
+const keepingWidth = (width: number, height: number, room: Room): Size => ({ width, height: held(height, { low: Math.max(width, room.height.low), high: Math.min(MOST_TALL * width, room.height.high) }) });
+/** The sides with this height kept and the width as near to `width` as the allowed shapes let it be. */
+const keepingHeight = (width: number, height: number, room: Room): Size => ({ height, width: held(width, { low: Math.max(height / MOST_TALL, room.width.low), high: Math.min(height, room.width.high) }) });
+
+/** The frame at its own top left corner with sides of this many pixels; a square's are whole pixels where there is room, so that it is cut as one. */
+function sized(frame: Frame, { width, height }: Size, room: Room, picture: Size): Frame {
+  const whole = Math.round(width);
+  const square = Math.abs(width - height) < EPSILON * width;
+  const fits = whole >= Math.max(room.width.low, room.height.low) && whole <= Math.min(room.width.high, room.height.high);
+  const [w, h] = square ? (fits ? [whole, whole] : [width, width]) : [width, height];
+  return { ...frame, w: w / picture.width, h: h / picture.height };
+}
+
+/**
+ * The portrait with its bottom right corner dragged to this place in the picture (in fractions, and
+ * it may lie outside): the allowed corner nearest the pointer, its top left corner kept. Inside the
+ * allowed shapes that is the pointer's own place; past a limit the frame stops, or follows along it.
+ * Near a square it is exactly one. All of it is judged from where the pointer is, never from the
+ * frame the last movement made, so no small movement is lost.
+ */
+export function dragCorner(frame: Frame, corner: { readonly x: number; readonly y: number }, picture: Size): Frame {
+  const room = portraitRoom(frame, picture);
+  if (!room) return frame;
+  const to = { width: (corner.x - frame.x) * picture.width, height: (corner.y - frame.y) * picture.height };
+  /* The allowed corners make a shape with straight sides, so the nearest to a pointer outside it is on one of them: the nearest on each, and the nearest of those. */
+  const along = (slope: number): Size | null => {
+    const span = { low: Math.max(room.width.low, room.height.low / slope), high: Math.min(room.width.high, room.height.high / slope) };
+    if (span.low > span.high) return null;
+    const width = held((to.width + slope * to.height) / (1 + slope * slope), span);
+    return { width, height: slope * width };
   };
+  const square = along(1);
+  /* Past the picture's side edge the width is the edge's. Past its bottom the height is the pointer's own, so a picture a little taller than wide can be had whole again. */
+  const wide = Math.min(to.width, room.width.high);
+  if (square && Math.abs(to.height - wide) <= SNAP * wide) return sized(frame, square, room, picture);
+  const nearest = [keepingWidth(held(to.width, room.width), to.height, room), keepingHeight(to.width, held(to.height, room.height), room), square, along(MOST_TALL)]
+    .filter((c): c is Size => c !== null)
+    .reduce((best, c) => (Math.hypot(c.width - to.width, c.height - to.height) < Math.hypot(best.width - to.width, best.height - to.height) ? c : best));
+  return sized(frame, nearest, room, picture);
+}
+
+/** The portrait with one side changed by a fraction of the picture, its top left corner kept: the other side is left as it is, or taken along as far as the allowed shapes ask, and where there is no room the side stops. */
+export function stepSide(frame: Frame, side: 'w' | 'h', by: number, picture: Size): Frame {
+  const room = portraitRoom(frame, picture);
+  if (!room) return frame;
+  const now = framePixels(frame, picture);
+  const sides = side === 'w'
+    ? keepingWidth(held(now.width + by * picture.width, room.width), now.height, room)
+    : keepingHeight(now.width, held(now.height + by * picture.height, room.height), room);
+  return sized(frame, sides, room, picture);
 }
 
 /** The size a portrait is sent at: 256 to 512 wide, its shape kept, at most twice as tall as wide. */

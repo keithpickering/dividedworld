@@ -14,7 +14,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useKayfa } from '../context.tsx';
 import type { Character, Frame } from '../data/api.ts';
 import { cutAvatar, type Picture, type PictureIo } from './crops.ts';
-import { composeFrames, defaultPortrait, defaultSquare, framePixels, moveFrame, portraitProblem, reshapeSquare, scaleFrame, stretchFrame, tallness } from './frames.ts';
+import { composeFrames, defaultPortrait, defaultSquare, dragCorner, framePixels, moveFrame, portraitProblem, reshapeSquare, scaleFrame, stepSide, tallness } from './frames.ts';
 import { browserIo } from './picture.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 
@@ -43,13 +43,15 @@ interface FrameBoxProps {
   readonly help: string;
   readonly onMove: (dx: number, dy: number) => void;
   readonly onScale: (factor: number) => void;
-  /** Dragging the corner: a change of size, in fractions of the picture. */
-  readonly onCorner: (dw: number, dh: number) => void;
+  /** Dragging the handle: how far across since the last movement, and where the frame's bottom right corner would be if it had followed the pointer all the way, in fractions of the picture. */
+  readonly onCorner: (dx: number, corner: { readonly x: number; readonly y: number }) => void;
 }
 
 function FrameBox({ label, tone, place, help, onMove, onScale, onCorner }: FrameBoxProps) {
   const last = useRef<{ x: number; y: number } | null>(null);
   const mode = useRef<'move' | 'corner'>('move');
+  /* The press, and the corner as it was then. */
+  const press = useRef({ x: 0, y: 0, corner: { x: 0, y: 0 } });
   const key = (e: KeyboardEvent) => {
     const big = e.shiftKey ? 5 : 1;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-STEP * big, 0], ArrowRight: [STEP * big, 0], ArrowUp: [0, -STEP * big], ArrowDown: [0, STEP * big] };
@@ -63,6 +65,7 @@ function FrameBox({ label, tone, place, help, onMove, onScale, onCorner }: Frame
     e.stopPropagation();
     mode.current = how;
     last.current = { x: e.clientX, y: e.clientY };
+    press.current = { x: e.clientX, y: e.clientY, corner: { x: place.x + place.w, y: place.y + place.h } };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
   const drag = (e: PointerEvent<HTMLElement>) => {
@@ -74,7 +77,10 @@ function FrameBox({ label, tone, place, help, onMove, onScale, onCorner }: Frame
     const [dx, dy] = [(e.clientX - from.x) / r.width, (e.clientY - from.y) / r.height];
     last.current = { x: e.clientX, y: e.clientY };
     if (mode.current === 'move') onMove(dx, dy);
-    else onCorner(dx, dy);
+    else {
+      const { x, y, corner } = press.current;
+      onCorner(dx, { x: corner.x + (e.clientX - x) / r.width, y: corner.y + (e.clientY - y) / r.height });
+    }
   };
   const up = () => { last.current = null; };
   return (
@@ -145,12 +151,14 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
   const withPortrait = (c: Cutting & { kind: 'new' }, portrait: Frame): Cutting => ({ ...c, portrait, square: reshapeSquare(c.square, framePixels(portrait, c.picture)) });
   const movePortrait = (dx: number, dy: number) => update((c) => (c.kind === 'new' ? withPortrait(c, moveFrame(c.portrait, dx, dy)) : c));
   const scalePortrait = (k: number) => update((c) => (c.kind === 'new' ? withPortrait(c, scaleFrame(c.portrait, k)) : c));
-  const shapePortrait = (dw: number, dh: number) => update((c) => (c.kind === 'new' ? withPortrait(c, stretchFrame(c.portrait, dw, dh)) : c));
+  const shapePortrait = (side: 'w' | 'h', by: number) => update((c) => (c.kind === 'new' ? withPortrait(c, stepSide(c.portrait, side, by, c.picture)) : c));
+  const cornerPortrait = (_dx: number, corner: { readonly x: number; readonly y: number }) => update((c) => (c.kind === 'new' ? withPortrait(c, dragCorner(c.portrait, corner, c.picture)) : c));
   /* The square's frame is in the portrait: a move on the picture is a smaller move in the portrait. */
   const unit = (c: Cutting) => (c.kind === 'new' ? { w: c.portrait.w, h: c.portrait.h } : { w: 1, h: 1 });
   const moveSquare = (dx: number, dy: number) => update((c) => ({ ...c, square: moveFrame(c.square, dx / unit(c).w, dy / unit(c).h) }));
   const scaleSquare = (k: number) => update((c) => ({ ...c, square: scaleFrame(c.square, k) }));
-  const cornerSquare = (dw: number) => update((c) => ({ ...c, square: scaleFrame(c.square, 1 + dw / (unit(c).w * c.square.w)) }));
+  /* Its handle is at its left (profile-edit.css), so a pull to the left makes it bigger. */
+  const cornerSquare = (dx: number) => update((c) => ({ ...c, square: scaleFrame(c.square, 1 - dx / (unit(c).w * c.square.w)) }));
 
   const shapeProblem = cutting?.kind === 'new' ? portraitProblem(cutting.portrait, cutting.picture) : null;
 
@@ -209,7 +217,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
               <FrameBox
                 label="Portrait frame" tone="portrait" place={cutting.portrait}
                 help="Arrow keys move it, plus and minus resize it. The buttons below change its shape."
-                onMove={movePortrait} onScale={scalePortrait} onCorner={shapePortrait}
+                onMove={movePortrait} onScale={scalePortrait} onCorner={cornerPortrait}
               />
             )}
             <FrameBox
@@ -219,7 +227,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
             />
           </div>
           <div className="kb-crop-side">
-            <p className="kb-legend kb-small"><span className="kb-crop-key" data-kb-frame="portrait" aria-hidden="true" /> Portrait, up to twice as tall as wide. <span className="kb-crop-key" data-kb-frame="square" aria-hidden="true" /> Square, cut from inside the portrait.</p>
+            <p className="kb-legend kb-small"><span className="kb-crop-key" data-kb-frame="portrait" aria-hidden="true" /> Portrait: square, or up to twice as tall as wide. <span className="kb-crop-key" data-kb-frame="square" aria-hidden="true" /> Square, cut from inside the portrait.</p>
             {portraitPixels && cutting.kind === 'new' && (
               <p className="kb-small">
                 Portrait: {Math.round(portraitPixels.width)} by {Math.round(portraitPixels.height)} pixels, {tallness(cutting.portrait, cutting.picture).toFixed(2)} times as tall as wide.
@@ -228,10 +236,10 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
             {cutting.kind === 'new' && (
               <div className="kb-crop-shape" role="group" aria-label="Portrait shape">
                 <ButtonRow>
-                  <GlassButton size="s" onClick={() => shapePortrait(0, SHAPE)}>Make the portrait taller</GlassButton>
-                  <GlassButton size="s" onClick={() => shapePortrait(0, -SHAPE)}>Make the portrait shorter</GlassButton>
-                  <GlassButton size="s" onClick={() => shapePortrait(SHAPE, 0)}>Make the portrait wider</GlassButton>
-                  <GlassButton size="s" onClick={() => shapePortrait(-SHAPE, 0)}>Make the portrait narrower</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait('h', SHAPE)}>Make the portrait taller</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait('h', -SHAPE)}>Make the portrait shorter</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait('w', SHAPE)}>Make the portrait wider</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait('w', -SHAPE)}>Make the portrait narrower</GlassButton>
                 </ButtonRow>
               </div>
             )}
