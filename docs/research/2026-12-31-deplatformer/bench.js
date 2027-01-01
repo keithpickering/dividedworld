@@ -8,7 +8,7 @@ import takes from './sounds.js';
 import { band } from './music.js';
 import { AD, ad, flock, shove } from './ads.js';
 import { tower, pose, body, step, knock, under, chance, topAt, turned, ticking, crest, side as broad, ROLLS, PEG, STEP, COLUMN, FLOOR } from './sim.js';
-import { pick, fly, mark, wide as ringWide, MARK } from './chairs.js';
+import { pick, fly, mark, aimable, wide as ringWide, MARK, FLIGHT } from './chairs.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), post = $('post'), row = $('row');
@@ -417,7 +417,7 @@ const local = (p) => { const q = pose(p, t), dx = b.x - q.x, dz = b.z - q.z, c =
 function chairs() {
   if (!thrown) {
     if (b.y < 2.5 || b.stun > 0 || won) { nextThrow = Math.max(nextThrow, 2.5); return; }
-    if ((nextThrow -= STEP) > 0) return;
+    if ((nextThrow -= STEP) > 0 || !aimable(W, b)) return;
     thrown = pick(); thrown.across = (rnd() < 0.5 ? -1 : 1) * 0.115 * Math.min(1, cam.aspect / 1.35); play('bell');
   }
   const c = thrown, did = b.y < 2 && c.state === 'wind' ? 'over' : fly(c, W, b, t, STEP, camA + nudge, c.across);
@@ -466,7 +466,7 @@ function draw(dt) {
   if (swoop > 0) { swoop = Math.max(0, swoop - dt / 0.9); const e = swoop * swoop * (3 - 2 * swoop), q = cam.quaternion.clone(), at = cam.position.clone(); cam.position.copy(from); cam.lookAt(aimed); cam.position.lerpVectors(at, from, e); cam.quaternion.slerpQuaternions(q, cam.quaternion.clone(), e); }
   if (won && !calm()) ceremony(dt);
   chair.visible = Boolean(thrown); if (thrown) { chair.position.set(...thrown.p); const a = thrown.age; if (thrown.state === 'wind') chair.rotation.set(Math.sin(a * 16) * 0.25 - 0.3, camA, 0.2); else chair.rotation.set(t * 8, camA, t * 5); }
-  ring.visible = thrown?.state === 'fly'; if (ring.visible) { const [x, y, z] = mark(thrown, W, t); ring.position.set(x, y + (goo ? 0.2 : 0.06), z); ring.children[0].scale.setScalar(ringWide(thrown)); ring.children[1].material.opacity = 0.22 + 0.4 * Math.min(1, thrown.age / 1.3); }
+  ring.visible = thrown?.state === 'fly'; if (ring.visible) { const [x, y, z] = mark(thrown, W, t); ring.position.set(x, y + (goo ? 0.2 : 0.06), z); ring.children[0].scale.setScalar(ringWide(thrown)); ring.children[1].material.opacity = 0.22 + 0.4 * Math.min(1, thrown.age / FLIGHT); }
   scene.userData.dome.position.copy(cam.position);
   /* The face keeps to the camera, and leans a little the way it runs. */
   { cam.updateMatrixWorld(); me.updateMatrixWorld(); const look = new T.Vector3(b.vx, 0, b.vz).applyQuaternion(cam.quaternion.clone().invert()), lean = new T.Quaternion().setFromEuler(new T.Euler(0, Math.max(-0.4, Math.min(0.4, look.x * 0.065)), -Math.max(-0.2, Math.min(0.2, look.x * 0.03)))); head.quaternion.copy(me.quaternion).invert().multiply(cam.quaternion).multiply(lean); if (b.stun > 0) head.rotateZ(t * 11); else if (spin) head.rotateZ((Math.sin(b.face - cam.rotation.y) > 0 ? -1 : 1) * spin); }
