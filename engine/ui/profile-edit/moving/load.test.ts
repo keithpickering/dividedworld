@@ -76,3 +76,35 @@ test('the split has to be the size the browser opened the picture at', () => {
   assert.equal(fitsMotion({ width: 512, height: 768 }, moves(320, 480), 'shape'), true);
   assert.equal(fitsMotion({ width: 512, height: 512 }, moves(320, 480), 'shape'), false);
 });
+
+const be32 = (n: number) => [(n >>> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255];
+const png = (...chunks: [string, number][]) => new Uint8Array([0x89, ...ascii('PNG\r\n'), 0x1a, 0x0a,
+  ...chunks.flatMap(([type, size]) => [...be32(size), ...ascii(type), ...new Array<number>(Math.min(size, 16) + 4).fill(0)])]);
+const webp = (flags: number) => new Uint8Array([...ascii('RIFF'), 0, 0, 0, 1, ...ascii('WEBP'), ...ascii('VP8X'), 10, 0, 0, 0, flags, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+const over = async (bytes: Uint8Array) => {
+  const f = file(bytes, 25_000_000);
+  return { got: await motionOfFile(f.blob), read: f.read };
+};
+
+/* Each is cut off inside its first frame, as a prefix of a longer file is: only the container says it moves. */
+test('over 20,000,000 bytes a PNG or WebP says from its container that it moves, however long its first frame', async () => {
+  for (const bytes of [png(['IHDR', 13], ['acTL', 8], ['IDAT', 9_000_000]), webp(0x02), webp(0x12)]) {
+    const { got, read } = await over(bytes);
+    assert.deepEqual(got, { kind: 'held', why: TOO_BIG });
+    assert.ok(read.every((n) => n <= 21), `read ${read.join()}`);
+  }
+});
+
+test('over 20,000,000 bytes a still PNG or WebP stays a still one', async () => {
+  for (const bytes of [png(['IHDR', 13], ['IDAT', 9_000_000]), png(['IHDR', 13], ['IDAT', 4], ['acTL', 8]), png(['IHDR', 13]), webp(0x10),
+    new Uint8Array([...ascii('RIFF'), 0, 0, 0, 1, ...ascii('WEBPVP8 '), 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])]) {
+    assert.deepEqual((await over(bytes)).got, { kind: 'still' });
+  }
+});
+
+test('a PNG of endless small chunks is given up on', async () => {
+  const chunks = new Array<[string, number]>(5000).fill(['tEXt', 0]);
+  const { got, read } = await over(png(['IHDR', 13], ...chunks, ['acTL', 8]));
+  assert.deepEqual(got, { kind: 'still' });
+  assert.ok(read.length <= 1100, `${read.length} reads`);
+});

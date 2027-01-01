@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import { MOVING, readMoving } from '../engine/rules/moving-avatar.ts';
 import { webpChunks, webpProblem, webpSize } from '../engine/ui/profile-edit/webp.ts';
@@ -319,6 +320,15 @@ function decoded(page: Page, bytes: number[], type: string, points: readonly (re
   }, { data: bytes, type, at: points });
 }
 
+/** Every point of every frame is the source's color, or as see-through. */
+function alike(made: Awaited<ReturnType<typeof decoded>>, source: Awaited<ReturnType<typeof decoded>>, points: readonly (readonly [number, number])[]) {
+  made.forEach((frame, i) => frame.colors.forEach((color, p) => {
+    const truth = source[i]!.colors[p]!;
+    const off = truth[3] === 0 ? color[3]! : Math.max(...color.map((v, c) => Math.abs(v - truth[c]!)));
+    expect(off, `frame ${i} at ${points[p]!.join(',')}: ${color.join()} for ${truth.join()}`).toBeLessThanOrEqual(60);
+  }));
+}
+
 const choose = (page: Page, buffer: Buffer) => page.locator('input[type="file"]').setInputFiles({ name: 'me.gif', mimeType: 'image/gif', buffer });
 interface Sent { square: number[]; portrait: number[] | null; moving: { square: number[]; portrait: number[] | null } | null; keys: string[] }
 const lastSent = (page: Page) => page.evaluate(() => (globalThis as unknown as { __kbAvatars: Sent[] }).__kbAvatars.at(-1)!);
@@ -348,11 +358,7 @@ for (const fallback of [false, true]) {
     const made = await movingFrames(page, sent.moving!.portrait!, { width: 320, height: 480 }, POINTS);
     await movingFrames(page, sent.moving!.square, { width: MOVING.square.side, height: MOVING.square.side });
     expect(made.map((f) => f.ms)).toEqual(source.map((f) => f.ms));
-    made.forEach((frame, i) => frame.colors.forEach((color, p) => {
-      const truth = source[i]!.colors[p]!;
-      const off = truth[3] === 0 ? color[3]! : Math.max(...color.map((v, c) => Math.abs(v - truth[c]!)));
-      expect(off, `frame ${i} at ${POINTS[p]!.join(',')}: ${color.join()} for ${truth.join()}`).toBeLessThanOrEqual(60);
-    }));
+    alike(made, source, POINTS);
     /* The corner is see-through in the source, so the comparison above has seen alpha. */
     expect(source[0]!.colors.at(-1)![3]).toBe(0);
   });
@@ -400,4 +406,32 @@ test.describe('a recrop from a stored moving portrait', () => {
     expect(sent.moving!.portrait).toBeNull();
     await movingFrames(page, sent.moving!.square, { width: MOVING.square.side, height: MOVING.square.side });
   });
+});
+
+/** An APNG of a red 320 by 480 picture, then two boxes over it: one cleared after it shows, one that stays. */
+function apng(): Buffer {
+  const be = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+  const chunk = (type: string, data: Buffer) => Buffer.concat([be(data.length), Buffer.from(type), data, be(crc32(Buffer.concat([Buffer.from(type), data])))]);
+  const pixels = (w: number, h: number, c: number[]) => deflateSync(Buffer.concat(Array.from({ length: h }, () => Buffer.from([0, ...Array.from({ length: w }, () => c).flat()]))));
+  /* Sequence number, size, place, a delay of 10 hundredths, dispose, blend over. */
+  const control = (n: number, w: number, h: number, x: number, y: number, dispose: number) => chunk('fcTL', Buffer.concat([be(n), be(w), be(h), be(x), be(y), Buffer.from([0, 10, 0, 100, dispose, 1])]));
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', Buffer.concat([be(320), be(480), Buffer.from([8, 6, 0, 0, 0])])), chunk('acTL', Buffer.concat([be(3), be(0)])),
+    control(0, 320, 480, 0, 0, 0), chunk('IDAT', pixels(320, 480, [220, 0, 0, 255])),
+    control(1, 80, 80, 40, 40, 1), chunk('fdAT', Buffer.concat([be(2), pixels(80, 80, [0, 200, 0, 255])])),
+    control(3, 80, 80, 200, 40, 0), chunk('fdAT', Buffer.concat([be(4), pixels(80, 80, [0, 0, 220, 255])])), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+test('an animated PNG is cut into moving files that look as the browser plays it', async ({ page }) => {
+  await page.goto('/characters');
+  await pipewrench(page);
+  await page.locator('input[type="file"]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: apng() });
+  await page.getByRole('button', { name: 'Save the avatar' }).click();
+  await expect(page.getByText('Avatar saved.')).toBeVisible({ timeout: 30_000 });
+  const points = [[80, 80], [240, 80], [160, 300]] as const;
+  const source = await decoded(page, [...apng()], 'image/png', points);
+  const made = await decoded(page, (await lastSent(page)).moving!.portrait!, 'image/webp', points);
+  expect(made).toHaveLength(source.length);
+  alike(made, source, points);
 });

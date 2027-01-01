@@ -107,9 +107,10 @@ async function openFrame({ file, type }: SplitFrame): Promise<Opened> {
   return { source: img, close };
 }
 
-/** A canvas that is read back from. */
-function surface(width: number, height: number) {
+/** A canvas that is read back from, listed in `made` so that it can be given back. */
+function surface(width: number, height: number, made: HTMLCanvasElement[]) {
   const canvas = document.createElement('canvas');
+  made.push(canvas);
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -118,24 +119,40 @@ function surface(width: number, height: number) {
   return { canvas, ctx };
 }
 
+/** Empties each canvas now: Safari frees a dropped one late, and caps what all of them hold together. */
+const giveBack = (canvases: readonly HTMLCanvasElement[]) => {
+  for (const canvas of canvases) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+};
+
 /**
  * The first frame as a PNG's object URL, for a reader with motion reduced: drawn from the split's first frame, or, for a
  * picture kept still, what the browser itself draws of it (its first frame).
  */
 async function firstFrame(motion: Motion, picture: Picture): Promise<string> {
   const size = motion.kind === 'moves' ? motion : picture;
-  const { canvas, ctx } = surface(size.width, size.height);
-  if (motion.kind === 'moves') {
-    const frame = motion.frames[0]!;
-    const opened = await openFrame(frame);
-    ctx.drawImage(opened.source, frame.x, frame.y);
-    opened.close();
-  } else {
-    ctx.drawImage(picture.source, 0, 0, size.width, size.height);
+  const made: HTMLCanvasElement[] = [];
+  try {
+    const { canvas, ctx } = surface(size.width, size.height, made);
+    if (motion.kind === 'moves') {
+      const frame = motion.frames[0]!;
+      const opened = await openFrame(frame);
+      try {
+        ctx.drawImage(opened.source, frame.x, frame.y);
+      } finally {
+        opened.close();
+      }
+    } else {
+      ctx.drawImage(picture.source, 0, 0, size.width, size.height);
+    }
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
+    if (!blob) throw new Error('no first frame');
+    return URL.createObjectURL(blob);
+  } finally {
+    giveBack(made);
   }
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
-  if (!blob) throw new Error('no first frame');
-  return URL.createObjectURL(blob);
 }
 
 /** The picture with what it does over time. Whatever fails here, the picture itself still loads. */
@@ -170,11 +187,11 @@ const pause = () => new Promise<void>((resolve) => {
 /** The side of the square a cut is read at for flashing. */
 const CELLS = 24;
 
-/** The browser's canvases and encoder, for one pass at a moving file. */
-function stage(motion: Size, cut: Rect, out: Size, quality: number): Stage<Opened> {
-  const whole = surface(motion.width, motion.height);
-  const cropped = surface(out.width, out.height);
-  const cells = surface(CELLS, CELLS);
+/** The browser's canvases and encoder, for one pass at a moving file; its canvases are listed in `made`. */
+function stage(motion: Size, cut: Rect, out: Size, quality: number, made: HTMLCanvasElement[]): Stage<Opened> {
+  const whole = surface(motion.width, motion.height, made);
+  const cropped = surface(out.width, out.height, made);
+  const cells = surface(CELLS, CELLS, made);
   return {
     open: openFrame,
     close: (image) => image.close(),
@@ -215,8 +232,13 @@ export const browserIo: PictureIo = {
   },
   async encodeMoving(motion, cut, out, quality, limit, onFrame) {
     if (motion.kind !== 'moves') throw new Error('nothing moves');
-    const { file, flashes } = await encodeFrames(stage(motion, cut, out, quality), motion, out, limit, onFrame);
-    return { file: file && new Blob([file as BlobPart], { type: 'image/webp' }), flashes };
+    const made: HTMLCanvasElement[] = [];
+    try {
+      const { file, flashes } = await encodeFrames(stage(motion, cut, out, quality, made), motion, out, limit, onFrame);
+      return { file: file && new Blob([file as BlobPart], { type: 'image/webp' }), flashes };
+    } finally {
+      giveBack(made);
+    }
   },
   async encode(picture, cut, out, quality) {
     const canvas = document.createElement('canvas');

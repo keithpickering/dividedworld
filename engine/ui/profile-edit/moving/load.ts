@@ -10,8 +10,10 @@ import { splitMoving } from './split.ts';
 
 /** planMotion's limit on a file; one over it is never read whole. */
 const FILE_BYTES = 20_000_000;
-/** Enough of a longer file to see that it has a second frame: more than a first frame of 4 million pixels takes. */
+/** Enough of a longer GIF to see that it has a second frame: more than a first frame of 4 million pixels takes. */
 const PEEK = 8_000_000;
+/** The most chunks of a PNG walked in looking for its `acTL`, which comes before its picture data. */
+const CHUNKS = 1000;
 
 export const UNREADABLE = (planMotion(0, { kind: 'broken' }) as { readonly why: string }).why;
 const unreadable: Motion = { kind: 'held', why: UNREADABLE };
@@ -22,11 +24,37 @@ const canMove = (head: string) => head.startsWith('GIF8') || head.startsWith('\x
 
 const read = async (file: Blob) => new Uint8Array(await file.arrayBuffer());
 
+async function pngMoves(file: Blob): Promise<boolean> {
+  for (let at = 8, n = 0; n < CHUNKS; n++) {
+    const chunk = await read(file.slice(at, at + 8));
+    const type = text(chunk.subarray(4));
+    if (type === 'acTL') return true;
+    if (type === 'IDAT' || chunk.length < 8) return false;
+    at += 12 + new DataView(chunk.buffer).getUint32(0);
+  }
+  return false;
+}
+
+/**
+ * Whether a file too long to read moves. A WebP and a PNG say so ahead of their first frame, however long that is; a GIF
+ * says it only by having a second one.
+ */
+async function movesUnread(file: Blob, head: string): Promise<boolean> {
+  if (head.startsWith('RIFF')) {
+    /* The extended header comes first, and its flags say whether it is animated. */
+    const header = await read(file.slice(0, 21));
+    return text(header.subarray(12, 16)) === 'VP8X' && (header[20]! & 0x02) !== 0;
+  }
+  if (head.startsWith('\x89PNG')) return pngMoves(file);
+  return splitMoving(await read(file.slice(0, PEEK))).kind !== 'still';
+}
+
 export async function motionOfFile(file: Blob): Promise<Motion> {
   /* A photograph is not read a second time. */
-  if (!canMove(text(await read(file.slice(0, 12))))) return { kind: 'still' };
+  const head = text(await read(file.slice(0, 12)));
+  if (!canMove(head)) return { kind: 'still' };
   if (file.size <= FILE_BYTES) return planMotion(file.size, splitMoving(await read(file)));
-  if (splitMoving(await read(file.slice(0, PEEK))).kind === 'still') return { kind: 'still' };
+  if (!(await movesUnread(file, head))) return { kind: 'still' };
   return planMotion(file.size, { kind: 'moves', width: 0, height: 0, frames: [] });
 }
 

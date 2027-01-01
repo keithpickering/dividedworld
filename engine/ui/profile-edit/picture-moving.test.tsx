@@ -20,6 +20,8 @@ let revoked: string[];
 let calls: string[];
 let bitmaps: { closed: boolean }[];
 let bitmapFails: boolean;
+let canvases: { width: number; height: number }[];
+let drawFails: boolean;
 
 class FakeImage {
   onload: (() => void) | null = null;
@@ -46,6 +48,8 @@ beforeEach(() => {
   calls = [];
   bitmaps = [];
   bitmapFails = false;
+  canvases = [];
+  drawFails = false;
   vi.stubGlobal('Image', FakeImage);
   vi.stubGlobal('ImageData', class { constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {} });
   vi.stubGlobal('createImageBitmap', async () => {
@@ -60,9 +64,10 @@ beforeEach(() => {
     if (tag !== 'canvas') return realCreate(tag);
     const canvas = { width: 0, height: 0 } as { width: number; height: number; getContext: unknown; toBlob: unknown };
     const note = (name: string) => (...args: unknown[]) => { calls.push(`${name} ${args.filter((a) => typeof a === 'number' || typeof a === 'string').join(' ')}`.trim()); };
+    canvases.push(canvas);
     const ctx = {
       imageSmoothingQuality: 'low', fillStyle: '',
-      drawImage: note('draw'), clearRect: note('clear'), fillRect: note('fill'), putImageData: note('put'),
+      drawImage: (...args: unknown[]) => { if (drawFails) throw new Error('draw'); note('draw')(...args); }, clearRect: note('clear'), fillRect: note('fill'), putImageData: note('put'),
       getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
     };
     canvas.getContext = () => ctx;
@@ -133,6 +138,22 @@ describe('browserIo.loadFile', () => {
   });
 });
 
+describe('what the browser is given back', () => {
+  const sizes = () => canvases.map((c) => [c.width, c.height]);
+
+  test('the first frame\'s canvas is emptied once its picture is made', async () => {
+    await browserIo.loadFile(file(gif(2)));
+    expect(sizes()).toEqual([[0, 0]]);
+  });
+
+  test('a first frame that cannot be drawn is still closed, and its canvas emptied', async () => {
+    drawFails = true;
+    await browserIo.loadFile(file(gif(2)));
+    expect(bitmaps.map((b) => b.closed)).toEqual([true]);
+    expect(sizes()).toEqual([[0, 0], [0, 0]]);
+  });
+});
+
 describe('browserIo.loadUrl', () => {
   const answer = (body: Uint8Array, status = 200) => vi.fn(async () => new Response(body as BlobPart, { status }));
 
@@ -185,6 +206,21 @@ describe('browserIo.encodeMoving', () => {
     /* The first frame: kept beneath, cleared, drawn, cut, read over white, then put back. */
     expect(calls.slice(0, 7)).toEqual(['clear 0 0 4 4', 'draw 0 0', 'clear 0 0 6 8', 'draw 1 0 2 3 0 0 6 8', 'fill 0 0 24 24', 'draw 0 0 24 24', 'put 0 0']);
     expect(bitmaps.every((b) => b.closed)).toBe(true);
+  });
+
+  test('a pass empties its three canvases, also when it is stopped or fails', async () => {
+    encodeWebpPixels.mockImplementation(async (pixels: { width: number; height: number }) => new Blob([still(pixels.width, pixels.height) as BlobPart]));
+    const pass = (onFrame?: () => void) => browserIo.encodeMoving!(motion(), { x: 0, y: 0, width: 4, height: 4 }, { width: 6, height: 8 }, 0.6, 1000, onFrame);
+    const empty = [[0, 0], [0, 0], [0, 0]];
+    await pass();
+    expect(canvases.map((c) => [c.width, c.height])).toEqual(empty);
+    canvases = [];
+    await expect(pass(() => { throw new Error('left'); })).rejects.toThrow('left');
+    expect(canvases.map((c) => [c.width, c.height])).toEqual(empty);
+    canvases = [];
+    encodeWebpPixels.mockRejectedValue(new Error('wasm'));
+    await expect(pass()).rejects.toThrow('wasm');
+    expect(canvases.map((c) => [c.width, c.height])).toEqual(empty);
   });
 
   test('a file past its limit comes back as none', async () => {
