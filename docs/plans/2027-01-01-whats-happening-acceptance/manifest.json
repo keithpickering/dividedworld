@@ -1,0 +1,148 @@
+{
+  "plan": "docs/plans/2027-01-01-whats-happening-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/1060_presence_places.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/ui/presence/presence.ts",
+      "engine/ui/loaded.tsx",
+      "engine/ui/data/api.ts"
+    ],
+    "2": [
+      "supabase/migrations/1065_online_page.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/ui/loaded.tsx",
+      "engine/ui/data/api.ts"
+    ],
+    "3": [
+      "supabase/migrations/1070_thread_posters.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/ui/loaded.tsx",
+      "engine/ui/data/api.ts"
+    ],
+    "4": [
+      "supabase/migrations/1075_read_marks.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/ui/loaded.tsx",
+      "engine/ui/data/api.ts"
+    ],
+    "5": [
+      "supabase/migrations/1080_index_unread.sql",
+      "supabase/migrations/1075_read_marks.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/ui/loaded.tsx",
+      "engine/ui/data/api.ts"
+    ],
+    "6": [
+      "supabase/migrations/1085_new_posts.sql",
+      "supabase/migrations/1075_read_marks.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/ui/loaded.tsx",
+      "engine/ui/data/api.ts"
+    ],
+    "7": [
+      "supabase/migrations/1090_statistics.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/ui/loaded.tsx",
+      "engine/ui/data/api.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/tests/1060-presence-places.acceptance.sql",
+      "target": "supabase/tests/1060-presence-places.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/presence/heartbeat.acceptance.test.tsx",
+      "target": "engine/ui/presence/heartbeat.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1065-online-page.acceptance.sql",
+      "target": "supabase/tests/1065-online-page.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/online/online.acceptance.test.tsx",
+      "target": "engine/ui/online/online.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1070-thread-posters.acceptance.sql",
+      "target": "supabase/tests/1070-thread-posters.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/posters/posters.acceptance.test.tsx",
+      "target": "engine/ui/posters/posters.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1075-read-marks.acceptance.sql",
+      "target": "supabase/tests/1075-read-marks.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/board/mark-board.acceptance.test.tsx",
+      "target": "engine/ui/board/mark-board.acceptance.test.tsx",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1080-index-unread.acceptance.sql",
+      "target": "supabase/tests/1080-index-unread.acceptance.sql",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/index/index-folders.acceptance.test.tsx",
+      "target": "engine/ui/index/index-folders.acceptance.test.tsx",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1085-new-posts.acceptance.sql",
+      "target": "supabase/tests/1085-new-posts.acceptance.sql",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/new-posts/new-posts.acceptance.test.tsx",
+      "target": "engine/ui/new-posts/new-posts.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1090-statistics.acceptance.sql",
+      "target": "supabase/tests/1090-statistics.acceptance.sql",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/index/statistics.acceptance.test.tsx",
+      "target": "engine/ui/index/statistics.acceptance.test.tsx",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1060-presence-places.holds.acceptance.sql",
+      "target": "supabase/tests/1060-presence-places.holds.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1075-read-marks.holds.acceptance.sql",
+      "target": "supabase/tests/1075-read-marks.holds.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    }
+  ]
+}
