@@ -224,6 +224,17 @@ test('Cancel puts focus back on Bluesky, and typing clears the refusal', async (
   await waitFor(() => expect(screen.getByRole('button', { name: 'Connect Bluesky / atproto' })).toHaveFocus(), WAIT);
 });
 
+test('Cancel takes the refusal with it', async () => {
+  const { fake } = world();
+  open(fake);
+  await press('Connect Bluesky / atproto');
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Your handle' }, WAIT), 'name{Enter}');
+  await said('alert', 'Type your whole handle');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await screen.findByRole('button', { name: 'Connect Bluesky / atproto' }, WAIT);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 test('connections that could not be read are said so, and the rest of the section draws', async () => {
   const { fake } = world();
   vi.spyOn(fake, 'myConnections').mockRejectedValue(new Error('x'));
