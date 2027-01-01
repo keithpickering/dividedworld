@@ -235,7 +235,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
             <p className="kb-acct-value">{doc === undefined || isSignedOutDoc(doc) ? '' : doc.address ?? 'Your address could not be read right now. Reload the page to try again.'}</p>
           </Row>
           {connectsLit() && providers.length > 0 && (
-            <Row label="Connected accounts" group sentence="Sign in with one of these instead of an emailed code. Only you can see them here.">
+            <Row label="Connected accounts" group sentence="Sign in with one of these instead of an emailed code. No other player can see them here.">
               {doc === undefined || isSignedOutDoc(doc) ? <div aria-busy="true" /> : <Connected connections={doc.connections} providers={providers} />}
             </Row>
           )}

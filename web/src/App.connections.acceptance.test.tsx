@@ -15,7 +15,7 @@ import { seedDemo, type Demo } from './demo.ts';
 
 const WAIT = { timeout: 4_000 };
 const SETTINGS = '/settings?section=account';
-const LEAD = 'Sign in with one of these instead of an emailed code. Only you can see them here.';
+const LEAD = 'Sign in with one of these instead of an emailed code. No other player can see them here.';
 const NOT_FINISHED = 'That did not finish. Start again.';
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.history.pushState(null, '', '/'); });

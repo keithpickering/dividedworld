@@ -98,6 +98,12 @@ test('a second press begins nothing, and a page restored from the back cache rel
   Object.defineProperty(back, 'persisted', { value: true });
   act(() => { window.dispatchEvent(back); });
   expect(button).not.toHaveAttribute('aria-busy', 'true');
+  /* A provider's app that takes the address leaves this page where it is: coming back to it releases the button too. */
+  await userEvent.click(button);
+  await waitFor(() => expect(assign).toHaveBeenCalledTimes(2), WAIT);
+  expect(button).toHaveAttribute('aria-busy', 'true');
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  expect(button).not.toHaveAttribute('aria-busy', 'true');
 });
 
 test('a disconnect that fails says so and releases the button; one that works moves focus to Connect', async () => {
