@@ -59,6 +59,7 @@ const FROM_GROUND: Gap = { off: 2, up: 2 };
 const NOWHERE: Gap = { off: 0, up: 0 };
 /** How far a sinking platform has gone down for each press spent on it. */
 const SUNK = 0.5;
+const CHAIR_HITS = 'The chair hits you.';
 /** Beats to the first chair, and to the first after a fall. */
 const FIRST_CHAIR = 6;
 /** With so many chairs, the beats to the next: at least `least`, and fewer than `spread` more. */
@@ -94,9 +95,9 @@ export function climbInWords(w: Tower, around: Around): Climb {
     const q = w.platforms[on + 1];
     let across: number, rise: number;
     if (q) {
-      const there = pose(q, then);
-      across = flat(here.x - there.x, here.z - there.z) - half(p, time) - half(q, then);
-      rise = there.y - height;
+      const to = pose(q, then);
+      across = flat(here.x - to.x, here.z - to.z) - half(p, time) - half(q, then);
+      rise = to.y - height;
     } else {
       across = flat(here.x, here.z) - COLUMN - p.d / 2;
       rise = w.top - height;
@@ -179,7 +180,6 @@ export function climbInWords(w: Tower, around: Around): Climb {
   function fall(why: string): string[] {
     falls++;
     on = -1;
-    stay = 0;
     slide = false;
     chair = fresh;
     /* A copy, since letting go takes from what is held. */
@@ -217,7 +217,11 @@ export function climbInWords(w: Tower, around: Around): Climb {
     const gap = comes();
     if (!makes(reach, gap)) {
       const high = gap.up > reach.up;
-      return fall(`It was ${high ? `${gap.up} up` : `${gap.off} off`} by the time you got there, too ${high ? 'high' : 'far'} for a ${key}.`);
+      const why = `It was ${high ? `${gap.up} up` : `${gap.off} off`} by the time you got there, too ${high ? 'high' : 'far'} for a ${key}.`;
+      /* Only a duck or a jump that lands gets away from a chair. Both are told, in one fall. */
+      if (chair !== 0) return fall(why);
+      hits++;
+      return fall(`${why} ${CHAIR_HITS}`);
     }
     const skids = key === 'leap' && makes(HOP, gap);
     const said = chair === 0 ? ['The chair hits where you were standing.'] : [];
@@ -259,7 +263,7 @@ export function climbInWords(w: Tower, around: Around): Climb {
       const d = drops();
       if (chaired && key !== 'duck') {
         hits++;
-        said.push(...fall('The chair hits you.'));
+        said.push(...fall(CHAIR_HITS));
       } else if (slid && slide) said.push(...fall('You slide off the edge.'));
       else if (d && stay > d.stays) said.push(...fall(d.drops));
     }

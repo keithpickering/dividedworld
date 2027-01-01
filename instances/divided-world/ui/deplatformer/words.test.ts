@@ -71,10 +71,11 @@ describe('the gap', () => {
     assert.deepEqual(c.gap(), { off: 2, up: 2 });
   });
   test('to one that turns is from its width as it is turned', () => {
-    for (const [phase, off] of [[0, 6], [Math.PI / 2, 9], [Math.PI, 6]] as const) {
+    for (const [phase, off, lands] of [[0, 6, 6], [Math.PI / 2, 9, 7], [Math.PI, 6, 6]] as const) {
       const c = climb(line(2, { 1: { kind: 'spin', r: 10.5, w: 4, d: 2, phase: phase - 0.91 * 0.65 } }));
       c.press('hop');
       assert.equal(c.gap().off, off, `turned ${phase}`);
+      assert.equal(c.comes().off, lands, `turned ${phase}, as a jump comes down`);
     }
   });
   test('from one that sinks is from where it has sunk to, half a unit a press', () => {
@@ -85,11 +86,13 @@ describe('the gap', () => {
     assert.deepEqual(c.comes(), { off: 2, up: 4 });
   });
   test('after the top there is none', () => {
-    const c = climb(line(1, {}, 2.2));
+    const a = world();
+    const c = climb(line(1, {}, 2.2), a.around);
     press(c, 'hop', 'leap');
     assert.equal(c.state().won, true);
     assert.deepEqual([c.gap(), c.comes()], [{ off: 0, up: 0 }, { off: 0, up: 0 }]);
     assert.equal(c.use(), null);
+    assert.ok(!a.asked.includes(1), 'nothing is asked about the top');
     assert.equal(c.state().on, 1);
   });
 });
@@ -120,6 +123,15 @@ describe('what is said', () => {
     assert.equal(c.press('use'), `🔥 Fire is circling you. It sends in 5 seconds. ${NEXT}`);
     assert.equal(c.press('use'), NEXT);
     assert.equal(c.state().beats, 5);
+  });
+  test('a slide is washed off the shoes though the goop itself has gone', () => {
+    const w = world({ 0: { wet: GOOP } });
+    const c = climb(line(2), w.around);
+    c.press('hop');
+    w.around.wash(0);
+    assert.deepEqual(c.use(), { does: 'wash', label: 'Wash the goop' });
+    c.press('use');
+    assert.equal(c.state().slide, false);
   });
   test('a wash with nothing written there reads nothing', () => {
     const c = climb(line(2), world({ 0: { wet: GOOP } }).around);
@@ -162,7 +174,7 @@ describe('what is said', () => {
     assert.notEqual(c.state(), c.state());
   });
   test('a sink that is washed on its last press still goes under', () => {
-    const c = climb(line(2, { 0: { kind: 'sink' } }), world({ 0: { wet: { landing: false, any: true } } }).around);
+    const c = climb(line(2, { 0: { kind: 'sink' } }), world({ 0: { said: 'hello', wet: { landing: false, any: true } }, [-1]: { said: 'the ground' } }).around);
     press(c, 'hop', 'wait', 'wait', 'wait');
     assert.equal(c.press('use'), `You wash the goop away. It sinks out from under you. You fall to the ground. Next, one that sinks: 2 off, 2 up.`);
     assert.equal(c.state().slide, false);
@@ -188,10 +200,10 @@ describe('a chair', () => {
     untilChair(c);
     return c;
   }
-  test('and a jump that misses is one fall, told as the miss', () => {
+  test('and a jump that misses is a hit, and one fall that says both', () => {
     const c = chaired({ 2: { y: 13 } });
-    assert.equal(c.press('hop'), `It was 20 up by the time you got there, too high for a hop. You fall to the ground. ${NEXT}`);
-    assert.deepEqual([c.state().falls, c.state().hits, c.state().chair], [1, 0, 6]);
+    assert.equal(c.press('hop'), `It was 20 up by the time you got there, too high for a hop. The chair hits you. You fall to the ground. ${NEXT}`);
+    assert.deepEqual([c.state().falls, c.state().hits, c.state().chair], [1, 1, 6]);
   });
   test('and a jump that bounces off an ad is a hit', () => {
     const c = climb(line(4), world({ 1: { ad: 'Buy' } }, { chairs: 1 }).around);
