@@ -110,9 +110,11 @@ test('a lookup or a directory that fails is noAnswer', async () => {
   for (const answer of ['reject', 429, 500] as const) {
     const give = () => (answer === 'reject' ? answer : json({}, answer));
     assert.deepEqual(await begin(at('cloudflare-dns.com', '/', give)), NO, `DNS ${answer}`);
-    assert.deepEqual(await begin(at('plc.directory', '/', give)), answer === 429 ? GONE : NO, `directory ${answer}`);
+    assert.deepEqual(await begin(at('plc.directory', '/', give)), NO, `directory ${answer}`);
   }
   assert.deepEqual(await begin(at('plc.directory', '/', () => json({}, 404))), GONE);
+  assert.deepEqual(await begin(at('plc.directory', '/', () => json({}, 428))), GONE);
+  assert.deepEqual(await begin(at('plc.directory', '/', () => json({}, 430))), GONE);
   assert.deepEqual(await begin(at('plc.directory', '/', () => json({}, 499))), GONE);
 });
 
@@ -181,6 +183,18 @@ test('finish: a false server is failed, even when taking the token back does not
     net.state.sub = OTHER;
     assert.deepEqual(await finish(net, out), FAILED, String(how));
     assert.ok(net.hits.some((h) => h.url.pathname === '/oauth/revoke'));
+  }
+});
+
+test('finish: a handle lookup that fails changes nothing, since the account is known by its DID', async () => {
+  for (const how of ['reject', 500] as const) {
+    const net = network();
+    const out = await began(net);
+    net.state.override = at('cloudflare-dns.com', '/', () => (how === 'reject' ? how : json({}, how)));
+    assert.deepEqual(await finish(net, out), { subject: DID }, String(how));
+    const again = { ...out };
+    net.state.sub = OTHER;
+    assert.deepEqual(await finish(net, again), FAILED, String(how));
   }
 });
 

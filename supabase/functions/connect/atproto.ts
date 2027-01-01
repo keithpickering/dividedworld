@@ -74,8 +74,8 @@ export function atprotoProvider(options: {
   const web = guardedFetch(options);
   const dns = dnsOnly(options.fetch);
 
-  /** One call's client, and what its fetches saw. */
-  function call(caller: AbortSignal | undefined, stateStore: Stored) {
+  /** One call's client, and what its fetches saw. `handles`: whether a handle's lookup decides anything, as in `begin`. */
+  function call(caller: AbortSignal | undefined, handles: boolean, stateStore: Stored) {
     /** `down`: something did not answer. `reached`: past the account's name and document, to a server. */
     const saw = { down: false, reached: false };
     const watched = (send: typeof globalThis.fetch, lookup: boolean): typeof globalThis.fetch => async (input, init) => {
@@ -85,14 +85,15 @@ export function atprotoProvider(options: {
       const own = pathname === '/.well-known/atproto-did';
       // Taking a token back, which says nothing about how the sign-in went.
       const revoking = new URLSearchParams(await request.clone().text()).has('token');
+      const counts = !own && !revoking && (handles || !lookup);
       if (!lookup && !own && hostname !== 'plc.directory' && !pathname.endsWith('/did.json')) saw.reached = true;
       try {
         const response = await send(request, { signal: caller ? AbortSignal.any([caller, request.signal]) : request.signal });
-        if (!own && !revoking && (response.status >= 500 || (lookup && !response.ok))) saw.down = true;
+        if (counts && (response.status >= 500 || response.status === 429 || (lookup && !response.ok))) saw.down = true;
         counted(await response.clone().text());
         return response;
       } catch (e) {
-        if (!own && !revoking) saw.down = true;
+        if (counts) saw.down = true;
         throw e;
       }
     };
@@ -123,7 +124,7 @@ export function atprotoProvider(options: {
   return {
     async begin({ input, signal }) {
       let kept: { state: string; value: Kept } | undefined;
-      const { client, saw } = call(signal, { get: () => undefined, set: (state, value) => void (kept = { state, value }), del: () => {} });
+      const { client, saw } = call(signal, true, { get: () => undefined, set: (state, value) => void (kept = { state, value }), del: () => {} });
       try {
         const url = await client.authorize(input ?? ENTRYWAY, { signal });
         if (url.protocol !== 'https:') throw new TypeError('the authorization page is not https');
@@ -145,7 +146,7 @@ export function atprotoProvider(options: {
         if (error !== undefined) return { refused: error === 'access_denied' ? 'canceled' : 'failed' };
         const { iss, verifier, authMethod } = data;
         const dpopKey = await JoseKey.fromJWK(data.dpopKey);
-        const made = call(signal, { get: () => ({ iss, verifier, authMethod, dpopKey }), set: () => {}, del: () => {} });
+        const made = call(signal, false, { get: () => ({ iss, verifier, authMethod, dpopKey }), set: () => {}, del: () => {} });
         saw = made.saw;
         // Named one by one: a `response` would turn on a mode we do not use.
         const given = new URLSearchParams();
