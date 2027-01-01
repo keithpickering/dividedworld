@@ -44,6 +44,14 @@ describe('useMovingPicture', () => {
     expect(watched.size).toBe(0);
   });
 
+  test('stops watching once in view', async () => {
+    const { watched, say } = observers();
+    render(<Picture still={A} />);
+    await say();
+    expect(src()).toBe(moved(A));
+    expect(watched.size).toBe(0);
+  });
+
   test('watches nothing for an address with no moving file, or none', () => {
     const { watched } = observers();
     render(<><Picture still="https://avatars.fake.test/plain.webp" /><Picture still={null} /></>);
