@@ -242,3 +242,57 @@ test('a barred account is answered 403 with the hint, and the files its upload s
   assert.equal(w.stored.size, 0, 'the stored files are removed before the barred answer');
   assert.ok(w.order.some((o) => o.startsWith('remove ')), 'removal ran');
 });
+
+/* ---- the files that move ---- */
+const anmf = chunk('ANMF', [...u24(0), ...u24(0), ...u24(191), ...u24(191), ...u24(100), 0x02, ...vp8l(192, 192)]);
+const movingSquare = riff([vp8x(192, 192, 0x02), chunk('ANIM', [0, 0, 0, 0, 0, 0]), anmf, anmf]);
+const moves = (): AvatarRequest => request({ portrait: null, frames: { square: frames.square, portrait: null }, moving: { square: movingSquare, portrait: null } });
+
+test('while the flag is dark a moving file is refused before anything else, and a still avatar is taken as ever', async () => {
+  const w = world({ whoami: me, set_avatar: { profile: { character }, replaced: [] } });
+  // Every other part of this request is wrong too: the flag is asked first.
+  const out = await runAvatar(w.dbs, w.storage, { ...moves(), character: 'x' }, w.name, 'deployed');
+  assert.equal(out.status, 400);
+  assert.deepEqual(out.body, { field: 'movingSquare', error: 'a moving avatar is not taken here' });
+  assert.equal(w.calls.length, 0);
+  assert.equal(w.stored.size, 0);
+  for (const moving of [undefined, null]) assert.equal((await runAvatar(w.dbs, w.storage, request(moving === null ? { moving } : {}), w.name, 'deployed')).status, 200);
+});
+
+test('a store that fails on a later file removes those already stored, the moving ones with them', async () => {
+  const movingPortrait = riff([vp8x(256, 512, 0x02), chunk('ANIM', [0, 0, 0, 0, 0, 0]), ...Array(2).fill(chunk('ANMF', [...u24(0), ...u24(0), ...u24(255), ...u24(511), ...u24(100), 0x02, ...vp8l(256, 512)]))]);
+  const w = world({ whoami: me, putFails: 4 });
+  const out = await runAvatar(w.dbs, w.storage, request({ moving: { square: movingSquare, portrait: movingPortrait } }), w.name);
+  assert.equal(out.status, 500);
+  assert.ok(w.order.includes('remove k1.moves.webp,k1.moving.webp,k2.moves.webp'), w.order.join('\n'));
+  assert.equal(w.stored.size, 0);
+});
+
+test('a removal of a replaced pair that fails after the write still answers the avatar', async () => {
+  const w = world({ whoami: me, removeFails: true, set_avatar: { profile: { character }, replaced: ['old.moves.webp'] } });
+  const logged: unknown[][] = [];
+  const real = console.error;
+  console.error = (...a: unknown[]) => { logged.push(a); };
+  try {
+    assert.deepEqual(await runAvatar(w.dbs, w.storage, moves(), w.name), { status: 200, body: { character } });
+  } finally { console.error = real; }
+  assert.ok(w.order.includes('remove old.moves.webp,old.moving.webp'), w.order.join('\n'));
+  assert.equal(logged[0]?.[0], 'avatar: could not remove replaced files');
+});
+
+test('a refusal of a moving file says which and why', async () => {
+  const refusal = async (over: Partial<AvatarRequest>) => {
+    const w = world({ whoami: me });
+    return (await runAvatar(w.dbs, w.storage, { ...moves(), ...over }, w.name)).body;
+  };
+  assert.deepEqual(await refusal({ moving: { square: movingSquare, portrait: movingSquare } }), { field: 'movingPortrait', error: 'a recrop keeps the stored portrait, so it sends no moving one' });
+  assert.deepEqual(await refusal({ moving: { square: webp(192, 192), portrait: null } }), { field: 'movingSquare', error: 'the moving square does not begin with its header' });
+});
+
+test('a pair is stored under a random name that ends as its kind does', async () => {
+  const w = world({ whoami: me, set_avatar: { profile: { character }, replaced: [] } });
+  await runAvatar(w.dbs, w.storage, moves());
+  const [still, moving] = [...w.stored.keys()];
+  assert.match(still!, /^[0-9a-f-]{36}\.moves\.webp$/);
+  assert.equal(moving, still!.replace('.moves.', '.moving.'));
+});
