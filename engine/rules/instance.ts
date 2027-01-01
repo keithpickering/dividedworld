@@ -5,6 +5,7 @@
 import { ACT_KINDS, ALIGNMENTS, QUADRANTS } from './types.ts';
 import { LOCAL_PREFIX } from './emoji.ts';
 import { barWordsProblems, groupsProblems } from './groups.ts';
+import { providersProblems } from './providers.ts';
 import { ALERT_KINDS } from './alerts.ts';
 import { JOBS } from './jobs.ts';
 import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, ReactionKind, Settings, QuizQuestion, ServerContent, Span, StockLines, SystemContent } from './types.ts';
@@ -987,6 +988,7 @@ export function instanceProblems(instance: Instance): string[] {
   if (instance.boards.length && systems.length === instance.boards.length) out.push('the instance has no board for players: every board is The System\'s');
   out.push(...developerProblems(instance.developer), ...anonymousProblems(instance.anonymous), ...packProblems(instance), ...cosmeticsProblems(instance));
   out.push(...groupsProblems(instance.groups));
+  out.push(...providersProblems(instance.providers));
   if (!instance.ranks.length) out.push('the instance has no rank');
   instance.ranks.forEach((r, i) => {
     if (typeof r.name !== 'string' || r.name.trim() === '') out.push('a rank has no name');

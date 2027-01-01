@@ -16,6 +16,12 @@ export const pageRange = (page: number, perPage: number): { readonly start: numb
 /** The address of a page, or of a post on it. */
 export const threadHref = (thread: Id, page: number, seq?: number): string => `/t/${thread}?page=${page}${seq === undefined ? '' : `#post-${seq}`}`;
 
+/** The address of a thread's last post, for a link that knows the thread and not the post's number: the thread page writes the post's own address in its place once it has landed. */
+export const lastPostHref = (thread: Id): string => `/t/${thread}?page=last`;
+
+/** Whether an address asks for the thread's last post (`lastPostHref`). A `#post-M` in the same address wins over it. */
+export const asksLastPost = (query: URLSearchParams): boolean => query.get('page') === 'last';
+
 /** The seq a `#post-M` fragment names, or null. */
 export function seqOfHash(hash: string): number | null {
   const m = /^post-(\d{1,9})$/.exec(hash.replace(/^#/, ''));
