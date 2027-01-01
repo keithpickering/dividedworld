@@ -18,7 +18,7 @@ import { REACTION_GRACE_MS } from '../reactions/mine.ts';
 import { GAP_FILL_MS, GAP_RETRY_MAX_MS, READ_DEBOUNCE_MS, ThreadScreen } from './Thread.tsx';
 import { ACT_CACHE_SIZE, actLoader } from './locate.tsx';
 import { returnState } from '../glass/back.ts';
-import { useNavigation } from '../router.tsx';
+import { Link, useNavigation } from '../router.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { spunLoader } from '../spin/spun.ts';
@@ -177,6 +177,46 @@ describe('pages and permalinks', () => {
     unmount();
     renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}?page=99` });
     await screen.findByRole('article', { name: /^Post 41 /u });
+  });
+
+  test('?page=last opens the last page at the thread\'s last post, and the address becomes that post\'s own', async () => {
+    const w = world(45);
+    open(w, '', '?page=last');
+    await screen.findByRole('article', { name: /^Post 45 /u });
+    expect(document.getElementById('post-40')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(post(45)));
+    expect((Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mock.contexts.at(-1)).toBe(post(45));
+    expect(window.location.search + window.location.hash).toBe('?page=3#post-45');
+  });
+
+  test('a post the address names wins over ?page=last', async () => {
+    const w = world(45);
+    open(w, '#post-3', '?page=last');
+    await screen.findByRole('article', { name: /^Post 3 /u });
+    await waitFor(() => expect(document.activeElement).toBe(post(3)));
+    expect(window.location.search + window.location.hash).toBe('?page=1#post-3');
+  });
+
+  test('?page=last asked for while the thread is open goes to its last post', async () => {
+    const w = world(45);
+    renderIn(w.fake, <><Link to={`/t/${w.thread}?page=last`}>The newest</Link><LoadedThread thread={w.thread} /></>, { path: `/t/${w.thread}?page=1` });
+    await screen.findByRole('article', { name: /^Post 20 /u });
+    await userEvent.click(screen.getByRole('link', { name: 'The newest' }));
+    await screen.findByRole('article', { name: /^Post 45 /u });
+    await waitFor(() => expect(document.activeElement).toBe(post(45)));
+    expect(document.getElementById('post-40')).toBeNull();
+    expect(window.location.search + window.location.hash).toBe('?page=3#post-45');
+  });
+
+  test('?page=last asked for while the last page is on screen goes to its last post, and the address becomes that post\'s own', async () => {
+    const w = world(45);
+    renderIn(w.fake, <><Link to={`/t/${w.thread}?page=last`}>The newest</Link><LoadedThread thread={w.thread} /></>, { path: `/t/${w.thread}?page=3` });
+    await screen.findByRole('article', { name: /^Post 45 /u });
+    const page = vi.spyOn(w.fake, 'threadPage');
+    await userEvent.click(screen.getByRole('link', { name: 'The newest' }));
+    await waitFor(() => expect(document.activeElement).toBe(post(45)));
+    expect(window.location.search + window.location.hash).toBe('?page=3#post-45');
+    expect(page).not.toHaveBeenCalled();
   });
 
   test('a page opened with no post asked stays at its top, where its breadcrumb, title and pages are; a page the reader moves to lands at its first post', async () => {
@@ -3268,6 +3308,14 @@ describe('a reply cut in under its post', () => {
     openCut(w, '#post-46', `?page=${pageOf(46, 20)}`);
     const reply = await screen.findByRole('article', { name: 'Post 46 by Pipewrench, cut in under post 3' });
     await waitFor(() => expect(document.activeElement).toBe(reply));
+  });
+
+  test('?page=last, where the last post is cut in under another, opens the page of that post at the reply', async () => {
+    const w = await cutWorld();
+    openCut(w, '', '?page=last');
+    const reply = await screen.findByRole('article', { name: 'Post 46 by Pipewrench, cut in under post 3' });
+    await waitFor(() => expect(document.activeElement).toBe(reply));
+    expect(window.location.search + window.location.hash).toBe('?page=1#post-46');
   });
 
   test('"Jump to latest" leads to the last number that is not cut in under a post', async () => {
