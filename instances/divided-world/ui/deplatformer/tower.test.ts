@@ -98,6 +98,32 @@ describe('where the bench does not meet the spec', () => {
     assert.deepEqual(jumps(ticks(0.09, JUMP)), ['kick']);
   });
 
+  test('run into a wall just after walking off an edge, a press is a kick, though a jump from the edge was still allowed', () => {
+    const p = platform(0, 'slab', 5);
+    const { b, land, tick } = world(made([p]));
+    land(p);
+    place(b, 0, 10, COLUMN + R + 0.01).vz = -3;
+    b.on = 0;
+    tick();
+    assert.equal(b.on, null, 'it has just walked off');
+    Object.assign(b, { x: 0, z: COLUMN + R + 0.01, vz: -3 });
+    tick();
+    assert.equal(tick(JUMP).jumped, 'kick');
+  });
+  test('walked off an edge it may still jump for a moment, but lifted off the ground to somewhere in the air it may not', () => {
+    const p = platform(0, 'slab', 8);
+    const walked = world(made([p]));
+    walked.land(p);
+    Object.assign(walked.b, { x: -9, z: 0 });
+    walked.tick();
+    assert.equal(walked.b.on, null);
+    assert.equal(walked.tick(JUMP).jumped, 'jump');
+    const put = world();
+    put.tick();
+    place(put.b, 0, 10, 9);
+    assert.equal(put.tick(JUMP).jumped, undefined);
+  });
+
   test('a wall kicked gives no second kick, though another wall was kicked since', () => {
     const p = platform(0, 'slab', 20, { h: 4 });
     const { b, tick, over } = world(made([p]));
@@ -397,6 +423,12 @@ describe('whatever is wanted, on real towers', () => {
 });
 
 describe('the bot', () => {
+  /** Every platform a slab, as the plan says a tower is made that the bot always gets up. */
+  const slabbed = (w: Tower): Tower => ({ ...w, platforms: w.platforms.map(({ blocks: _blocks, pegs: _pegs, ...p }) => ({ ...p, kind: 'slab' as const, w: p.kind === 'spin' ? 2.9 : p.w, d: 2.7, h: 0.7 })) });
+  test('leaps the widest gaps between slabs, and never waits at an edge for a slab to come nearer', () => {
+    /* In these two the next slab is 3.62 and 3.66 from where it stands at the edge of a wide one, the farthest found in 14,706 towers. */
+    for (const seed of [726426342, 1457163359]) assert.ok(climbs(slabbed(tower(seed, 24))) !== null, `seed ${seed}`);
+  });
   test('climbs nearly every tower', (t) => {
     let all = 0;
     for (const count of [12, 18, 24, 36]) {

@@ -318,7 +318,19 @@ function jump(b: Body, want: Want, free: boolean, speed: number, did: Did): void
   b.held = want.jump;
   b.buffer -= STEP;
   const asks = Math.sqrt(want.x * want.x + want.z * want.z);
-  if (free && b.buffer > 0 && b.coyote > 0) {
+  if (free && !b.plain && b.buffer > 0 && b.on === null && b.wall && !b.kicked.includes(b.wall.key)) {
+    /* Off the wall the way it came in, as a ball goes. */
+    const { nx, nz, vx, vz, key } = b.wall;
+    const closing = vx * nx + vz * nz;
+    b.vx = nx * OUT + (vx - closing * nx) * ALONG;
+    b.vz = nz * OUT + (vz - closing * nz) * ALONG;
+    b.kicked = [...b.kicked, key];
+    b.wall = null;
+    b.loose = LOOSE;
+    b.face = Math.atan2(b.vx, b.vz);
+    b.coyote = 0;
+    leave(b, 'kick', 0, did);
+  } else if (free && b.buffer > 0 && (b.on !== null || b.coyote > 0)) {
     const flip = !b.plain && b.skid > 0 && asks > FLIP_ASKS;
     const nth = !b.plain && !flip && b.since < AGAIN ? b.chain + 1 : 1;
     const how: Jump = flip ? 'flip' : nth === 3 && speed > BRISK ? 'triple' : nth === 2 ? 'double' : 'jump';
@@ -331,17 +343,6 @@ function jump(b: Body, want: Want, free: boolean, speed: number, did: Did): void
       b.vz = (want.z / asks) * FLIP_ACROSS;
       b.face = Math.atan2(want.x, want.z);
     }
-  } else if (free && b.buffer > 0 && b.on === null && b.wall && !b.kicked.includes(b.wall.key)) {
-    /* Off the wall the way it came in, as a ball goes. */
-    const { nx, nz, vx, vz, key } = b.wall;
-    const closing = vx * nx + vz * nz;
-    b.vx = nx * OUT + (vx - closing * nx) * ALONG;
-    b.vz = nz * OUT + (vz - closing * nz) * ALONG;
-    b.kicked = [...b.kicked, key];
-    b.wall = null;
-    b.loose = LOOSE;
-    b.face = Math.atan2(b.vx, b.vz);
-    leave(b, 'kick', 0, did);
   } else if (!want.jump && b.vy > CUT && free) {
     b.vy = CUT;
   }
@@ -503,7 +504,6 @@ export function step(w: Tower, b: Body, t: number, want: Want): Did {
   slip(b, did);
   if (b.wall && (b.wall.left -= STEP) <= 0) b.wall = null;
   if (grounded) {
-    b.coyote = COYOTE;
     b.since += STEP;
     b.from = b.y;
     b.peak = b.y;
@@ -534,7 +534,9 @@ export function step(w: Tower, b: Body, t: number, want: Want): Did {
     b.vy = 0;
     b.since = 0;
   }
+  /* It has walked off. Only that lets it jump from the air, so a body put there by its caller cannot. */
   if (on === null && stood !== null) {
+    b.coyote = COYOTE;
     b.peak = b.y;
     b.chain = 0;
   }
@@ -572,8 +574,8 @@ export function under(w: Tower, b: Body, t: number): number {
   return y;
 }
 
-/** How long the bot holds a jump, how far from a platform's middle it eases off, and how far out it runs round the tower's foot. */
-const BOT = { hold: 0.4, ease: 0.35, round: 9.4, ahead: 0.45, aheadInAir: 0.15 };
+/** How long the bot holds a jump, how far off a platform's near edge may be for it to leap, how far from a platform's middle it eases off, and how far out it runs round the tower's foot. */
+const BOT = { hold: 0.4, reach: 4, ease: 0.35, round: 9.4, ahead: 0.45, aheadInAir: 0.15 };
 
 /** The bot's way to the platform it wants, or up the column's top: where to run, and whether to jump. */
 function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: number; leap: boolean } {
@@ -632,7 +634,7 @@ function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: num
     const edge = Math.abs(lx) > me.w / 2 || Math.abs(lz) > me.d / 2;
     const rise = to.y - b.y;
     const near = far - (p ? Math.min(p.w, p.d) / 2 : COLUMN);
-    if (edge && rise < 1.95 && near < 3.6) leap = true;
+    if (edge && rise < 1.95 && near < BOT.reach) leap = true;
     else if (edge && !(me.kind === 'sink' && rise > 2.1)) {
       x = 0;
       z = 0;
