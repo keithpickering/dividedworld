@@ -6,6 +6,8 @@
  * answer changes after any check, gets through here. What is left is that https needs a valid certificate for the name,
  * and that nothing but a picture is read.
  */
+import { publicUrl } from '../public-url.ts';
+
 export type Why = 'address' | 'redirects' | 'gone' | 'refused' | 'size' | 'time' | 'kind' | 'network';
 
 export type Opened =
@@ -14,8 +16,6 @@ export type Opened =
 
 export const OPEN = { bytes: 8_388_608, ms: 15_000, redirects: 3 } as const;
 
-/** Names that lead inside a network: the design's list, and more that no public name ends in. */
-const PRIVATE = ['localhost', 'local', 'internal', 'lan', 'home.arpa', 'localdomain', 'svc', 'intranet', 'home', 'corp'];
 const HEADERS = { accept: 'image/jpeg,image/png,image/gif,image/webp', 'user-agent': 'KayfaBB picture reader' };
 const KINDS = [
   ['image/jpeg', /^\xff\xd8\xff/],
@@ -25,25 +25,6 @@ const KINDS = [
 ] as const;
 
 const no = (why: Why): Opened => ({ ok: false, why, again: why === 'time' || why === 'network' });
-
-/**
- * The address as a URL, or null where it may not be opened. The parser has already lowercased the name and written any
- * form of an IPv4 address as four numbers, so those are what is judged. An IPv6 address has no dot.
- */
-function allowed(address: string, base?: URL): URL | null {
-  let url: URL;
-  try {
-    url = new URL(address, base);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'https:' || url.port !== '' || url.username !== '' || url.password !== '') return null;
-  const host = url.hostname.replace(/\.$/, '');
-  const labels = host.split('.');
-  // An empty label is a second final dot or a doubled one, which would hide a name from the checks below.
-  if (labels.length < 2 || labels.includes('') || /^\d+(\.\d+){3}$/.test(host)) return null;
-  return PRIVATE.some((name) => host === name || host.endsWith(`.${name}`)) ? null : url;
-}
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -80,7 +61,7 @@ async function read(response: Response, signal: AbortSignal, check: () => void):
 
 /** The address, or where its redirects lead. */
 async function follow(address: string, get: typeof fetch, signal: AbortSignal, check: () => void): Promise<Bytes | Opened> {
-  let url = allowed(address);
+  let url = publicUrl(address);
   for (let hop = 0; url !== null; hop++) {
     const response = await get(url.href, { method: 'GET', redirect: 'manual', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: HEADERS });
     check();
@@ -88,7 +69,7 @@ async function follow(address: string, get: typeof fetch, signal: AbortSignal, c
     const location = response.headers.get('location');
     if (location === null) return no('gone');
     if (hop === OPEN.redirects) return no('redirects');
-    url = allowed(location, url);
+    url = publicUrl(location, url);
   }
   return no('address');
 }

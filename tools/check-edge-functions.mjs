@@ -34,6 +34,12 @@
  *       whose schedule never notes its row reads stopped from its seed. The row is begun when the job's latest
  *       schedule function (the migration that last calls `cron.schedule` for it, to the end of that function)
  *       calls `note_job_scheduled('<job>')`, or when some migration's `insert into job_runs` names it.
+ *   E8  a bare import (`from`, `import 'x'`, `import('x')`, types included) in a function's non-test `.ts` is a key
+ *       of its folder's `deno.json` import map, as `npm:<package>@<version>[/<subpath>]` at the exact version
+ *       package.json's `dependencies` has, so Node's tests run the code the deploy runs; every entry of the map is
+ *       imported. An `npm:`, `jsr:` or `https:` specifier written in a `.ts` goes round the map, and `_shared` has no
+ *       function and so no map. Every folder with a `.ts` is held, with an index.ts or not. Each folder is read
+ *       against its own map, so an import it reaches through another folder's file is not followed.
  * A `files` with no config.toml, or with no function, is a complaint too: a check over nothing has
  * nothing wrong in it.
  *
@@ -47,8 +53,9 @@
  * function's `.ts` with comments removed and strings emptied, so a call named in either is no call.
  *
  * `problems(files, { jobs, grace })` is pure: `jobs` and `grace` are the engine's job names and the instance's
- * grace keys (the CLI reads them with `readContext`), and `files` maps a repository path to its text (`supabase/config.toml`, every
- * `.ts` under `supabase/functions/` and every `supabase/migrations/*.sql`), and it returns one string
+ * grace keys (the CLI reads them with `readContext`), and `files` maps a repository path to its text (`supabase/config.toml`,
+ * `package.json`, every `.ts` under `supabase/functions/`, each function folder's `deno.json` and every
+ * `supabase/migrations/*.sql`), and it returns one string
  * per complaint. The CLI reads the files from disk and exits 1 on any.
  */
 import fs from 'node:fs';
@@ -58,6 +65,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const CONFIG = 'supabase/config.toml';
 const FUNCTIONS = 'supabase/functions';
 const MIGRATIONS = 'supabase/migrations';
+const PACKAGE = 'package.json';
+const EXACT = /^\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?$/;
 
 /**
  * The functions: a folder directly under supabase/functions/, other than `_shared`, with an index.ts.
@@ -254,6 +263,64 @@ function sqlRecordProblems(job, command, sql) {
   return out;
 }
 
+/** The specifiers a TypeScript text imports or exports from, comments and other strings not counted. */
+function specifiersOf(ts) {
+  /** @type {string[]} */
+  const strings = [];
+  const text = bare(ts, strings);
+  return [...text.matchAll(/(?<![.\w$])(?:from|import\s*\(?)\s*'(\d+)'/g)].map((m) => strings[Number(m[1])]);
+}
+
+/** A specifier's package and what follows it: `@a/b/c` is `@a/b` and `/c`. */
+function splitSpecifier(spec) {
+  const parts = spec.split('/');
+  const name = parts.slice(0, spec.startsWith('@') ? 2 : 1).join('/');
+  return { name, subpath: spec.slice(name.length) };
+}
+
+/** @param {string} text @returns {any} the parsed JSON, or undefined where it is none */
+function json(text) {
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
+/** E8, over every folder under supabase/functions/. @param {Record<string,string>} files @returns {string[]} */
+function importProblems(files) {
+  const out = [];
+  const dependencies = json(files[PACKAGE] ?? '')?.dependencies ?? {};
+  /** @type {Map<string, [string, string][]>} each folder's `[path, specifier]` for every import that is not relative or node: */
+  const folders = new Map();
+  for (const [p, text] of Object.entries(files)) {
+    const m = p.match(/^supabase\/functions\/([^/]+)\/(?:.*\.ts|deno\.json)$/);
+    if (!m) continue;
+    const found = folders.get(m[1]) ?? [];
+    folders.set(m[1], found);
+    if (!p.endsWith('.ts') || p.endsWith('.test.ts') || p.endsWith('-test-kit.ts')) continue;
+    for (const spec of specifiersOf(text)) if (!/^(\.|\/|node:)/.test(spec)) found.push([p, spec]);
+  }
+  for (const [folder, imports] of folders) {
+    const path = `${FUNCTIONS}/${folder}/deno.json`;
+    const parsed = folder !== '_shared' && path in files ? json(files[path]) : { imports: {} };
+    if (parsed === undefined) out.push(`${path}: E8 this file is not JSON`);
+    const map = new Map(Object.entries(parsed?.imports ?? {}));
+    for (const [p, spec] of imports) {
+      if (/^(npm|jsr|https?):/.test(spec)) out.push(`${p}: E8 '${spec}' goes round the import map; import the package by its name and map it in deno.json`);
+      else if (folder === '_shared') out.push(`${p}: E8 bare import '${spec}', and _shared has no import map; move it into a function's folder`);
+      else if (!(path in files)) out.push(`${p}: E8 bare import '${spec}' with no deno.json in its folder; add ${path}`);
+      else if (parsed !== undefined && !map.has(spec)) out.push(`${p}: E8 bare import '${spec}', which ${path} does not name`);
+    }
+    const used = new Set(imports.map(([, spec]) => spec));
+    for (const [key, target] of map) {
+      const { name, subpath } = splitSpecifier(key);
+      const version = dependencies[name];
+      if (!used.has(key)) out.push(`${path}: E8 nothing imports '${key}'; remove the entry`);
+      if (version === undefined) out.push(`${path}: E8 ${name} is not in package.json's dependencies; add it there at an exact version`);
+      else if (!EXACT.test(version)) out.push(`${path}: E8 package.json gives ${name} "${version}", which is not an exact version`);
+      else if (target !== `npm:${name}@${version}${subpath}`) out.push(`${path}: E8 '${key}' is "${target}" and must be "npm:${name}@${version}${subpath}", the version package.json has`);
+    }
+  }
+  return out;
+}
+
 /**
  * @param {Record<string,string>} files
  * @param {{ jobs: readonly string[], grace: Readonly<Record<string, number>> }} context the engine's job names and the instance's grace keys
@@ -264,6 +331,7 @@ export function problems(files, context) {
   const { jobs, grace } = context;
   const out = [];
   const fns = functionsOf(files);
+  out.push(...importProblems(files));
   if (!(CONFIG in files)) out.push(`${CONFIG}: is missing; with no tables, every function would deploy with the platform's JWT check on`);
   if (!fns.length) out.push(`${FUNCTIONS}: holds no function (a folder with an index.ts); a check over nothing has nothing wrong in it`);
 
@@ -317,19 +385,20 @@ export function problems(files, context) {
 }
 
 /**
- * config.toml, every `.ts` under supabase/functions/ and every migration, read from disk.
+ * config.toml, package.json, every `.ts` under supabase/functions/, each function folder's deno.json and every
+ * migration, read from disk.
  * @returns {Record<string, string>}
  */
 export function readFiles(root = '.') {
   /** @type {Record<string, string>} */
   const files = {};
-  if (fs.existsSync(`${root}/${CONFIG}`)) files[CONFIG] = fs.readFileSync(`${root}/${CONFIG}`, 'utf8');
+  for (const f of [CONFIG, PACKAGE]) if (fs.existsSync(`${root}/${f}`)) files[f] = fs.readFileSync(`${root}/${f}`, 'utf8');
   /** @param {string} rel */
   const walk = (rel) => {
     for (const e of fs.readdirSync(`${root}/${rel}`, { withFileTypes: true })) {
       if (e.name === 'node_modules') continue;
       if (e.isDirectory()) walk(`${rel}/${e.name}`);
-      else if (e.name.endsWith('.ts')) files[`${rel}/${e.name}`] = fs.readFileSync(`${root}/${rel}/${e.name}`, 'utf8');
+      else if (e.name.endsWith('.ts') || (e.name === 'deno.json' && path.dirname(rel) === FUNCTIONS)) files[`${rel}/${e.name}`] = fs.readFileSync(`${root}/${rel}/${e.name}`, 'utf8');
     }
   };
   if (fs.existsSync(`${root}/${FUNCTIONS}`)) walk(FUNCTIONS);
