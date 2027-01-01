@@ -1,7 +1,7 @@
 /*
  * My log on the glass (Log.tsx), as the Log board draws it (docs/research/2026-10-29-two-worlds/12-log.html):
- * the heading at the Settings board's 112px with the tabs at its foot on the right, the lead under it at
- * most 680px wide, and the table: the column heads in the neon text at the label size over a pale rule,
+ * the heading at the Settings board's 112px with the tabs at its foot on the right, the Aura
+ * multiplier's readout under it where there is one, and the table: the column heads in the neon text at the label size over a pale rule,
  * each row at the body size over a faint one, When in the semibold body, What in the heavy 22px, numbers
  * right-aligned in tabular figures, a gain in the neon text and a loss in the loss color. The text stands in
  * calms (calm.css), as the board's table stands in its own.

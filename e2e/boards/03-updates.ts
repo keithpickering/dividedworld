@@ -69,7 +69,7 @@ const manifest: BoardManifest = {
  *    less 2px: its margin under is the xs step, 8px for 6px); the changes' head 19.3px higher by the steps, 19.2px measured (the time's 17.3px, 2px more for the paragraph's margin above and 2px for its first block's margin under, both the m step,
  *    16px for 18px, less 2px, since the head's margin above is the xl step, 32px for 30px, plus 2px); the note 11.3px higher by the steps, 11.2px measured (the head's 19.3px, less 8px: the list's items' margins are the xs step, 8px for 6px, +4px over its
  *    three items, the actions' margin is the xl step, +2px, their padding the l step, 24px for 20px, +4px, and the note's own margin is the m step, 16px for 18px, -2px).
- *  - The lede's margin is the l step (24px for 20px): 4px lower. An archive entry's title is the `read` role at the `snug` leading and its padding the m step (16px for 14px): each entry is 1.8px to 2.8px taller.
+ *  - An archive entry's title is the `read` role at the `snug` leading and its padding the m step (16px for 14px): each entry is 1.8px to 2.8px taller.
  */
 const SCALES: Moves = {
   archive: { height: 2.8 },

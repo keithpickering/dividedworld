@@ -14,7 +14,7 @@ import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 /** How much lower the page head's clearance stands what is under the title than the board draws it (board 12's). The table's is 10px since the clearance is 32px, where it was 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10): it stood 22px lower, and its parts' own shifts still follow. */
 const TABLE = { y: 10 } as const;
 
-/** The title, tabs, lead and table head both log boards share, shifted as board 12's are. */
+/** The title, tabs and table head both log boards share, shifted as board 12's are. */
 export const logHead = (name: string, tabs: readonly string[]): Landmark[] => [
   { id: 'title', role: 'heading', name: 'My log' },
   { id: 'tabs', role: 'tablist', name: 'Characters', buildRole: 'navigation', buildName: 'Whose log', box: 'height', buildShift: { y: 1, height: -6 }, type: false },

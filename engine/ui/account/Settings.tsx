@@ -134,8 +134,8 @@ function ToastSwitch({ title, sentence, byDefault, on, onChange }: {
 }
 
 /**
- * Tips: a switch for whether they show at all, and two buttons. In the glass's own voice, so it says plainly what each does and what it leaves
- * alone. The switch shows a click at once and goes back to what the account has if the change is refused.
+ * Tips: a switch for whether they show at all, and two buttons. In the glass's own voice, so it says plainly what the switch
+ * hides. The switch shows a click at once and goes back to what the account has if the change is refused.
  */
 function TipsRow({ on, change }: { readonly on: boolean; readonly change: (how: TipsChange) => void }) {
   const id = useId();

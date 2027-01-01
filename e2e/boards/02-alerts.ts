@@ -54,7 +54,7 @@ const manifest: BoardManifest = {
     { id: 'filter-spritey', role: 'link', name: 'Spritey', buildRole: 'button', within: 'filters', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
 
     /*
-     * The lead. The board also draws two buttons beside it, "Threads you follow · 6" and "Alert settings", which neither the design nor the plan
+     * The board draws a lead here, which the build dropped (the wordiness pass, 2027-01-01), and two buttons beside it, "Threads you follow · 6" and "Alert settings", which neither the design nor the plan
      * decided and the build does not have; they are left out here until the part that builds them (the report of this task names the gap).
      */
 

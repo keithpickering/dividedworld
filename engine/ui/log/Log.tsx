@@ -228,7 +228,7 @@ export interface LogProps {
   readonly seek?: number;
   /** The document the pages were read from: a new one starts the tab's filling anew. */
   readonly of?: object;
-  /** What the open window counts by (`useAuraMultiplier`): a readout beside the lead where it is a number. */
+  /** What the open window counts by (`useAuraMultiplier`): a readout under the heading where it is a number. */
   readonly auraMultiplier?: number | null;
 }
 

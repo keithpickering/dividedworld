@@ -1,6 +1,6 @@
 /*
  * Alerts on the glass (Alerts.tsx), as the Alerts board draws it (docs/research/2026-11-02-alerts/02-alerts.html and the phone board 05-phone.html):
- * the heading at the Settings board's 112px with the filters at its foot on the right, the lede under it at most 720px wide, then the divider ("new
+ * the heading at the Settings board's 112px with the filters at its foot on the right, then the divider ("new
  * since you last looked", in the ready color) and the rows, then Earlier under a divider in the neon. Each row is a grid of its alert's icon, in the
  * ink of how it went (alert-icon.css), the line in the heavy body over its detail and its links, the character it concerns in a skewed tag, and the time at the right. A new row has a
  * diamond in the same ink before its line. The text stands in calms (calm.css), as the Log's table does.
