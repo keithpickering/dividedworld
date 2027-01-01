@@ -107,6 +107,17 @@ test('the bytes sent count toward a run\'s work too, so it never holds five of t
   assert.equal(w.of('picture_claim').length, 2);
 });
 
+test('the bytes opened count too, where little of them is sent: a large file costs its reading', async () => {
+  const c = 'https://i.example.com/c';
+  // A moving picture of two small frames, and six million bytes after its end.
+  const padded = new Uint8Array(6_000_000);
+  padded.set(gif(300, 300, 2));
+  const w = world({ files: { [a]: padded, [b]: padded, [c]: padded }, due: [a, b, c] });
+  await runPictures(w.deps);
+  assert.ok(w.asked[0]!.messages[0]!.images!.every((p) => p.type === 'image/png'));
+  assert.equal(w.asked.length, 2);
+});
+
 test('a model call there is no time to make is no failure: the picture waits and the run ends', async () => {
   const w = world({ model: () => { throw new NotSent(); } });
   const out = await runPictures(w.deps);

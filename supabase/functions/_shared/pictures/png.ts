@@ -2,6 +2,8 @@
  * The one-frame PNGs a picture comes apart into, read to RGBA, and the canvas written back out. The file is a
  * stranger's, so the size it states is judged before anything is allocated from it.
  */
+import { Readable } from 'node:stream';
+import { createDeflate } from 'node:zlib';
 import { PIXELS, join, pngChunk } from '../../../../engine/ui/profile-edit/moving/split.ts';
 import { fourcc } from '../../../../engine/rules/moving-avatar.ts';
 
@@ -145,10 +147,10 @@ const word = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255
  */
 export async function encodePng(rgba: Uint8Array, width: number, height: number, by: number, most = Infinity): Promise<Uint8Array> {
   const line = 1 + width * by * 3;
-  let y = 0;
-  const rows = new ReadableStream<Uint8Array<ArrayBuffer>>({
-    pull(controller) {
-      const out = new Uint8Array(Math.min(height - y, Math.ceil(65_536 / (line * by))) * line * by);
+  function* rows() {
+    const many = Math.ceil(65_536 / (line * by));
+    for (let y = 0; y < height;) {
+      const out = new Uint8Array(Math.min(height - y, many) * line * by);
       for (let at = 0; at < out.length; at += line * by, y++) {
         let o = at + 1;
         for (let p = y * width * 4; p < (y + 1) * width * 4; p += 4) {
@@ -161,20 +163,16 @@ export async function encodePng(rgba: Uint8Array, width: number, height: number,
         /* Filter 2, "Up", over zeros. */
         for (let row = 1; row < by; row++) out[at + row * line] = 2;
       }
-      controller.enqueue(out);
-      if (y === height) controller.close();
-    },
-  });
-  const reader = rows.pipeThrough(new CompressionStream('deflate')).getReader();
+      yield out;
+    }
+  }
   const packed: Uint8Array[] = [];
   let size = AROUND;
-  for (let step = await reader.read(); !step.done; step = await reader.read()) {
-    packed.push(step.value);
-    size += step.value.length;
-    if (size > most) {
-      reader.cancel().catch(() => {});
-      throw new RangeError('the picture packs to too much');
-    }
+  /* CompressionStream has no level, and at its own a noisy picture takes up to five times as long for a tenth fewer bytes. */
+  for await (const part of Readable.from(rows(), { objectMode: false }).pipe(createDeflate({ level: 4 })) as AsyncIterable<Uint8Array>) {
+    packed.push(part);
+    size += part.length;
+    if (size > most) throw new RangeError('the picture packs to too much');
   }
   return join([
     SIGNATURE, pngChunk('IHDR', new Uint8Array([...word(width * by), ...word(height * by), 8, 2, 0, 0, 0])),

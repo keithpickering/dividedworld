@@ -148,19 +148,11 @@ test('a frame of a WebP as wide as the canvas and not as tall, or as tall and no
   assert.deepEqual(look.moving, { frames: 2, ms: 400 });
 });
 
-test('only the frames sent are written out, since writing one costs the most', async (t) => {
-  const real = globalThis.CompressionStream;
-  let written = 0;
-  globalThis.CompressionStream = class extends real {
-    constructor(kind: 'deflate') {
-      super(kind);
-      written++;
-    }
-  };
-  t.after(() => { globalThis.CompressionStream = real; });
+test('only the frames sent are written out, since writing one costs the most', async () => {
   const look = await lookAt(gif(2, 2, Array<Frame>(24).fill({ w: 2, h: 2, color: 1 })), 'image/gif');
   assert.equal(look.pictures.length, 8);
-  assert.equal(written, 8);
+  /* 24 frames of four pixels, and the eight pictures of 760 by 760. */
+  assert.equal(look.work, 24 * 4 + 8 * 760 * 760 + 3 * bytesOf(look));
 });
 
 test('a moving WebP on a canvas over 4,000,000 pixels is sent as it is', async () => {
@@ -293,6 +285,55 @@ function runGif(side: number, count: number): Uint8Array {
   const one = Buffer.from([0x21, 0xf9, 4, 4, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, ...u16(side), ...u16(side), 0, 2, ...blocks, 0]);
   return new Uint8Array(Buffer.concat([gif(side, side, []).subarray(0, -1), ...Array.from({ length: count }, () => one), Buffer.from([0x3b])]));
 }
+/** A GIF of full frames of noise in four strong colors, which is the slowest to pack; `after` is what becomes of each once shown. */
+function strongGif(side: number, count: number, after: 1 | 3): Uint8Array {
+  const image = (seed: number) => {
+    const packed = new Uint8Array(Math.ceil((side * side * 1.5 + 1) * 3 / 8) + 1);
+    let held = 0;
+    let bits = 0;
+    let size = 0;
+    const emit = (code: number) => {
+      held |= code << bits;
+      bits += 3;
+      while (bits >= 8) { packed[size++] = held & 255; held >>>= 8; bits -= 8; }
+    };
+    for (let i = 0, n = seed; i < side * side; i++) {
+      if (i % 2 === 0) emit(4);
+      n = (n * 48_271) % 2_147_483_647;
+      emit((n >> 8) % 4);
+    }
+    emit(5);
+    packed[size++] = held & 255;
+    const blocks: Uint8Array[] = [];
+    for (let at = 0; at < size; at += 255) blocks.push(new Uint8Array([Math.min(255, size - at)]), packed.subarray(at, Math.min(at + 255, size)));
+    return Buffer.concat(blocks);
+  };
+  const frame = (w: number, data: Uint8Array) => Buffer.concat([Buffer.from([0x21, 0xf9, 4, after << 2, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, ...u16(w), ...u16(w), 0, 2]), data, Buffer.from([0])]);
+  const one = frame(1, new Uint8Array([2, 0x44, 1]));
+  /* As many whole frames as the file has room for. */
+  const whole = frame(side, image(7));
+  const full = Math.min(count, Math.floor((OPEN.bytes - 20_000) / whole.length));
+  return new Uint8Array(Buffer.concat([gif(side, side, []).subarray(0, -1), ...Array.from({ length: count }, (_, i) => (i < full ? whole : one)), Buffer.from([0x3b])]));
+}
+/** A small PNG whose data is nothing but the headers of compressed blocks that hold nothing, which cost the most to read and never fill a picture. */
+function hollowPng(size: number): Uint8Array {
+  const bits: number[] = [];
+  const low = (value: number, n: number) => { for (let i = 0; i < n; i++) bits.push((value >> i) & 1); };
+  const code = (value: number, n: number) => { for (let i = n - 1; i >= 0; i--) bits.push((value >> i) & 1); };
+  /* One block: its own codes, 256 zeros in two runs, a length for its end and its one distance, then its end. */
+  const lengths: Record<number, number> = { 18: 1, 0: 2, 1: 2 };
+  low(0, 1); low(2, 2); low(0, 5); low(0, 5); low(14, 4);
+  for (const symbol of [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1]) low(lengths[symbol] ?? 0, 3);
+  code(0, 1); low(127, 7); code(0, 1); low(107, 7); code(3, 2); code(2, 2); code(0, 1);
+  /* Eight of them end on a whole byte. */
+  const eight = new Uint8Array(bits.length);
+  for (let i = 0; i < bits.length * 8; i++) eight[i >> 3] = eight[i >> 3]! | (bits[i % bits.length]! << (i & 7));
+  const data = Buffer.concat([Buffer.from('IDAT'), Buffer.from([0x78, 0x9c]), Buffer.alloc(Math.floor(size / eight.length) * eight.length, eight)]);
+  return new Uint8Array(Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', [...be32(1), ...be32(1), 8, 0, 0, 0, 0])]),
+    Buffer.from(be32(data.length - 4)), data, Buffer.from(be32(zlib.crc32(data))), Buffer.from(chunk('IEND', [])),
+  ]));
+}
 const bytesOf = (look: Look) => look.pictures.reduce((sum, p) => sum + p.bytes.length, 0);
 
 test('the files that cost the most are looked at inside the 2 seconds of processor time a function has', () => {
@@ -305,12 +346,31 @@ test('the files that cost the most are looked at inside the 2 seconds of process
     ['a GIF whose picture hardly packs', noisyGif(2000, 12), 'image/gif'],
     ['a smaller one', noisyGif(1000, 50), 'image/gif'],
     ['one slow to pack', noisyGif(2000, 12, 4), 'image/gif'],
+    ['the slowest to pack', strongGif(2000, 12, 1), 'image/gif'],
   ];
   for (const [what, bytes, type] of files) {
     assert.ok(bytes.length <= OPEN.bytes, `${what}: a file that would be opened`);
     const { seconds } = peakOf('./look.ts', `await it.lookAt(input, '${type}'); say(0);`, bytes);
     assert.ok(seconds < 2, `${what}: ${seconds} s`);
   }
+});
+
+test('a PNG\'s packed bytes count, even where they unpack to nothing, and one that costs more than is left is not unpacked', async () => {
+  const bytes = hollowPng(1_000_000);
+  const look = await lookAt(bytes, 'image/png');
+  asItIs(look, bytes, 'image/png');
+  assert.equal(look.work, bytes.length * 7 + 12_000);
+  const none = await lookAt(bytes, 'image/png', bytes.length * 7 + 11_999);
+  asItIs(none, bytes, 'image/png');
+  assert.equal(none.work, 0);
+  assert.equal((await lookAt(hollowPng(8_000_000), 'image/png')).work, 0);
+});
+
+test('frames that take back what they drew take no more memory than those that stay', () => {
+  const bytes = strongGif(2000, 12, 3);
+  const { said, megabytes } = peakOf('./look.ts', "const look = await it.lookAt(input, 'image/gif'); say(look.decoded);", bytes);
+  assert.equal(said, 48_000_000);
+  assert.ok(megabytes < 210, `${megabytes} MB`);
 });
 
 test('a PNG\'s pixel counts for eight of a GIF\'s, and each of its frames for 12,000 more', async () => {

@@ -87,8 +87,8 @@ export async function runPictures(deps: PicturesDeps): Promise<PicturesOutcome> 
     // What the run has left of the most one picture may take, so a run never decodes more than that in all.
     const look = await lookAt(opened.bytes, opened.type, LOOK.decoded - work);
     const sent = look.pictures.reduce((sum, p) => sum + p.bytes.length, 0);
-    // What is sent is counted as well, since a worker's memory is bounded too.
-    work += look.work + sent;
+    // What is opened or sent is counted as well: reading a file costs its bytes, and a worker's memory is bounded too.
+    work += look.work + Math.max(opened.bytes.length, sent);
     // The provider refuses a message this large, so trying again would be three calls refused.
     if (sent > SENT) {
       await fail('size', false);
