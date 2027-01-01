@@ -220,7 +220,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
             )}
             <FrameBox
               label="Square frame" tone="square" place={squarePlace}
-              help="Arrow keys move it, plus and minus resize it."
+              help={cutting.kind === 'new' ? 'Arrow keys move it, and the portrait with it at the portrait\'s edge. Plus and minus resize it.' : 'Arrow keys move it, plus and minus resize it.'}
               onMove={moveSquare} onScale={scaleSquare} onCorner={cornerSquare}
             />
           </div>

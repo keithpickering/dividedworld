@@ -163,6 +163,7 @@ describe('the avatar cropper', () => {
       await userEvent.keyboard('{ArrowLeft}{ArrowDown}');
       expect([place(portrait()), place(square())]).toEqual([[49, 11], [49, 11]]);
       expect(size(portrait())).toEqual([50, 50]);
+      expect(square()).toHaveAttribute('aria-description', 'Arrow keys move it, and the portrait with it at the portrait\'s edge. Plus and minus resize it.');
     });
 
     test('the square\'s handle is at its left, clear of the portrait\'s, and pulling it out makes the square bigger', async () => {
@@ -311,6 +312,7 @@ describe('recropping the square', () => {
     expect(screen.queryByRole('group', { name: 'Portrait frame' })).toBeNull();
     expect(api.loadUrl).toHaveBeenCalledWith((await w.fake.characters([w.pipe]))[0]!.avatarPortrait);
     expect(square().style.top).toBe('10%');
+    expect(square()).toHaveAttribute('aria-description', 'Arrow keys move it, plus and minus resize it.');
     square().focus();
     await userEvent.keyboard('{ArrowDown}');
     await userEvent.click(screen.getByRole('button', { name: 'Save the new square' }));

@@ -79,8 +79,8 @@ export function scaleFrame(frame: Frame, factor: number): Frame {
   const least = MIN_FRACTION / Math.min(frame.w, frame.h);
   const most = Math.min(1 / frame.w, 1 / frame.h);
   const k = Math.min(most, Math.max(least, factor));
-  const w = Math.min(1, frame.w * k);
-  const h = Math.min(1, frame.h * k);
+  const w = frame.w * k;
+  const h = frame.h * k;
   return {
     x: clamp(frame.x + frame.w / 2 - w / 2, 0, furthest(w)),
     y: clamp(frame.y + frame.h / 2 - h / 2, 0, furthest(h)),
