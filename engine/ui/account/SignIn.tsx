@@ -84,7 +84,7 @@ export function SignInScreen({ mode, onLinkLeft }: {
   const pressedBack = useRef(false);
   /* The ask under way, by number: going back to the form gives it up, and its answer is then nobody's. */
   const asking = useRef(0);
-  /* The door's two quiet tells: when the form first rendered (set once), and what the hidden website field holds. A person never fills that field; the account function reads both. */
+  /* The door's two quiet tells: when the form first rendered (set once), and what the hidden website field holds. A person never fills that field, but their browser may, so the live client sends the time alone (#3104). */
   const shownAt = useRef<number | null>(null);
   shownAt.current ??= Date.now();
   const [website, setWebsite] = useState('');
