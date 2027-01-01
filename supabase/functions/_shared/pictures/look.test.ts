@@ -97,10 +97,10 @@ test('bytes that are no picture are sent as they are', async () => {
 });
 
 test('a frame larger than its canvas costs its own pixels', async () => {
-  /* 2000 by 2000 frames on a canvas of one pixel: twelve come within 50,000,000. */
-  const one = gif(1, 1, [{ w: 2000, h: 2000, color: 0 }]);
-  const image = [...one.subarray(25, -1)];
-  const bytes = new Uint8Array([...one.subarray(0, 25), ...Array.from({ length: 14 }, () => image).flat(), 0x3b]);
+  /* 2000 by 2000 frames, each with no data but its end, on a canvas of one pixel: twelve come within 50,000,000. */
+  const one = gif(1, 1, []);
+  const image = [0x21, 0xf9, 4, 4, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, ...u16(2000), ...u16(2000), 0, 2, 1, 0x2c, 0];
+  const bytes = new Uint8Array([...one.subarray(0, -1), ...Array.from({ length: 14 }, () => image).flat(), 0x3b]);
   const look = await lookAt(bytes, 'image/gif');
   assert.equal(look.decoded, 48_000_000);
   assert.deepEqual(look.moving, { frames: 8, ms: 1200 });
