@@ -8,8 +8,12 @@
  * Save each crop is drawn to a canvas and re-encoded as a WebP (crops.ts), so nothing but pixels is
  * sent; a file that would carry anything else is refused here. A recrop of the square alone cuts it
  * from the stored portrait, loaded from its public address, and sends only the square.
+ *
+ * A picture that moves is cut into moving files too (crops.ts), which takes long enough to count its
+ * frames aloud and to be canceled. With motion reduced the stage and previews show its first frame.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useMotionReduced } from '../appearance.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useKayfa } from '../context.tsx';
 import type { Character, Frame } from '../data/api.ts';
@@ -109,6 +113,8 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
+  const [cut, setCut] = useState<{ readonly picture: Picture; readonly done: number; readonly total: number } | null>(null);
+  const reduced = useMotionReduced();
   const helpId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const current = useRef<Cutting | null>(null);
@@ -166,17 +172,29 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     if (!cutting || busy || shapeProblem) return;
     setBusy(true);
     setProblem(null);
+    setSaved('');
+    const { picture } = cutting;
+    /* Canceled, or another picture chosen, while this one was being cut. */
+    const left = () => current.current?.picture !== picture;
     try {
       const frames = { portrait: cutting.kind === 'new' ? cutting.portrait : null, square: cutting.square };
-      const files = await cutAvatar(io, cutting.picture, frames);
-      const answer = await api.setAvatar({ character: character.id, square: files.square, portrait: files.portrait, squareFrame: frames.square, portraitFrame: frames.portrait });
+      const { moving, held, ...files } = await cutAvatar(io, picture, frames, (done, total) => {
+        /* Thrown into the encoder, which stops there; cutAvatar answers, and nothing is sent. */
+        if (left()) throw new Error('left');
+        setCut({ picture, done, total });
+      });
+      setCut(null);
+      if (left()) return;
+      const answer = await api.setAvatar({ character: character.id, square: files.square, portrait: files.portrait, squareFrame: frames.square, portraitFrame: frames.portrait, ...(moving ? { moving } : {}) });
       if (!answer.ok) { setProblem(answer.error); return; }
-      replace(null);
-      setSaved('Avatar saved.');
+      if (!left()) replace(null);
+      /* A reason known on choosing was told then. */
+      setSaved(held && picture.motion?.kind !== 'held' ? `Avatar saved, but it stays still. ${held}` : 'Avatar saved.');
       onSaved(answer.value);
     } catch (error) {
-      setProblem(words(error));
+      if (!left()) setProblem(words(error));
     } finally {
+      setCut(null);
       setBusy(false);
     }
   };
@@ -184,12 +202,17 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
   const portraitPixels = cutting?.kind === 'new' ? framePixels(cutting.portrait, cutting.picture) : null;
   const squarePlace = cutting ? (cutting.kind === 'new' ? composeFrames(cutting.portrait, cutting.square) : cutting.square) : null;
 
+  const held = cutting?.picture.motion?.kind === 'held' ? cutting.picture.motion.why : null;
+  /* What the stage and the previews draw: the first frame alone for a reader with motion reduced. */
+  const shown = cutting && ((reduced && cutting.picture.stillUrl) || cutting.picture.url);
+
   return (
     <section className="kb-avatar-editor" aria-labelledby={`${helpId}-head`}>
       <h2 id={`${helpId}-head`} className="kb-heading">Avatar</h2>
       <p className="kb-small kb-muted">
         Choose one picture. It is cut in your browser and only the two crops are sent, as plain pictures with nothing else in them; the original stays with you.
         The portrait is shown beside your posts on a wide screen; the square is shown in lists and on a phone.
+        {' '}A GIF, an animated WebP or an APNG moves beside your posts and on your profile, and is a still everywhere else.
       </p>
       <div className="kb-avatar-pick">
         {/* The two crops' frames: what is saved now, or empty ones, as the Edit profile board draws them. */}
@@ -209,10 +232,10 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
         <p><GlassButton size="s" onClick={() => void recrop()}>Recrop the square from my stored portrait</GlassButton></p>
       )}
 
-      {cutting && squarePlace && (
+      {cutting && squarePlace && shown && (
         <div className="kb-crop">
           <div className="kb-crop-stage" style={{ ['--kb-aspect' as string]: `${cutting.picture.width} / ${cutting.picture.height}`, aspectRatio: `${cutting.picture.width} / ${cutting.picture.height}` }}>
-            <img src={cutting.picture.url} alt="" draggable={false} />
+            <img src={shown} alt="" draggable={false} />
             {cutting.kind === 'new' && (
               <FrameBox
                 label="Portrait frame" tone="portrait" place={cutting.portrait}
@@ -244,8 +267,8 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
               </div>
             )}
             <div className="kb-crop-previews" aria-hidden="true">
-              <Preview picture={cutting.picture} frame={cutting.kind === 'new' ? cutting.portrait : { x: 0, y: 0, w: 1, h: 1 }} className="kb-crop-preview-portrait" aspect={cutting.kind === 'new' ? Math.min(2, Math.max(1, tallness(cutting.portrait, cutting.picture))) : cutting.picture.height / cutting.picture.width} />
-              <Preview picture={cutting.picture} frame={squarePlace} className="kb-crop-preview-square" aspect={1} />
+              <Preview url={shown} frame={cutting.kind === 'new' ? cutting.portrait : { x: 0, y: 0, w: 1, h: 1 }} className="kb-crop-preview-portrait" aspect={cutting.kind === 'new' ? Math.min(2, Math.max(1, tallness(cutting.portrait, cutting.picture))) : cutting.picture.height / cutting.picture.width} />
+              <Preview url={shown} frame={squarePlace} className="kb-crop-preview-square" aspect={1} />
             </div>
             {shapeProblem && <RefusalLine className="kb-notice" data-kb-tone="refusal">{shapeProblem}</RefusalLine>}
           </div>
@@ -260,19 +283,23 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
           </GlassButton>
         </p>
       )}
-      <div role="status">{saved && <p className="kb-notice">{saved}</p>}</div>
+      <div role="status">
+        {held && <p className="kb-notice">{held}</p>}
+        {cut && cut.picture === cutting?.picture && <p className="kb-small">Cutting frame {cut.done} of {cut.total}.</p>}
+        {saved && <p className="kb-notice">{saved}</p>}
+      </div>
     </section>
   );
 }
 
 /** A box showing the part of the picture a frame cuts, by background position. */
-function Preview({ picture, frame, className, aspect }: { readonly picture: Picture; readonly frame: Frame; readonly className: string; readonly aspect: number }) {
+function Preview({ url, frame, className, aspect }: { readonly url: string; readonly frame: Frame; readonly className: string; readonly aspect: number }) {
   const x = frame.w >= 1 ? 0 : (frame.x / (1 - frame.w)) * 100;
   const y = frame.h >= 1 ? 0 : (frame.y / (1 - frame.h)) * 100;
   return (
     <span
       className={`kb-crop-preview ${className}`}
-      style={{ aspectRatio: `1 / ${aspect}`, backgroundImage: `url("${picture.url}")`, backgroundSize: `${100 / frame.w}% ${100 / frame.h}%`, backgroundPosition: `${x}% ${y}%` }}
+      style={{ aspectRatio: `1 / ${aspect}`, backgroundImage: `url("${url}")`, backgroundSize: `${100 / frame.w}% ${100 / frame.h}%`, backgroundPosition: `${x}% ${y}%` }}
     />
   );
 }
