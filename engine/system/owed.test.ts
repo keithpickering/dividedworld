@@ -149,6 +149,8 @@ test('a lapsed request\'s picture is a note, one the database cut included, and 
   assert.ok(p.system.includes('A note like (picture, which you cannot see: …) stands'), 'the sentence names the note as this prompt writes it');
   assert.ok(!owedLinePrompt(testSystem, persona, 'boss', lapsed('see')).system.includes('A note like'));
   assert.ok(!owedLineCompletion({ name: 'Boss', owed: lapsed('[img]https://i.example.com/a.gif[/img]') }).prompt.includes('A note like'));
+  // A post nobody cut keeps a tag that was never closed as it was typed.
+  assert.ok(owedLinePrompt(testSystem, persona, 'boss', lapsed('see [img]https://i.example.com/a')).message.includes('"see (img)https://i.example.com/a"'));
   // SQL cuts the asker's post to 600 characters.
   const long = `${'x'.repeat(559)} [img]https://cdn.example.com/attachments/`.padEnd(600, 'y');
   const cut = owedLinePrompt(testSystem, persona, 'boss', lapsed(long)).message;

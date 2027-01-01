@@ -71,3 +71,8 @@ test('a host no name server could hold is cut, so a note has a longest', () => {
   const host = `${'a'.repeat(1_000)}.example.com`;
   assert.equal(pictureNotes(`[img]https://${host}/x.gif[/img]`), `[picture, which you cannot see: x.gif from ${'a'.repeat(253)}…]`);
 });
+
+test('a cut text whose unclosed tag holds an address no picture may have is left as written', () => {
+  const text = 'see [img]https://ann:word@i.example.com/a.gif?x';
+  assert.equal(excerptNotes(text, true), text);
+});

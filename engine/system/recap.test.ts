@@ -680,6 +680,7 @@ test('a record\'s words note their pictures, one the database cut included, and 
   const lines = recordText(cut, { ...opts, cutAt: text.length }).join('\n');
   assert.ok(lines.includes('“look [picture, which you cannot see: from cdn.example.com]…”'), lines);
   assert.ok(!lines.includes('attachments'), lines);
-  assert.ok(recapPrompt({ ...input(), record: cut, cutAt: text.length }).system.includes(PICTURE_WORDS));
-  assert.ok(!recapPrompt(input()).system.includes(PICTURE_WORDS));
+  const plain = recapPrompt(input()).system;
+  assert.ok(!plain.includes(PICTURE_WORDS));
+  assert.equal(recapPrompt({ ...input(), record: cut, cutAt: text.length }).system, `${plain}\n\n${PICTURE_WORDS}`);
 });

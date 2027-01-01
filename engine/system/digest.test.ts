@@ -706,7 +706,7 @@ test('an excerpt the database cut inside a picture shows a note and never the ad
   const text = renderDigest({ ...small, excerpts: [{ ...small.excerpts[0]!, text: 'look [img]https://cdn.example.com/attachments/1/2/two-heads.g', cut: true }] }, null, []);
   assert.ok(text.includes('look [picture, which you cannot see: from cdn.example.com]…'), text);
   assert.ok(!text.includes('attachments'), text);
-  assert.equal(text.split(PICTURE_WORDS).length - 1, 1, text);
+  assert.equal(text.split(`\n\n${PICTURE_WORDS}`).length - 1, 1, text);
 });
 
 test('the requests are chosen by their size with the notes in, and choosing twice chooses the same', () => {

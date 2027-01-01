@@ -340,5 +340,5 @@ test('a picture in a recent post is noted, and the system says what a note is on
   const made = adoptionPrompt(input({ character: character({ posts: ['mine [img]https://i.example.com/wiggler.gif[/img]'] }) }));
   assert.ok(made.message.includes('"mine [picture, which you cannot see: wiggler.gif from i.example.com]"'), made.message);
   assert.equal(made.system.split(PICTURE_WORDS).length - 1, 1);
-  assert.ok(!adoptionPrompt(input()).system.includes(PICTURE_WORDS));
+  assert.equal(adoptionPrompt(input()).system, made.system.replace(`${PICTURE_WORDS}\n\n`, ''));
 });

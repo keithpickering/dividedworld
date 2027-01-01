@@ -97,5 +97,5 @@ test('an apology\'s picture is a note, and only then does the prompt say what a 
   const p = apologyPrompt(testSystem, persona, 'mod', 'A bar.', 'sorry [img]https://i.example.com/a.gif[/img]', 80);
   assert.ok(p.message.includes('"sorry [picture, which you cannot see: a.gif from i.example.com]"'), p.message);
   assert.ok(p.system.includes(PICTURE_WORDS));
-  assert.ok(!apologyPrompt(testSystem, persona, 'mod', 'A bar.', 'sorry', 80).system.includes(PICTURE_WORDS));
+  assert.equal(apologyPrompt(testSystem, persona, 'mod', 'A bar.', 'sorry', 80).system, p.system.replace(`${PICTURE_WORDS}\n\n`, ''));
 });
