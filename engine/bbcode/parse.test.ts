@@ -1274,3 +1274,16 @@ test('100,000 @[ pairs parse in bounded time', () => {
   parseInput(`@[${'x'.repeat(40)}](${MID.slice(0, 35)}`.repeat(50_000));
   assert.ok(performance.now() - started2 < 3000);
 });
+
+test('parse reports where each picture of the tree lies, from its opener to past its closer', () => {
+  const input = 'a [img]https://a.example/1.png[/img] [url][IMG] https://a.example/2.png [/IMG][/url] [code][img]https://a.example/3.png[/img][/code]';
+  const spans = new Map<BbNode, TextSpan>();
+  const tree = parseInput(input, undefined, undefined, undefined, undefined, spans);
+  assert.deepEqual([...spans.values()].map((s) => input.slice(s.from, s.to)).sort(), ['[IMG] https://a.example/2.png [/IMG]', '[img]https://a.example/1.png[/img]']);
+  assert.ok([...spans.keys()].every((n) => n.type === 'img'));
+  assert.deepEqual(tree, parseInput(input), 'the tree is unchanged');
+  const deep = `${'[quote=00000000-0000-4000-8000-000000000001]'.repeat(MAX_DEPTH + 1)}[img]https://a.example/1.png[/img]`;
+  const cut = new Map<BbNode, TextSpan>();
+  parseInput(deep, undefined, undefined, undefined, undefined, cut);
+  assert.equal(cut.size, 0, 'a picture past the cap is not in the tree');
+});

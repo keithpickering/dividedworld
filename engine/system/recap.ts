@@ -25,6 +25,7 @@ import type { Persona, Settings, SystemContent } from '../rules/types.ts';
 import { careerText, type Career } from './career.ts';
 import { memoryLines, pointsAge } from './chatter.ts';
 import { EXCERPT_WORDS, excerpt } from './excerpt.ts';
+import { excerptNotes, hasPictureNote, PICTURE_WORDS } from './pictures.ts';
 import { playLine, reactionLine, type ReadPlay, type Reactions } from './extras.ts';
 import { applyChanges, CHANGES_RULE, noteMost, PROFILE_MOST, PROFILE_RULE, type Memory, type MemoryChanges } from './memory.ts';
 import { repairProfile, ruleSchema, type Profile } from './meeting.ts';
@@ -338,7 +339,10 @@ const seenOf = (p: ReadPlay, now: number): SeenPlay => ({ config: p.config, stat
 const playText = (p: ReadPlay, o: SeeOptions, elsewhere = false): string => playLine(p, { now: o.now, elsewhere, seen: o.seen(p.card, seenOf(p, o.now)), cardName: o.cardName ?? (() => undefined) });
 
 /** Words on one line, marked where the database cut them. */
-const wordsLine = (text: string, o: SeeOptions): string => `“${excerpt(text, 100_000, o.cutAt !== undefined && text.length >= o.cutAt)}”`;
+const wordsLine = (text: string, o: SeeOptions): string => {
+  const cut = o.cutAt !== undefined && text.length >= o.cutAt;
+  return `“${excerpt(excerptNotes(text, cut), 100_000, cut)}”`;
+};
 
 /** Model text on one line: every run of whitespace, a line break included, one space, so a line a model wrote cannot start another line of a prompt (an `[act ...]` heading it made up, a bullet). */
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
@@ -576,7 +580,7 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
       `- profile: up to ${PROFILE_MOST.interests} interests of at most ${PROFILE_MOST.interest} characters each, up to ${PROFILE_MOST.favorites} favorite characters (named the same way), a mood (at most ${PROFILE_MOST.mood} characters) and a signature.`,
     ].join('\n'),
   ].join('\n\n');
-  return { system, message };
+  return { system: hasPictureNote(message) ? `${system}\n\n${PICTURE_WORDS}` : system, message };
 }
 
 /* --------------------------------------------------------------------------------------- who an answer names ---- */

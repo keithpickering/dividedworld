@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EXCERPT_WORDS } from './excerpt.ts';
+import { PICTURE_WORDS } from './pictures.ts';
 import { testSystem } from '../rules/test-system.ts';
 import { APOLOGY_RULE, APOLOGY_VERDICTS, apologyPrompt, repairApology } from './apology.ts';
 import { schemaProblems } from './schema.ts';
@@ -90,4 +91,11 @@ test('apologyPrompt holds the never-amplify list at the end of the persona part,
   assert.ok(system.includes(personaPrompt({ offices: testSystem.offices, realWorld }, persona, 'mod')));
   for (const needle of [NEVER, ...realWorld]) assert.equal(system.split(needle).length - 1, 1, needle);
   assert.ok(!apologyPrompt({ offices: testSystem.offices }, persona, 'mod', 'A move.', 'Sorry.', 80).system.includes(NEVER));
+});
+
+test('an apology\'s picture is a note, and only then does the prompt say what a note is', () => {
+  const p = apologyPrompt(testSystem, persona, 'mod', 'A bar.', 'sorry [img]https://i.example.com/a.gif[/img]', 80);
+  assert.ok(p.message.includes('"sorry [picture, which you cannot see: a.gif from i.example.com]"'), p.message);
+  assert.ok(p.system.includes(PICTURE_WORDS));
+  assert.equal(apologyPrompt(testSystem, persona, 'mod', 'A bar.', 'sorry', 80).system, p.system.replace(`${PICTURE_WORDS}\n\n`, ''));
 });

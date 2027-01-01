@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONCESSION_MOST, QUIZ_BODY_MOST, QUIZ_CHOICE_MOST, QUIZ_QUESTION_MOST, quizPrompt, repairQuiz, type QuizInput } from './quiz.ts';
+import { PICTURE_WORDS } from './pictures.ts';
 
 const input = (over: Partial<QuizInput> = {}): QuizInput => ({
   persona: { selfPrompt: 'You are Mod One, a stern but fair moderator.' },
@@ -159,4 +160,9 @@ test('the quiz\'s system prompt ends with the never-amplify list, and says none 
   const { system } = quizPrompt(input({ realWorld: ['turnip elections', 'anybody\'s dentist'] }));
   assert.ok(system.endsWith(`Answer only in the structure you are asked for.\n\n${NEVER}\n- turnip elections\n- anybody's dentist`), system);
   assert.ok(!quizPrompt(input()).system.includes(NEVER));
+});
+
+test('a body that holds a picture note is said to, and no other', () => {
+  assert.ok(quizPrompt(input({ body: 'look [picture, which you cannot see: a.gif from i.example.com]' })).system.includes(PICTURE_WORDS));
+  assert.ok(!quizPrompt(input()).system.includes(PICTURE_WORDS));
 });

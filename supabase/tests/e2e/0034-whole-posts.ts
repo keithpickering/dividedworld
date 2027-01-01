@@ -17,6 +17,7 @@ import { runSummons } from '../../functions/summons/core.ts';
 import { instance } from '../../functions/_shared/instance.ts';
 import { models } from '../../functions/_shared/models/index.ts';
 import { ledgerWriter } from '../../functions/_shared/models/ledger.ts';
+import { PICTURE_WORDS } from '../../../engine/system/pictures.ts';
 
 const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const QC = instance.system.roster.find((p) => p.key === 'quality-control')!;
@@ -96,7 +97,7 @@ test('a persona in session reads the whole opener, its own quoted post as a mark
   assert.ok(message.includes(Q1) && message.includes(Q2), 'both of Spritey\'s questions are there');
   assert.ok(message.includes(`[quoting your post #3]\n\n${Q1} ${Q2}`), 'the reply reads as the marker and then its questions, not the 680 characters it quotes');
   assert.equal(message.split(QC_REVIEW).length - 1, 1, 'the review is read once, as post #3, and not again inside the reply');
-  assert.ok(!(system + message).includes('…'), 'the game shortened nothing, so no "…" is in the prompt');
+  assert.ok(!(system.replace(PICTURE_WORDS, '') + message).includes('…'), 'the game shortened nothing, so no "…" is in the prompt but the one the picture sentence quotes');
 
   // ---- The turn is charged the prompt's length. ----
   // As `counted` in the chatter core counts a chat call: its system and its messages' content.
