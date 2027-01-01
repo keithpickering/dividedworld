@@ -81,6 +81,7 @@ describe('moving and resizing', () => {
     expect(bigger.w).toBeCloseTo(0.6);
     expect(bigger.h).toBeCloseTo(0.6);
     expect(bigger.x + bigger.w / 2).toBeCloseTo(0.5);
+    expect(bigger.y + bigger.h / 2).toBeCloseTo(0.5);
     const edge = scaleFrame({ x: 0.5, y: 0.5, w: 0.5, h: 0.5 }, 1.5);
     expect(edge.x + edge.w).toBeLessThanOrEqual(1 + 1e-12);
     expect(edge.y + edge.h).toBeLessThanOrEqual(1 + 1e-12);
