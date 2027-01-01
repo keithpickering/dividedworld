@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   COLUMN, FLOOR, R, STEP, TALL,
-  body, chance, climbs, into, knock, outOf, pose, step, topAt, tower, turned,
+  SLICE, body, chance, climbing, climbs, into, knock, outOf, pose, step, topAt, tower, turned,
   type Body, type Did, type Kind, type Platform, type Tower, type Want,
 } from './tower.ts';
 
@@ -528,5 +528,40 @@ describe('the bot', () => {
       all += got;
     }
     assert.ok(all >= 388, `${all} of 400`);
+  });
+});
+
+describe('the bot, a slice at a time', () => {
+  function slices(going: Generator<void, number | null>) {
+    let n = 0;
+    let at = going.next();
+    for (; !at.done; at = going.next()) n++;
+    return { n, value: at.value };
+  }
+  test('can be left every 240 steps', () => {
+    assert.equal(SLICE, 240);
+    /* Eight seconds are 960 steps, and nothing is up in that. */
+    assert.deepEqual(slices(climbing(tower(1, 24), 8)), { n: 3, value: null });
+  });
+  test('answers what climbs does', () => {
+    for (const seed of [1, 2, 3]) {
+      const w = tower(seed, 24);
+      const got = slices(climbing(w));
+      assert.equal(got.value, climbs(w), `seed ${seed}`);
+      assert.equal(got.n, Math.floor(Math.round(got.value! / STEP) / SLICE), `seed ${seed}`);
+    }
+  });
+  test('left half way, it has changed nothing it was handed', () => {
+    const w = tower(3, 36);
+    const going = climbing(w);
+    for (let i = 0; i < 10; i++) assert.equal(going.next().done, false);
+    assert.deepEqual(w, tower(3, 36));
+  });
+});
+
+describe('the bot off a turning platform', () => {
+  /* The seconds are measured. They hold the bot to its way along a roller and a turning block: a changed length there takes it another way up. */
+  test('takes the time it took', () => {
+    for (const [seed, seconds] of [[1, 36.37], [5, 34.38]] as const) assert.ok(Math.abs(climbs(tower(seed, 36))! - seconds) < 0.1, `seed ${seed}: ${climbs(tower(seed, 36))}`);
   });
 });
