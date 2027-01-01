@@ -36,7 +36,8 @@ PR: 1
 - `engine/rules/moving-avatar.ts` (from the pack's stub): `MOVING`, `movesName`, `movingOf`, `readMoving` (§4, §6). Pure.
 - `supabase/functions/avatar/core.ts`: `AvatarRequest.moving`, checked after the stills and before `whoami`. A pair of
   names is made once from `newName()`. Everything is stored before `set_avatar`, and is in `stored` so a failed write
-  removes it. What `set_avatar` answers as replaced is removed with each one's `movingOf`. The header says what is now
+  removes it. While the flag is dark the new path answers 400 before anything else; `runAvatar` takes `where` as its last
+  argument, `WHERE` by default, so the builder's own test can see it dark, and Task 3 takes it away. What `set_avatar` answers as replaced is removed with each one's `movingOf`. The header says what is now
   allowed.
 - `supabase/functions/avatar/index.ts`: the form's `movingSquare` and `movingPortrait`; `MOST_BYTES` grows by their
   limits.
@@ -118,7 +119,7 @@ is in view and motion is not reduced, and `still` otherwise.
 1. The side postbit's portrait, the stacked postbit's square, and the profile's avatar, each given an address ending
    `.moves.webp`: the `<img>`'s `src` becomes the same address ending `.moving.webp` once in view. With no
    `IntersectionObserver` in the browser it counts as in view.
-2. Before it is in view the `src` is the still.
+2. Before it is in view the `src` is the still. Once it has been in view it keeps the moving file, in view or not.
 3. With `data-kb-motion="reduce"` on the root, or no override and a device that asks for reduced motion, the `src` is the
    still and the moving address is never set. With `data-kb-motion="full"` it moves whatever the device asks.
 4. Changing the root to `reduce` while it moves puts the still back; changing to `full` starts it again.
@@ -150,7 +151,9 @@ Lifts: moving-avatars
 - `engine/ui/profile-edit/picture.ts`: `loadFile` checks the size, reads the bytes, splits and plans; `loadUrl` fetches
   `movingOf(url)` where there is one and does the same, a failure there being a `held` motion and never an error.
   `encodeMoving` composites on one canvas, calls the WebAssembly encoder frame by frame, yields to the page between
-  frames, and stops a pass once its bytes pass the limit. It opens a frame with `createImageBitmap`, or an `<img>` where
+  frames, and stops a pass once its bytes pass the limit. A frame that changes
+  nothing lends its time to the one before. Where that would leave one frame (the player cut a part that holds still), the
+  last is written anyway, as a 2 by 2 box, so the file still has the two frames `readMoving` asks for. It opens a frame with `createImageBitmap`, or an `<img>` where
   that fails. `stillUrl` is the first frame as an object URL, released with the picture.
 - `engine/ui/profile-edit/wasm-webp.ts`: encoding from pixels, beside encoding from a canvas.
 - `engine/ui/profile-edit/Cropper.tsx`: the words below, "Cutting frame 12 of 57." in the status line while it works, and
@@ -172,16 +175,18 @@ Spec:
 what happens to the frame's box once it has shown; `over` is whether it is blended over what is there.
 
 1. A GIF: each image is a frame whose `file` is a whole one-image GIF of the frame's own size, with the global colors, its
-   own graphic control and its own image data, `type` `image/gif`. `ms` is the delay times 10, and a delay under 20 ms is 100.
+   own graphic control and its own image data (a color table of its own and the interlace bit kept), `type` `image/gif`. `ms` is the delay times 10, and a delay under 20 ms is 100.
    Disposal 2 is `clear`, 3 is `restore`, any other `keep`. `over` is true.
 2. An APNG (a PNG with an `acTL`): each `fcTL` is a frame whose `file` is a whole PNG of its size with the palette and
    transparency chunks, its data as `IDAT`, and right CRCs, `type` `image/png`. An `IDAT` before the first `fcTL` is no
    frame. A delay's denominator of 0 is 100. Dispose 1 is `clear` and 2 `restore`; blend 0 is `over` false.
+   A delay is rounded to a whole millisecond, and one under 20 is 100; a WebP's the same.
 3. An animated WebP: each `ANMF` is a frame whose `file` is a whole still WebP of its size, `type` `image/webp`. A
    no-blend flag is `over` false; a dispose flag is `clear`.
 4. No comment, text, EXIF or other chunk is in any frame's `file`.
-5. One frame, a still PNG, a still WebP, a JPEG, or bytes of no known kind: `still`. Two or more frames begun and the file
-   cut short, or a size of 0: `broken`. It never throws.
+5. One frame, whole or cut short, a still PNG, a still WebP, a JPEG, or bytes of no known kind: `still`. Two or more frames begun and the file
+   cut short, or a canvas or a frame with a side of 0: `broken`. A GIF
+   whose last image is whole and only the closing byte is missing still moves. It never throws.
 
 `planMotion(fileBytes: number, split: Split): Motion`, where `Motion` is `{ kind: 'still' }`, `{ kind: 'held', why }` or
 `{ kind: 'moves', width, height, frames, keep }`, and `keep` is `{ index, ms }[]` in order.
@@ -215,7 +220,10 @@ still WebP.
 `{ square: Blob, portrait: Blob | null } | null`; `held` is the reason a picture that moves was kept still, else null.
 `Picture` has `motion?: Motion`. `PictureIo` has
 `encodeMoving(motion, cut, out, quality, limit, onFrame?): Promise<{ file: Blob | null, flashes: boolean }>`: `cut` is in the
-motion's own pixels, and `file` is null where the bytes passed `limit`.
+motion's own pixels, and `file` is null where the bytes passed `limit`. `onFrame(done, total)` is called as frames are encoded.
+`encodeMoving` and `Picture.stillUrl` are optional, since other pictures (trophy art) have neither; an `io` without
+`encodeMoving` is a browser that could not make the moving version. A `Box` is `{ x, y, width, height }`. The portrait's height
+is the still's height over its width times the moving width, rounded, and held to 1 to 2 times the width.
 
 12. A picture with no `motion`, or a `still` one: `moving` and `held` are null, `encodeMoving` is not called, and the stills
     are as today. A `held` one: `moving` null, `held` its why, `encodeMoving` not called.
@@ -231,12 +239,16 @@ motion's own pixels, and `file` is null where the bytes passed `limit`.
 
 `AvatarEditor` (`io` given):
 
-16. Choosing a picture whose motion is `held` shows its why, and Save still works. Saving sends no `moving`.
+16. Choosing a picture whose motion is `held` shows its why, and Save still works. Saving sends no `moving`, and the words
+    are `Avatar saved.`, since the player has been told.
 17. Saving a moving picture sends `moving` with both files; the words are `Avatar saved.`, and the character's avatar
-    addresses end `.moves.webp`. Where `held` comes at saving, the words are `Avatar saved, but it stays still.` and then
+    addresses end `.moves.webp`. Where `held` comes only at saving, the words are `Avatar saved, but it stays still.` and then
     the reason. A still picture sends no `moving` key and says `Avatar saved.`
 18. The intro says: `A GIF, an animated WebP or an APNG moves beside your posts and on your profile, and is a still everywhere else.`
-19. The flag is gone from `engineFlags`, and `runAvatar` takes a moving avatar. (The lift.)
+19. With motion reduced, the stage's picture is `stillUrl` where there is one, and no element shows the picture's `url`. With
+    motion on it is `url`.
+20. While a moving picture is being cut, a status line says `Cutting frame 12 of 57.` with `onFrame`'s numbers.
+21. The flag is gone from `engineFlags`, and `runAvatar` takes a moving avatar. (The lift.)
 
 Acceptance: engine/ui/profile-edit/moving/split.acceptance.test.ts, engine/ui/profile-edit/moving/motion.acceptance.test.ts, engine/ui/profile-edit/moving/assemble.acceptance.test.ts, engine/ui/profile-edit/moving-cut.acceptance.test.tsx, supabase/functions/avatar/core.lift.acceptance.test.ts
 
