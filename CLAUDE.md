@@ -27,18 +27,21 @@ pack (Small fixes, below). No process skill is read for these. This repository h
 (`.claude/skills/`), which carry the practices to the sessions that use them. This file and the person's own
 instructions take precedence over the repository's skills, which take precedence over default behavior.
 
-## Nobody is waiting on a hotfix
+## A hotfix is for a player being harmed
 
-**The game is pre-alpha, with no players yet, so a design is never scoped down for a deadline or for how little is in
-play today; it is built the way it should stand, however long that takes.**
+**A bug that is harming players now may be met with the smallest safe fix, and its proper fix is filed the same day;
+everything else is built the way it should stand, however long that takes.**
 
-A bug found in a deployed instance harms no player, because none is waiting. So there is no hotfix, no stopgap and no
-"smallest change to unblock" anything: a design session plans the form the change should keep, and a follow-up is for
-a separate concern, never the proper version of this one. A first PR may be small where it is the first step of the
-full design and the plan says what follows. Where this file says "a player", it means the player the game is built
-for, not one waiting today. How many players or Acts an instance holds says what a change gains now ("Weigh a design at
-the scale of a busy instance"), never how far to build it. A session that finds itself trimming a design to save time
-asks the owner instead. This section is rewritten when the owner says the game has players.
+Harm is one of three things: players are locked out or stuck, players' words are being lost, or something private is
+being shown. A hotfix changes no more than the harm needs, takes the path of a small fix (Small fixes, below) with its
+tests, reviews and green CI, and names in its PR the issue that holds the proper fix. Where it needs a schema change or
+a design choice, the owner decides first.
+
+Nothing else is urgent. A design is never scoped down for a deadline or for how few are playing: a design session plans
+the form the change should keep, and a follow-up is for a separate concern, never the proper version of this one. A
+first PR may be small where it is the first step of the full design and the plan says what follows. How many players or
+Acts an instance holds says what a change gains now ("Weigh a design at the scale of a busy instance"), never how far
+to build it. A session that finds itself trimming a design to save time asks the owner instead.
 
 ## This repository copies; it never imports
 
@@ -270,6 +273,9 @@ deployed, and it brings the feature's Guide, tip and welcome copy and its grants
 flag whose plan does not lift it. A cut between PRs never separates a state from its way out, flag or no flag. Flags are
 build-time only: lighting one on a running instance is a design of its own.
 
+The owner may choose the day a finished feature arrives, such as a new card. Its lifting PR is then built, reviewed and
+green, and waits for the owner's word; the first release after it merges brings the feature.
+
 ## Two lists that must agree are one list
 
 **A build step is added once, in the one `STEPS` list in `tools/build.mjs`; a relation between two lists that is only
@@ -382,19 +388,28 @@ one plan, or one PR of it, reviews it and owns its PR. The owner merges, except 
   build session or a subagent does none of this.
 - **Secrets** are never printed, pasted or asked for.
 - **Tidying.** A change may tidy what it passes through, and leaves it cleaner than it found it.
-- **Merging.** While no instance has players (a test instance the owner runs does not count), a session that dispatches
-  build sessions merges their PRs, its own design and plan PRs, and the owner's PRs the owner asks it to merge, once
-  the PR's head is green in CI, it has no merge conflict, its review findings are answered, and no question to the
-  owner waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's
-  go-ahead each time. A PR that changes this file, or whose work waits on a rule that fights the product (one the owner
-  was asked to clarify, whose answer is not yet written into the rule), still waits on the owner, and so does a PR that
-  adds an acceptance amendment, including an empty one that removes a laid test ("Built means the plan's tests pass").
-  One kind of amendment does not wait: one that changes only a migration's number, because main took the old one, in
-  the laid test's or its migration's file name and wherever either file names that number. The session that merges it
-  reads the difference first, and an amendment that changes anything a test checks waits as before. A PR that builds
-  the owner's recorded answer to a question about applying a rule is merged like any other. A dark PR, one whose plan's
-  flag still covers what it changes, merges without waiting on its by-eye or by-ear checks; its plan's lifting PR waits
-  until every such check of the plan is answered. This bullet is rewritten when the owner says the game has players.
+- **Merging.** A session that dispatches build sessions merges their PRs, its own design and plan PRs, and the owner's
+  PRs the owner asks it to merge, once the PR's head is green in CI, it has no merge conflict, its review findings are
+  answered, and no question to the owner waits on it. What merges reaches the players in the next nightly release, its
+  migrations included, so these wait for the owner's yes to that PR:
+  - one that adds or changes a migration, or an access policy or grant;
+  - one that touches sign-in, registration, what is private, or bans and other moderation;
+  - one that changes what play earns, costs or pays;
+  - one that changes this file, or whose work waits on a rule that fights the product (one the owner was asked to
+    clarify, whose answer is not yet written into the rule);
+  - one that adds an acceptance amendment, including an empty one that removes a laid test ("Built means the plan's
+    tests pass").
+
+  The owner's yes to a PR with a migration is the go-ahead for the release to apply it; applying one to an instance by
+  hand is asked each time. A renumbering needs no yes of its own: it changes only a migration's number, because main
+  took the old one, in the laid test's or its migration's file name and wherever either file names that number. The
+  session that merges it reads the difference first, and an amendment that changes anything a test checks waits as
+  before. A PR that only writes a design, a plan or its acceptance pack changes nothing players reach, whatever its
+  subject, and is held to the last two of those alone. A PR that builds the owner's recorded answer to a question about
+  applying a rule needs no second answer to it. A dark PR, one whose plan's flag still covers what it changes, merges
+  without waiting on its by-eye or by-ear checks; its plan's lifting PR waits until every such check of the plan is
+  answered. Before a release that carries something risky to players, the session that merged it tells the owner what
+  it is.
 - **Ticking the license box.** A session that opens a PR ticks the template's license box, "I license this
   contribution under the terms of the folders it changes", for the owner. It leaves the box unticked, and says why in the
   PR, when the PR carries new material made by the owner or anyone else that was not meant to be offered under the
