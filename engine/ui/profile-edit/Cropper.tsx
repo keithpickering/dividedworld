@@ -10,14 +10,13 @@
  * from the stored portrait, loaded from its public address, and sends only the square.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { GlassButton } from '../glass/Button.tsx';
+import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useKayfa } from '../context.tsx';
 import type { Character, Frame } from '../data/api.ts';
 import { cutAvatar, type Picture, type PictureIo } from './crops.ts';
 import { composeFrames, defaultPortrait, defaultSquare, framePixels, moveFrame, portraitProblem, reshapeSquare, scaleFrame, stretchFrame, tallness } from './frames.ts';
 import { browserIo } from './picture.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
-import { BoardButton } from '../button/BoardButton.tsx';
 
 type Cutting =
   | { readonly kind: 'new'; readonly picture: Picture; readonly portrait: Frame; readonly square: Frame }
@@ -199,7 +198,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
         </div>
       </div>
       {character.avatarPortrait && (
-        <p><BoardButton type="button" press="quiet" onClick={() => void recrop()}>Recrop the square from my stored portrait</BoardButton></p>
+        <p><GlassButton size="s" onClick={() => void recrop()}>Recrop the square from my stored portrait</GlassButton></p>
       )}
 
       {cutting && squarePlace && (
@@ -228,10 +227,12 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
             )}
             {cutting.kind === 'new' && (
               <div className="kb-crop-shape" role="group" aria-label="Portrait shape">
-                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(0, SHAPE)}>Make the portrait taller</BoardButton>
-                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(0, -SHAPE)}>Make the portrait shorter</BoardButton>
-                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(SHAPE, 0)}>Make the portrait wider</BoardButton>
-                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(-SHAPE, 0)}>Make the portrait narrower</BoardButton>
+                <ButtonRow>
+                  <GlassButton size="s" onClick={() => shapePortrait(0, SHAPE)}>Make the portrait taller</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait(0, -SHAPE)}>Make the portrait shorter</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait(SHAPE, 0)}>Make the portrait wider</GlassButton>
+                  <GlassButton size="s" onClick={() => shapePortrait(-SHAPE, 0)}>Make the portrait narrower</GlassButton>
+                </ButtonRow>
               </div>
             )}
             <div className="kb-crop-previews" aria-hidden="true">
