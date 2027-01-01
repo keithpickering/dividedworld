@@ -165,9 +165,16 @@ describe('dragging the portrait\'s corner', () => {
     for (let i = 0; i < 200; i++) {
       const size = { width: 997, height: 1409 };
       const f = { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
-      const cut = cutRect(dragCorner(f, cornerAt(f, size, 300 + i / 7, 302 + i / 7), size), size);
+      const made = dragCorner(f, cornerAt(f, size, 300 + i / 7, 302 + i / 7), size);
+      const { width } = framePixels(made, size);
+      expect(width).toBeCloseTo(Math.round(width), 6);
+      const cut = cutRect(made, size);
       expect(cut.width).toBe(cut.height);
     }
+  });
+
+  test('the whole picture can be had again exactly, edge to edge', () => {
+    expect(dragCorner({ x: 0, y: 0, w: 0.5, h: 0.4 }, { x: 1.2, y: 1.1 }, p)).toEqual(whole);
   });
 
   test('small movements add up: the snap is judged from the pointer, not from the frame it last made', () => {
