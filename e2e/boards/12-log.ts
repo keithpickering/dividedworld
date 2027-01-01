@@ -12,7 +12,8 @@
  *    posts control where the board has "Act 2214": a settlement is no Act, and the control is the log
  *    shares design's (section 4), which makes the row taller, so its cells are compared by position.
  *    Its wallet is 5.22, not 3.72: a card is paid for once at the machine (#78; the glass plan's
- *    section 2.1 amendment moves every later figure by 1.00).
+ *    section 2.1 amendment moves every later figure by 1.00), and Whoops! costs 0.50 less there than
+ *    the board's 1.00.
  *  - The board's eight rows are six in the build (the glass plan's section 3: no Stick Around lines),
  *    so the table is compared by position alone.
  *  - "Tell an admin" is a link to /contact, which says how to reach an admin (the onboarding follow-ups plan, Task 8); the foot's text is the board's.

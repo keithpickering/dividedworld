@@ -8,8 +8,9 @@
  * Where the build departs from the board, by a decision:
  *  - The tabs are buttons, not links: which character is shown is the page's own state, never in an
  *    address (engine/ui/log/Settlement.tsx).
- *  - Every figure after the 21:52 play is 1.00 more: a card is paid for once at the machine (#78; the
- *    glass plan's section 2.1 amendment), so the wallet went from 4.87 to 5.22.
+ *  - Every figure after the 21:52 play is 1.50 more: a card is paid for once at the machine (#78; the
+ *    glass plan's section 2.1 amendment), which is 1.00, and Whoops! costs 0.50 less there than the
+ *    board's 1.00. So the wallet went from 4.87 to 5.22.
  *  - Each reason is in the instance's words (`reasonWords`), the log's own (the web plan's Task 8:
  *    "each line equal to the log's line for the same reason"), where the board wrote its own
  *    sentences; and "Stole thunder" is on Gloomba's #46, not Spritey's #41 (the glass plan's section
