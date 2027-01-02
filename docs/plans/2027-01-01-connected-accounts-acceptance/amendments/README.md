@@ -1,0 +1,1 @@
+01 web/src/App.connections.acceptance.test.tsx (Task 6): the row's sentence said "Only you can see them here.", which promises more than is true, since an admin's links page can show that two accounts used the same provider account (tools/check-privacy-copy.mjs, #1147); it says "No other player can see them here."

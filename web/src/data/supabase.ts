@@ -36,6 +36,7 @@
  * Nothing sent here carries the HUD's character beyond the request body the action needs: it is
  * never in a URL, a header or a channel name.
  */
+import type { ProviderKey } from '../../../engine/rules/providers.ts';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { SignedIn } from '../../../engine/ui/data/api.ts';
 import { forgedList } from '../../../engine/bbcode/quoted.ts';
@@ -1740,6 +1741,32 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor } : {}), ...(application ? { application: { ...application, pronouns: normalizePronouns(application.pronouns) } } : {}) }, NOT_DONE);
       return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? '') } } : a;
     },
+    /* The trips to a provider, through the `connect` function, posted as the account's calls are. */
+    async beginProvider(provider, o) {
+      const a = await edge('connect', { action: 'begin', provider, purpose: o.purpose, ...(o.handle === undefined ? {} : { handle: o.handle }) }, NOT_DONE);
+      return a.ok ? { ok: true, value: { url: String(a.value['url'] ?? ''), hold: String(a.value['hold'] ?? '') } } : a;
+    },
+    async finishProvider(hold, params) {
+      const a = await edge('connect', { action: 'finish', hold, params }, NOT_DONE);
+      /* A sign-in's answer, or the barred one, is a code's: the session is installed the same way. */
+      if (!a.ok) return a.barred ? signedIn(a) : a;
+      const connected = str(a.value['connected']);
+      if (connected) return { ok: true, value: { connected: connected as ProviderKey } };
+      const unknown = a.value['unknown'];
+      if (isObject(unknown)) return { ok: true, value: { unknown: { provider: String(unknown['provider']) as ProviderKey, claim: String(unknown['claim']) } } };
+      return signedIn(a);
+    },
+    async claimProvider(claim) {
+      const a = await edge('connect', { action: 'claim', claim }, NOT_DONE);
+      return a.ok ? { ok: true, value: { connected: String(a.value['connected']) as ProviderKey } } : a;
+    },
+    async disconnectProvider(provider) {
+      const a = await edge('connect', { action: 'disconnect', provider }, NOT_DONE);
+      return a.ok ? { ok: true, value: { disconnected: String(a.value['disconnected']) as ProviderKey } } : a;
+    },
+    async myConnections() {
+      return rowsOf((await read(() => client.rpc('my_connections'))).data).map((c) => ({ provider: String(c['provider']) as ProviderKey, at: String(c['at'] ?? '') }));
+    },
     verifyCode: async (email, code) => signedIn(await edge('account', { action: 'verifyCode', email, code }, NOT_DONE)),
     verifyLink: async (tokenHash) => signedIn(await edge('account', { action: 'verifyLink', tokenHash }, NOT_DONE)),
     async openAccount(invite) {
@@ -2733,8 +2760,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const x = d;
       return {
         flags: rowsOf(x['flags']).map((f): LinkFlag => ({
-          id: num(f['id']), signal: f['signal'] === 'network' || f['signal'] === 'votes' ? f['signal'] : 'door', at: String(f['at'] ?? ''),
-          evidence: Object.fromEntries(Object.entries(isObject(f['evidence']) ? f['evidence'] : {}).map(([k, v]) => [k, num(v)])),
+          id: num(f['id']), signal: f['signal'] === 'network' || f['signal'] === 'votes' || f['signal'] === 'connection' ? f['signal'] : 'door', at: String(f['at'] ?? ''),
+          evidence: Object.fromEntries(Object.entries(isObject(f['evidence']) ? f['evidence'] : {}).map(([k, v]) => [k, k === 'provider' ? String(v) : num(v)])),
           a: account(f['a']), b: isObject(f['b']) ? account(f['b']) : null,
           ...(f['opened'] === false ? { opened: false } : {}),
         })),
