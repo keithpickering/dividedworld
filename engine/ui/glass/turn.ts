@@ -57,8 +57,8 @@ function fixed(el: Element | null): boolean {
 /* Where the window shows the field: all of it that no keyboard covers, and for one in the page, from the bars to whatever stands at the foot. */
 function room(field: Element): { readonly top: number; readonly foot: number } {
   const view = window.visualViewport;
-  const foot = view && view.scale === 1 ? view.offsetTop + view.height : window.innerHeight;
-  return fixed(field) ? { top: 0, foot } : { top: toolbarHeight(), foot: Math.min(hudTopOf(window.innerHeight), foot) };
+  const [top, foot] = view && view.scale === 1 ? [view.offsetTop, view.offsetTop + view.height] : [0, window.innerHeight];
+  return fixed(field) ? { top, foot } : { top: Math.max(toolbarHeight(), top), foot: Math.min(hudTopOf(window.innerHeight), foot) };
 }
 
 /* The focused text field, where more than a sliver of it shows there and in every box that scrolls or clips it. */
@@ -126,7 +126,8 @@ const soon = (): void => { frame ??= window.requestAnimationFrame(measure); };
 export function watchPlace(): () => void {
   if (!landscapeLit()) return () => {};
   if (watching === 0) {
-    window.addEventListener('scroll', soon, { passive: true });
+    /* Captured, since a box's own scroll does not bubble and may take a field out of view. */
+    window.addEventListener('scroll', soon, { capture: true, passive: true });
     window.addEventListener('resize', wait);
     /* Something above the post that opens or closes moves it with no scroll, where the browser does not anchor the page. */
     grown = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
@@ -144,7 +145,7 @@ export function watchPlace(): () => void {
     mine = false;
     watching -= 1;
     if (watching > 0) return;
-    window.removeEventListener('scroll', soon);
+    window.removeEventListener('scroll', soon, true);
     window.removeEventListener('resize', wait);
     grown?.disconnect();
     document.removeEventListener('focusin', soon);

@@ -173,12 +173,12 @@ describe('the place', () => {
     expect(top()).toBe(60);
   });
 
-  test('a wait that ended so goes on for the new size, and then keeps the place', () => {
+  test('a wait that ended so goes on for the new size, and then keeps the place with no scroll to ask for it', () => {
     reading();
     resize(700, 390);
     size(720, 390);
     settle();
-    scrollTo(540);
+    y = 540;
     settle();
     posts['post-42']!.top = 900;
     turn();
@@ -321,14 +321,17 @@ describe('the watch', () => {
   test('listens to the scroll passively', () => {
     const add = vi.spyOn(window, 'addEventListener');
     watch();
-    expect(add.mock.calls.find(([type]) => type === 'scroll')?.[2]).toEqual({ passive: true });
+    expect(add.mock.calls.find(([type]) => type === 'scroll')?.[2]).toMatchObject({ passive: true });
   });
 
   test('is counted: the first caller puts the listeners up and the last takes them down and forgets', () => {
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');
     const count = (spy: typeof add | typeof remove) => spy.mock.calls.filter(([type]) => type === 'scroll' || type === 'resize').length;
+    const view = Object.assign(new EventTarget(), { scale: 1, offsetTop: 0, height: 390 });
+    vi.stubGlobal('visualViewport', view);
     reading();
+    const onPage = [vi.spyOn(document, 'removeEventListener'), vi.spyOn(view, 'removeEventListener')] as const;
     const second = watch();
     expect(count(add)).toBe(2);
     second();
@@ -340,6 +343,10 @@ describe('the watch', () => {
     window.dispatchEvent(new Event('scroll'));
     stops.splice(0, 1)[0]!();
     expect(count(remove)).toBe(2);
+    expect(onPage[0].mock.calls.map(([type]) => type)).toEqual(['focusin']);
+    expect(onPage[1].mock.calls.map(([type]) => type)).toEqual(['resize', 'scroll']);
+    document.body.dispatchEvent(new Event('scroll'));
+    expect(queued.size).toBe(0);
     expect(queued.size).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
     scrolls = [];
@@ -551,13 +558,39 @@ describe('a focused text field', () => {
     expect(top()).toBe(60);
   });
 
-  test('scrolled out of sight in what it stands in, it is out of view', () => {
+  for (const [edge, at] of [['foot', 240], ['top', 110]] as const) {
+    test(`scrolled out past the ${edge} of what it stands in, it is out of view, and back in it, in view again`, () => {
+      reading();
+      const box = document.body.appendChild(document.createElement('div'));
+      box.style.overflowY = 'auto';
+      box.getBoundingClientRect = () => rect(150, 100);
+      const el = field([180, 50], box);
+      /* A box's own scroll does not bubble. */
+      now = [at, 50];
+      box.dispatchEvent(new Event('scroll'));
+      frame();
+      turnTo([180, 50]);
+      expect(el.scrollIntoView).not.toHaveBeenCalled();
+      frames(20);
+      now = [at, 50];
+      settle();
+      now = [180, 50];
+      box.dispatchEvent(new Event('scroll'));
+      frame();
+      turnTo([180, 50], 844, 390);
+      expect(el.scrollIntoView).toHaveBeenCalled();
+    });
+  }
+
+  test('above what a pan of the visual viewport shows, it is out of view', () => {
+    const view = Object.assign(new EventTarget(), { scale: 1, offsetTop: 0, height: 200 });
+    vi.stubGlobal('visualViewport', view);
     reading();
-    const box = document.body.appendChild(document.createElement('div'));
-    box.style.overflowY = 'auto';
-    box.getBoundingClientRect = () => rect(150, 100);
-    const el = field([260, 50], box);
-    turnTo([260, 50]);
+    const el = field([100, 50]);
+    view.offsetTop = 140;
+    view.dispatchEvent(new Event('scroll'));
+    frame();
+    turnTo([100, 50]);
     expect(el.scrollIntoView).not.toHaveBeenCalled();
   });
 
