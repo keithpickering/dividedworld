@@ -72,11 +72,11 @@ describe('the orbs', () => {
 
 test('the orbs have the room under them that the line stands in, and dark they have none', async () => {
   await board();
-  expect(el('.kb-hud-orbs')).toHaveClass('kb-hud-orbs', 'kb-glass-lit', 'kb-hud-orbs--footed', { exact: true });
+  expect(el('.kb-hud-orbs')).toHaveAttribute('class', 'kb-hud-orbs kb-glass-lit kb-hud-orbs--footed');
   cleanup();
   where.value = 'deployed';
   await board();
-  expect(el('.kb-hud-orbs')).toHaveClass('kb-hud-orbs', 'kb-glass-lit', { exact: true });
+  expect(el('.kb-hud-orbs')).toHaveAttribute('class', 'kb-hud-orbs kb-glass-lit');
 });
 
 describe.each(['.kb-hud-menu', '.kb-hud-alerts'])('%s', (control) => {
