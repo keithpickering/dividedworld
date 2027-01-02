@@ -89,8 +89,8 @@ export async function runPictures(deps: PicturesDeps): Promise<PicturesOutcome> 
     const sent = look.pictures.reduce((sum, p) => sum + p.bytes.length, 0);
     // What is opened or sent is counted as well: reading a file costs its bytes, and a worker's memory is bounded too.
     work += look.work + Math.max(opened.bytes.length, sent);
-    // The provider refuses a message this large, so trying again would be three calls refused.
-    if (sent > SENT) {
+    // The provider refuses a message this large, or a side too long (no pictures then), so trying again would be three calls refused.
+    if (sent > SENT || look.pictures.length === 0) {
       await fail('size', false);
       continue;
     }
