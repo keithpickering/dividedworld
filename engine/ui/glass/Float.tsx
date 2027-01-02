@@ -34,7 +34,7 @@ import { modalOpen, topModalHolds } from '../modal.tsx';
 import { readRoom } from '../room.ts';
 import type { GlassSurface } from '../types.ts';
 import { pageEscape } from './keys.ts';
-import { coverPage } from './page-cover.ts';
+import { coverPage, leavingUnderCover } from './page-cover.ts';
 import { sideLens, type SideLens } from './side.ts';
 import { hudTopOf, toolbarHeight } from './place.ts';
 import { FRAME, toFrameScroll } from './Frame.tsx';
@@ -44,7 +44,6 @@ import { FIELD_PLACED } from './field.ts';
 import { hudSide, onHudInset } from '../frame/hud-inset.ts';
 import { windowPlace, type WindowPlace } from '../frame/window-place.ts';
 import { largeViewportHeight } from './viewport.ts';
-import { isLeaving } from './Held.tsx';
 import { focusFell, useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
@@ -113,6 +112,8 @@ export interface Placement {
   readonly window: { readonly left: number; readonly width: number } | null;
 }
 
+/* The open hand: beside a HUD at the side it stands over the float (frame.css), so Esc is the hand's first. */
+const HAND_OPEN = '.kb-hand-drawer:not([hidden], [data-kb-exiting])';
 const sideMark = (): boolean => document.documentElement.getAttribute('data-kb-hud') === 'side';
 const rootPx = (name: string): number => Number.parseFloat(document.documentElement.style.getPropertyValue(name)) || 0;
 
@@ -244,15 +245,16 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
   useLayoutEffect(() => {
     if (!present) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!pageEscape(e) || isLeaving(anchor.current)) return;
+      if (!pageEscape(e) || leavingUnderCover(anchor.current)) return;
       if (modalOpen() && !topModalHolds(host ?? null)) return;
+      if (!hosted && sideMark() && document.querySelector(HAND_OPEN)) return;
       e.preventDefault();
       e.stopPropagation();
       latest.current.onClose();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [host, anchor, present]);
+  }, [host, hosted, anchor, present]);
 
   /* Focus goes back to what opened it, once it has closed, only where focus fell to the page (what held it left with the float). */
   useLayoutEffect(() => {

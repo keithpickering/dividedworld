@@ -100,6 +100,36 @@ test('at 200% opening it does not move the page, and closing it leaves the page 
   expect(await page.evaluate(() => scrollY)).toBe(before);
 });
 
+test('at 200% Esc closes it, on the same page, and gives focus back to the mark', async ({ page }) => {
+  await open(page, A, 200);
+  await close(page);
+  await expect(lens(page)).toHaveCount(0);
+  const mark = page.locator('#post-41 .kb-mark[data-kb-card="whoops"]');
+  await mark.press('Enter');
+  await expect(root(page)).toHaveAttribute('data-kb-float', 'over');
+  const at = page.url();
+  await page.keyboard.press('Escape');
+  await expect(lens(page)).toHaveCount(0);
+  await expect(mark).toBeFocused();
+  expect(page.url()).toBe(at);
+});
+
+for (const [size, place] of [[100, 'beside'], [200, 'over']] as const) {
+  test(`the hand opened while it is ${place} stands over it, and closing the hand leaves it`, async ({ page }) => {
+    await open(page, A, size);
+    await expect(root(page)).toHaveAttribute('data-kb-float', place);
+    await page.locator('.kb-hud-hand').press('Enter');
+    await expect(page.locator('.kb-hand-drawer')).toBeVisible();
+    await expect.poll(async () => {
+      const r = await box(page, '.kb-float');
+      return page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.kb-hand-drawer') !== null, [r.left + r.width / 2, r.top + r.height / 2]);
+    }).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.kb-hand-drawer')).toBeHidden();
+    await expect(lens(page)).toBeVisible();
+  });
+}
+
 test('at 200% a moment shown drops it to the foot with the moment above it and the page in use, and Back to now raises it', async ({ page }) => {
   await open(page, A, 200);
   await lens(page).getByRole('button', { name: 'As it landed' }).first().press('Enter');

@@ -223,6 +223,54 @@ describe('the float in the side layout', () => {
     expect(float()).toBeNull();
   });
 
+  test('covering the room, Esc is still its own, unless the page it is on is leaving', () => {
+    root.setAttribute('data-kb-text-size', '200');
+    const world = document.createElement('div');
+    world.innerHTML = '<div class="kb-frame"><main class="kb-page"></main></div>';
+    holder.append(world);
+    const s = stage();
+    world.querySelector('main')!.append(s.anchor);
+    const onClose = vi.fn<() => void>();
+    render(<KayfaProvider value={kayfa}><Float label="Lens" surface="effect" anchor={{ current: s.anchor }} sheet onClose={onClose}>x</Float></KayfaProvider>);
+    expect(s.anchor.closest('[inert]')).not.toBeNull();
+    const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    world.setAttribute('inert', '');
+    esc();
+    expect(onClose).not.toHaveBeenCalled();
+    world.removeAttribute('inert');
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('under the open hand, Esc is the hand\'s, and its own again once the hand is going', () => {
+    const hand = document.createElement('div');
+    hand.className = 'kb-hand-drawer';
+    holder.append(hand);
+    const s = stage();
+    const onClose = vi.fn<() => void>();
+    const of = (host?: HTMLElement) => <KayfaProvider value={kayfa}><Float label="Lens" surface="effect" anchor={{ current: s.anchor }} sheet host={host} onClose={onClose}>x</Float></KayfaProvider>;
+    const view = render(of());
+    const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    esc();
+    expect(onClose).not.toHaveBeenCalled();
+    hand.setAttribute('data-kb-exiting', '');
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    hand.removeAttribute('data-kb-exiting');
+    hand.hidden = true;
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(2);
+    hand.hidden = false;
+    /* With the HUD at the foot the float stands over the hand, and in a takeover's view it always does. */
+    root.removeAttribute('data-kb-hud');
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(3);
+    root.setAttribute('data-kb-hud', 'side');
+    view.rerender(of(holder));
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(4);
+  });
+
   test('dropped low, or turned beside by the text size, it gives the page back', async () => {
     root.setAttribute('data-kb-text-size', '200');
     const board = page();

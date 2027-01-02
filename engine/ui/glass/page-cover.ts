@@ -7,6 +7,16 @@ const STAYS = '.kb-hud, .kb-hand-drawer, .kb-hand-backdrop, .kb-hand-peek, .kb-t
 /* The quote offer is the page's, drawn on the body. */
 const PARTS = `.kb-frame > :not(${STAYS}), body > .kb-selection-quote`;
 
+/* What a float covers now: inert, and in use again once the float goes, unlike a page that is leaving (Held.tsx). */
+const covered = new WeakSet<Element>();
+
+/** Whether `node` is in a tree that is leaving: inert, and by more than a float's cover of the page. */
+export function leavingUnderCover(node: Element | null): boolean {
+  let at = node?.closest('[inert]') ?? null;
+  while (at && covered.has(at)) at = at.parentElement?.closest('[inert]') ?? null;
+  return at !== null;
+}
+
 /** Marks them, and any that come later, until the returned function is called. Focus in one moves to `float`. */
 export function coverPage(float: HTMLElement): () => void {
   const marked = new Set<Element>();
@@ -17,6 +27,7 @@ export function coverPage(float: HTMLElement): () => void {
       const held = part.contains(document.activeElement);
       part.setAttribute('inert', '');
       marked.add(part);
+      covered.add(part);
       if (held) float.focus({ preventScroll: true });
     }
   };
@@ -25,6 +36,6 @@ export function coverPage(float: HTMLElement): () => void {
   for (const holder of [document.body, ...document.querySelectorAll('.kb-frame')]) watch.observe(holder, { childList: true });
   return () => {
     watch.disconnect();
-    for (const part of marked) part.removeAttribute('inert');
+    for (const part of marked) { part.removeAttribute('inert'); covered.delete(part); }
   };
 }

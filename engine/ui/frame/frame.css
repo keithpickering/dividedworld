@@ -3626,6 +3626,11 @@ button.kb-hud-secret:hover {
   }
 }
 
+/* The hand fills the room, so it opens over a Lens that stands in it (40); the Lens is there again once it closes. */
+:root[data-kb-hud='side'][data-kb-float] .kb-hand-drawer.kb-glass-pane {
+  z-index: 41;
+}
+
 /* The bars end where a Lens beside the page begins, so no control of theirs is under it. */
 :root[data-kb-hud='side'] :is(.kb-titlebar, .kb-tb, .kb-new-bar) {
   right: var(--kb-float-right, 0px);
