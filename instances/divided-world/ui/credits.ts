@@ -55,7 +55,7 @@ const fromArt = (): LicenseCredit[] => {
 
 type SoundRow = { readonly file: string; readonly source: string; readonly maker: string; readonly license: string };
 const soundRows = sounds as readonly SoundRow[];
-/** A row in a subfolder of sounds/ is a generated one (check-sounds.mjs, rule 8): written by that folder's make.mjs, not shipped like the files, so it is credited apart. The music/ folder (rule 9) is the other kind of subfolder and is no generated one: its MP3s are made with ElevenLabs Music. */
+/** A row in a subfolder of sounds/ is a generated one (check-sounds.mjs, rule 8): written by that folder's make.mjs, not shipped like the files, so it is credited apart. The music/ folder (rule 9) is the other kind of subfolder and is no generated one: its MP3s are made with ElevenLabs Music or from ElevenLabs samples. */
 const MUSIC = 'music/';
 const music = (r: SoundRow) => r.file.startsWith(MUSIC);
 const generated = (r: SoundRow) => r.file.includes('/') && !music(r);
@@ -67,12 +67,16 @@ const soundCredit = (): LicenseCredit[] => {
   return [{ work: 'Sound effects', maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }];
 };
 
-/** The music is its own credit: the owner's two tracks, made with ElevenLabs Music on the owner's paid plan, under the same terms as the sound effects. */
-const musicCredit = (): LicenseCredit[] => {
-  const first = soundRows.find(music);
-  if (first === undefined) return [];
-  return [{ work: 'Music (Cracktro Mayhem, Cracktro Overdrive)', maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }];
-};
+/** The music is credited apart from the sound effects, a credit for each maker of it: AdFlock's two tracks, made with ElevenLabs Music on the owner's paid plan, and Deplatformer's tune and fanfare, rendered from ElevenLabs Sound Effects samples (ui/deplatformer/music/), under the same terms as the sound effects. That card is not out yet, so its credit does not name it. A third entry is the credit's note: the owner settled that the tune opens on Nintendo's notes and that its credit says so. */
+const MUSIC_WORKS: readonly (readonly [string, (r: SoundRow) => boolean, string?])[] = [
+  ['Music (Cracktro Mayhem, Cracktro Overdrive)', (r) => !r.file.startsWith(`${MUSIC}deplatformer`)],
+  ['Music (a platformer tune, a star fanfare)', (r) => r.file.startsWith(`${MUSIC}deplatformer`),
+    'The tune\'s first six notes are from Nintendo\'s Bob-omb Battlefield theme (Super Mario 64); after them the melody is its own. Nintendo\'s theme is not licensed here.'],
+];
+const musicCredit = (): LicenseCredit[] => MUSIC_WORKS.flatMap(([work, mine, note]) => {
+  const first = soundRows.find((r) => music(r) && mine(r));
+  return first === undefined ? [] : [{ work, maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms', ...(note === undefined ? {} : { note }) }];
+});
 
 /** What a generated folder's credit calls its work, where the folder has a name of its own; any other is "<folder> sounds". */
 const GENERATED_WORK: Readonly<Record<string, string>> = { chip: 'Chip crowd sounds', 'cut-to-pieces': 'Cut to Pieces sounds', event: 'Event band sounds', glass: 'Glass interface sounds', landing: 'Play landing sounds' };

@@ -1431,6 +1431,159 @@
     "sha256": "29acc23da07dda104099819f740c18746f2376aafcb337b17617b15bd76908d6"
   },
   {
+    "file": "deplatformer-jump.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -4.5,
+    "sha256": "7459af496288f5b80e9d2590f087f144af4e4bfd40bf247494eca24c6d3859e7"
+  },
+  {
+    "file": "deplatformer-land.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -1.4,
+    "sha256": "448c8e4242b5c6f364ae3f8139405bed9956cc07fc12da11a9c66a61d439c05e"
+  },
+  {
+    "file": "deplatformer-step.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -3.4,
+    "sha256": "371e5783a1966ad59b6db8f2954ef7d42adaf9c2539bfb8ceaf89ff639b42149"
+  },
+  {
+    "file": "deplatformer-fall.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -17,
+    "peak": -10.3,
+    "sha256": "e2a7ae967a695192872133c5a4b95d22a06f2862aab513e3760e06f953a60246"
+  },
+  {
+    "file": "deplatformer-flop.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -1.2,
+    "sha256": "3da7d1aa32b16d5f2e9b9e53d17d6eb70969a3578dd939659d7915ef23949e40"
+  },
+  {
+    "file": "deplatformer-slip.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -22,
+    "peak": -4.6,
+    "sha256": "e37767c764cca7421d07ba91ee17e94fcdc6f3fb8a92ab9fc0822c2537e444c7"
+  },
+  {
+    "file": "deplatformer-hose-loop.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -15.6,
+    "peak": -3.9,
+    "sha256": "c5029f07389eab139db369457d511564605521f648aba30d2f170e61ce403ce5"
+  },
+  {
+    "file": "deplatformer-get.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -19.9,
+    "peak": -5.1,
+    "sha256": "3ef173b2709327463c55cd6875ec26ef0ecb2a96741be5af29ce175f5dcf576d"
+  },
+  {
+    "file": "deplatformer-send.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -22.9,
+    "peak": -1.1,
+    "sha256": "17965d7e85e9a9e9e38db54b0472bbeeaf8c7229f3fc8bb3292c0668c3bf746a"
+  },
+  {
+    "file": "deplatformer-away.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -2.4,
+    "sha256": "2c230ae6ddc4adb9d41e76eb4d0a14a7afa0ec2fb697c2aa8a690e7e51bdb0bf"
+  },
+  {
+    "file": "deplatformer-bell.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -18.1,
+    "peak": -1.1,
+    "sha256": "8ae775f0d9ca26d960ba8493c9e3ddfa077da792cd6b26ddd87ee50d14e5e16e"
+  },
+  {
+    "file": "deplatformer-chair.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -22.4,
+    "peak": -2.4,
+    "sha256": "cebd9deed656c6d041b2a45a47b726d8f9de9057b662f59974872a63b937577f"
+  },
+  {
+    "file": "deplatformer-squash.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -1.8,
+    "sha256": "c4623614f677002e2be9fca46452c94a74d396431d03bc0c7ddf23add99857f3"
+  },
+  {
+    "file": "deplatformer-shove.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -20.7,
+    "peak": -4.8,
+    "sha256": "387aaee593e4020f0f477f09678865048f8fb3f20b1c8cc10a99f3fe5afce25a"
+  },
+  {
+    "file": "deplatformer-star.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -18.8,
+    "peak": -6.5,
+    "sha256": "7b702128660d10b6542b6a4077777546571ebfcafd5d1d80baa9d4f1ab105e74"
+  },
+  {
+    "file": "deplatformer-rise.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -18.3,
+    "peak": -6.8,
+    "sha256": "7fb389bb0c129f7ce245ec518759e13925a053d1e2f5f48a44ffab38da610bd6"
+  },
+  {
+    "file": "deplatformer-gears-loop.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -27.7,
+    "peak": -3.7,
+    "sha256": "c6c444fd212ac6f91361e4e471f28d70a3c29e83bbfd1fa7f6fc2867fd4c7cca"
+  },
+  {
     "file": "present-rattle-loop.mp3",
     "source": "ElevenLabs Sound Effects",
     "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
@@ -1798,5 +1951,23 @@
     "lufs": -11.6,
     "peak": 0.4,
     "sha256": "8c86df79a2a2f7bb1ce2b44914f3c0a9445a135c343dcae238acf5255c62909a"
+  },
+  {
+    "file": "music/deplatformer.mp3",
+    "source": "ElevenLabs Sound Effects samples",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -22.3,
+    "peak": -8.4,
+    "sha256": "4141c98e61dcaccb6f6b3370ee072f7d843a335b080e30108da18639b9741e53"
+  },
+  {
+    "file": "music/deplatformer-star.mp3",
+    "source": "ElevenLabs Sound Effects samples",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -17.9,
+    "peak": -7.6,
+    "sha256": "4f4b910a657598cb2cd19c63395793dae7c479a1b0b676d8773418d3315b15c1"
   }
 ]
