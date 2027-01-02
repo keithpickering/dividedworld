@@ -86,10 +86,10 @@ export function unmarkClaim(api: KayfaApi): void {
   if (kept?.marked && !kept.sent) keep({ ...kept, marked: false, for: null });
 }
 
-/** Says the claim is going out for this account. False where it is no longer this account's to send. */
-export function sendingClaim(api: KayfaApi, claim: string, account: Id, before?: string | null): boolean {
+/** Says the claim is going out for this account. False where it is no longer this account's to send, or another page sent it since this one read it (`resend`: it was sent already then). */
+export function sendingClaim(api: KayfaApi, claim: string, account: Id, resend: boolean, before?: string | null): boolean {
   const kept = waitingKept(api);
-  if (kept?.claim !== claim || kept.for !== account) return false;
+  if (kept?.claim !== claim || kept.for !== account || (kept.sent && !resend)) return false;
   keep({ ...kept, sent: true, before });
   return true;
 }

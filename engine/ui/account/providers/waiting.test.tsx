@@ -36,11 +36,12 @@ test('a sign-in marks it, a sign-out unmarks it until it is sent', () => {
   expect(waitingKept(fake)).toMatchObject({ marked: false, for: null });
   markClaim(fake, 'a');
   markClaim(fake, 'b');
-  expect(sendingClaim(fake, 'c1', 'a')).toBe(false);
-  expect(sendingClaim(fake, 'c2', 'b')).toBe(false);
+  expect(sendingClaim(fake, 'c1', 'a', false)).toBe(false);
+  expect(sendingClaim(fake, 'c2', 'b', false)).toBe(false);
   expect(waitingKept(fake)).toMatchObject({ marked: true, for: 'b', sent: false });
-  expect(sendingClaim(fake, 'c1', 'b')).toBe(true);
-  expect(sendingClaim(fake, 'c1', 'b')).toBe(true);
+  expect(sendingClaim(fake, 'c1', 'b', false)).toBe(true);
+  expect(sendingClaim(fake, 'c1', 'b', false)).toBe(false);
+  expect(sendingClaim(fake, 'c1', 'b', true)).toBe(true);
   markClaim(fake, 'a');
   unmarkClaim(fake);
   expect(waitingKept(fake)).toMatchObject({ marked: true, for: 'b', sent: true });
@@ -76,7 +77,7 @@ test('what the provider\'s connection was before the send is kept, and a note wi
   const old = { claim: 'c1', provider: 'discord', at: fake.now(), marked: true, for: 'a', sent: false };
   localStorage.setItem(KEY, JSON.stringify(old));
   expect(waitingKept(fake)).toEqual(old);
-  expect(sendingClaim(fake, 'c1', 'a', null)).toBe(true);
+  expect(sendingClaim(fake, 'c1', 'a', false, null)).toBe(true);
   expect(waitingKept(fake)).toEqual({ ...old, sent: true, before: null });
   localStorage.setItem(KEY, JSON.stringify({ ...old, before: 7 }));
   expect(waitingKept(fake)).toBeNull();

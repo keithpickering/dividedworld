@@ -287,10 +287,11 @@ does not change.
   Disconnect in Settings while the list holds another provider; with the list empty, Settings shows no Connected
   accounts at all. Their email code always works.
 
-**Moving to a new project**: set the same `DOOR_IP_SECRET` on both if the admins' flag about a Discord or Bluesky account
-moving between accounts here is to keep working for imported connections. Where it was never set, the key is made from
-the project's own secret key, so the imported fingerprints match nothing on the new project. That loses those flags and
-nothing else: the connections still sign in.
+**Moving to a new project**: give the new one the same `DOOR_IP_SECRET` if the admins' flag about a Discord or Bluesky
+account moving between accounts here is to keep working for imported connections. It helps those made while it was set: the
+key is otherwise made from the project's own secret key, and setting it later does not change what is already kept. A
+fingerprint made with another key matches nothing on the new project. That loses those flags and nothing else: the
+connections still sign in.
 
 #### The old voice's server
 

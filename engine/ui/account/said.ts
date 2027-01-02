@@ -24,7 +24,7 @@ export async function addressSignedIn(api: KayfaApi): Promise<string | null> {
 const READ_AGAIN_MS = [500, 1_500];
 
 /** The session, read again where that fails; null where it cannot be read. `changed`: a sign-out, or another account's session, was heard meanwhile. */
-async function sessionRead(api: KayfaApi): Promise<{ readonly session: Session | null; readonly changed: boolean }> {
+export async function sessionRead(api: KayfaApi): Promise<{ readonly session: Session | null; readonly changed: boolean }> {
   let changed = false;
   let heard: string | null = null;
   const stop = api.onSession((s) => {

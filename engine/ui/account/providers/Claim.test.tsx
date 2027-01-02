@@ -343,13 +343,16 @@ for (const [who, disagree] of [
   test(`${who} disagreeing with the page for good is asked once for each change the page hears`, async () => {
     const { fake, me, other } = world();
     await signedIn(fake, me);
+    const before = fake.connectionsOf(me).length;
     const asked = disagree(fake, other);
     draw(fake);
     await settle();
     const first = asked.mock.calls.length;
     await settle();
     expect(asked.mock.calls.length).toBe(first);
+    expect(first).toBeGreaterThanOrEqual(1);
     expect(first).toBeLessThanOrEqual(2);
+    expect(fake.connectionsOf(me)).toHaveLength(before);
   });
 }
 
@@ -393,5 +396,33 @@ test('the connections are read before the last session check, and a failed read 
   await screen.findByText(CONNECTED);
   expect(read).toHaveBeenCalled();
   expect(order.slice(-2)).toEqual(['connections', 'session']);
+  expect(sent).toHaveBeenCalledTimes(1);
+});
+
+test('two pages loaded with the same unsent claim send it once, and neither says it failed', async () => {
+  const { fake, me, sent } = world();
+  await signedIn(fake, me);
+  let release: () => void = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  /* Both have read the claim as unsent before either sends. */
+  const read = vi.spyOn(fake, 'myConnections').mockImplementation(async () => { await held; return []; });
+  renderIn(fake, <><Claim /><Claim /><Said /></>, { instance });
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await act(async () => { release(); });
+  await screen.findByText(CONNECTED);
+  await settle();
+  expect(sent).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+});
+
+test('one failed read of the session as it goes is read again, and it is sent', async () => {
+  const { fake, me, sent } = world();
+  await waits(fake);
+  fake.signInAs(me);
+  draw(fake);
+  await settle();
+  vi.spyOn(fake, 'session').mockRejectedValueOnce(new Error('x'));
+  act(() => { markClaim(fake, me); });
+  await screen.findByText(CONNECTED, {}, { timeout: 3_000 });
   expect(sent).toHaveBeenCalledTimes(1);
 });
