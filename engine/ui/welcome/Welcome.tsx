@@ -105,7 +105,7 @@ export function Welcome() {
           <section className="kb-welcome-setup kb-acct" aria-labelledby={setup}>
             <h3 id={setup} className="kb-welcome-setup-title kb-glass-display">Before you start</h3>
             <p className="kb-welcome-setup-lede">How the board and the glass look and move.</p>
-            <Reading what="your settings" busy={prefs === null && refusal === null} failed={prefs === null ? refusal : null} onRetry={readAgain} lines={14}>
+            <Reading what="your settings" busy={prefs === null && refusal === null} failed={prefs === null ? refusal : null} onRetry={readAgain} lines={40}>
               {prefs !== null && (
                 <>
                   <ThemeRow level={4} value={prefs} onChange={(theme) => change({ theme })} />
