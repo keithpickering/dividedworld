@@ -12,7 +12,7 @@
  * The last case asserts the untouched real files pass, so a `problems()` that has gone quiet fails
  * here rather than reading as green.
  */
-import { problems as check, readContext, readFiles } from './check-edge-functions.mjs';
+import { graceOf, problems as check, readContext, readFiles } from './check-edge-functions.mjs';
 
 const REAL = readFiles();
 const REAL_CONTEXT = await readContext();
@@ -216,6 +216,16 @@ red('system-tick never records', change(SQL_JOBS, (t) => t.replace(TICK, "'selec
 }
 red('a scheduled job the engine does not list', { ...BASE, [LATER]: sqlJob('kayfabb-ghost') }, /E7.*kayfabb-ghost.*JOBS/);
 red('a scheduled job with no grace', { ...BASE, [LATER]: sqlJob('kayfabb-ghost') }, /E7.*kayfabb-ghost.*jobGraceMinutes/, { jobs: [...REAL_CONTEXT.jobs, 'kayfabb-ghost'], grace: REAL_CONTEXT.grace });
+/* The engine's default grace serves a job the settings leave out (a new one, until the functions that read the settings know it), and a setting stands over it. */
+{
+  const graces = (jobs, settings) => JSON.stringify(graceOf(jobs, settings));
+  const got = graces([{ name: 'a', defaultGraceMinutes: 10 }, { name: 'b', defaultGraceMinutes: 30 }, { name: 'c' }], { b: 5 });
+  if (got === '{"a":10,"b":5}') console.log('ok    a job left out of the settings has the engine\'s default grace, and one with neither has none');
+  else {
+    failures += 1;
+    console.error(`FAIL  the graces read: ${got}`);
+  }
+}
 red('a job whose schedule does not note its row', { ...BASE, [LATER]: sqlJob('kayfabb-ghost', undefined, false) }, /E7.*kayfabb-ghost.*note_job_scheduled/, withJob('kayfabb-ghost'));
 red('mail\'s schedule function stops noting its row', change(MAIL_JOB, (t) => t.replaceAll("perform note_job_scheduled('kayfabb-mail');", '')), /E7.*kayfabb-mail.*note_job_scheduled/);
 quiet('a job named by an insert into job_runs needs no note', { ...change(MAIL_JOB, (t) => t.replaceAll("perform note_job_scheduled('kayfabb-mail');", '')), [LATER]: `insert into job_runs (job) values ('kayfabb-mail');\n` });

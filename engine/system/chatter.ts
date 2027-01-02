@@ -27,6 +27,7 @@
 import { FIT_TITLE_CHARS } from '../rules/cards.ts';
 import { selfPronounLine, taggedName, type PronounSet } from '../rules/pronouns.ts';
 import type { Persona, SystemContent } from '../rules/types.ts';
+import { pictureNotes } from './pictures.ts';
 import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { MOOD_MOST, PUSH_MOST, plotText, type PlotRead } from './beats.ts';
 import { boardNamesText, fieldsOf, REFERENCE_MOST, WHY_MOST, type ConferredGroup } from './meeting.ts';
@@ -765,13 +766,13 @@ function wordsLine(i: ChatterInput): string {
   return `Your words are a post on the board, in your own voice. You usually write ${usual}, and a reply of yours is never more than ${Math.min(bound, i.length.most)} characters.`;
 }
 
-/** How long the newest post a reply answers is, as the read shows its body: a short post gets a short answer. Nothing for an opening post or a read that answers no post shown. */
+/** How long the newest post a reply answers is, as the read shows its body, but for what a machine said of its pictures, which the player did not write: a short post gets a short answer. Nothing for an opening post or a read that answers no post shown. */
 function roomLine(i: ChatterInput): string[] {
   const { read } = i;
   if (i.startThread || i.pitch || read === null) return [];
   for (let k = read.answered.length - 1; k >= 0; k--) {
     const post = read.posts.find((p) => p.act === read.answered[k]);
-    if (post) return [`The newest post you are answering is ${post.body.length} characters long. A short post gets a short answer.`];
+    if (post) return [`The newest post you are answering is ${(post.unnoted === undefined ? post.body : pictureNotes(post.unnoted)).length} characters long. A short post gets a short answer.`];
   }
   return [];
 }

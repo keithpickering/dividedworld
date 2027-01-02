@@ -28,8 +28,8 @@
  *       statement and no other job's. A job whose whole command is `call public.<procedure>()` (one that commits as it
  *       goes, which a second statement would refuse) does so in that procedure, after its first commit. A job that never records reads stopped for ever (issue #653,
  *       docs/plans/2026-11-20-job-health-design.md): pg_cron's `succeeded` only says a request was queued.
- *   E7  every scheduled job is in the engine's `JOBS` (engine/rules/jobs.ts), has a `jobGraceMinutes` key
- *       (instances/divided-world/settings.ts) and has its row begun, and every `JOBS` entry is scheduled. A job
+ *   E7  every scheduled job is in the engine's `JOBS` (engine/rules/jobs.ts), has a grace (a `jobGraceMinutes` key,
+ *       instances/divided-world/settings.ts, or the engine's default) and has its row begun, and every `JOBS` entry is scheduled. A job
  *       the engine does not list is never watched; a job with no grace has no time to be late by; and a job
  *       whose schedule never notes its row reads stopped from its seed. The row is begun when the job's latest
  *       schedule function (the migration that last calls `cron.schedule` for it, to the end of that function)
@@ -209,6 +209,9 @@ function asksForTheKey(files, fn) {
     .some((p) => /\bfromTheService\(/.test(bare(files[p])));
 }
 
+/** Each job's grace as the health check reads it: the setting's, else the engine's default (`jobGraceMinutes` need not name every job, and a new one cannot be named until the functions that know it are live). */
+export const graceOf = (jobs, settings) => ({ ...Object.fromEntries(jobs.filter((j) => j.defaultGraceMinutes !== undefined).map((j) => [j.name, j.defaultGraceMinutes])), ...settings });
+
 /**
  * The engine's job names (`JOBS`, engine/rules/jobs.ts) and Divided World's `jobGraceMinutes`
  * (instances/divided-world/settings.ts): the two lists E7 holds the schedules to. A `.ts` is imported the way
@@ -219,7 +222,7 @@ export async function readContext(root = '.') {
   const load = (rel) => import(pathToFileURL(path.resolve(root, rel)).href);
   const { JOBS } = await load('engine/rules/jobs.ts');
   const { defaults } = await load('instances/divided-world/settings.ts');
-  return { jobs: JOBS.map((j) => j.name), grace: defaults.jobGraceMinutes };
+  return { jobs: JOBS.map((j) => j.name), grace: graceOf(JOBS, defaults.jobGraceMinutes) };
 }
 
 /**
@@ -371,7 +374,7 @@ export function problems(files, context) {
   for (const { job, command, after } of scheduled) {
     if (!/\/functions\/v1\/[\w-]+/.test(command)) out.push(...sqlRecordProblems(job, command, allSql));
     if (!jobs.includes(job)) out.push(`${MIGRATIONS}: E7 job ${job} is scheduled but is not in JOBS (engine/rules/jobs.ts), so nothing watches it; add it there`);
-    if (!Object.hasOwn(grace, job)) out.push(`${MIGRATIONS}: E7 job ${job} has no jobGraceMinutes entry in the instance's settings; add one`);
+    if (!Object.hasOwn(grace, job)) out.push(`${MIGRATIONS}: E7 job ${job} has no jobGraceMinutes entry in the instance's settings and no default grace; add one`);
     const name = job.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const noted = new RegExp(`\\bnote_job_scheduled\\(\\s*'${name}'\\s*\\)`).test(after)
       || new RegExp(`insert\\s+into\\s+(?:public\\.)?job_runs\\b[^;]*'${name}'`, 'i').test(allSql);
