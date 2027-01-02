@@ -10,6 +10,9 @@ import { KayfaProvider, useKayfa } from '../context.tsx';
 import type { ThemeOption } from '../types.ts';
 import { ModeRow, ThemeRow, tileColumns } from './ThemePicker.tsx';
 
+/** A section shows its heading while its settings are read, so what it holds is looked for once the wait has ended. */
+const landed = () => waitFor(() => expect(document.querySelector('.kb-reading[aria-busy]')).toBeNull());
+
 /* The test world offers House (light and dark) and Sepia (light only), each with a preview whose banner token differs by mode. */
 const MARKS = ['data-kb-mode', 'data-kb-motion', 'data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'];
 beforeEach(() => { localStorage.clear(); for (const m of MARKS) document.documentElement.removeAttribute(m); });
@@ -34,6 +37,7 @@ describe('Settings › The board', () => {
     expect(within(nav).getByRole('link', { name: 'The board' })).toHaveAttribute('href', '/settings?section=board');
     expect(within(nav).getByRole('link', { name: 'The board' })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByRole('heading', { level: 2, name: 'The board' })).toBeInTheDocument();
+    await landed();
     expect(screen.getAllByRole('radiogroup').map((g) => within(g).getByRole('heading').textContent)).toEqual(['Theme', 'Mode']);
     expect(screen.getByText('Applies to the board at once, on every device you sign in on.')).toBeInTheDocument();
   });

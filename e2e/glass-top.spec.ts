@@ -161,7 +161,7 @@ for (const { name, viewport } of [{ name: 'at a desk', viewport: { width: 1440, 
 
 /*
  * Back to a page that is short as it is drawn and gets its height after: the scroll is held until the page is tall enough for it, and is the reader's from
- * their first input (#2932). The Wardrobe is as tall as the window until its reads answer, and the welcome letter until its pictures and parts are in.
+ * their first input (#2932). The Wardrobe holds a space of its own until its reads answer, and the welcome letter is short until its pictures and parts are in.
  */
 /** Leaves by the menu's tab and comes Back, with the page then at rest. */
 async function awayAndBack(page: Page, path: string, tab: string): Promise<void> {
@@ -218,11 +218,14 @@ test('a reader who scrolls while the Wardrobe loads keeps their own place', asyn
   await page.goto('/wardrobe');
   await expect(wardrobe(page)).toBeVisible();
   await toFoot(page);
-  await slowWardrobe(page, 1500);
+  await slowWardrobe(page, 2500);
   await awayAndBack(page, '/wardrobe', '/alerts');
   await expect(page.getByText('Loading the wardrobe.')).toBeVisible();
   await page.mouse.move(700, 300);
-  await page.mouse.wheel(0, -50);
+  /* To the top of the wait, which is taller than this window and comes back scrolled. */
+  await page.mouse.wheel(0, -2000);
+  await expect.poll(() => scrollY(page)).toBe(0);
+  await expect(page.getByText('Loading the wardrobe.'), 'the reader reached the top while it still loaded').toBeAttached();
   await expect(wardrobe(page)).toBeVisible();
   await heightAtRest(page);
   expect(await scrollY(page), 'the page is left at the top the reader scrolled to').toBe(0);

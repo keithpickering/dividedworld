@@ -123,6 +123,13 @@
   padding: var(--kb-glass-space-m);
 }
 
+/* The trophies' reading part stands between the panel and what it spaces (glass/Reading.tsx). */
+.kb-wardrobe-panel > .kb-reading {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
 .kb-wardrobe-label {
   margin: 0;
   font: inherit;

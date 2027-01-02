@@ -131,7 +131,7 @@ describe('the machine\'s admin page', () => {
     screen.getByRole('button', { name: 'Booster: move down' }).focus();
     await user.keyboard('{Enter}');
     expect(await names()).toEqual(['Whoops!', 'Booster', 'Dud', 'Card Collector', 'Main Event']);
-    expect(screen.getByRole('status')).toHaveTextContent('Booster is now 2nd in the list and 2nd on the machine.');
+    expect(document.querySelector('.kb-machine-status')!).toHaveTextContent('Booster is now 2nd in the list and 2nd on the machine.');
     expect(screen.getByRole('button', { name: 'Booster: move down' })).toHaveFocus();
     /* The slot codes follow the order on the page. */
     expect((await rows()).map((x) => x.querySelector('td')!.textContent)).toEqual(['A1', 'A2', 'B1', 'B2', '–']);
@@ -163,9 +163,9 @@ describe('the machine\'s admin page', () => {
     /* Main Event is hidden: moving Card Collector down swaps it past the hidden row, so the list changes and the front does not. */
     await user.click(screen.getByRole('button', { name: 'Card Collector: move down' }));
     expect(await names()).toEqual(['Booster', 'Whoops!', 'Dud', 'Main Event', 'Card Collector']);
-    expect(screen.getByRole('status')).toHaveTextContent('Card Collector is now 5th in the list and 4th on the machine.');
+    expect(document.querySelector('.kb-machine-status')!).toHaveTextContent('Card Collector is now 5th in the list and 4th on the machine.');
     await user.click(screen.getByRole('button', { name: 'Main Event: move down' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Main Event is now 5th in the list and not on the machine, since it is hidden.');
+    expect(document.querySelector('.kb-machine-status')!).toHaveTextContent('Main Event is now 5th in the list and not on the machine, since it is hidden.');
   });
 
   test('Save changes saves the moved order, in one call', async () => {

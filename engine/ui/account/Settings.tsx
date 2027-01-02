@@ -55,6 +55,7 @@ import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { waitsLit } from '../wait.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { Reading } from '../glass/Reading.tsx';
 
 const SMOKE: readonly Option<Preferences['smoke']>[] = [
   { value: 'full', label: 'Full' },
@@ -198,7 +199,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   const section: Section = settingsSection(query);
   const account = session?.account ?? null;
   /* The preferences, saved as the welcome page's rows save them too (preferences.ts); boot's are the page's start, so none is read for them. */
-  const { prefs, refusal, saved, change, changeTips, tipsOut } = usePreferenceSaves(account, boot ? boot.preferences : undefined);
+  const { prefs, refusal, saved, change, changeTips, tipsOut, readAgain } = usePreferenceSaves(account, boot ? boot.preferences : undefined);
   const signOut = useSignOut();
   /* A section takes the sign-out's question and failure with it as it is left: neither comes back without a press. */
   const { end: endSignOut, clear: clearSignOut, asking } = signOut;
@@ -211,56 +212,62 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   /* A setting's refusal that arrives after the sign-out failed is the newer news (a save can be answered after the player has moved here). */
   useEffect(() => { if (refusal !== null && !asking) clearSignOut(); }, [refusal]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (session === null) return <div className="kb-acct" aria-busy="true" />;
+  if (session === null) return <div className="kb-acct"><Reading what="your settings" busy failed={null} lines={8} /></div>;
   if (!session.signedIn || !account) {
     return <Frame section={null}><CalmRegion as="p" className="kb-acct-lead"><GlassLink to="/sign-in">Sign in</GlassLink> to change your settings.</CalmRegion></Frame>;
   }
   /* A sign-out's failure is told in the same place, on every section: the HUD's menu, where it was pressed, may have led to any of them. */
   const failed = signOut.refusal ?? refusal;
-  if (prefs === null) {
-    return <Frame section={section}><Pane className="kb-settings-section" aria-busy="true">{failed && <RefusalLine className="kb-acct-refusal">{failed}</RefusalLine>}</Pane></Frame>;
-  }
-
-  const said = (
-    <>
-      {failed && <RefusalLine className="kb-acct-refusal">{failed}</RefusalLine>}
-      <p role="status" className="kb-acct-note" data-kb-enter="none">{saved && refusal === null ? 'Saved to your account.' : ''}</p>
-    </>
+  /* One pane and one reading part through the wait, its failure and the section, so Try again keeps its place and what lands takes its focus. */
+  return (
+    <Frame section={section}>
+      <Pane as="section" className="kb-settings-section" aria-labelledby={`kb-settings-${section}`}>
+        <h2 id={`kb-settings-${section}`} className="kb-acct-section-title kb-glass-display">{SECTIONS.find((x) => x.key === section)!.label}</h2>
+        {prefs === null && signOut.refusal && <RefusalLine className="kb-acct-refusal">{signOut.refusal}</RefusalLine>}
+        <Reading what="your settings" busy={prefs === null && refusal === null} failed={prefs === null ? refusal : null} onRetry={readAgain} lines={20}>
+          {prefs !== null && inside(prefs)}
+        </Reading>
+      </Pane>
+      {section === 'account' && prefs !== null && signOut.question}
+    </Frame>
   );
 
-  if (section === 'account') {
-    return (
-      <Frame section={section}>
-        <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-account">
-          <h2 id="kb-settings-account" className="kb-acct-section-title kb-glass-display">Account</h2>
+  function inside(prefs: Preferences): ReactNode {
+    const said = (
+      <>
+        {failed && <RefusalLine className="kb-acct-refusal">{failed}</RefusalLine>}
+        <p role="status" className="kb-acct-note" data-kb-enter="none">{saved && refusal === null ? 'Saved to your account.' : ''}</p>
+      </>
+    );
+
+    if (section === 'account') {
+      return (
+        <>
           <Row label="Sign-in address" sentence="The address the code and the link come to.">
             <p className="kb-acct-value">{doc === undefined || isSignedOutDoc(doc) ? '' : doc.address ?? 'Your address could not be read right now. Reload the page to try again.'}</p>
           </Row>
           {connectsLit() && providers.length > 0 && (
             <Row label="Connected accounts" group sentence="Sign in with one of these instead of an emailed code. No other player can see them here.">
-              {doc === undefined || isSignedOutDoc(doc) ? <div aria-busy="true" /> : <Connected connections={doc.connections} providers={providers} />}
+              {doc === undefined || isSignedOutDoc(doc) ? <Reading what="your connected accounts" busy failed={null} lines={2} /> : <Connected connections={doc.connections} providers={providers} />}
             </Row>
           )}
           {/* The invites are the route's document; between a change of account and the read that follows it there is none to draw. */}
-          <Row label="Invites">{doc === undefined || isSignedOutDoc(doc) ? <div className="kb-invites" aria-busy="true" /> : <Invites invites={doc.invites} />}</Row>
+          <Row label="Invites">{doc === undefined || isSignedOutDoc(doc) ? <Reading what="your invites" busy failed={null} lines={4} /> : <Invites invites={doc.invites} />}</Row>
           {said}
           <Row label="Sign out" sentence="Signs out this device.">
             <ButtonRow><GlassButton busy={signOut.busy} onClick={signOut.press}>Sign out</GlassButton></ButtonRow>
           </Row>
-        </Pane>
-        {signOut.question}
-      </Frame>
-    );
-  }
 
-  if (section === 'notifications') {
-    const defaultKinds = toastDefaultKinds(settings.toastDefaults);
-    const keptOn = prefs.toasts ?? defaultKinds;
-    const flip = (kind: AlertKind, on: boolean) => change({ toasts: ALERT_KINDS.filter((k) => (k === kind ? on : keptOn.includes(k))) });
-    return (
-      <Frame section={section}>
-        <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-notifications">
-          <h2 id="kb-settings-notifications" className="kb-acct-section-title kb-glass-display">Notifications</h2>
+        </>
+      );
+    }
+
+    if (section === 'notifications') {
+      const defaultKinds = toastDefaultKinds(settings.toastDefaults);
+      const keptOn = prefs.toasts ?? defaultKinds;
+      const flip = (kind: AlertKind, on: boolean) => change({ toasts: ALERT_KINDS.filter((k) => (k === kind ? on : keptOn.includes(k))) });
+      return (
+        <>
           <p className="kb-acct-lead">Which alerts also pop up while you read. Every alert waits in Alerts either way.</p>
           <div role="group" aria-label="Which alerts toast">
             {NOTIFICATIONS.map((n) => (
@@ -272,46 +279,40 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           </Row>
           {said}
           <p className="kb-acct-foot">Changes save as you make them.</p>
-        </Pane>
-      </Frame>
-    );
-  }
 
-  if (section === 'sound') {
-    return (
-      <Frame section={section}>
-        <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-sound">
-          <h2 id="kb-settings-sound" className="kb-acct-section-title kb-glass-display">Sound</h2>
+        </>
+      );
+    }
+
+    if (section === 'sound') {
+      return (
+        <>
           <SoundRow bus="game" value={prefs.gameSound} volume={prefs.gameVolume} onChange={(v) => change({ gameSound: v })} onVolume={(v) => change({ gameVolume: v })} />
           <SoundRow bus="interface" value={prefs.interfaceSound} volume={prefs.interfaceVolume} onChange={(v) => change({ interfaceSound: v })} onVolume={(v) => change({ interfaceVolume: v })} />
           <CaptionsRow value={prefs.captions} onChange={(v) => change({ captions: v })} />
           {said}
           <p className="kb-acct-foot">Changes save as you make them.</p>
-        </Pane>
-      </Frame>
-    );
-  }
 
-  if (section === 'board') {
-    return (
-      <Frame section={section}>
-        <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-board">
-          <h2 id="kb-settings-board" className="kb-acct-section-title kb-glass-display">The board</h2>
+        </>
+      );
+    }
+
+    if (section === 'board') {
+      return (
+        <>
           {/* A theme alone and a mode alone, each its own save: choosing a theme keeps the player's mode, so the house theme returns them to it. */}
           <ThemeRow previewed value={prefs} onChange={(theme) => change({ theme })} />
           <ModeRow value={prefs} onChange={(mode) => change({ mode })} />
           <TitleBarRow start={prefs.titlebarFrom} end={prefs.titlebarTo} onFrom={(v) => change({ titlebarFrom: v })} onTo={(v) => change({ titlebarTo: v })} onDefault={() => change({ titlebarDefault: true })} />
           {said}
           <p className="kb-acct-foot">Changes save as you make them.</p>
-        </Pane>
-      </Frame>
-    );
-  }
 
-  return (
-    <Frame section={section}>
-      <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-accessibility">
-        <h2 id="kb-settings-accessibility" className="kb-acct-section-title kb-glass-display">Accessibility</h2>
+        </>
+      );
+    }
+
+    return (
+      <>
         <MotionRow value={prefs.motion} onChange={(v) => change({ motion: v })} />
         <ChoiceRow legend="Smoke" level={3} options={SMOKE} value={prefs.smoke} onChange={(v) => change({ smoke: v })}
           sentence="How much cloud sits behind the glass." />
@@ -325,7 +326,8 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
         <TipsRow on={prefs.tips === 'on'} out={tipsOut} change={changeTips} />
         {said}
         <p className="kb-acct-foot">Changes save as you make them.</p>
-      </Pane>
-    </Frame>
-  );
+
+      </>
+    );
+  }
 }

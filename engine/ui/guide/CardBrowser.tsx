@@ -44,6 +44,7 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import { Layers } from '../glass/layer.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import { useLocation, useNavigate } from '../router.tsx';
@@ -300,6 +301,7 @@ export function CardBrowser() {
   const queryText = location.query.toString();
   const finder = useMemo(() => finderFrom(queryText), [queryText]);
   /* While the machine is read, or when it cannot be, On sale has no slots to go by: while it is read no list is drawn (the list a player first sees is the one On sale narrowed, never an empty one that fills), and where it cannot be read On sale narrows nothing. */
+  /* The status line is never empty, since focus can be sent to it: while nothing is known of what is shown, it says how many cards there are. */
   const reading = finder.onSale && status === 'loading';
   const unread = finder.onSale && status === 'failed';
   const shown = useMemo(() => findCards(items, unread ? { ...finder, onSale: false } : finder), [items, finder, unread]);
@@ -393,12 +395,13 @@ export function CardBrowser() {
             </ButtonRow>
           </div>
         </div>
-        <p className="kb-cb-status kb-num" role="status" tabIndex={-1} ref={statusLine}>{shown.length} of {listed.length} cards</p>
-        {reading && <p className="kb-cb-machine" role="status">Checking what the machine sells.</p>}
+        <p className="kb-cb-status kb-num" role="status" tabIndex={-1} ref={statusLine}>{reading ? `${listed.length} cards in all` : `${shown.length} of ${listed.length} cards`}</p>
         {unread && <p className="kb-cb-machine" role="status">The machine can't be read right now, so On sale narrows nothing.</p>}
       </Pane>
 
-      {reading ? null : phone ? <PhoneRow items={shown} middle={middle} onMiddle={setMiddle} onOpen={open} setRef={setRef} /> : <Grid items={shown} onOpen={open} setRef={setRef} />}
+      <Reading what="what the machine sells" busy={reading} failed={null} lines={12}>
+        {reading ? null : phone ? <PhoneRow items={shown} middle={middle} onMiddle={setMiddle} onOpen={open} setRef={setRef} /> : <Grid items={shown} onOpen={open} setRef={setRef} />}
+      </Reading>
 
       {shown.length === 0 && !reading && (
         <CalmRegion className="kb-cb-none">

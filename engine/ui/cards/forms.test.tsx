@@ -41,6 +41,9 @@ const article = (seq: number) => screen.findByRole('article', { name: new RegExp
 const reportLink = async (seq: number) => within(await article(seq)).queryByRole('button', { name: 'Report' });
 const dialog = (name: string | RegExp) => screen.findByRole('dialog', { name });
 
+/** The form's own status region, apart from the reading part's, which says the form's wait. */
+const answer = (panel: HTMLElement) => within(panel.querySelector('form')!).getByRole('status');
+
 describe('the Report link', () => {
   test('stands after History on another player\'s post', async () => {
     open(world());
@@ -91,7 +94,7 @@ describe('the report form', () => {
     expect(panel).toHaveTextContent('If the Mod cannot judge it, or judges it a visit and none can open, your Aura comes back.');
   });
 
-  test('the bar holds a Spinner beside the heading while the read is out and none once it has landed, and never an All button, even where a row would overflow', async () => {
+  test('the body holds the Spinner while the read is out, none beside the heading, and none once it has landed, and never an All button, even where a row would overflow', async () => {
     const w = world();
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900);
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
@@ -103,11 +106,12 @@ describe('the report form', () => {
     const panel = await dialog('Report this post');
     const head = within(panel).getByRole('heading', { level: 2 });
     expect(head).toHaveClass('kb-lens-form-title', 'kb-glass-display');
-    expect(head.parentElement!.querySelector('.kb-spinner')).not.toBeNull();
+    await waitFor(() => expect(panel.querySelector('.kb-lens-body .kb-spinner')).not.toBeNull());
+    expect(head.parentElement!.querySelector('.kb-spinner')).toBeNull();
     expect(panel.querySelector('.kb-lens-all')).toBeNull();
     await act(async () => { release(); });
     await within(panel).findByRole('textbox');
-    expect(within(panel).getByRole('heading', { level: 2 }).parentElement!.querySelector('.kb-spinner')).toBeNull();
+    expect(panel.querySelector('.kb-lens-body .kb-reading-meter')).toBeNull();
     expect(panel.querySelector('.kb-lens-all')).toBeNull();
   });
 
@@ -123,7 +127,7 @@ describe('the report form', () => {
     await waitFor(() => expect(panel).toHaveTextContent('Pipewrench has 3 reports left today.'));
     w.fake.seed.judging({ report: 'dismissed' });
     await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
-    await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('heard and dismissed'));
+    await waitFor(() => expect(answer(panel)).toHaveTextContent('heard and dismissed'));
   });
 
   test('the Report panel is busy while the quota and the judge are read; its form then enters whole, with both in its first render', async () => {
@@ -159,8 +163,8 @@ describe('the report form', () => {
     w.fake.seed.judging({ report: 'dismissed' });
     await userEvent.type(within(panel).getByRole('textbox'), 'it was rude');
     await userEvent.click(within(panel).getByRole('button', { name: 'Report · 0.25 Aura' }));
-    await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('Your report was heard and dismissed. Your 0.25 Aura is spent.'));
-    expect(within(panel).getByRole('status')).toHaveTextContent('A Moderator said: “Dismissed.');
+    await waitFor(() => expect(answer(panel)).toHaveTextContent('Your report was heard and dismissed. Your 0.25 Aura is spent.'));
+    expect(answer(panel)).toHaveTextContent('A Moderator said: “Dismissed.');
     await waitFor(() => expect(panel).toHaveTextContent('Pipewrench has 2 reports left today.'));
     expect(within(panel).getByRole('textbox')).toHaveValue('');
     const report = (await w.fake.log()).reports[0]!;
@@ -182,7 +186,7 @@ describe('the report form', () => {
     await userEvent.click(report);
     expect(file).toHaveBeenCalledTimes(1);
     release();
-    await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('Your report was heard and dismissed.'));
+    await waitFor(() => expect(answer(panel)).toHaveTextContent('Your report was heard and dismissed.'));
   });
 
   test('a visit judged while the post\'s author is veiled says no visit opened and the Aura came back, then the Mod\'s line, and the count of reports left is one less', async () => {
@@ -195,7 +199,7 @@ describe('the report form', () => {
     w.fake.seed.judging({ report: 'visit', meanwhile: () => { void w.fake.playCard('whodunnit', w.pipe, w.second, {}, ''); } });
     await userEvent.type(within(panel).getByRole('textbox'), 'a repeat');
     await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
-    const status = within(panel).getByRole('status');
+    const status = answer(panel);
     await waitFor(() => expect(status).toHaveTextContent('Your report was judged a visit, but no visit opened: post #2\'s author is hidden right now. Your 0.25 Aura came back. It still counts toward Pipewrench\'s reports today.'));
     expect(status.textContent).not.toContain('is spent');
     expect(status.textContent).toMatch(/counts toward Pipewrench's reports today\. A Moderator said: /u);
@@ -211,7 +215,7 @@ describe('the report form', () => {
     w.fake.seed.judging({ report: 'visit' });
     await userEvent.type(within(panel).getByRole('textbox'), 'a repeat');
     await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
-    const status = within(panel).getByRole('status');
+    const status = answer(panel);
     await waitFor(() => expect(status).toHaveTextContent('Your report was judged a visit, but no visit opened: post #2 was already visited after a report on that charge. Your 0.25 Aura came back. It still counts toward Pipewrench\'s reports today.'));
     expect(status.textContent).not.toContain('is spent');
     expect(status.textContent).toMatch(/counts toward Pipewrench's reports today\. A Moderator said: /u);
@@ -223,11 +227,11 @@ describe('the report form', () => {
     a.w.fake.seed.judging({ report: 'visit' });
     await userEvent.type(within(a.panel).getByRole('textbox'), 'it is a repeat');
     await userEvent.click(within(a.panel).getByRole('button', { name: /^Report ·/u }));
-    await waitFor(() => expect(within(a.panel).getByRole('status')).toHaveTextContent('Your report was heard: a visit is on its way to post #2. Your 0.25 Aura is spent.'));
+    await waitFor(() => expect(answer(a.panel)).toHaveTextContent('Your report was heard: a visit is on its way to post #2. Your 0.25 Aura is spent.'));
     await userEvent.type(within(a.panel).getByRole('textbox'), 'again');
     a.w.fake.seed.judging({ report: 'backfire' });
     await userEvent.click(within(a.panel).getByRole('button', { name: /^Report ·/u }));
-    await waitFor(() => expect(within(a.panel).getByRole('status')).toHaveTextContent('Your report backfired: a visit is on its way to Pipewrench\'s latest post, for wasting the staff\'s time.'));
+    await waitFor(() => expect(answer(a.panel)).toHaveTextContent('Your report backfired: a visit is on its way to Pipewrench\'s latest post, for wasting the staff\'s time.'));
   });
 
   test('a backfire that opens no visit says so, and the next one that opens a visit says that instead', async () => {
@@ -239,7 +243,7 @@ describe('the report form', () => {
     w.fake.seed.judging({ report: 'backfire' });
     await userEvent.type(within(panel).getByRole('textbox'), 'rude');
     await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
-    const status = within(panel).getByRole('status');
+    const status = answer(panel);
     await waitFor(() => expect(status).toHaveTextContent('Your report backfired, but no visit opened. Your 0.25 Aura is spent. A Moderator said: '));
     expect(status.textContent).not.toContain('on its way to Pipewrench');
     w.fake.clock.advance(1000);
@@ -368,7 +372,7 @@ describe('the appeal form', () => {
     await userEvent.click(appeal);
     expect(file).toHaveBeenCalledTimes(1);
     release();
-    await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('The Clerk heard it and upheld it, so nothing changed.'));
+    await waitFor(() => expect(answer(panel)).toHaveTextContent('The Clerk heard it and upheld it, so nothing changed.'));
   });
 
   test('sends the plea and lands the ruling in a status region; the Mod\'s line is quoted as its words', async () => {
@@ -376,7 +380,7 @@ describe('the appeal form', () => {
     w.fake.seed.judging({ appeal: 'upheld' });
     await userEvent.type(within(panel).getByRole('textbox'), 'It was a different changelog.');
     await userEvent.click(within(panel).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
-    await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('The Clerk heard it and upheld it, so nothing changed.'));
+    await waitFor(() => expect(answer(panel)).toHaveTextContent('The Clerk heard it and upheld it, so nothing changed.'));
     const appeal = (await w.fake.log()).appeals[0]!;
     expect(appeal).toMatchObject({ character: w.pipe, punishment: w.infraction, punishmentKind: 'infraction', verdict: 'upheld', postSeq: 3 });
     expect(await w.fake.wallet()).toMatchObject({ balance: 450 });
@@ -387,7 +391,7 @@ describe('the appeal form', () => {
     w.fake.seed.judging({ appeal: 'overturned' });
     await userEvent.type(within(panel).getByRole('textbox'), 'Please.');
     await userEvent.click(within(panel).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
-    await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('The Clerk heard it and overturned it, so the points are gone.'));
+    await waitFor(() => expect(answer(panel)).toHaveTextContent('The Clerk heard it and overturned it, so the points are gone.'));
     expect(await w.fake.wallet()).toMatchObject({ balance: 500 });
     await userEvent.type(within(panel).getByRole('textbox'), 'Again.');
     await userEvent.click(within(panel).getByRole('button', { name: 'Appeal · 0.50 Aura' }));

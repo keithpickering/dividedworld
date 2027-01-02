@@ -23,6 +23,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { AdminPages } from './AdminPages.tsx';
 import './queue.css';
@@ -69,6 +70,8 @@ export function LinksScreen() {
   const [page, setPage] = useState<LinksPage | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [said, setSaid] = useState('');
+  /* A Try again has been pressed: what stood round the failure stays through the read it starts. */
+  const [retried, setRetried] = useState(false);
   const head = useRef<HTMLHeadingElement>(null);
   const knownHead = useRef<HTMLHeadingElement>(null);
   const allowedHead = useRef<HTMLHeadingElement>(null);
@@ -90,7 +93,6 @@ export function LinksScreen() {
     ({ open: head, known: knownHead, allowed: allowedHead })[to].current?.focus();
   }, [load]);
 
-  if (page === undefined && !failed) return <div className="kb-queue" aria-busy="true" />;
   if (page === null) {
     return (
       <div className="kb-queue">
@@ -99,16 +101,24 @@ export function LinksScreen() {
       </div>
     );
   }
+  /* The read is the admin check too: until it answers, nothing says the reader is an admin. */
+  const unread = page === undefined;
+  const known = !unread || failed || retried;
   return (
     <div className="kb-queue">
       <PageHead title="Account links" />
-      <CalmRegion as="p" className="kb-queue-lead">
-        Logins that may belong to one player. Each flag says what was seen, which is a reason to look and not a finding. Dismiss it, mark the pair as a known link so it is not flagged again, or act on an account. On a door flag, you can also let the address of someone else who replied to the email have a login of its own.
-      </CalmRegion>
-      <AdminPages current="links" />
+      {known && (
+        <CalmRegion as="p" className="kb-queue-lead">
+          Logins that may belong to one player. Each flag says what was seen, which is a reason to look and not a finding. Dismiss it, mark the pair as a known link so it is not flagged again, or act on an account. On a door flag, you can also let the address of someone else who replied to the email have a login of its own.
+        </CalmRegion>
+      )}
+      {known && <AdminPages current="links" />}
+      {/* A read again after a close that fails leaves the lists on show, with the sentence beside them. */}
       {/* refusal-line: the screen's own sentence, never server text */}
-      {failed && <CalmRegion as="p" className="kb-queue-note" role="alert">The page could not be read. Reload it to try again.</CalmRegion>}
+      {failed && !unread && <CalmRegion as="p" className="kb-queue-note" role="alert">The page could not be read. Reload it to try again.</CalmRegion>}
       <div role="status" className="kb-write-update-status">{said}</div>
+      <CalmRegion calm={unread}>
+      <Reading what="the account links" busy={unread && !failed} failed={failed && unread ? 'The page could not be read.' : null} onRetry={() => { setRetried(true); setFailed(false); void load(); }} lines={12}>
       {page !== undefined && (
         <>
           <CalmRegion as="section" className="kb-queue-group" aria-labelledby="links-open">
@@ -144,6 +154,8 @@ export function LinksScreen() {
           </CalmRegion>
         </>
       )}
+      </Reading>
+      </CalmRegion>
     </div>
   );
 }

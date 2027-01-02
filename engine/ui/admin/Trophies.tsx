@@ -25,6 +25,7 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import { usePress, waitOf, type Press } from '../glass/press.tsx';
 import { ListWho } from '../glass/ListFace.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { usePlayer } from '../player.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { waitsLit } from '../wait.ts';
@@ -111,8 +112,7 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
   }, [api]);
   useEffect(() => { if (admin) void load(); }, [admin, load]);
 
-  if (admin === null) return <div className="kb-trophies-page" aria-busy="true" />;
-  if (!admin) {
+  if (admin === false) {
     return (
       <div className="kb-trophies-page">
         <PageHead title="Trophies" />
@@ -141,12 +141,17 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
     return src === null ? null : { src, sprite: a.art === null ? ui.trophies[a.trophy]?.sprite ?? null : a.sprite };
   };
 
+  /* The admin check and the page's reads are one wait, and one tree through it and after, so Try again keeps its place. */
+  const unread = awards === null || failures === null;
   return (
     <div className="kb-trophies-page">
       <PageHead title="Trophies" />
-      <AdminPages current="trophies" />
+      {admin && <AdminPages current="trophies" />}
+      {/* A read again after a write that fails leaves the page on show, with the sentence beside it. */}
       {/* refusal-line: the screen's own sentence, never server text */}
-      {failed && <CalmRegion as="p" className="kb-trophies-note" role="alert">This page could not be read. Reload the page to try again.</CalmRegion>}
+      {failed && !unread && <CalmRegion as="p" className="kb-trophies-note" role="alert">This page could not be read. Reload the page to try again.</CalmRegion>}
+      <CalmRegion calm={unread}>
+      <Reading what="the trophies page" busy={unread && !failed} failed={failed && unread ? 'This page could not be read.' : null} onRetry={() => { setFailed(false); void load(); }} lines={24}>
       {awards && failures && (
         <div className="kb-trophies-grid">
           <div className="kb-trophies-col">
@@ -160,6 +165,8 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
           <Failures page={writes} failures={failures} more={moreFailures} kinds={kinds} places={instance.trophies.seasonPlaces} reload={load} older={olderFailures} />
         </div>
       )}
+      </Reading>
+      </CalmRegion>
     </div>
   );
 }

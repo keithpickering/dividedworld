@@ -33,6 +33,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { usePress, waitOf, type Press } from '../glass/press.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { shortDate } from '../postbit/dates.ts';
@@ -90,14 +91,16 @@ export function MachineScreen() {
   const refocus = useRef<{ readonly slot: string; readonly want: 'up' | 'down' } | null>(null);
   const table = useRef<HTMLTableElement>(null);
 
-  const load = useCallback(async () => {
+  const loadSlots = useCallback(async () => {
     try {
       setSlots(await api.adminMachine());
       setFailed(false);
     } catch {
       setFailed(true);
     }
-    /* The pins are read on their own: a pins read that fails never blanks the slots. */
+  }, [api]);
+  /* The pins are read on their own: a pins read that fails never blanks the slots. */
+  const loadPins = useCallback(async () => {
     try {
       setPins(await api.adminStaffPins());
       setPinsFailed(false);
@@ -105,6 +108,7 @@ export function MachineScreen() {
       setPinsFailed(true);
     }
   }, [api]);
+  const load = useCallback(async () => { await loadSlots(); await loadPins(); }, [loadSlots, loadPins]);
 
   useEffect(() => {
     let live = true;
@@ -122,8 +126,7 @@ export function MachineScreen() {
     table.current.querySelector<HTMLElement>(`[data-kb-slot="${want.slot}"][data-kb-move="${dir}"]`)?.focus();
   });
 
-  if (admin === null) return <div className="kb-machine-admin" aria-busy="true" />;
-  if (!admin) {
+  if (admin === false) {
     return (
       <div className="kb-machine-admin">
         <PageHead title="The machine" />
@@ -216,15 +219,22 @@ export function MachineScreen() {
   };
 
   const last = rows.length - 1;
+  /* The admin check and the slots are one wait, and one tree through it and after, so Try again keeps its place. */
+  const unread = slots === null;
   return (
     <div className="kb-machine-admin">
       <PageHead title="The machine" />
-      <CalmRegion as="p" className="kb-machine-lead">
-        The slots in the order players see them. A hidden slot draws nothing; a sold-out slot shows greyed. What a pack can roll is set in the code, with the cards.
-      </CalmRegion>
-      <AdminPages current="machine" />
+      {admin && (
+        <CalmRegion as="p" className="kb-machine-lead">
+          The slots in the order players see them. A hidden slot draws nothing; a sold-out slot shows greyed. What a pack can roll is set in the code, with the cards.
+        </CalmRegion>
+      )}
+      {admin && <AdminPages current="machine" />}
+      {/* A read again after a save that fails leaves the slots on show, with the sentence beside them. */}
       {/* refusal-line: the screen's own sentence, never server text */}
-      {failed && <CalmRegion as="p" className="kb-machine-note" role="alert">The machine could not be read. Reload the page to try again.</CalmRegion>}
+      {failed && !unread && <CalmRegion as="p" className="kb-machine-note" role="alert">The machine could not be read. Reload the page to try again.</CalmRegion>}
+      <CalmRegion calm={unread}>
+      <Reading what="the machine" busy={unread && !failed} failed={failed && unread ? 'The machine could not be read.' : null} onRetry={() => { setFailed(false); void loadSlots(); }} lines={24}>
       {slots && (
         <CalmRegion as="section" aria-label="The slots" className="kb-machine-calm">
           <form className="kb-machine-form" aria-label="The machine" onSubmit={(e) => void save(e)} noValidate>
@@ -276,7 +286,9 @@ export function MachineScreen() {
           </form>
         </CalmRegion>
       )}
-      {(pins || pinsFailed) && <StaffPins page={writes} pins={pins ?? []} failed={pinsFailed} onChange={(p) => { setPins(p); setPinsFailed(false); }} />}
+      </Reading>
+      </CalmRegion>
+      {admin && <StaffPins page={writes} pins={pins} failed={pinsFailed} onRetry={() => { setPins(null); setPinsFailed(false); void loadPins(); }} onChange={(p) => { setPins(p); setPinsFailed(false); }} />}
     </div>
   );
 }
@@ -286,7 +298,7 @@ export function MachineScreen() {
  * stands after a refusal or no answer; dark, it waits alone. A refusal is shown as the server words it (the glass's copy
  * `adminUnpinRefused` where the server gave none), and the list is read again, since a refusal means it was out of date. Focus goes to the heading after a row leaves, so a keyboard never loses its place.
  */
-function StaffPins({ page, pins, failed, onChange }: { readonly page: Press<string>; readonly pins: readonly StaffPin[]; readonly failed: boolean; readonly onChange: (pins: readonly StaffPin[]) => void }) {
+function StaffPins({ page, pins, failed, onRetry, onChange }: { readonly page: Press<string>; readonly pins: readonly StaffPin[] | null; readonly failed: boolean; readonly onRetry: () => void; readonly onChange: (pins: readonly StaffPin[]) => void }) {
   const { api, ui } = useKayfa();
   const id = useId();
   const own = usePress<string>();
@@ -309,8 +321,8 @@ function StaffPins({ page, pins, failed, onChange }: { readonly page: Press<stri
   return (
     <CalmRegion as="section" aria-labelledby={`${id}-pins`} className="kb-machine-calm kb-machine-pins">
       <h2 id={`${id}-pins`} ref={heading} tabIndex={-1} className="kb-queue-group-head kb-glass-display">{ui.copy.adminStaffPins}</h2>
-      {/* refusal-line: the screen's own sentence, never server text */}
-      {failed ? <p role="alert" className="kb-machine-problem">The pinned staff threads could not be read. Reload the page to try again.</p> : pins.length === 0 ? <p className="kb-machine-note">No staff thread is pinned.</p> : (
+      <Reading what="the pinned staff threads" busy={pins === null && !failed} failed={failed ? 'The pinned staff threads could not be read.' : null} onRetry={onRetry}>
+      {pins === null ? null : pins.length === 0 ? <p className="kb-machine-note">No staff thread is pinned.</p> : (
         <ul className="kb-machine-pin-list">
           {pins.map((p) => (
             <li key={p.thread} className="kb-machine-pin">
@@ -321,6 +333,7 @@ function StaffPins({ page, pins, failed, onChange }: { readonly page: Press<stri
           ))}
         </ul>
       )}
+      </Reading>
       {problem && <RefusalLine className="kb-machine-problem">{problem}</RefusalLine>}
     </CalmRegion>
   );

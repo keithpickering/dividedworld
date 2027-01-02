@@ -26,7 +26,11 @@ function take(p: Players, offer: TradeOffer, on: { readonly onTaken?: () => void
 }
 const dialog = () => screen.findByRole('dialog', { name: 'Take this offer' });
 const takeButton = (d: HTMLElement) => within(d).getByRole('button', { name: 'Take' });
-const lineOf = async (d: HTMLElement, name: string | RegExp) => within(await within(d).findByRole('group', { name }));
+/** A line once the hand is in: until then it is drawn outside the reading part, and is drawn again inside it. */
+const lineOf = async (d: HTMLElement, name: string | RegExp) => {
+  await waitFor(() => expect(d.querySelector('.kb-reading .kb-take-line')).not.toBeNull());
+  return within(within(d).getByRole('group', { name }));
+};
 
 describe('the prefill', () => {
   test('is the greedy fill: a group takes from the largest stack, and says what the offer gives and what it asks', async () => {
@@ -138,7 +142,7 @@ describe('a hand that could not be read', () => {
     vi.spyOn(p.fake, 'wardrobe').mockResolvedValue({ ok: false, error: 'no' });
     take(p, offer);
     const d = await dialog();
-    await waitFor(() => expect(takeButton(d)).toHaveAccessibleDescription('What you hold could not be read. Close this and open the offer again.'));
+    await waitFor(() => expect(takeButton(d)).toHaveAccessibleDescription('What you hold could not be read.'));
   });
 });
 
@@ -189,6 +193,16 @@ describe('what is missing', () => {
     expect(await line.findByText('Choose 2 fewer.')).toBeInTheDocument();
     expect(takeButton(d)).toHaveAttribute('aria-disabled', 'true');
   });
+});
+
+test('picks that are right are told to choose no fewer', async () => {
+  const p = players({ ana: { whoops: 1, stick: 4 }, bo: { whoops: 12 } });
+  const offer = await offered(p, [wantAny('sweet', 2)]);
+  take(p, offer);
+  const d = await dialog();
+  const line = await lineOf(d, 'Line 1: Any 2 Sweet cards');
+  await waitFor(() => expect(line.getByText('2 of 2 picked')).toBeInTheDocument());
+  expect(line.queryByText(/Choose .* fewer\./u)).toBeNull();
 });
 
 describe('a sealed pack asked for by its kind', () => {

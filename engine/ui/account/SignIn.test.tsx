@@ -304,6 +304,14 @@ describe('Sign in', () => {
   });
 });
 
+test('a signed-in reader on the way out is told the next page is loading, and is drawn no form', async () => {
+  const w = world();
+  w.fake.signInAs(w.known);
+  open(w, 'sign-in');
+  expect(await screen.findByText('Loading the next page.')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Email address')).toBeNull();
+});
+
 describe('coming back while a code is awaited', () => {
   const EMAIL = 'Email address';
   const CODE = 'Code from the email';

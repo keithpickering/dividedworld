@@ -156,6 +156,8 @@
 .kb-take-halves > .kb-trade-swap { inline-size: var(--kb-glass-space-xl); block-size: var(--kb-glass-space-xl); margin-block-start: var(--kb-glass-space-3xl); color: var(--kb-glass-text-2); }
 .kb-trade-half { display: grid; gap: var(--kb-glass-space-s); align-content: start; min-inline-size: 0; }
 .kb-trade-half-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--kb-glass-space-s); padding-block-end: var(--kb-glass-space-s); border-block-end: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi); }
+/* The hand's reading part stands between a half and what it spaces (glass/Reading.tsx). */
+.kb-trade-half > .kb-reading { display: flex; flex-direction: column; gap: inherit; }
 .kb-trade-half-note { font: var(--kb-glass-type-body); color: var(--kb-glass-text); text-align: end; }
 .kb-trade-kind { margin: 0; font: var(--kb-glass-type-label); letter-spacing: var(--kb-glass-type-label-tracking); text-transform: uppercase; color: var(--kb-glass-text-2); }
 .kb-trade-dress { font: var(--kb-glass-type-body); }

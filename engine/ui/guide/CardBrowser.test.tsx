@@ -122,7 +122,11 @@ describe('On sale while the machine is read', () => {
 
   test('while the machine is being read, the page draws no list, does not say no card matches, and says it is checking', async () => {
     open('?sale=1', crowd, (fake) => { vi.spyOn(fake, 'machine').mockImplementation(() => new Promise(() => {})); });
-    await waitFor(() => expect(notes()).toContain('Checking what the machine sells.'));
+    await waitFor(() => expect(notes()).toContain('Loading what the machine sells.'));
+    expect(document.querySelector('.kb-reading')).toHaveAttribute('aria-busy', 'true');
+    expect(document.querySelector('.kb-reading .kb-spinner')).not.toBeNull();
+    /* No count is said before the machine has answered: "0 of 40 cards" would be false. */
+    expect(notes().join(' ')).not.toMatch(/of \d+ cards/u);
     expect(screen.queryByRole('list', { name: 'The cards' })).not.toBeInTheDocument();
     expect(screen.queryByText('No card matches.')).not.toBeInTheDocument();
     expect(none()).toBe(0);
@@ -587,4 +591,13 @@ describe('the look', () => {
   test('the row\'s overlap is derived from the step and the card\'s width, as the hand\'s is', () => {
     expect(/\.kb-cb-row > \.kb-cb-card \+ \.kb-cb-card\s*\{[^}]*margin-left:\s*calc\(var\(--kb-cb-step\) - var\(--kb-cb-card\)\)/u.test(css)).toBe(true);
   });
+});
+
+test('a dialog closed by a machine still being read gives focus to a line that says something, and no count of what is shown', async () => {
+  open('', crowd, (fake) => { vi.spyOn(fake, 'machine').mockImplementation(() => new Promise(() => {})); });
+  await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u }));
+  await screen.findByRole('dialog', { name: 'Card 00' });
+  act(() => { window.history.pushState(null, '', '/guide/cards?sale=1'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.kb-cb-status')));
+  expect(document.activeElement).toHaveTextContent('40 cards in all');
 });

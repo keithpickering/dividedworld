@@ -182,6 +182,15 @@ describe('Wear it, from a Random Event', () => {
     expect(selected().getAttribute('aria-label')).toBe('Tall Hat, selected');
   });
 
+  test('the found gear is not put on another mask chosen afterward', async () => {
+    const { fake, bones } = seeded({ held: { band: 2, tall: 2 } });
+    renderIn(fake, <Wardrobe />, { instance: shop, path: '/wardrobe', state: { character: bones, wear: 'tall' } });
+    await waitFor(() => expect(worn()).toHaveLength(1));
+    choose('Pipewrench');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Character' })).toHaveDisplayValue('Pipewrench'));
+    expect(worn()).toHaveLength(0);
+  });
+
   test('a gear with no free copy is not placed, and the page says why', async () => {
     const { fake, pipe, bones } = seeded({ held: { tall: 1 } });
     await fake.setOutfit(bones, [{ gear: 'tall', x: 0.5, y: 0.5, w: 0.5, turn: 0, layer: 0, view: null }]);
@@ -852,5 +861,45 @@ describe('the panel\'s controls and cards, as the styles and a keyboard read the
     open(seeded().fake);
     await item('Headband');
     expect(await screen.findByRole('region', { name: 'Headband, in detail' })).toBeInTheDocument();
+  });
+});
+
+describe('a read that fails', () => {
+  test('the page says so with Try again, which reads again and hands focus to what lands', async () => {
+    const { fake } = seeded();
+    const real = fake.wardrobe.bind(fake);
+    const read = vi.spyOn(fake, 'wardrobe').mockRejectedValueOnce(new Error('down')).mockImplementation(real);
+    open(fake);
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getByRole('alert')).toHaveTextContent('The wardrobe could not be loaded.');
+    again.focus();
+    fireEvent.click(again);
+    await screen.findByRole('combobox', { name: 'Character' });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toHaveClass('kb-reading');
+  });
+
+  test('the trophies can fail twice and then land', async () => {
+    const { fake, pipe } = seeded();
+    fake.seed.award(pipe, 'p1', { at: Date.parse('2026-10-01T00:00:00Z') });
+    const real = fake.trophies.bind(fake);
+    let answering = false;
+    const read = vi.spyOn(fake, 'trophies').mockImplementation((...args) => (answering ? real(...args) : Promise.reject(new Error('down'))));
+    open(fake);
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Character' })).toHaveDisplayValue('Pipewrench'));
+    const panel = await screen.findByRole('region', { name: 'Trophies on posts' });
+    const again = await within(panel).findByRole('button', { name: 'Try again' });
+    expect(within(panel).getByRole('alert')).toHaveTextContent('The trophies could not be loaded.');
+    const calls = read.mock.calls.length;
+    again.focus();
+    fireEvent.click(again);
+    await waitFor(() => expect(within(panel).getByRole('alert')).toBeInTheDocument());
+    expect(read).toHaveBeenCalledTimes(calls + 1);
+    expect(again).toHaveFocus();
+    answering = true;
+    fireEvent.click(again);
+    expect(await within(panel).findByRole('checkbox', { name: 'P1' })).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });

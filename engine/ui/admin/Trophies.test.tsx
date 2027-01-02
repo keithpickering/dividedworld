@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import type { Fake } from '../data/fake.ts';
+import { attrs, BUSY } from '../test-wait.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { TrophiesScreen } from './Trophies.tsx';
 
@@ -412,4 +413,15 @@ describe('the trophies admin page', () => {
     await rows();
     expect(describeViolations(await axeViolations(container))).toBe('');
   });
+});
+
+test('Try again after the page could not be read waits as a busy button, the sentence gone', async () => {
+  const w = world();
+  const read = vi.spyOn(w.fake, 'adminAwards').mockRejectedValueOnce(new Error('down')).mockReturnValue(new Promise(() => {}));
+  open(w);
+  const again = await screen.findByRole('button', { name: 'Try again' });
+  await userEvent.click(again);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(attrs(screen.getByRole<HTMLButtonElement>('button', { name: 'Try again' }))).toEqual(BUSY);
+  expect(screen.queryByText('This page could not be read.')).toBeNull();
 });

@@ -29,6 +29,7 @@ import { Carousel } from '../glass/Carousel.tsx';
 import '../glass/gem.css';
 import { GlassLink } from '../glass/Link.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { Tabs } from '../glass/Tabs.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { waitAttrs, waitOf } from '../glass/press.tsx';
@@ -71,6 +72,8 @@ export function Wardrobe() {
   const [faces, setFaces] = useState<ReadonlyMap<Id, Character> | null>(null);
   const [items, setItems] = useState<readonly WardrobeItem[] | null>(null);
   const [failed, setFailed] = useState(false);
+  /* Counts Try again, which reads both once more. */
+  const [attempt, setAttempt] = useState(0);
   const [stale, setStale] = useState(false);
   /* Each mask's arrangement not yet saved, kept while another mask is on the stage. */
   const drafts = useRef(new Map<Id, Piece[]>());
@@ -112,7 +115,9 @@ export function Wardrobe() {
       }
     })();
     return () => { live = false; };
-  }, [api, signedIn, ids, loadWardrobe]);
+  }, [api, signedIn, ids, loadWardrobe, attempt]);
+  /* Both reads start over, so what one of them brought before the other failed is dropped with it. */
+  const readAgain = () => { setItems(null); setFaces(null); setFailed(false); setAttempt((n) => n + 1); };
 
   if (player.sessionKnown && !signedIn) return <div className="kb-wardrobe"><PageTitle page="The wardrobe" /><SignInPrompt /></div>;
   const head = <PageHead title="The wardrobe" lead="No other player sees what you hold." leadUnder />;
@@ -124,23 +129,30 @@ export function Wardrobe() {
       ? <>None of your characters can be dressed now. <GlassLink to="/characters">My characters</GlassLink> says when you can take one back from the Pound.</>
       : 'None of your characters can be dressed yet: a character is dressed once it has debuted and until it is retired.'}</CalmRegion></div>;
   }
-  if (failed) return <div className="kb-wardrobe">{head}<CalmRegion as="p" className="kb-notice" data-kb-tone="refusal">The wardrobe could not be loaded. Reload the page to try again.</CalmRegion></div>;
-  const face = faces?.get(id) ?? null;
-  if (faces === null || items === null) return <div className="kb-wardrobe" aria-busy="true">{head}<CalmRegion as="p" className="kb-notice">Loading the wardrobe.</CalmRegion></div>;
+  const waiting = failed || faces === null || items === null;
+  /* One tree through the read and after it, so Try again keeps its place and what lands takes its focus. The calm is the part's only while it has words of its own to stand on it. */
   return (
     <div className="kb-wardrobe">
       {head}
-      <CalmRegion>
-        <label className="kb-glass-field">
-          <span>Character</span>
-          <select className="kb-glass-select" value={id} onChange={(e) => setPicked(e.target.value)}>
-            {acting.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
+      <CalmRegion calm={waiting}>
+        <Reading what="the wardrobe" busy={!failed && waiting} failed={failed ? 'The wardrobe could not be loaded.' : null} onRetry={readAgain} lines={16}>
+          {!waiting && (
+            <>
+              <CalmRegion>
+                <label className="kb-glass-field">
+                  <span>Character</span>
+                  <select className="kb-glass-select" value={id} onChange={(e) => setPicked(e.target.value)}>
+                    {acting.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </label>
+              </CalmRegion>
+              {stale && <CalmRegion as="p" className="kb-notice">Your save went through, but the page could not be refreshed. Reload it to see everything as saved.</CalmRegion>}
+              {/* Keyed by the mask; an arrangement not yet saved waits in `drafts` while another mask is chosen. */}
+              <Dressing key={id} id={id} name={acting.find((c) => c.id === id)!.name} face={faces.get(id) ?? null} items={items} reload={refresh} drafts={drafts.current} wear={typeof wear === 'string' && id === carried ? wear : null} />
+            </>
+          )}
+        </Reading>
       </CalmRegion>
-      {stale && <CalmRegion as="p" className="kb-notice">Your save went through, but the page could not be refreshed. Reload it to see everything as saved.</CalmRegion>}
-      {/* Keyed by the mask; an arrangement not yet saved waits in `drafts` while another mask is chosen. */}
-      <Dressing key={id} id={id} name={acting.find((c) => c.id === id)!.name} face={face} items={items} reload={refresh} drafts={drafts.current} wear={typeof wear === 'string' && id === carried ? wear : null} />
     </div>
   );
 }
@@ -572,6 +584,8 @@ const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id;
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   /* Whether the player has changed the checks: until then the choice is the one saved, which the trophies page carries as each award's `shown`. A face may carry no
      shelf (the Supabase adapter's `characters` reads none: trophy_shelf is the server's), so the page is what says which boxes start checked. */
   const touched = useRef(false);
@@ -581,9 +595,9 @@ const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id;
       if (!live) return;
       setPage(p);
       if (!touched.current) setChosen((was) => [...was, ...p.awards.filter((a) => a.shown && !a.belt && !was.includes(a.award)).map((a) => a.award)].slice(0, most));
-    }, () => { if (live) setPage({ awards: [], more: false }); });
+    }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [api, id, most]);
+  }, [api, id, most, attempt]);
 
   const toggle = (award: Id) => {
     touched.current = true;
@@ -611,24 +625,26 @@ const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id;
   return (
     <Pane as="section" className="kb-wardrobe-panel" aria-label="Trophies on posts">
       <h2 className="kb-wardrobe-label">Shown on posts</h2>
-      {page === null ? <p className="kb-wardrobe-note" aria-busy="true">Loading the trophies.</p> : page.awards.length === 0 ? <p className="kb-wardrobe-note">No trophies yet.</p> : (
-        <>
-          <p className="kb-wardrobe-note">{choices.length > 0 && `${chosen.length} of ${most} checked. `}A belt shows on its own while it is held, and is not a choice.</p>
-          {choices.length > 0 && (
-            <fieldset className="kb-wardrobe-trophies" aria-label="Shown on posts">
-              {choices.map((a) => (
-                <label key={a.award} className="kb-wardrobe-trophy">
-                  <input type="checkbox" checked={chosen.includes(a.award)} disabled={!chosen.includes(a.award) && chosen.length >= most} onChange={() => toggle(a.award)} />
-                  <span>{a.name}</span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {belts.length > 0 && <p className="kb-wardrobe-note">Always shown: {belts.map((b) => b.name).join(', ')}.</p>}
-          {page.more && <p className="kb-wardrobe-note">Only the newest awards are listed here.</p>}
-          {choices.length > 0 && <ButtonRow><GlassButton busy={busy} onClick={() => void save()}>Save shown trophies</GlassButton></ButtonRow>}
-        </>
-      )}
+      <Reading what="the trophies" busy={page === null && !failed} failed={failed ? 'The trophies could not be loaded.' : null} onRetry={() => { setFailed(false); setAttempt((n) => n + 1); }} lines={5}>
+        {page === null ? null : page.awards.length === 0 ? <p className="kb-wardrobe-note">No trophies yet.</p> : (
+          <>
+            <p className="kb-wardrobe-note">{choices.length > 0 && `${chosen.length} of ${most} checked. `}A belt shows on its own while it is held, and is not a choice.</p>
+            {choices.length > 0 && (
+              <fieldset className="kb-wardrobe-trophies" aria-label="Shown on posts">
+                {choices.map((a) => (
+                  <label key={a.award} className="kb-wardrobe-trophy">
+                    <input type="checkbox" checked={chosen.includes(a.award)} disabled={!chosen.includes(a.award) && chosen.length >= most} onChange={() => toggle(a.award)} />
+                    <span>{a.name}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {belts.length > 0 && <p className="kb-wardrobe-note">Always shown: {belts.map((b) => b.name).join(', ')}.</p>}
+            {page.more && <p className="kb-wardrobe-note">Only the newest awards are listed here.</p>}
+            {choices.length > 0 && <ButtonRow><GlassButton busy={busy} onClick={() => void save()}>Save shown trophies</GlassButton></ButtonRow>}
+          </>
+        )}
+      </Reading>
       <div role="status" aria-label="Trophy messages" className="kb-wardrobe-say">{saved}</div>
       {refusal !== null && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
     </Pane>

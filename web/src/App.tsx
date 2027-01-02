@@ -34,6 +34,7 @@ import { crossingPinned, useFeel, type PinnedExit } from '../../engine/ui/glass/
 import { hudTabRect } from '../../engine/ui/frame/hud-tab.ts';
 import { applyGlass, installGlassFonts } from '../../engine/ui/glass/index.ts';
 import { HazeLoop } from '../../engine/ui/glass/haze-motion-react.tsx';
+import { Reading } from '../../engine/ui/glass/Reading.tsx';
 import { Page as GlassPage } from '../../engine/ui/glass/Page.tsx';
 import { IndexScreen } from '../../engine/ui/index/Index.tsx';
 import { PlayerProvider, usePlayer, type Arrival, type Arrive, type PlayerInitial } from '../../engine/ui/player.tsx';
@@ -58,7 +59,7 @@ import { GLASS, isGlass } from './glass-paths.ts';
  * The glass screens, the admin queue and the vending machine load on first use, so the board's first script is the board's
  * (the forum-load plan, Task 15). Each is made with `lazyScreen`: the lazy component, and `preload`, which a glass route's loader awaits
  * beside its document (the glass-load plan, Task 11), so a route that has landed never draws a Suspense fallback. The fallback below is
- * only the net under that: an empty block marked aria-busy, inside the glass page's own `main`.
+ * only the net under that: on a glass page the reading meter inside its own `main`, on a board page an empty block marked aria-busy.
  */
 const screens: GlassScreens = {
   signIn: lazyScreen(() => import('../../engine/ui/account/Application.tsx').then((m) => ({ default: m.AccountDoor }))),
@@ -250,7 +251,7 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
     <AccountGate>
       {/* The emailed link in hand is the sign-in page's alone, and outlives the screen starting afresh under the account it signed in: the provider sits above the keyed Routes, in each world's own content. */}
       <LinkHandProvider>
-        <Suspense fallback={<div aria-busy="true" />}>
+        <Suspense fallback={surface ? <Reading what="the page" busy failed={null} /> : <div aria-busy="true" />}>
           <Routes key={mountedFor.n} routes={routes} {...(surface ? { failures: GLASS_FAILURES } : {})} />
         </Suspense>
       </LinkHandProvider>

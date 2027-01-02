@@ -12,14 +12,15 @@
  * The choice goes to the play form through `wrap.onGift`, apart from the box's own configuration; a card that goes both ways is sent once its way is chosen. A card to spring then shows its own form for this post.
  * Said before anything is paid (#1274): a sprung Move is paid for now, with the box, and that Aura is not given back for a box left unopened, ended, or whose Move cannot land; a card that writes is
  * paid for its words now too. A card or a piece of gear that is given costs nothing but the box, and goes back to the giver if an admin ends the box first. The play form's cost row carries the prices.
- * While the wardrobe is being read, or when the read failed, the form says so, its tab has no count and does not open (a read that did not answer says nothing of what is free); the way out of a failed
- * read is to open the form again.
+ * While the wardrobe is being read, or when the read failed, its part of the form says so (`Reading`), its tab has no count and does not open (a read that did not answer says nothing of what is free);
+ * the way out of a failed read is its Try again.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { giftChoices, type Gift } from '../../../../engine/rules/cards.ts';
 import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import { Choice } from '../../../../engine/ui/glass/Choice.tsx';
+import { Reading } from '../../../../engine/ui/glass/Reading.tsx';
 import { Tabs, tabsPanelId, tabsTabId } from '../../../../engine/ui/glass/Tabs.tsx';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
@@ -31,8 +32,7 @@ import './present.css';
 export const LEAD = "Choose what to wrap: a Move to play on the post when it's opened, a card to give, or a piece of gear. Only the post's author can open it. Until then no other player sees what's inside; once it's opened, everyone can.";
 export const NONE = "You hold nothing a present can hold.";
 export const WORN = "Gear your masks wear can't be wrapped: take it off on the dress-up page first.";
-export const READING = 'Reading your wardrobe…';
-export const FAILED = "Your wardrobe couldn't be read. Close this and open it again to try again.";
+export const FAILED = "Your wardrobe couldn't be read.";
 export const WHAT = 'What to wrap';
 export const WRAPPING = 'Wrapping';
 export const PAPER = 'Paper';
@@ -242,9 +242,12 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
   return (
     <div className="dw-present-form">
       <p className="kb-play-fine">{LEAD}</p>
-      {!read && <p className="kb-play-fine" role="status">{wardrobe === 'reading' ? READING : FAILED}</p>}
-      {nothing && <p className="kb-play-fine" role="status">{NONE}</p>}
-      {read && gear.length === 0 && wrap.heldGear === true && <p className="kb-play-fine">{WORN}</p>}
+      {/* Kept through the read and after it, so what lands is the part that takes Try again's focus: it holds what the read brought. With no line to show it takes no room (present.css). */}
+      <Reading what="your wardrobe" busy={wardrobe === 'reading'} failed={wardrobe === 'failed' ? FAILED : null} onRetry={wrap.onRetryWardrobe} lines={2}>
+        {read && <p className="kb-visually-hidden">{wardrobeTab(gear.length)}</p>}
+        {nothing && <p className="kb-play-fine" role="status">{NONE}</p>}
+        {read && gear.length === 0 && wrap.heldGear === true && <p className="kb-play-fine">{WORN}</p>}
+      </Reading>
       {(cards.length > 0 || gear.length > 0) && (
         <div className="dw-present-pick">
           <Tabs as="tablist" label={WHAT} id={id} compact items={tabs.map((t) => ({ id: t.key, label: t.label, disabled: t.off }))} current={open} onSelect={(key) => openTab(key as Tab)} />

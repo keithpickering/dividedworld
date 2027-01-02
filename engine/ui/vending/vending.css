@@ -752,24 +752,26 @@ button.kb-vending-slot[aria-disabled='true'] {
   margin-inline-start: 0.25em;
 }
 
-/* Before the first look has answered the places are held, empty: nothing is said of what is in them. */
-.kb-vending-cell--waiting {
-  min-height: 7rem;
+/* The machine's front is read by itself (glass/Reading.tsx): at rest the slots fill it, as they did when they stood in it directly. */
+.kb-vending-front > .kb-reading:not([data-kb-held]) {
+  display: grid;
 }
 
-/* The machine could not be read: a plain line and a way to try again, where the slots would be. */
-.kb-vending-unread {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+/* While it waits or has failed: the meter in the middle, or the sentence and Try again where the slots would be. */
+.kb-vending-front > .kb-reading[data-kb-held] {
   gap: var(--kb-glass-space-m);
   padding: var(--kb-glass-space-l) var(--kb-glass-space-m);
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-open);
 }
 
-.kb-vending-unread p {
+.kb-vending-front > .kb-reading > .kb-notice {
   margin: 0;
+}
+
+/* The page's own wait, while the player is read, crosses every column. */
+.kb-vending-wait {
+  grid-column: 1 / -1;
 }
 
 /* "In this pack": five small backs, all the same, and the line about opening. */

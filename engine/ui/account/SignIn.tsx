@@ -25,6 +25,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { addressOf, useLocation, useNavigate } from '../router.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
@@ -140,9 +141,9 @@ export function SignInScreen({ mode, onLinkLeft }: {
   }, [step, waiting, mode]);
 
   const title = <PageHead title={registering ? 'Register' : 'Sign in'} />;
-  if (session === null) return <div className="kb-acct" aria-busy="true" />;
+  if (session === null) return <div className="kb-acct"><Reading what={registering ? 'the registration page' : 'the sign-in page'} busy failed={null} lines={8} /></div>;
   /* Signed in and on the way out: no form is drawn, as Register draws none. */
-  if (goingOn !== null) return <div className="kb-acct" aria-busy="true">{title}</div>;
+  if (goingOn !== null) return <div className="kb-acct">{title}<Reading what="the next page" busy failed={null} lines={8} /></div>;
   if (link === null && session.signedIn && !session.account) return <div className="kb-acct">{title}<CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
 
   const back = () => { pressedBack.current = true; toForm(); };
@@ -211,7 +212,7 @@ export function SignInScreen({ mode, onLinkLeft }: {
     );
   }
   /* Register has no form of its own: a moment with no link, on the way to the application or to Sign in. */
-  if (registering) return <div className="kb-acct" aria-busy="true" />;
+  if (registering) return <div className="kb-acct"><Reading what="the next page" busy failed={null} lines={8} /></div>;
   return (
     <div className="kb-acct kb-sign-in">
       {title}

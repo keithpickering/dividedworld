@@ -13,6 +13,8 @@ import { hudKey } from '../player.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import type { CardUi, ConfigFormProps } from './types.ts';
+import { Reading } from '../glass/Reading.tsx';
+import { attrs, BUSY } from '../test-wait.ts';
 
 const base = { playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}) };
 /* A Move that costs 0.50 more to play, one that refuses a configuration without a color, and the box (stack 1, nothing more to play). */
@@ -32,6 +34,7 @@ function BoxForm({ wrap }: ConfigFormProps) {
       <ul aria-label="Cards to give">{giftChoices(box, wrap.hand).filter((c) => c.give).map((c) => <li key={c.card.key}>{`Give ${c.card.name}`}</li>)}</ul>
       {wrap.wardrobe === 'reading' && <p>Reading your wardrobe.</p>}
       {wrap.wardrobe === 'failed' && <p>Your wardrobe could not be read.</p>}
+      {wrap.wardrobe === 'failed' && <button type="button" onClick={wrap.onRetryWardrobe}>Read the wardrobe again</button>}
       <ul aria-label="Gear to wrap">{(Array.isArray(wrap.wardrobe) ? wrap.wardrobe : []).map((w) => <li key={w.gear}><button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: w.gear })}>{`Give ${w.gear}, ${w.free} free`}</button></li>)}</ul>
       {Array.isArray(wrap.wardrobe) && wrap.wardrobe.length === 0 && <p>No gear is free.</p>}
       {wrap.heldGear === true && <p>Every listed copy is worn.</p>}
@@ -64,8 +67,8 @@ function world(extra: Record<string, number> = {}) {
   localStorage.setItem(hudKey(me), pipe);
   return { fake, thread, me, pipe };
 }
-async function openForm(w: ReturnType<typeof world>, user: ReturnType<typeof userEvent.setup>) {
-  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+async function openForm(w: ReturnType<typeof world>, user: ReturnType<typeof userEvent.setup>, ui: CardUi[] = cards) {
+  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards: ui, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
   await screen.findByRole('article', { name: /^Post 1 /u });
   await user.click(await screen.findByRole('button', { name: /^Hand, \d+ postcards/u }));
   await user.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: /^Box, Pepperoni/u }));
@@ -223,6 +226,31 @@ describe('the play form of a card that wraps another', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Give a cap you cannot' }));
     expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
     expect(within(dialog).queryByRole('status', { name: 'Cost' })?.textContent ?? '').not.toContain(gearNotFreeWords('Flat Cap'));
+  });
+
+  test('a wardrobe read that failed can be made again from the form', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    const real = w.fake.wardrobe.bind(w.fake);
+    vi.spyOn(w.fake, 'wardrobe').mockRejectedValueOnce(new Error('offline')).mockImplementation(real);
+    const dialog = await openForm(w, user);
+    await user.click(await within(dialog).findByRole('button', { name: 'Read the wardrobe again' }));
+    await waitFor(() => expect(within(dialog).getByText('No gear is free.')).toBeInTheDocument());
+    expect(within(dialog).queryByText('Your wardrobe could not be read.')).toBeNull();
+  });
+
+  test('Try again on the wardrobe is a busy button while its read is out', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    const read = vi.spyOn(w.fake, 'wardrobe').mockRejectedValue(new Error('offline'));
+    const waits = ({ wrap }: ConfigFormProps) => <Reading what="your wardrobe" busy={wrap?.wardrobe === 'reading'} failed={wrap?.wardrobe === 'failed' ? 'Your wardrobe could not be read.' : null} onRetry={wrap?.onRetryWardrobe} />;
+    const dialog = await openForm(w, user, cards.map((c) => (c.key === 'box' ? { ...c, ConfigForm: waits } : c)));
+    const again = await within(dialog).findByRole<HTMLButtonElement>('button', { name: 'Try again' });
+    read.mockImplementation(() => new Promise(() => {}));
+    await user.click(again);
+    expect(within(dialog).queryByText('Your wardrobe could not be read.')).toBeNull();
+    expect(attrs(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Try again' }))).toEqual(BUSY);
+    expect(again).toHaveFocus();
   });
 
   test('a present on a staff post is refused before a gift is chosen, in the server\'s words, and a player\'s own post stays allowed', async () => {

@@ -20,3 +20,8 @@
   color: var(--kb-glass-neon-text);
   text-decoration: underline;
 }
+
+/* A page's wait, or what it says when its read failed, stands under the strip where the page's own first part will (glass/Reading.tsx). */
+.kb-admin-pages ~ * > .kb-reading[data-kb-held] {
+  margin-top: var(--kb-glass-space-xl);
+}
