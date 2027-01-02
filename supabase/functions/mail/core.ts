@@ -24,11 +24,11 @@
  * No vendor client is imported ("Portable by construction"): the database, the mailer and Auth are
  * interfaces the edge supplies.
  */
-import type { ConductTemplate } from '../../../engine/mail/conduct.ts';
+import type { MailTemplate } from '../../../engine/mail/conduct.ts';
 import type { Mailer } from '../../../engine/system/mail.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
 
-export type { ConductTemplate };
+export type { MailTemplate };
 
 /** How an attempt ended: the mail went, the provider refused it for good, or something failed that may pass. */
 export type AttemptKind = 'sent' | 'refused' | 'failed';
@@ -37,7 +37,7 @@ export type AttemptKind = 'sent' | 'refused' | 'failed';
 export interface MailRow {
   readonly id: number;
   readonly account: string;
-  readonly template: ConductTemplate;
+  readonly template: MailTemplate;
   readonly facts: Readonly<Record<string, unknown>>;
   /** The decision's effect on the login, where it has one (mail_due gives null for a mail with none). */
   readonly bar?: { readonly outcome: 'suspend' | 'ban' | 'lift'; readonly until: string | null } | null;

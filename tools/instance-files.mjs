@@ -6,7 +6,7 @@
  * them in Supabase Auth (auth.users, and auth.identities where Auth keeps one), so that an
  * imported instance's players sign in as before. What is not exported is said where it is left
  * out (NOT_EXPORTED): the two Vault secrets, Auth's sessions, which end, the answers kept for
- * the last week's presses (NOT_CARRIED), and the tables the migrations fill themselves (MIGRATION_DATA), whose release the manifest names instead. The files
+ * the last week's presses and the trips to a provider, waiting connections and partings (NOT_CARRIED), and the tables the migrations fill themselves (MIGRATION_DATA), whose release the manifest names instead. The files
  * the rows name (avatars, BUCKETS) are carried beside the rows, from Storage and back to it,
  * with the file that moves beside each avatar still that says it has one.
  *
@@ -301,11 +301,14 @@ export function tables(c) {
 export const MIGRATION_DATA = ['public.name_maps', 'public.name_classes', 'public.unicode_data'];
 
 /**
- * The tables no export carries though play fills them: the answers kept for a press, so that a copy
- * of it is not written twice (supabase/migrations/0570_requests.sql). Transport, not play: a week of
- * them at most, and an imported forum's pages have no press to ask after.
+ * The tables no export carries though play fills them. The answers kept for a press, so that a copy
+ * of it is not written twice (supabase/migrations/0570_requests.sql): transport, not play, a week of
+ * them at most, and an imported forum's pages have no press to ask after. And what is on its way
+ * with a provider (supabase/migrations/1000_connections.sql): an attempt lasts ten minutes, a waiting
+ * connection an hour, and a parting is a fingerprint keyed with this project's function secret, which
+ * no other project can make. The connections themselves are carried.
  */
-export const NOT_CARRIED = ['public.requests'];
+export const NOT_CARRIED = ['public.requests', 'public.connection_attempts', 'public.connection_claims', 'public.connection_partings'];
 
 /** The release of each kind of name fold the database holds, and the hash of the file it came from. */
 export const nameFolds = (c) => JSON.parse(psql(c, `select coalesce(json_object_agg(what, json_build_object('version', version, 'sha256', source_sha256) order by what), '{}') from public.unicode_data`));
@@ -323,5 +326,6 @@ export const NOT_EXPORTED = [
   'the name folds (public.name_maps, public.name_classes, public.unicode_data): the migrations load them, and the manifest names their release and source files (nameFolds), which an import requires the new database to hold; every character\'s name keys are computed again there and must be the ones carried',
   'the two Vault secrets the scheduled jobs call the Edge Functions with, kayfabb_functions_url and kayfabb_jobs_key: secrets, which are set by hand on the new project, with select vault.create_secret(<the functions URL>, \'kayfabb_functions_url\') and select vault.create_secret(<the kayfabb_jobs secret key>, \'kayfabb_jobs_key\') (supabase/migrations/0071_jobs_key.sql reads them); until then the settlement and the meeting run and call nothing',
   'the answers kept for the last week\'s presses (public.requests): an imported forum\'s pages have no press to ask after (supabase/migrations/0570_requests.sql)',
+  'the trips to a provider, the waiting connections and the partings (public.connection_attempts, public.connection_claims, public.connection_partings): they last ten minutes, an hour and linkSignals.networkDays days, and a parting is a fingerprint no other project can make, so a connection carried here and moved to another account there raises no flag unless the new project has the same function secret (supabase/migrations/1000_connections.sql)',
   'Supabase Auth\'s sessions and refresh tokens: they end, and each player signs in once more',
 ];

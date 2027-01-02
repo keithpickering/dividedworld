@@ -4,8 +4,8 @@
  * speaks to a provider. No vendor import here. The words are the engine's moderation templates
  * (engine/mail/conduct.ts), re-exported so a caller finds them beside the interface.
  */
-export { CONDUCT_TEMPLATES, TEMPLATES, renderMail } from '../mail/conduct.ts';
-export type { ConductTemplate, ConductMailOverride, ConductWords } from '../mail/conduct.ts';
+export { CONDUCT_TEMPLATES, SIGN_IN_TEMPLATES, TEMPLATES, renderMail } from '../mail/conduct.ts';
+export type { ConductTemplate, MailTemplate, SignInTemplate, ConductMailOverride, ConductWords } from '../mail/conduct.ts';
 
 export interface MailMessage {
   readonly to: string;

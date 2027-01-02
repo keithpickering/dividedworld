@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONDUCT_TEMPLATES, TEMPLATES, renderMail } from './conduct.ts';
-import type { ConductTemplate } from './conduct.ts';
+import { CONDUCT_TEMPLATES, SIGN_IN_TEMPLATES, TEMPLATES, renderMail } from './conduct.ts';
+import type { MailTemplate } from './conduct.ts';
 import { renderHtml, renderText } from './render.ts';
 import type { MailTheme } from './types.ts';
 
@@ -21,9 +21,10 @@ const values: Record<string, string> = {
   note: 'Please cut the "second" line & rephrase.',
   until: 'December 1, 2026',
   conduct: 'https://example.test/conduct',
+  provider: 'Bluesky',
   words: 'My words <script>alert(1)</script> & more',
 };
-const factsFor = (t: ConductTemplate) => Object.fromEntries(TEMPLATES[t].slots.map((s) => [s, values[s]!]));
+const factsFor = (t: MailTemplate) => Object.fromEntries(TEMPLATES[t].slots.map((s) => [s, values[s]!]));
 
 test('the eight moderation templates and the link-flags alert', () => {
   assert.deepEqual([...CONDUCT_TEMPLATES], ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'hiddenMoved', 'suspended', 'banned', 'lifted', 'linkFlags']);
@@ -35,6 +36,16 @@ test('linkFlags is a heading, two paragraphs and its note, with no button and no
   assert.equal(JSON.stringify(m).includes('@'), false);
 });
 
+test('the two sign-in mails have the one slot provider, a preheader of their own and no note', () => {
+  assert.deepEqual([...SIGN_IN_TEMPLATES], ['signInConnected', 'signInDisconnected']);
+  for (const t of SIGN_IN_TEMPLATES) {
+    assert.deepEqual(TEMPLATES[t].slots, ['provider']);
+    const m = renderMail(t, { provider: 'Bluesky' });
+    assert.deepEqual(m.blocks.map((b) => b.type), ['heading', 'paragraph', 'paragraph']);
+    assert.ok(m.preheader.length > 0 && m.preheader !== m.subject);
+  }
+});
+
 test('reportRead has no slots and says the design words', () => {
   assert.deepEqual(TEMPLATES.reportRead.slots, []);
   const text = renderText(renderMail('reportRead', {}));
@@ -44,14 +55,15 @@ test('reportRead has no slots and says the design words', () => {
 });
 
 test('every template renders text and HTML with its slots filled and escaped', () => {
-  for (const t of CONDUCT_TEMPLATES) {
+  for (const t of [...CONDUCT_TEMPLATES, ...SIGN_IN_TEMPLATES]) {
     const mail = renderMail(t, factsFor(t));
     const text = renderText(mail);
     const html = renderHtml(theme, mail);
     assert.ok(mail.subject.length > 0, t);
     assert.ok(!/\{[a-z]+\}/i.test(text + mail.subject + mail.preheader), `${t}: an unfilled slot`);
     for (const s of TEMPLATES[t].slots) {
-      assert.ok(text.includes(values[s]!), `${t}: text carries ${s}`);
+      /* The plain text writes a heading in capitals, and one template names its slot in the heading and subject alone. */
+      assert.ok(text.includes(values[s]!) || text.includes(values[s]!.toUpperCase()), `${t}: text carries ${s}`);
       const escaped = values[s]!.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       assert.ok(html.includes(escaped), `${t}: html carries ${s} escaped`);
     }

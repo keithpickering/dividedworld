@@ -1,6 +1,7 @@
 /**
- * The moderation emails, the conduct design's seven (sections 6 and 7; plan Task 3) and the admins' link-flags alert (the one-account plan,
- * Task 4), as typed blocks for the mail shell. The words are plain, out of character and never the voice of The System or a character
+ * The moderation emails, the conduct design's seven (sections 6 and 7; plan Task 3), the admins' link-flags alert (the one-account plan,
+ * Task 4) and the two that tell a player a way to sign in was connected or disconnected (the connected-accounts plan, Task 2), as typed blocks
+ * for the mail shell. The words are plain, out of character and never the voice of The System or a character
  * ("The fiction may lie; the log never does"). None names the reporter.
  *
  * A template declares its slots, and `renderMail` is strict both ways: a slot the facts lack throws, and
@@ -17,6 +18,11 @@ import type { Block, Mail } from './types.ts';
 
 export const CONDUCT_TEMPLATES = ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'hiddenMoved', 'suspended', 'banned', 'lifted', 'linkFlags'] as const;
 export type ConductTemplate = (typeof CONDUCT_TEMPLATES)[number];
+/** A way to sign in was connected or disconnected: the account's own news and no moderation, so not in the list an instance's code of conduct may re-word. */
+export const SIGN_IN_TEMPLATES = ['signInConnected', 'signInDisconnected'] as const;
+export type SignInTemplate = (typeof SIGN_IN_TEMPLATES)[number];
+/** Every template an outbox row may name. */
+export type MailTemplate = ConductTemplate | SignInTemplate;
 
 export interface ConductWords {
   readonly subject?: string;
@@ -36,7 +42,7 @@ interface Template {
 const CONDUCT_NOTE = 'The code of conduct: {conduct}';
 const APPEAL = 'If you think an admin got this wrong, reply to this email and a person will read it.';
 
-export const TEMPLATES: Readonly<Record<ConductTemplate, Template>> = {
+export const TEMPLATES: Readonly<Record<MailTemplate, Template>> = {
   reportRead: {
     slots: [],
     words: {
@@ -155,6 +161,30 @@ export const TEMPLATES: Readonly<Record<ConductTemplate, Template>> = {
       note: 'You get this because you are an admin here.',
     },
   },
+  /* A way to sign in was added or taken away (supabase/migrations/1000_connections.sql). `provider` is its name, and nothing says which account of the provider's. */
+  signInConnected: {
+    slots: ['provider'],
+    words: {
+      subject: '{provider} is connected to your account',
+      preheader: 'A way to sign in was added.',
+      heading: '{provider} is connected to your account',
+      paragraphs: [
+        'You can now sign in with your {provider} account.',
+        'If this was not you, disconnect it in Settings, under Account, and reply to this email.',
+      ],
+      note: '',
+    },
+  },
+  signInDisconnected: {
+    slots: ['provider'],
+    words: {
+      subject: '{provider} is no longer connected to your account',
+      preheader: 'A way to sign in was removed.',
+      heading: '{provider} is no longer connected to your account',
+      paragraphs: ['It no longer signs you in. The code we email you still does.', 'If this was not you, reply to this email.'],
+      note: '',
+    },
+  },
 };
 
 /** The rows the facts block shows, in order, each with the slot that fills it. */
@@ -174,10 +204,10 @@ function fill(words: string, slots: readonly string[], values: Readonly<Record<s
   });
 }
 
-export function renderMail(template: ConductTemplate, facts: Readonly<Record<string, unknown>>, options: { readonly override?: ConductMailOverride } = {}): Mail {
+export function renderMail(template: MailTemplate, facts: Readonly<Record<string, unknown>>, options: { readonly override?: ConductMailOverride } = {}): Mail {
   const t = TEMPLATES[template];
   if (t === undefined) throw new Error(`no mail template "${String(template)}"`);
-  return renderTemplate(template, t, facts, options.override?.[template]);
+  return renderTemplate(template, t, facts, (options.override as Partial<Record<MailTemplate, ConductWords>> | undefined)?.[template]);
 }
 
 /** A mail of a template with no slots (engine/mail/door.ts), by the same renderer: a fact given throws. */
