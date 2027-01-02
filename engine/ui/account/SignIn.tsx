@@ -232,7 +232,8 @@ export function SignInScreen({ mode, onLinkLeft }: {
         ) : (
           <CodeStep email={email} sent={sent} landing={landing} onResend={send} onBack={back} onBarred={setBarred} onSignedIn={() => setHeld(false)} stay={stay} />
         )}
-        <Providers lead="Or use an account you have connected." offer={step === 'email'} />
+        {/* Signed in already (a used-up link leaves this form over a session), a provider has nobody to sign in. */}
+        <Providers lead="Or use an account you have connected." offer={step === 'email' && !session.signedIn} />
         </CalmRegion>
         {aside}
       </div>

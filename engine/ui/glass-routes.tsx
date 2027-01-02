@@ -16,7 +16,6 @@ import {
 } from './glass-docs.ts';
 import type { Route } from './routes.tsx';
 import { CONNECT_PATH } from '../rules/providers.ts';
-import { connectsLit } from './account/providers/lit.ts';
 import type { SignInScreen } from './account/SignIn.tsx';
 import type { ConnectScreen } from './account/Connect.tsx';
 import type { SettingsScreen } from './account/Settings.tsx';
@@ -171,7 +170,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
      * One key whatever the query, so the screen takes it out of the address at once and stays as it was. Sign in's own key, so a trip
      * that ends back there crosses no screens, and the page that left is not drawn beside the one that arrives.
      */
-    ...(connectsLit() ? [{ path: CONNECT_PATH, ...chunk(s.connect), key: () => '/sign-in', render: () => <ConnectC /> }] : []),
+    { path: CONNECT_PATH, ...chunk(s.connect), key: () => '/sign-in', render: () => <ConnectC /> },
     {
       path: '/settings', load: ({ query }) => loadSettings(env, query, s.settings.preload), key: (_, query) => settingsKey(query),
       render: (_, doc) => <SettingsC doc={doc as Props<typeof SettingsScreen>['doc']} />,

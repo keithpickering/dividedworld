@@ -5,6 +5,9 @@
  *
  * What a provider says is believed only through its adapter, and nothing here logs what was sent or answered: a
  * failure is named by what failed alone.
+ *
+ * `lit` false answers every action with a 404 and touches nothing. The edge always passes true; the dependency is here
+ * because case 1 of core.acceptance.test.ts holds it.
  */
 import { BARRED_ANSWER, floored, hex, hmacHex, ipKey, named, signedIn, type AccountAnswer, type Clock } from '../account/core.ts';
 import { AuthFailure, type AuthSession } from '../_shared/gotrue.ts';
@@ -100,7 +103,9 @@ async function begin(deps: ConnectDeps, r: Fields, bearer: string | null): Promi
     account = await accountOf(deps, bearer);
     if (account === null) return SIGN_IN_FIRST;
   }
-  const counted = await deps.service.rpc<boolean>('connection_counted', { ip_key: await ipKey(deps.ip, deps.secret) });
+  const ip_key = await ipKey(deps.ip, deps.secret);
+  if (ip_key === null) console.warn('connect: no IP key: the address limit is not counted for this ask');
+  const counted = await deps.service.rpc<boolean>('connection_counted', { ip_key });
   if (counted !== true) return failed(429, TOO_MANY);
   const out = await timed((signal) => adapter.begin({ input, signal }));
   if ('refused' in out) return out.refused === 'notFound' ? refused(NOT_FOUND, 'handle') : silent(provider);
@@ -151,6 +156,9 @@ async function finish(deps: ConnectDeps, r: Fields, bearer: string | null): Prom
 async function claim(deps: ConnectDeps, r: Fields, bearer: string | null): Promise<AccountAnswer> {
   const account = await accountOf(deps, bearer);
   if (account === null) return SIGN_IN_FIRST;
+  // `account` names whom the claim is for, and the site always sends it: where the session is someone else's by the time
+  // it is sent (another tab signed in), the claim is refused before it is spent. A request with none is taken as it is.
+  if (r.account !== undefined && r.account !== account) return refused('Another account is signed in here now.', 'account');
   if (typeof r.claim !== 'string' || r.claim === '') return refused(FROM_SETTINGS);
   const claimed = await deps.service.rpc<{ provider: ProviderKey; outcome: Outcome } | null>('claim_connection', { account, claim_key: await digest(r.claim) });
   return claimed ? connected(claimed.outcome, claimed.provider) : refused(FROM_SETTINGS);
@@ -176,7 +184,7 @@ async function answer(deps: ConnectDeps, request: unknown, bearer: string | null
 
 export function runConnect(deps: ConnectDeps, request: unknown, bearer: string | null): Promise<AccountAnswer> {
   return floored(deps.clock, async () => {
-    // Dark: a body of our own, and nothing touched.
+    // A body of our own, and nothing touched.
     if (!deps.lit) return failed(404, 'This is not open.');
     try {
       return await answer(deps, request, bearer);

@@ -70,3 +70,14 @@ test('storage that throws is no note', () => {
   expect(() => { writeWaiting(fake, 'c1', 'discord'); markClaim(fake, 'a'); forgetWaiting(fake); }).not.toThrow();
   expect(waitingKept(fake)).toBeNull();
 });
+
+test('what the provider\'s connection was before the send is kept, and a note without it still parses', () => {
+  const fake = buildWorld();
+  const old = { claim: 'c1', provider: 'discord', at: fake.now(), marked: true, for: 'a', sent: false };
+  localStorage.setItem(KEY, JSON.stringify(old));
+  expect(waitingKept(fake)).toEqual(old);
+  expect(sendingClaim(fake, 'c1', 'a', null)).toBe(true);
+  expect(waitingKept(fake)).toEqual({ ...old, sent: true, before: null });
+  localStorage.setItem(KEY, JSON.stringify({ ...old, before: 7 }));
+  expect(waitingKept(fake)).toBeNull();
+});

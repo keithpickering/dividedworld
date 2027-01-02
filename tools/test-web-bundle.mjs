@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bundleFaults, MARKER } from './check-web-bundle.mjs';
+import { bundleFaults, MARKER, metadataFaults, metadataWants } from './check-web-bundle.mjs';
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-web-bundle.mjs');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'web-bundle-'));
@@ -87,7 +87,7 @@ try {
   {
     const dir = dist('clean', { 'index.html': '<html></html>', 'assets/index.js': 'console.log("KAYFA_FAKE")', 'assets/logo.png': 'PNG' });
     const r = bundleFaults(dir);
-    const c = run(dir);
+    const c = run(dir, path.join(root, 'no-instances'));
     check('a build without the marker (a near miss included) is clean and reads every file', r.carrying.length === 0 && r.files.length === 3 && c.status === 0, JSON.stringify(r));
   }
 
@@ -144,6 +144,36 @@ try {
     const clean = dist('without-sprites', { 'assets/index.js': 'var s="aaaaaa";' });
     const ok = run(clean, inst);
     check('a bundle without them is clean, a row of one letter being no proof', bundleFaults(clean, inst).sprites?.length === 0 && ok.status === 0, ok.stderr);
+  }
+  /* ---- the client metadata file: built, naming its own address, and nothing else answering there ---- */
+  {
+    const inst = path.join(root, 'inst-providers');
+    const write = (name, providers) => {
+      fs.mkdirSync(path.join(inst, name, 'mail'), { recursive: true });
+      fs.writeFileSync(path.join(inst, name, 'index.ts'), `export const instance = { providers: ${JSON.stringify(providers)} };\n`);
+      fs.writeFileSync(path.join(inst, name, 'mail', 'index.ts'), `export const mailTheme = { site: 'https://${name}.test' };\n`);
+    };
+    fs.mkdirSync(inst, { recursive: true });
+    fs.writeFileSync(path.join(inst, 'package.json'), '{"type":"module"}');
+    write('alpha', ['atproto', 'discord']);
+    write('beta', ['discord']);
+    const wants = await metadataWants(inst);
+    check('only an instance with atproto wants the file', JSON.stringify(wants) === JSON.stringify([{ instance: 'alpha', clientId: 'https://alpha.test/oauth-client-metadata.json' }]), JSON.stringify(wants));
+    const FILE = 'oauth-client-metadata.json';
+    const good = '{"client_id":"https://alpha.test/oauth-client-metadata.json"}';
+    const toml = '[[redirects]]\n  from = "/*"\n  to = "/index.html"\n  status = 200\n';
+    check('the file with its own address, and an unforced catch-all, is clean', metadataFaults(dist('meta-good', { [FILE]: good }), wants, toml).length === 0);
+    const red = (name, files, text, says) => {
+      const faults = metadataFaults(dist(name, files), wants, text);
+      check(`${name} is a fault`, faults.length === 1 && faults[0].includes(says), JSON.stringify(faults));
+    };
+    red('meta-missing', { 'index.html': '' }, toml, 'not built');
+    red('meta-not-json', { [FILE]: '<!doctype html>' }, toml, 'not JSON');
+    red('meta-wrong-site', { [FILE]: '{"client_id":"https://other.test/oauth-client-metadata.json"}' }, toml, 'client_id');
+    red('meta-forced', { [FILE]: good }, `${toml}  force = true\n`, 'forced');
+    red('meta-exact-rule', { [FILE]: good }, `[[redirects]]\n  from = "/${FILE}"\n  to = "/x"\n  force = true\n${toml}`, 'forced');
+    const c = spawnSync(process.execPath, [script, dist('meta-command', { 'index.html': '' }), inst], { encoding: 'utf8' });
+    check('the command exits 1 and says the file is not built', c.status === 1 && c.stderr.includes('not built'), `${c.status} ${c.stderr}`);
   }
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

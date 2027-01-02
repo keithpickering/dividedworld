@@ -61,7 +61,7 @@ describe('a trip', () => {
     await fake.signOut();
     expect((await fake.beginProvider('discord', { purpose: 'connect' })).ok).toBe(false);
     expect((await fake.disconnectProvider('discord')).ok).toBe(false);
-    expect((await fake.claimProvider('c')).ok).toBe(false);
+    expect((await fake.claimProvider('c', me)).ok).toBe(false);
   });
   test('signs in a connected account, and gives an unknown one a claim used once within an hour', async () => {
     const { fake, me } = world();
@@ -77,15 +77,17 @@ describe('a trip', () => {
     const claim = got.ok && 'unknown' in got.value ? got.value.unknown.claim : '';
     expect(claim).not.toBe('');
     fake.signInAs(me);
-    expect(said(await fake.claimProvider(claim))).toBe('Your account already has a Discord account connected. Disconnect it first.');
-    expect(said(await fake.claimProvider(claim))).toBe('That did not finish. Connect it from Settings.');
+    /* Sent for another than the session's: refused, and the claim is not spent. */
+    expect(await fake.claimProvider(claim, 'another')).toEqual({ ok: false, field: 'account', error: 'Another account is signed in here now.' });
+    expect(said(await fake.claimProvider(claim, me))).toBe('Your account already has a Discord account connected. Disconnect it first.');
+    expect(said(await fake.claimProvider(claim, me))).toBe('That did not finish. Connect it from Settings.');
     await fake.disconnectProvider('discord');
     await fake.signOut();
     s = await trip(fake, 'discord', 'sign-in');
     const late = await fake.finishProvider(s.hold, s.params);
     fake.signInAs(me);
     fake.clock.advance(60 * 60_000 + 1);
-    expect(said(await fake.claimProvider(late.ok && 'unknown' in late.value ? late.value.unknown.claim : ''))).toBe('That did not finish. Connect it from Settings.');
+    expect(said(await fake.claimProvider(late.ok && 'unknown' in late.value ? late.value.unknown.claim : '', me))).toBe('That did not finish. Connect it from Settings.');
   });
   test('reads the caller\'s own connections, oldest first', async () => {
     const { fake, me, other } = world();

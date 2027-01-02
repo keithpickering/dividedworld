@@ -5702,16 +5702,29 @@ describe('connected accounts', () => {
     await h.api.beginProvider('discord', { purpose: 'sign-in' });
     expect(await h.api.finishProvider('h', { state: 's', code: 'c' })).toEqual({ ok: true, value: { connected: 'discord' } });
     expect(await h.api.finishProvider('h', { state: 'u' })).toEqual({ ok: true, value: { unknown: { provider: 'atproto', claim: 'c' } } });
-    expect(await h.api.claimProvider('c')).toEqual({ ok: true, value: { connected: 'discord' } });
+    expect(await h.api.claimProvider('c', 'u-1')).toEqual({ ok: true, value: { connected: 'discord' } });
     expect(await h.api.disconnectProvider('discord')).toEqual({ ok: true, value: { disconnected: 'discord' } });
     expect(h.log.map((r) => r.body)).toEqual([
       { action: 'begin', provider: 'atproto', purpose: 'connect', handle: null },
       { action: 'begin', provider: 'discord', purpose: 'sign-in' },
       { action: 'finish', hold: 'h', params: { state: 's', code: 'c' } },
       { action: 'finish', hold: 'h', params: { state: 'u' } },
-      { action: 'claim', claim: 'c' },
+      { action: 'claim', claim: 'c', account: 'u-1' },
       { action: 'disconnect', provider: 'discord' },
     ]);
+  });
+
+  it('sends the claim with the account it was for, though the token has changed since the session was read', async () => {
+    const h = harness((r) => r.url.pathname === '/functions/v1/connect' ? json({ error: 'Another account is signed in here now.', field: 'account' }, 400)
+      : json(r.url.pathname.endsWith('/whoami') ? 'a' : r.url.pathname.endsWith('/conduct_accepted') ? true : null));
+    const signIn = (who: string) => localStorage.setItem('sb-proj-auth-token', JSON.stringify({ ...SESSION, access_token: `token-of-${who}`, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { ...SESSION.user, id: who } }));
+    signIn('a');
+    await h.api.session();
+    signIn('b');
+    expect(await h.api.claimProvider('c', 'a')).toEqual({ ok: false, field: 'account', error: 'Another account is signed in here now.' });
+    const post = h.log.find((r) => r.url.pathname === '/functions/v1/connect')!;
+    expect(post.body).toEqual({ action: 'claim', claim: 'c', account: 'a' });
+    expect(post.headers.get('authorization')).toBe('Bearer token-of-b');
   });
 
   it('takes a refusal with its field, and a session as a code\'s is taken', async () => {
@@ -5741,7 +5754,7 @@ describe('a provider press that reaches nothing', () => {
   it('may have gone through for a finish, a claim and a disconnect', async () => {
     const lost = { ok: false, error: LOST_ANSWER, uncertain: true };
     expect(await dead().api.finishProvider('h', {})).toEqual(lost);
-    expect(await dead().api.claimProvider('c')).toEqual(lost);
+    expect(await dead().api.claimProvider('c', 'u-1')).toEqual(lost);
     expect(await dead().api.disconnectProvider('discord')).toEqual(lost);
   });
 

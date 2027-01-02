@@ -29,10 +29,10 @@ type World = ReturnType<typeof world>;
 const finish = (w: World, params: Record<string, string> = { code: 'the-code' }, data: unknown = 'the-verifier', signal?: AbortSignal) =>
   w.adapter.finish({ params, data, signal });
 
-/** Everything said on any console method. */
+/** What the adapter says on any console method: its lines begin `connect:`, which leaves out the runtime's own warnings. */
 function said(t: TestContext) {
   const lines: unknown[][] = [];
-  for (const method of ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir'] as const) t.mock.method(console, method, (...a: unknown[]) => { lines.push(a); });
+  for (const method of ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir'] as const) t.mock.method(console, method, (...a: unknown[]) => { if (String(a[0]).startsWith('connect:')) lines.push(a); });
   return lines;
 }
 

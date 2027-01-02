@@ -10,7 +10,6 @@
 import { joinPages, micros } from './data/log-page.ts';
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
 import type { KayfaApi, Act, AlertsPage, ConductLogRow, Connection, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, PoundPage, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
-import { connectsLit } from './account/providers/lit.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
 
 /** What a glass loader needs of the app: the api, and whether a player is signed in now. */
@@ -128,7 +127,6 @@ export const settingsKey = (query: Query): string => settingsSection(query);
 export interface AccountDoc {
   readonly invites: readonly MyInvite[];
   readonly address: string | null;
-  /** Null too while the feature is dark, when nothing is read. */
   readonly connections: readonly Connection[] | null;
 }
 
@@ -140,8 +138,7 @@ export function loadSettings(env: GlassEnv, query: Query, preload: Preload): Pro
     const [invites, address, connections] = await Promise.all([
       env.api.invites(),
       env.api.signInAddress().catch((): string | null => null),
-      /* Dark, nobody is granted the read, so it is not asked. */
-      connectsLit() ? env.api.myConnections().catch((): null => null) : null,
+      env.api.myConnections().catch((): null => null),
     ]);
     return { invites, address, connections };
   });

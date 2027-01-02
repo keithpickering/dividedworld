@@ -47,7 +47,6 @@ import { CaptionsRow, ChoiceRow, EffectsRow, MotionRow, SoundRow, Switch, TextSi
 import { ModeRow, ThemeRow } from './ThemePicker.tsx';
 import { Invites } from './Invites.tsx';
 import { Connected } from './providers/Connected.tsx';
-import { connectsLit } from './providers/lit.ts';
 import { usePreferenceSaves, type TipsChange } from './preferences.ts';
 import { useSession } from './session.ts';
 import { useSignOut } from './sign-out.tsx';
@@ -236,7 +235,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           <Row label="Sign-in address" sentence="The address the code and the link come to.">
             <p className="kb-acct-value">{doc === undefined || isSignedOutDoc(doc) ? '' : doc.address ?? 'Your address could not be read right now. Reload the page to try again.'}</p>
           </Row>
-          {connectsLit() && providers.length > 0 && (
+          {providers.length > 0 && (
             <Row label="Connected accounts" group sentence="Sign in with one of these instead of an emailed code. No other player can see them here.">
               {doc === undefined || isSignedOutDoc(doc) ? <div aria-busy="true" /> : <Connected connections={doc.connections} providers={providers} />}
             </Row>

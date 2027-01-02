@@ -5700,8 +5700,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       claims.set(claim, { provider, subject: outcome.subject, expiresAt: now() + 60 * 60_000 });
       return ok({ unknown: { provider, claim } });
     },
-    claimProvider(claim) {
+    claimProvider(claim, account) {
       if (session.account === null) return refuse('sign in to act');
+      if (account !== session.account) return refuse('Another account is signed in here now.', 'account');
       const held = claims.get(claim);
       claims.delete(claim);
       if (!held || held.expiresAt < now()) return refuse('That did not finish. Connect it from Settings.');

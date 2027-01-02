@@ -1,15 +1,14 @@
 /**
  * The claim that waits for a sign-in (docs/plans/2027-01-01-connected-accounts-plan.md, Task 7): what `/connect` was told of a provider's
  * account nobody holds, kept beside the trip (trip.ts) for an hour by the backend's time. It is written unmarked and for nobody, and the
- * pages show only an unmarked one. The sign-in itself marks it, for its own account in the same write, and only that account is ever sent it
- * (Claim.tsx), in any tab and after a reload. Nothing ties it to an address. A lapsed or misshapen one is removed, storage that throws is no note, and while the flag is
- * dark nothing here reads or writes.
+ * pages show only an unmarked one. The sign-in itself marks it, for its own account in the same write, and it is sent only for that account,
+ * which the send names and the server holds the session to (Claim.tsx), in any tab and after a reload. Nothing ties it to an address. A lapsed or misshapen one is removed, and storage that
+ * throws is no note.
  */
 import { useSyncExternalStore } from 'react';
 import { PROVIDERS, type ProviderKey } from '../../../rules/providers.ts';
 import type { Id, KayfaApi } from '../../data/api.ts';
 import { deviceStorage } from '../asked.ts';
-import { connectsLit } from './lit.ts';
 
 export const WAITING_MS = 60 * 60_000;
 const KEY = 'kb-connect-waiting';
@@ -22,6 +21,8 @@ export interface Waiting {
   readonly for: Id | null;
   /** It has gone out once, and its answer may be lost. */
   readonly sent: boolean;
+  /** When that account's connection to this provider was made, as read before the first send: null for none, absent where it could not be read. */
+  readonly before?: string | null;
 }
 
 const listeners = new Set<() => void>();
@@ -39,15 +40,15 @@ export function subscribeWaiting(listener: () => void): () => void {
 function shaped(raw: string, now: number): Waiting | null {
   let kept: Partial<Record<keyof Waiting, unknown>> | null;
   try { kept = JSON.parse(raw) as typeof kept; } catch { return null; }
-  const { claim, provider, at, marked, for: account, sent } = kept ?? {};
+  const { claim, provider, at, marked, for: account, sent, before } = kept ?? {};
   if (typeof claim !== 'string' || claim === '' || typeof provider !== 'string' || !Object.hasOwn(PROVIDERS, provider)) return null;
   if (typeof at !== 'number' || at > now || now - at > WAITING_MS) return null;
   if (typeof marked !== 'boolean' || typeof sent !== 'boolean' || (account !== null && typeof account !== 'string')) return null;
-  return { claim, provider: provider as ProviderKey, at, marked, for: account, sent };
+  if (before !== undefined && before !== null && typeof before !== 'string') return null;
+  return { claim, provider: provider as ProviderKey, at, marked, for: account, sent, ...(before === undefined ? {} : { before }) };
 }
 
 export function waitingKept(api: KayfaApi): Waiting | null {
-  if (!connectsLit()) return null;
   const storage = deviceStorage();
   try {
     const raw = storage?.getItem(KEY);
@@ -65,7 +66,7 @@ function keep(waiting: Waiting): void {
 }
 
 export function writeWaiting(api: KayfaApi, claim: string, provider: ProviderKey): void {
-  if (connectsLit()) keep({ claim, provider, at: api.now(), marked: false, for: null, sent: false });
+  keep({ claim, provider, at: api.now(), marked: false, for: null, sent: false });
 }
 
 /** A sign-in the player just made takes the claim for its own account. One not sent yet may be taken by a later sign-in of theirs. */
@@ -86,11 +87,17 @@ export function unmarkClaim(api: KayfaApi): void {
 }
 
 /** Says the claim is going out for this account. False where it is no longer this account's to send. */
-export function sendingClaim(api: KayfaApi, claim: string, account: Id): boolean {
+export function sendingClaim(api: KayfaApi, claim: string, account: Id, before?: string | null): boolean {
   const kept = waitingKept(api);
   if (kept?.claim !== claim || kept.for !== account) return false;
-  keep({ ...kept, sent: true });
+  keep({ ...kept, sent: true, before });
   return true;
+}
+
+/** The server did not take that send, another account being signed in: the claim stands as it did before it, for the same account. */
+export function returnClaim(api: KayfaApi, claim: string, account: Id, sent: boolean): void {
+  const kept = waitingKept(api);
+  if (kept?.claim === claim && kept.for === account) keep({ ...kept, sent });
 }
 
 /** Drops what waits; with a claim named, only that one. */

@@ -13,6 +13,9 @@ import react from '@vitejs/plugin-react';
 import { themePreviewPlugin } from '../tools/theme-preview.mjs';
 import { pixelArtPlugin } from '../tools/pixel-art.mjs';
 import { splashPlugin } from '../tools/splash.mjs';
+import { clientMetadataPlugin } from '../tools/client-metadata.mjs';
+import { instance } from '../instances/divided-world/index.ts';
+import { mailTheme } from '../instances/divided-world/mail/index.ts';
 import { fileURLToPath } from 'node:url';
 import { SECURITY_HEADERS } from './headers.ts';
 import { GLASS } from './src/glass-paths.ts';
@@ -61,6 +64,8 @@ export default defineConfig({
       glassGround: glassData.keys.standard['--kb-glass-ground'].value,
       throbber: { strip: fileURLToPath(new URL('../instances/divided-world/ui/throbber/flip.webp', import.meta.url)), frames: 10 },
     }),
+    /* The public file an atproto app is known by, at the instance's own address (the connected accounts plan, Task 8). */
+    clientMetadataPlugin({ site: mailTheme.site, name: mailTheme.name, providers: instance.providers }),
     react(),
   ],
   server: { fs: { allow: [repo] } },

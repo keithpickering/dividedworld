@@ -112,7 +112,8 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
      * The gate compares the address where the session takes this panel away first (WhoseSignIn.tsx). A link the player presses may be anybody's,
      * so with a provider's account waiting to be connected it is the gate's too, and its address always said. Over a session the gate would
      * stand at once and say the address of the one the link is about to sign out, so there it is asked only after the answer: for a login
-     * with no account, or where the player has left. One with an account has its notice here, and connects nothing if that is left.
+     * with no account, for an account yet to agree to the code of conduct (whose page takes this panel away), or where the player has left.
+     * Any other with an account has its notice here, and connects nothing if that is left.
      */
     const check = asked.current ?? (waitingKept(api) !== null ? NOT_ASKED : null);
     if (check !== null && !wasSignedIn) setUnchecked(check);
@@ -130,6 +131,12 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       else if (!r.value.account) {
         setWhy(r.value.why ?? null);
         if (check !== null && wasSignedIn) setUnchecked(check);
+      } else if (check !== null && wasSignedIn) {
+        /*
+         * Asked after the answer, so the gate says the address the link signed in and never the one it signed out. Not waited for: the
+         * panel goes on at once, as the session the link brought starts the screen afresh.
+         */
+        void api.session().then((now) => { if (!now.conductAccepted) setUnchecked(check); }, () => undefined);
       }
       /* The player took the way out, or the screen started afresh: what is here now is not this press's to change. */
       if (!mounted.current) {

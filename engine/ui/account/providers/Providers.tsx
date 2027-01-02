@@ -1,7 +1,7 @@
 /**
  * The ways in with a connected account, on Sign in and over the application (Task 7): a button for each provider the instance lists, and
  * Bluesky's handle step in their place. They stand while nothing waits to be connected (waiting.ts). What a trip back from a provider
- * came to (hand.tsx) is said here once, whether or not the buttons are drawn. While the flag is dark nothing is drawn.
+ * came to (hand.tsx) is said here once, whether or not the buttons are drawn.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PROVIDERS, type ProviderKey } from '../../../rules/providers.ts';
@@ -11,7 +11,6 @@ import { RefusalLine } from '../../glass/RefusalLine.tsx';
 import { useLocation } from '../../router.tsx';
 import { useConnectHand } from './hand.tsx';
 import { HandleStep } from './HandleStep.tsx';
-import { connectsLit } from './lit.ts';
 import { ProviderButton } from './ProviderButton.tsx';
 import { useBegin } from './useBegin.ts';
 import { useWaiting } from './waiting.ts';
@@ -43,7 +42,7 @@ export function Providers({ lead, offer, wrap }: {
   }, [offer]); // eslint-disable-line react-hooks/exhaustive-deps -- only the step's change runs it
   useEffect(() => { if (back.current && !step) { back.current = false; bluesky.current?.focus(); } }, [step]);
 
-  if (!connectsLit() || providers.length === 0) return null;
+  if (providers.length === 0) return null;
   const drawn = offer && waiting === null;
   const alert = carried ?? (drawn && !step ? refusal?.error ?? null : null);
   if (!drawn && alert === null) return null;

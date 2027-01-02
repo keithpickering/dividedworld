@@ -88,7 +88,7 @@ content_path = "./supabase/templates/sign-up.html"
 # report only after open_report, called with the player's own session, has taken it; act, avatar and estimate do nothing as
 # the service before whoami(), read with the caller's session, names an account (wardrobe the same; trophy-art, before is_admin(), read the same way, says it is an admin's); account asks
 # Auth for a code with the secret key, which Auth's CAPTCHA does not check, and checks a code or a link with the publishable
-# key, as any visitor may ([auth.captcha] above; supabase/functions/_shared/gotrue.ts); connect, dark until its flag is lifted, counts and keeps a trip to a provider as
+# key, as any visitor may ([auth.captcha] above; supabase/functions/_shared/gotrue.ts); connect counts and keeps a trip to a provider as
 # the service for a visitor with no session, makes a session only for a login the database names for an account the provider has just proven, and connects or
 # disconnects only after whoami(), read with the caller's session, names that account (supabase/functions/connect/core.ts).
 # tools/check-edge-functions.mjs holds this list to the folders under supabase/functions/ and to the jobs that call
