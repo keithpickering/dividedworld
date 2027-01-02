@@ -35,21 +35,18 @@
  * The door (docs/plans/2026-12-18-one-account-design.md, sections 3, 8 and 9; plan Task 5). Asking for a code goes through
  * these steps in this order, each before the answer, and every answer, the refusals included, still waits for the floor:
  *   1. The address's shape (400): nothing else can be judged on what is no address.
- *   2. The honeypot (`website`, a field no person sees): filled, the answer is the ordinary 202 with no `later`, so a bot
- *      learns nothing and nothing is counted, sent or checked. After the shape, so a bad address still says so; before
- *      the throwaway check, so a bot is not told which of its addresses are refused.
- *   3. A throwaway address (400, when the instance refuses them): before anything is counted, so a refusal costs no one a
+ *   2. A throwaway address (400, when the instance refuses them): before anything is counted, so a refusal costs no one a
  *      try, and the same words for every such address.
- *   4. An application only: the character it asks for (400), and whether its name is open (`name_open`). Before the count,
+ *   3. An application only: the character it asks for (400), and whether its name is open (`name_open`). Before the count,
  *      so choosing between taken names does not use up an hour's asks; a character's name is public.
- *   5. The count, `register_attempt(ip_key, address)`: the IP only as an HMAC (`ip:` and hex), never raw, and the address as
+ *   4. The count, `register_attempt(ip_key, address)`: the IP only as an HMAC (`ip:` and hex), never raw, and the address as
  *      given. The address is counted only for one IP (#2275): with no IP key nothing is counted and the edge logs the miss,
  *      naming neither. Before the invite and the time on the page, so every ask that gets this far is counted whatever else is
  *      wrong with it; false is 429. A 429 is the same for every address.
- *   6. An application only: the invite (400 where it opens nothing, or registration is closed), then the time on the page
+ *   5. An application only: the invite (400 where it opens nothing, or registration is closed), then the time on the page
  *      (`shownFor`): too little is the ordinary 202 with nothing saved and no `later`, so a script that submits at once is
  *      answered like anyone and sends nothing. Otherwise `save_application` holds the application.
- *   7. The answer. Its `later` asks `door_check(address)`: a 'variant' (the address differs from an account's only by
+ *   6. The answer. Its `later` asks `door_check(address)`: a 'variant' (the address differs from an account's only by
  *      dots, capitals or a +tag) gets the variant email and no code. Otherwise an application asks Auth for a code that may
  *      make a login; Sign in sends the no-account email for 'none', and asks Auth for a code that makes none for anything
  *      else. That check runs after the answer, so what the database knows about the address never reaches the answer or
@@ -178,10 +175,8 @@ async function noteNetwork(deps: Deps, session: Session): Promise<void> {
   }
 }
 
-/** The honeypot and the throwaway check: the answer where one stops the ask, null where it goes on. */
-function stopped(deps: Deps, r: Fields, address: string, trapped: string): AccountAnswer | null {
-  // The honeypot: exactly the ordinary answer, and nothing else happens.
-  if (typeof r.website === 'string' && r.website !== '') return { status: 202, body: { message: trapped } };
+/** The throwaway check: the answer where it stops the ask, null where it goes on. */
+function stopped(deps: Deps, address: string): AccountAnswer | null {
   if ((deps.door ?? DEFAULT_DOOR).throwaway && isThrowaway(address)) return refused('email', NO_THROWAWAY);
   return null;
 }
@@ -237,7 +232,7 @@ function applicant(deps: Deps, application: unknown) {
 
 /** An application: held by `save_application` before the answer, and the one thing that may make a login. Every call before the answer is the same for every address. */
 async function apply(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
-  const stop = stopped(deps, r, address, RECEIVED);
+  const stop = stopped(deps, address);
   if (stop) return stop;
   let character: ReturnType<typeof applicant>;
   try {
@@ -264,7 +259,7 @@ async function apply(deps: Deps, r: Fields, address: string): Promise<AccountAns
 
 /** Sign in: it makes no login, and an address with no account is told by email how to apply. */
 async function signIn(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
-  const stop = stopped(deps, r, address, SIGN_IN) ?? await overLimit(deps, address);
+  const stop = stopped(deps, address) ?? await overLimit(deps, address);
   if (stop) return stop;
   return {
     status: 202,

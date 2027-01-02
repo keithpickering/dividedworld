@@ -436,7 +436,7 @@ a module is not found, stop there and file what it printed.
 The seed writes `registrationMode` as `invite`, so the site is up and nobody can register until you open it here. Divided
 World then stays open: anyone with an email address may register. What guards an open door is already built
 (`docs/plans/2026-12-18-one-account-design.md`): one login for an address and all its variants, a list of throwaway
-domains, a limit on requests from one IP, a trap for bots, and a page that shows admins which accounts may be one person
+domains, a limit on requests from one IP, and a page that shows admins which accounts may be one person
 (`/admin/links`).
 
 1. **Set the address replies go to.** Moderation emails and the admins' alerts wait unsent until it exists, and a player's

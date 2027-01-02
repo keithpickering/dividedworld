@@ -4,7 +4,7 @@
  * "Fills it in" is an email, the name Gloomba, he/him, the second option of each class question (which places Heel), the waiver and
  * both boxes, waiting for the dialog and pressing its button.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createFake, TEST_CODE, type Fake } from '../../engine/ui/data/fake.ts';
@@ -288,20 +288,4 @@ test('11. closed, the page says so and takes no application', async () => {
   render(<App api={fake} />);
   await waitFor(() => expect(page()).toContain('Registration is closed right now.'), WAIT);
   expect(screen.queryByRole('button', { name: 'Submit application' })).toBeNull();
-}, LIMIT);
-
-test('12. the hidden field is out of reach, and what it holds is sent', async () => {
-  const { fake } = await world();
-  const asked = vi.spyOn(fake, 'requestCode');
-  await open(fake);
-  const pots = document.querySelectorAll<HTMLInputElement>('input[name="kb_xq7"]');
-  expect(pots).toHaveLength(1);
-  const pot = pots[0]!;
-  expect(pot.tabIndex).toBe(-1);
-  expect(pot.closest('[aria-hidden="true"]')).not.toBeNull();
-  await fill();
-  fireEvent.change(pot, { target: { value: 'https://bot.example.test' } });
-  await userEvent.click(submit());
-  await waitFor(() => expect(asked).toHaveBeenCalledTimes(1), SENT);
-  expect(asked.mock.calls[0]![4]?.website).toBe('https://bot.example.test');
 }, LIMIT);

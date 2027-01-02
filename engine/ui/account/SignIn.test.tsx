@@ -123,7 +123,7 @@ describe('Sign in', () => {
     expect(status).not.toHaveTextContent('Another code was asked for.');
     await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    expect(spy).toHaveBeenLastCalledWith('known@example.test', null, null, null, expect.objectContaining({ website: '' }));
+    expect(spy).toHaveBeenLastCalledWith('known@example.test', null, null, null, { shownFor: expect.any(Number) });
     await waitFor(() => expect(status).toHaveTextContent('Another code was asked for.'));
     expect(screen.getByRole('status')).toBe(status);
   });
@@ -904,37 +904,20 @@ describe('Sign in, as an entrance reads it', () => {
   });
 });
 
-describe('the hidden website field and the time on the page', () => {
-  test('one input named kb_xq7 sits in an aria-hidden element, out of the tab order, autocomplete off, and Tab never reaches it', async () => {
+describe('the one field and the time on the page', () => {
+  test('Sign in has one field, the address', async () => {
     const view = open(world(), 'sign-in');
     await screen.findByLabelText('Email address');
-    const field = view.container.querySelector<HTMLInputElement>('input[name="kb_xq7"]');
-    expect(field).not.toBeNull();
-    expect(field!.closest('[aria-hidden="true"]')).not.toBeNull();
-    expect(field!.getAttribute('tabindex')).toBe('-1');
-    expect(field!.getAttribute('autocomplete')).toBe('off');
-    expect(field!.labels?.length ?? 0).toBe(0);
-    await userEvent.click(screen.getByLabelText('Email address'));
-    for (let i = 0; i < 8; i++) { await userEvent.tab(); expect(document.activeElement).not.toBe(field); }
+    expect([...view.container.querySelectorAll('form[aria-label="Sign in"] input')]).toEqual([screen.getByLabelText('Email address')]);
   });
 
-  test('asking for a code passes door: whole-number shownFor and an empty website when untouched', async () => {
+  test('asking for a code passes door: a whole-number shownFor and nothing else', async () => {
     const w = world();
     open(w, 'sign-in');
     await ask('known@example.test');
     await screen.findByLabelText('Code from the email');
+    expect(w.fake.lastDoor).toStrictEqual({ shownFor: expect.any(Number) });
     expect(Number.isInteger(w.fake.lastDoor!.shownFor) && w.fake.lastDoor!.shownFor >= 0).toBe(true);
-    expect(w.fake.lastDoor!.website).toBe('');
-  });
-
-  test('what a bot typed into the field is passed as website', async () => {
-    const w = world();
-    const view = open(w, 'sign-in');
-    await screen.findByLabelText('Email address');
-    fireEvent.change(view.container.querySelector<HTMLInputElement>('input[name="kb_xq7"]')!, { target: { value: 'http://spam.test' } });
-    await ask('known@example.test');
-    await screen.findByLabelText('Code from the email');
-    expect(w.fake.lastDoor!.website).toBe('http://spam.test');
   });
 
   test('five seconds on the page before the send says shownFor of at least 5000', async () => {
@@ -950,17 +933,6 @@ describe('the hidden website field and the time on the page', () => {
       await screen.findByLabelText('Code from the email');
       expect(w.fake.lastDoor!.shownFor).toBeGreaterThanOrEqual(5000);
     } finally { vi.useRealTimers(); }
-  });
-
-  test('password managers are told to leave the field alone', async () => {
-    const view = open(world(), 'sign-in');
-    await screen.findByLabelText('Email address');
-    const field = view.container.querySelector<HTMLInputElement>('input[name="kb_xq7"]')!;
-    expect(field.getAttribute('data-1p-ignore')).toBe('');
-    expect(field.getAttribute('data-lpignore')).toBe('true');
-    expect(field.getAttribute('data-bwignore')).toBe('true');
-    expect(field.getAttribute('data-form-type')).toBe('other');
-    expect(field.getAttribute('autocomplete')).toBe('off');
   });
 
   /** The clock stands still but for what a test moves, so a press lands at a known age of the form. */
