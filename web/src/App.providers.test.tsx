@@ -20,7 +20,7 @@ const UNKNOWN = 'No account here uses this Discord account yet';
 const WAITING = 'Your Discord account will be connected once you enter the code.';
 const NOT_FINISHED = 'That did not finish. Start again.';
 
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.history.pushState(null, '', '/'); });
+beforeEach(() => { clearUnchecked(); localStorage.clear(); sessionStorage.clear(); window.history.pushState(null, '', '/'); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const settle = (ms = 300) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
@@ -488,6 +488,91 @@ test('a link pressed by hand that answers after a code signed in, and signs in a
   await act(async () => { late(); });
   await shows('You are signed in as');
   expect(fake.connectionsOf(demo.other)).toEqual([]);
+}, LIMIT);
+
+/*
+ * The same link in a browser that is signed in already: the page names nobody as signed in by it, and offers no Continue, until it has
+ * answered, since the one signed in till then is not whose link it is.
+ */
+type Answer = Awaited<ReturnType<Fake['verifyLink']>>;
+async function overMine(): Promise<{ fake: Fake; demo: Demo; stranger: string; sent: ReturnType<typeof vi.spyOn>; answer: (what: () => Answer | Promise<Answer>) => Promise<void> }> {
+  const { fake, demo } = await world('invite');
+  const stranger = fake.seed.account('stranger', { email: 'stranger@example.test', seasoned: true });
+  fake.signInAs(demo.me);
+  writeWaiting(fake, 'c1', 'discord');
+  let late: (what: Answer | Promise<Answer>) => void = () => {};
+  const used = vi.spyOn(fake, 'verifyLink').mockImplementation(async () => new Promise<Answer>((done) => { late = done; }));
+  const sent = vi.spyOn(fake, 'claimProvider');
+  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+  await shows('This browser is signed in as demo-player@example.test.');
+  await press('Sign in with the link');
+  await waitFor(() => expect(used).toHaveBeenCalled(), WAIT);
+  await settle();
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  expect(words(document.body)).not.toContain('You are signed in as');
+  return { fake, demo, stranger, sent, answer: (what) => act(async () => { late(what()); }) };
+}
+
+test('over a session, a link that signs in another account names that one, and connects nothing without Continue', async () => {
+  const { fake, demo, stranger, sent, answer } = await overMine();
+  await answer(() => { fake.signInAs(stranger); return { ok: true, value: { account: true } } as Answer; });
+  await shows('You are signed in as stranger@example.test.');
+  await settle();
+  leaveTo('/guide');
+  await settle(1_000);
+  expect(sent).not.toHaveBeenCalled();
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+  expect([...fake.connectionsOf(demo.me), ...fake.connectionsOf(stranger)]).toEqual([]);
+}, LIMIT);
+
+test('over a session, one Continue under the name of the account the link signed in connects it, and is asked once', async () => {
+  const { fake, stranger, answer } = await overMine();
+  await answer(() => { fake.signInAs(stranger); return { ok: true, value: { account: true } } as Answer; });
+  await shows('You are signed in as stranger@example.test.');
+  await settle();
+  await press('Continue');
+  await settle(1_000);
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  expect(words(document.body)).not.toContain('You are signed in as');
+  expect(fake.claimProvider).toHaveBeenCalledTimes(1);
+}, LIMIT);
+
+test('over a session, a link set aside before it signs in another account says whose it is, and connects nothing without Continue', async () => {
+  const { fake, stranger, sent, answer } = await overMine();
+  await press('Stay signed in');
+  await settle();
+  await answer(() => { fake.signInAs(stranger); return { ok: true, value: { account: true } } as Answer; });
+  await shows('You are signed in as stranger@example.test.');
+  await settle(1_000);
+  expect(sent).not.toHaveBeenCalled();
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+}, LIMIT);
+
+test('over a session, a link that signs in a login with no account says whose it is before an account is opened', async () => {
+  const { fake, answer } = await overMine();
+  fake.seed.login('newcomer@example.test');
+  const code = fake.verifyCode.bind(fake);
+  await fake.requestCode('newcomer@example.test', null, null);
+  await code('newcomer@example.test', TEST_CODE);
+  await answer(() => ({ ok: true, value: { account: false, why: null } } as unknown as Answer));
+  await shows('You are signed in as newcomer@example.test.');
+  expect(screen.queryByRole('button', { name: 'Open the account' })).toBeNull();
+  await press('Continue');
+  await screen.findByRole('button', { name: 'Open the account' }, WAIT);
+}, LIMIT);
+
+test('over a session, a link that is refused, or whose answer is lost, says so', async () => {
+  const first = await overMine();
+  await first.answer(() => ({ ok: false, error: 'That link is used up.' } as Answer));
+  await shows('That link is used up.');
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  cleanup();
+  localStorage.clear();
+  const { answer, sent } = await overMine();
+  await answer(() => Promise.reject(new Error('lost')));
+  await screen.findByRole('button', { name: 'Try again' }, WAIT);
+  await alerted(LOST_ANSWER.slice(1));
+  expect(sent).not.toHaveBeenCalled();
 }, LIMIT);
 
 test('with nothing waiting, a link pressed by hand goes to the code of conduct as it always did', async () => {
