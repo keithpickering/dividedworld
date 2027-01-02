@@ -19,7 +19,7 @@
  * A card that landed from a back opens its spring's Acts for one line above its rows (sprung.ts), the one read the Lens makes when it draws.
  *
  * It is not modal (glass/Float.tsx): it dims and blocks nothing and makes nothing inert, so the ink can be scrubbed with it
- * open; a press on the post leaves it open. It closes by Esc, its ×, its mark again, another post's Lens, or leaving the
+ * open (except where it covers the whole room beside a HUD at the side); a press on the post leaves it open. It closes by Esc, its ×, its mark again, another post's Lens, or leaving the
  * page, and focus goes back to the mark. One is open on a page (`LensProvider`); a post subscribes to whether it is the
  * one, so opening a Lens redraws two posts and not the page. It reads nothing when it opens: the reactions and the spins
  * were read with the page (thread/Thread.tsx `prepare`).
