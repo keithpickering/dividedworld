@@ -9,7 +9,7 @@
  * Aura is an integer count of hundredths of an orb wherever it is stored or returned. Times
  * are epoch milliseconds.
  */
-import type { ReadySprite } from '../system/canvas.ts';
+import type { ReadySprite } from '../system/sprites.ts';
 import type { GroupsContent } from './groups.ts';
 import type { BeyondPost, CardRules, Rarity } from './cards.ts';
 import type { PackRules, SlotSeed } from './packs.ts';
@@ -1200,7 +1200,7 @@ export interface Persona extends StaffSeed {
   readonly pace?: Pace;
   /** Whom it passes over and why, one line of at most 300 characters: asked to answer, it may pass instead (engine/system/pass.ts). Left out, it answers everyone. */
   readonly ignores?: string;
-  /** What it draws, in its own words, for the artist it hands a drawing to: at most 400 characters. Left out, it does not say. */
+  /** What it draws and how, told to it when it draws: at most 400 characters. Left out, it is never offered a picture. */
   readonly draws?: string;
   /**
    * How it writes about what it did itself: a move's line, how its own move ended, its minutes, announcements and descriptions, its arrival, its farewell and its line on its

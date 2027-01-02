@@ -14,7 +14,7 @@ const ABOUT: Readonly<Record<string, string>> = {
   'wiggler-head-angry': 'an angry Wiggler\'s head, red, facing left',
   'wiggler-body': 'one round segment of a calm Wiggler',
   'wiggler-body-angry': 'one round segment of an angry Wiggler',
-  'wiggler-foot': 'one shoe',
+  'wiggler-foot': 'one shoe with a short piece of leg, facing left',
 };
 
 export const drawing: NonNullable<SystemContent['drawing']> = deepFreeze({

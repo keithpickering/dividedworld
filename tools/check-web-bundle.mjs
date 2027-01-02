@@ -25,6 +25,10 @@
  * holding an instance's calendar fails here, found by the first and last entry's `line` (as written, and as a string
  * literal escapes it), read from each instance's own file, so the check names no instance.
  *
+ * And a third: the sprites an instance gives its staff to draw with, `instances/<name>/system/*-sprites.json`, which only the edge
+ * functions paint. The app imports the instance itself, so web/vite.config.ts hands it an empty module in their place, and this is
+ * what notices if that stops working. A file is found by its row of the most different letters, which no other text holds.
+ *
  * The detection is exported and takes the directory, so tools/test-web-bundle.mjs drives it red
  * over scratch folders without building anything.
  */
@@ -65,29 +69,41 @@ function calendars(instancesRoot) {
   return out;
 }
 
+/** Each instance's sprite files, as the row a bundle holding one would hold: `[{ source, needle }]`. */
+function spriteFiles(instancesRoot) {
+  return filesUnder(instancesRoot).filter((f) => /^[^/]+\/system\/[^/]+-sprites\.json$/.test(f)).flatMap((source) => {
+    const rows = JSON.parse(fs.readFileSync(path.join(instancesRoot, source), 'utf8')).flatMap((s) => s.rows);
+    const letters = (row) => new Set(row).size;
+    return rows.length ? [{ source, needle: rows.reduce((best, row) => (letters(row) > letters(best) ? row : best)) }] : [];
+  });
+}
+
 /**
- * What the check finds in a build directory: `{ files, carrying, calendar }`, the files read, the ones
- * that hold the marker, and `{ file, instance }` for each file holding an instance's calendar. `files`
+ * What the check finds in a build directory: `{ files, carrying, calendar, sprites }`, the files read, the ones
+ * that hold the marker, `{ file, instance }` for each file holding an instance's calendar, and `{ file, source }` for each holding its sprites. `files`
  * is empty when nothing was built. `instancesRoot` is where the calendars are read from.
  */
 export function bundleFaults(dir, instancesRoot = path.join(repoRoot, 'instances')) {
   const files = filesUnder(dir);
   const sources = calendars(instancesRoot);
+  const drawn = spriteFiles(instancesRoot);
   const carrying = [];
   const calendar = [];
+  const sprites = [];
   for (const f of files) {
     const bytes = fs.readFileSync(path.join(dir, f));
     if (bytes.includes(MARKER)) carrying.push(f);
+    for (const { source, needle } of drawn) if (bytes.includes(needle)) sprites.push({ file: f, source });
     if (!sources.length) continue;
     const text = bytes.toString('utf8');
     for (const { instance, needles } of sources) if (needles.some((n) => text.includes(n))) calendar.push({ file: f, instance });
   }
-  return { files, carrying, calendar };
+  return { files, carrying, calendar, sprites };
 }
 
 function main() {
   const dir = path.resolve(process.argv[2] ?? path.join(repoRoot, 'web', 'dist'));
-  const { files, carrying, calendar } = bundleFaults(dir, process.argv[3] ? path.resolve(process.argv[3]) : undefined);
+  const { files, carrying, calendar, sprites } = bundleFaults(dir, process.argv[3] ? path.resolve(process.argv[3]) : undefined);
   if (files.length === 0) {
     console.error(`  web-bundle: nothing built: ${dir} is missing or empty, so there is no bundle to check (run npm run build:web first)`);
     process.exit(1);
@@ -104,7 +120,13 @@ function main() {
     console.error('  The calendar is server-only content (instances/<name>/server.ts, imported through supabase/functions/_shared/server-content.ts) and the web app must never import it: see docs/plans/2026-12-18-staff-pitches-design.md.');
     process.exit(1);
   }
-  console.log(`  web-bundle: ${files.length} file(s) read, none carries ${MARKER} or an instance's calendar`);
+  if (sprites.length) {
+    console.error(`  web-bundle: ${sprites.length} file(s) in ${dir} carry the sprites an instance's staff draw with, which only the edge functions paint:`);
+    for (const { file, source } of sprites) console.error(`    ${file} (instances/${source})`);
+    console.error('  web/vite.config.ts gives the app an empty module in their place: see serverOnlyDrawing there, and the path it names.');
+    process.exit(1);
+  }
+  console.log(`  web-bundle: ${files.length} file(s) read, none carries ${MARKER}, an instance's calendar or its staff's sprites`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

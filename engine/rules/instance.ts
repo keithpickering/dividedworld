@@ -19,7 +19,7 @@ import { DUTIES } from '../system/duties.ts';
 import { ADOPTION_LINE_MOST } from '../system/adoption.ts';
 import { CONCESSION_MOST } from '../system/quiz.ts';
 import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
-import { spriteProblems, type Sprite } from '../system/canvas.ts';
+import { spriteProblems, type Sprite } from '../system/sprites.ts';
 import { ANNOUNCING_MOST } from '../system/prompt.ts';
 import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
 import { POSTING_OFFICES, TRIGGERS as POOL_TRIGGERS } from '../system/pool.ts';
