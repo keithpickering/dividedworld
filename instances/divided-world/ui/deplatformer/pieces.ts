@@ -29,6 +29,8 @@ export function piecesOf(row: HTMLElement): readonly Piece[] {
 
 function placed(row: HTMLElement, box: HTMLElement, own: DOMRect): Piece[] {
   const words = box.getBoundingClientRect();
+  /* A box with no width is not shown, so nothing in it is said. */
+  if (words.width <= 0) return [{ x: 0, y: 0, w: 0, h: 0, said: '' }];
   const cols = Math.max(1, Math.round(words.width / COLUMN));
   const w = words.width / cols, h = w * TALL;
   const rows = Math.max(1, Math.ceil(words.height / h));
@@ -39,7 +41,7 @@ function placed(row: HTMLElement, box: HTMLElement, own: DOMRect): Piece[] {
     const top = y + Math.floor(n / cols) * h;
     /* The last row of pieces may reach below the words' box, over what the row shows there, and stops where the row does, since the picture ends there. It is cut short and not moved up (the bench's way), which would
        show words of the row above that `said` does not have. */
-    return { x: x + (n % cols) * w, y: top, w, h: Math.min(h, own.height - top), said: linesOf(its).join(' ') };
+    return { x: x + (n % cols) * w, y: top, w, h: Math.max(0, Math.min(h, own.height - top)), said: linesOf(its).join(' ') };
   });
 }
 

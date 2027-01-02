@@ -38,6 +38,14 @@ describe('the grid', () => {
     expect(piecesOf(post('', '0 0 600 0')).map((p) => [p.w, p.h, p.said])).toEqual([[200, 152, ''], [200, 152, ''], [200, 152, '']]);
   });
 
+  test('is one piece that says nothing where the row is laid out and its words’ box is not, since nothing of it shows', () => {
+    expect(piecesOf(post('<p>not shown</p>', '0 0 0 0'))).toEqual([{ x: 0, y: 0, w: 0, h: 0, said: '' }]);
+  });
+
+  test('is never less than nothing tall, where the words’ box runs past the row', () => {
+    expect(piecesOf(post('', '0 0 200 400', '0 0 600 200')).map((p) => p.h)).toEqual([152, 48, 0]);
+  });
+
   test('is of the post’s own words’ box, under its content area', () => {
     const row = rowWith(`<div data-kb-content-area data-box="0 0 600 300"><div data-kb-words-box data-box="0 0 600 100">${line('own')}</div></div><div data-box="0 100 600 20">name</div>`);
     expect(said(row)).toEqual(['own', '', '']);
