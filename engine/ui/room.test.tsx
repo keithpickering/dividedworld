@@ -6,7 +6,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { useNarrow } from './media.ts';
-import { onRoom, roomNarrow, watchRoom } from './room.ts';
+import { onRoom, readRoom, roomNarrow, watchRoom } from './room.ts';
 
 const root = document.documentElement;
 const mark = () => root.getAttribute('data-kb-room');
@@ -276,4 +276,17 @@ describe('useNarrow', () => {
     act(() => { w.set(true); });
     expect(shown()).toBe('narrow');
   });
+});
+
+test('beside the rail, what a float beside the page takes comes off the room, read at once when asked', () => {
+  window_(844);
+  rail(120);
+  watch();
+  expect(mark()).toBe('wide');
+  root.style.setProperty('--kb-float-right', '348px');
+  readRoom();
+  expect(mark()).toBe('narrow');
+  root.style.removeProperty('--kb-float-right');
+  readRoom();
+  expect(mark()).toBe('wide');
 });

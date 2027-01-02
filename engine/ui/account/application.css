@@ -206,22 +206,20 @@
 }
 
 /* On a phone the rows stack, and an input is 16px so that focusing it does not zoom the page. */
-@media (max-width: 640px) {
-  .kb-app-sheet {
-    padding: 0.8em 0.8em 1.2em;
-  }
+:where(:root[data-kb-room='narrow']) .kb-app-sheet {
+  padding: 0.8em 0.8em 1.2em;
+}
 
-  .kb-app-table :is(tbody, tr, td, th) {
-    display: block;
-    width: auto;
-  }
+:where(:root[data-kb-room='narrow']) .kb-app-table :is(tbody, tr, td, th) {
+  display: block;
+  width: auto;
+}
 
-  .kb-app-table td.kb-app-q {
-    padding-bottom: 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-app-table td.kb-app-q {
+  padding-bottom: 0;
+}
 
-  .kb-app-sheet .kb-input {
-    width: 100%;
-    font-size: max(1rem, var(--kb-size-small));
-  }
+:where(:root[data-kb-room='narrow']) .kb-app-sheet .kb-input {
+  width: 100%;
+  font-size: max(1rem, var(--kb-size-small));
 }
