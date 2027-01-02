@@ -6,7 +6,7 @@ import { READ_WORDS, readThread, type ReadCandidate, type ReadPost, type ThreadR
 import { PICTURE_WORDS, pictureNotes } from './pictures.ts';
 import { testSystem } from '../rules/test-system.ts';
 import { parse } from '../bbcode/parse.ts';
-import { PITCH_PREMISE, PITCH_RULE, pitchSchema, repairPitch, chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, SOURCE_LINE_MOST, sourceLine, withSourceLine, type OfferedCard, type RepairFacts, type ChatterInput } from './chatter.ts';
+import { PITCH_PREMISE, PITCH_RULE, pitchSchema, repairPitch, chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, SOURCE_LINE_MOST, PICTURE_SHOWS_MOST, PICTURE_CAPTION_MOST, PICTURE_RECENT_MOST, sourceLine, withSourceLine, type OfferedCard, type RepairFacts, type ChatterInput } from './chatter.ts';
 import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { noteMost } from './memory.ts';
 import { QUOTES_MOST, QUOTE_WORDS_MOST } from './quotes.ts';
@@ -522,7 +522,7 @@ test('words over CHATTER_WORDS_MOST are cut at a sentence and the cut is recorde
   assert.ok(r.answer.words.length <= CHATTER_WORDS_MOST && r.answer.words.length > CHATTER_WORDS_MOST - 100);
   assert.deepEqual(r.trims, [{ path: 'words', predicate: `maxLength(${CHATTER_WORDS_MOST})`, before: words.length, after: r.answer.words.length }]);
   // A reply's quotes are written beside its words and counted in neither: each its passage and about 20 characters of marker.
-  assert.ok(CHATTER_TOKENS * 2 >= CHATTER_WORDS_MOST + QUOTES_MOST * (QUOTE_WORDS_MOST + 20) + noteMost + 400, 'the cap holds the words and the quotes at two characters a token, the note, and the JSON around them');
+  assert.ok(CHATTER_TOKENS * 2 >= CHATTER_WORDS_MOST + QUOTES_MOST * (QUOTE_WORDS_MOST + 20) + noteMost + PICTURE_SHOWS_MOST + PICTURE_CAPTION_MOST + 40 + 400, 'the cap holds the words and the quotes at two characters a token, the note, a picture\'s two fields, and the JSON around them');
 });
 
 test('the prompt says once that every post is whole, only when it shows a read, and never the excerpt sentence', () => {
@@ -1678,5 +1678,101 @@ test('a last word is said right after the premise, and before the ruling\'s word
   for (const [last, line] of [['visit', LAST_VISIT], ['thread', LAST_THREAD]] as const) {
     const { system } = chatterPrompt({ ...base, last, ruling: 'RULING-WORDS' });
     assert.ok(system.includes(`${base.premise}\n\n${line}\n\nRULING-WORDS`), system);
+  }
+});
+
+/* ----------------------------------------------------------------------------- a picture offered (staff drawings, Task 5) ---- */
+
+const OFFERED_PICTURE = 'You may make a picture for this post, or none. Most of your posts need none. Make one when showing a thing beats saying it, or when somebody asks you to draw and you feel like it. You draw it yourself, in small pixels, after you have written the post. Put what it shows in picture.shows, plainly, in one or two sentences, and a line to go under it in picture.caption, in your own voice. Your words must make sense without it, so do not say "see below". How you draw: wax crayon';
+const NO_PICTURE = 'You cannot make a picture for this post. If somebody asks you for one, say so in your own way, and never say that you have made or posted one.';
+const LAST_PICTURES = 'Your last pictures, newest first. You may carry on from one, and never make the same one twice:';
+const withPicture = (picture: ChatterInput['picture']) => chatterPrompt({ ...base, picture }).system;
+const paragraphs = (system: string) => system.split('\n\n');
+
+test('a picture offer is one paragraph right after the card offer, and the rest of the prompt is unchanged', () => {
+  const plain = chatterPrompt(base);
+  const offered = chatterPrompt({ ...base, picture: { draws: 'wax crayon', recent: [] } });
+  const all = paragraphs(offered.system);
+  const at = all.indexOf(OFFERED_PICTURE);
+  assert.ok(at > 0, offered.system);
+  assert.match(all[at - 1]!, /^You may play one card/);
+  assert.equal(all.filter((_, n) => n !== at).join('\n\n'), plain.system);
+  assert.equal(offered.message, plain.message);
+  assert.ok(!offered.system.includes('Your last pictures'));
+  const none = paragraphs(withPicture('none'));
+  assert.match(none[none.indexOf(NO_PICTURE) - 1]!, /^You may play one card/);
+  assert.equal(none.filter((p) => p !== NO_PICTURE).join('\n\n'), plain.system);
+});
+
+test('recent pictures are listed in order, each one line, blanks dropped', () => {
+  assert.ok(paragraphs(withPicture({ draws: 'wax crayon', recent: ['A drain.', '  ', 'A\npipe  with a hat.'] })).includes(`${OFFERED_PICTURE}\n${LAST_PICTURES}\n- A drain.\n- A pipe with a hat.`));
+  assert.ok(paragraphs(withPicture({ draws: 'wax crayon', recent: ['', ' \n '] })).includes(OFFERED_PICTURE), 'only blanks is no list');
+});
+
+test('a recent picture of PICTURE_RECENT_MOST characters is whole, and a longer one is cut to it, ellipsis included', () => {
+  assert.equal(PICTURE_RECENT_MOST, 300);
+  const line = (text: string) => withPicture({ draws: 'wax crayon', recent: [text] }).split(`${LAST_PICTURES}\n- `)[1]!.split('\n')[0]!;
+  assert.equal(line('r'.repeat(300)), 'r'.repeat(300));
+  assert.equal(line('r'.repeat(301)), `${'r'.repeat(299)}…`);
+});
+
+test('a picture is the same optional property of both schemas, after the words and before the note', () => {
+  const picture = { type: 'object', properties: { shows: { type: 'string' }, caption: { type: 'string' } }, required: ['shows', 'caption'], additionalProperties: false };
+  for (const s of [chatterSchema({ askedTitle: true, offered: [CAST], mayPass: true, picture: true }), pitchSchema({ picture: true })] as any[]) {
+    assert.deepEqual(s.properties.picture, picture);
+    const keys = Object.keys(s.properties);
+    assert.ok(keys.indexOf('words') < keys.indexOf('picture') && keys.indexOf('picture') < keys.indexOf('note'), keys.join());
+    assert.ok(!s.required.includes('picture'));
+    assert.deepEqual(schemaProblems(s), []);
+  }
+});
+
+const pictured = (picture: unknown, offered = true) => ok({ words: 'Hi.', picture }, offered ? { picture: true } : {});
+
+test('a picture\'s fields are whole at their bounds and cut one over, each cut named', () => {
+  assert.deepEqual([PICTURE_SHOWS_MOST, PICTURE_CAPTION_MOST], [400, 160]);
+  const at = pictured({ shows: 's'.repeat(400), caption: 'c'.repeat(160) });
+  assert.deepEqual(at.answer.picture, { shows: 's'.repeat(400), caption: 'c'.repeat(160) });
+  assert.deepEqual(at.trims, []);
+  const over = pictured({ shows: 's'.repeat(401), caption: 'c'.repeat(161) });
+  assert.deepEqual(over.answer.picture, { shows: 's'.repeat(400), caption: 'c'.repeat(160) });
+  assert.deepEqual(over.trims, [{ path: 'picture.shows', predicate: 'maxLength(400)', before: 401, after: 400 }, { path: 'picture.caption', predicate: 'maxLength(160)', before: 161, after: 160 }]);
+});
+
+test('a picture that cannot be kept is dropped with the predicate that failed', () => {
+  const dropped = (picture: unknown, offered = true) => {
+    const r = pictured(picture, offered);
+    assert.ok(!('picture' in r.answer) && r.answer.words === 'Hi.', JSON.stringify(r.answer));
+    return r.trims.map((t) => `${t.path} ${t.predicate}`);
+  };
+  assert.deepEqual(dropped('a hill'), ['picture isObject']);
+  assert.deepEqual(dropped(['a hill']), ['picture isObject']);
+  assert.deepEqual(dropped({ caption: 'x' }), ['picture.shows required']);
+  assert.deepEqual(dropped({ shows: null }), ['picture.shows required']);
+  assert.deepEqual(dropped({ shows: 12 }), ['picture.shows isString']);
+  assert.deepEqual(dropped({ shows: ' \n ' }), ['picture.shows nonEmpty']);
+  assert.deepEqual(dropped(false, false), ['picture notAsked']);
+  assert.deepEqual(dropped(null), []);
+  assert.deepEqual(dropped(undefined), []);
+  assert.deepEqual(dropped(null, false), []);
+});
+
+test('only a wrongly typed caption is named: a missing or blank one is just empty', () => {
+  for (const caption of [undefined, null, '  ']) assert.deepEqual(pictured({ shows: 'A hill.', caption }).trims, [], String(caption));
+  assert.deepEqual(pictured({ shows: 'A hill.', caption: 5 }).trims, [{ path: 'picture.caption', predicate: 'isString', before: 1, after: 0 }]);
+});
+
+test('the model layer keeps a wrongly typed picture and the words', () => {
+  for (const rule of [CHATTER_RULE, PITCH_RULE]) {
+    const r = repair({ decision: 'write', words: 'Hi.', picture: 'a hill' }, rule);
+    assert.ok(r.ok);
+    assert.equal((r.value as { picture?: unknown }).picture, 'a hill');
+  }
+});
+
+test('repairPitch: a pass keeps no picture and says nothing of it', () => {
+  for (const offered of [true, false]) {
+    const r = repairPitch({ decision: 'pass', reason: 'No.', picture: { shows: 'A hill.', caption: 'x' } }, { ...PITCH_LIMITS, picture: offered });
+    assert.deepEqual(r, { ok: true, answer: { decision: 'pass', reason: 'No.' }, trims: [] });
   }
 });

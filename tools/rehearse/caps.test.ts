@@ -69,9 +69,9 @@ test('a run asks each case three times with the instance\'s key alone, and count
   assert.equal(meter.length, 72);
   assert.deepEqual([...new Set(meter.filter((m) => m.cut).map((m) => m.call))], ['apology']);
   const record = capsText([{ name: 'one', items: JSON.parse(text) as CapItem[], meter }]);
-  assert.match(record, /\| apology \| 2300 \| 6 \| 6 \| none \| 2260, 2260, 2260 \| 2300 \|/);
-  assert.match(record, /\| All \| 2300 \| 72 \| 6 \| 100, 100, 100 \| 60, 60, 2260 \|/);
-  assert.match(record, /\| apology-meant \| 2300 \| 2300 \| 2260 \| 16 \|/);
+  assert.match(record, new RegExp(`\\| apology \\| ${CHATTER_TOKENS} \\| 6 \\| 6 \\| none \\| ${CHATTER_TOKENS - 40}, ${CHATTER_TOKENS - 40}, ${CHATTER_TOKENS - 40} \\| ${CHATTER_TOKENS} \\|`));
+  assert.match(record, new RegExp(`\\| All \\| ${CHATTER_TOKENS} \\| 72 \\| 6 \\| 100, 100, 100 \\| 60, 60, ${CHATTER_TOKENS - 40} \\|`));
+  assert.match(record, new RegExp(`\\| apology-meant \\| ${CHATTER_TOKENS} \\| ${CHATTER_TOKENS} \\| ${CHATTER_TOKENS - 40} \\| 16 \\|`));
   assert.match(record, /0 kept, 0 dropped, 36 answers with no move, 0 with no answer\./);
   assert.match(record, /1\. \(commentary: 11 characters\) `/);
   assert.ok(!/claude-/.test(record) && !/0c4a7000-/.test(record));

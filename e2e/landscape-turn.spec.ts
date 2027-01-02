@@ -152,6 +152,20 @@ test('words typed in a post being edited survive the turn both ways, focus stays
   }
 });
 
+test('a reply box left behind with its focus and its words does not take the reader from the post they scrolled to', async ({ page }) => {
+  await open(page, UPRIGHT);
+  const words = page.getByRole('textbox', { name: 'Your reply' });
+  await words.fill('typed, and then a post is read again');
+  await standAt(page, '#post-41', 20);
+  await expect(words).not.toBeInViewport();
+  for (const to of [A, UPRIGHT]) {
+    await turn(page, to);
+    expect(Math.abs(await below(page, 'post-41') - 20)).toBeLessThanOrEqual(2);
+    await expect(words).toBeFocused();
+    await expect(words).toHaveValue('typed, and then a post is read again');
+  }
+});
+
 test('a permalink the thread lands at right after a turn stands, not the old place', async ({ page }) => {
   await open(page, A);
   await go(page, `${await threadPath(page)}?page=1`);

@@ -12,13 +12,14 @@
  * - anything else that scrolls the window while the post stays where it was in the document: a thread landing on a post it was asked for;
  * - a Lens beside or under the page, which brings its own post into view as it takes its room (Float.tsx): the turn places the page once,
  *   and the Lens has the last word. One that covers the room (`over`) leaves the page to this.
- * A focused text field is what the reader is at, so it is brought into view instead of the post. The browser reveals a caret by itself, so
- * another's scroll does not end that hold, and neither does the float the field stands in.
+ * A focused text field that was in view just before the turn is what the reader is at, so it is brought into view instead of the post; one
+ * they have scrolled away from leaves the post its place (#3166). The browser reveals a caret by itself, so another's scroll does not end
+ * that hold, and neither does the float the field stands in.
  *
  * A turn there and back returns to the same spot, though the page's end clamped it between: while the page still stands exactly where
  * the turn left it, that is no new place, and the older one is kept.
  */
-import { postInView, INPUTS, restoringOn } from './back.ts';
+import { postInView, INPUTS, restoringOn, SLIVER } from './back.ts';
 import { isEditable } from './keys.ts';
 import { hudTopOf, toolbarHeight } from './place.ts';
 import { landscapeLit } from './side.ts';
@@ -30,7 +31,14 @@ const HOLD_MS = 150;
 const HOLD_FRAMES = 3;
 
 type At = { readonly post: string; readonly below: number } | { readonly post: string; readonly above: number } | { readonly share: number };
-interface Place { readonly path: string; readonly width: number; readonly height: number; readonly at: At | null }
+interface Place {
+  readonly path: string;
+  readonly width: number;
+  readonly height: number;
+  readonly at: At | null;
+  /** The focused text field, where it is in view. */
+  readonly field: HTMLElement | null;
+}
 
 let watching = 0;
 let kept: Place | null = null;
@@ -41,6 +49,33 @@ let grown: ResizeObserver | null = null;
 let waiting: ReturnType<typeof setTimeout> | null = null;
 let letGo: (() => void) | null = null;
 
+/* What is fixed to the window (the Lens, the hand, the HUD) does not move with the window's scroll, and stands over the bars. */
+function fixed(el: Element | null): boolean {
+  return el !== null && (getComputedStyle(el).position === 'fixed' || fixed(el.parentElement));
+}
+
+/* Where the window shows the field: all of it that no keyboard covers, and for one in the page, from the bars to whatever stands at the foot. */
+function room(field: Element): { readonly top: number; readonly foot: number } {
+  const view = window.visualViewport;
+  const [top, foot] = view && view.scale === 1 ? [view.offsetTop, view.offsetTop + view.height] : [0, window.innerHeight];
+  return fixed(field) ? { top, foot } : { top: Math.max(toolbarHeight(), top), foot: Math.min(hudTopOf(window.innerHeight), foot) };
+}
+
+/* The focused text field, where more than a sliver of it shows there and in every box that scrolls or clips it. */
+function fieldInView(): HTMLElement | null {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLElement) || !isEditable(field)) return null;
+  const r = field.getBoundingClientRect();
+  let { top, foot } = room(field);
+  for (let box = field.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY === 'visible') continue;
+    const b = box.getBoundingClientRect();
+    top = Math.max(top, b.top);
+    foot = Math.min(foot, b.bottom);
+  }
+  return Math.min(r.bottom, foot) - Math.max(r.top, top) > SLIVER ? field : null;
+}
+
 function here(): Place {
   const id = postInView();
   const post = id === null ? null : document.getElementById(id);
@@ -50,7 +85,7 @@ function here(): Place {
     const foot = toolbarHeight();
     at = r.top >= foot ? { post: post.id, below: r.top - foot } : { post: post.id, above: (foot - r.top) / r.height };
   } else if (window.scrollY > 0) at = { share: window.scrollY / document.documentElement.scrollHeight };
-  return { path: window.location.pathname, width: window.innerWidth, height: window.innerHeight, at };
+  return { path: window.location.pathname, width: window.innerWidth, height: window.innerHeight, at, field: fieldInView() };
 }
 
 function resized(place: Place): boolean {
@@ -58,18 +93,24 @@ function resized(place: Place): boolean {
 }
 
 function record(): void {
-  if (left && kept && left.path === window.location.pathname && left.y === window.scrollY) {
-    kept = { ...kept, width: window.innerWidth, height: window.innerHeight };
-    return;
-  }
-  left = null;
-  kept = here();
+  const now = here();
+  const same = left !== null && kept !== null && left.path === now.path && left.y === window.scrollY;
+  if (!same) left = null;
+  kept = same ? { ...now, at: kept!.at } : now;
 }
 
-/* Starts the wait for one size over again. */
+/*
+ * Starts the wait for one size over again. The window has its new size a moment before its resize is heard, and a wait may end between the
+ * two: kept then, the place would say it was taken at the new size, and the turn would look like none (#3174). So it waits on.
+ */
 function wait(): void {
   if (waiting !== null) clearTimeout(waiting);
-  waiting = setTimeout(() => { waiting = null; record(); }, SETTLE_MS);
+  const { innerWidth, innerHeight } = window;
+  waiting = setTimeout(() => {
+    waiting = null;
+    if (window.innerWidth === innerWidth && window.innerHeight === innerHeight) record();
+    else wait();
+  }, SETTLE_MS);
 }
 
 function measure(): void {
@@ -85,11 +126,16 @@ const soon = (): void => { frame ??= window.requestAnimationFrame(measure); };
 export function watchPlace(): () => void {
   if (!landscapeLit()) return () => {};
   if (watching === 0) {
-    window.addEventListener('scroll', soon, { passive: true });
+    /* Captured, since a box's own scroll does not bubble and may take a field out of view. */
+    window.addEventListener('scroll', soon, { capture: true, passive: true });
     window.addEventListener('resize', wait);
     /* Something above the post that opens or closes moves it with no scroll, where the browser does not anchor the page. */
     grown = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
     grown?.observe(document.body);
+    /* A field takes focus, and a keyboard covers or uncovers it, with no scroll of the window. */
+    document.addEventListener('focusin', soon);
+    window.visualViewport?.addEventListener('resize', soon);
+    window.visualViewport?.addEventListener('scroll', soon);
     record();
   }
   watching += 1;
@@ -99,9 +145,12 @@ export function watchPlace(): () => void {
     mine = false;
     watching -= 1;
     if (watching > 0) return;
-    window.removeEventListener('scroll', soon);
+    window.removeEventListener('scroll', soon, true);
     window.removeEventListener('resize', wait);
     grown?.disconnect();
+    document.removeEventListener('focusin', soon);
+    window.visualViewport?.removeEventListener('resize', soon);
+    window.visualViewport?.removeEventListener('scroll', soon);
     if (frame !== null) window.cancelAnimationFrame(frame);
     if (waiting !== null) clearTimeout(waiting);
     letGo?.();
@@ -125,19 +174,13 @@ function drift(at: At): { readonly by: number; readonly still: number } | null {
   return { by: r.top - top, still: r.top + window.scrollY };
 }
 
-/* What is fixed to the window (the Lens, the hand, the HUD) does not move with the window's scroll. */
-function fixed(el: Element | null): boolean {
-  return el !== null && (getComputedStyle(el).position === 'fixed' || fixed(el.parentElement));
-}
-
 /* Into view in the scrollers it is in, then between the bars and whatever stands at the room's foot, by its nearest edge. */
 function bring(field: HTMLElement): void {
   field.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   if (fixed(field)) return;
   const r = field.getBoundingClientRect();
-  const view = window.visualViewport;
-  const foot = Math.min(hudTopOf(window.innerHeight), view && view.scale === 1 ? view.offsetTop + view.height : window.innerHeight);
-  const a = r.top - toolbarHeight();
+  const { top, foot } = room(field);
+  const a = r.top - top;
   const b = r.bottom - foot;
   /* Opposite signs: it is inside the room, or taller than it and filling it. */
   if (a < 0 && b < 0) scroll(Math.max(a, b));
@@ -149,11 +192,11 @@ export function turned(): void {
   const path = window.location.pathname;
   if (!kept || !resized(kept) || restoringOn(path)) return;
   letGo?.();
-  const field = isEditable(document.activeElement) ? document.activeElement as HTMLElement : null;
-  /* A place kept on another page is none here; a field is brought into view without one. */
+  const field = kept.field !== null && kept.field === document.activeElement ? kept.field : null;
+  /* A place kept on another page is none here. */
   const at = kept.path === path ? kept.at : null;
   if (!field && !at) return;
-  kept = { path, width: window.innerWidth, height: window.innerHeight, at };
+  kept = { path, width: window.innerWidth, height: window.innerHeight, at, field };
   wait();
 
   const address = window.location.href;
