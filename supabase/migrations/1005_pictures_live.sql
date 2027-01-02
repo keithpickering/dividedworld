@@ -2,8 +2,10 @@
 --
 --   1. picture_words        opened to a signed-in player. Its answer is of the addresses named and nothing else, so one never posted and one waiting get the same.
 --   2. the day's stop       picture_claim copied whole from 0985, its dollar test now picture_day_stopped(), which also stops the day on an unpriced call: such a call is on the ledger at no cost.
---   3. kayfabb-pictures     the job, on 0670's idle pattern: it calls the function only when an ask or a due picture waits.
---   4. the back-fill        and the trigger that asks from now on.
+--   3. the queue's order    an ask carries when its post was written, and pictures_read, copied whole from 0985, keeps that as the picture's place. It kept when the ask was read, so each older batch of
+--                           the back-fill went before the one read before it, and before a new post.
+--   4. kayfabb-pictures     the job, on 0670's idle pattern: it calls the function only when an ask or a due picture waits.
+--   5. the back-fill        and the trigger that asks from now on.
 --
 -- The order is for a live server, in one transaction. The back-fill reads every Act while players write on; only then are acts locked against writes (reads go on), for the trigger and the Acts
 -- written since the migration began, until commit. A post committed before the back-fill reads is found by it; one in flight at the lock is waited for, and found by the second pass; a later one meets the
@@ -53,6 +55,31 @@ begin
   return jsonb_build_object('address', taken);
 end $$;
 
+alter table picture_asks add column at timestamptz not null default clock_timestamp();
+
+create or replace function pictures_read(n bigint, post uuid, by_character uuid, addresses text[]) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
+declare
+  one text;
+  asked timestamptz := clock_timestamp();
+  written timestamptz := coalesce((select k.at from picture_asks k where k.n = pictures_read.n), asked);
+begin
+  -- In one order, so two runs reading the same addresses cannot deadlock.
+  for one in select distinct u from unnest(pictures_read.addresses) u where starts_with(u, 'https://') and char_length(u) <= 2048 order by u loop
+    insert into pictures as p (address, asked_by, asked_at, due_at) values (one, pictures_read.by_character, written, asked)
+    on conflict (md5(address)) do update set
+      -- The newest post's, whichever is read first.
+      asked_by = case when p.asked_at > written then p.asked_by else excluded.asked_by end, asked_at = greatest(p.asked_at, written), (due_at, tries) = (
+      -- Due again where the file may have changed (described a week ago) or was never described, once it has stopped being tried and a day has passed since. So posting it over and over has it tried no oftener.
+      select case when x.again then asked else p.due_at end, case when x.again then 0 else p.tries end
+      from (select coalesce(p.description is null or p.described_at <= asked - interval '7 days', false)
+              and (p.due_at is null or p.tries >= 3) and (p.claimed_until is null or p.claimed_until <= asked)
+              and coalesce(p.tried_at <= asked - interval '1 day', false) as again) x);
+  end loop;
+  delete from picture_asks k where k.post = pictures_read.post and k.n <= pictures_read.n;
+end $$;
+
 -- Whether the function, called now, would find anything: an ask to read, or a picture to claim, while The System is on. It does not ask whose the picture is, so a character at the day's limit has it called for nothing.
 create function pictures_waiting() returns boolean
 language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -93,10 +120,10 @@ end $$;
 create function ask_pictures_since(since timestamptz) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  insert into picture_asks (post)
-  select p.id
-  from (select distinct case when a.kind = 'edit' then a.target_act_id else a.id end as post from acts a
-        where a.created_at >= ask_pictures_since.since and a.kind in ('post', 'spin', 'update', 'edit') and a.payload ->> 'body' ilike '%[img%') found
+  insert into picture_asks (post, at)
+  select p.id, found.at
+  from (select case when a.kind = 'edit' then a.target_act_id else a.id end as post, max(a.created_at) as at from acts a
+        where a.created_at >= ask_pictures_since.since and a.kind in ('post', 'spin', 'update', 'edit') and a.payload ->> 'body' ilike '%[img%' group by 1) found
   join acts p on p.id = found.post
   where not exists (select 1 from picture_asks k where k.post = p.id)
   order by p.created_at, p.id;
@@ -108,7 +135,7 @@ language sql security definer set search_path = public, pg_temp as $$ select ask
 create function acts_ask_picture() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  insert into picture_asks (post) values (case when new.kind = 'edit' then new.target_act_id else new.id end);
+  insert into picture_asks (post, at) values (case when new.kind = 'edit' then new.target_act_id else new.id end, new.created_at);
   return null;
 end $$;
 

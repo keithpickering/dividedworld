@@ -127,6 +127,42 @@ begin
   perform pg_temp.expect((select array_agg(a.post order by a.n) from picture_asks a) = array[plain, news, worded, spun], 'then the rest, each once');
 end $$;
 
+-- The queue: pictures are claimed newest post first, however many reads the asks take, and one in a new post and an old one keeps the new one's place and its author.
+do $$
+declare
+  ch uuid := tests.character(tests.account('pl2-queue'), 'Pl2 Queue');
+  late uuid := tests.character(tests.account('pl2-late'), 'Pl2 Late');
+  t uuid := tests.thread('Pl2 queue');
+  ask jsonb; got text[] := '{}'; one jsonb; posted timestamptz;
+begin
+  delete from picture_asks where true;
+  delete from pictures where true;
+  delete from model_calls where duty = 'picture';
+  update settings set value = '{"dollarsPerDay": 1, "perCharacterPerDay": 40}' where key = 'pictures';
+  for i in 1..4 loop
+    perform tests.post(ch, t, format('[img]https://q.example/%s.png[/img]%s', i, case when i = 1 then '[img]https://q.example/both.png[/img]' end), now() - make_interval(days => 10 - i));
+  end loop;
+  posted := now() - interval '5 days';
+  perform tests.post(late, t, '[img]https://q.example/both.png[/img]', posted);
+  delete from picture_asks where true;
+  perform ask_old_pictures();
+  -- Two asks a run, and a post made after the first run.
+  for run in 1..8 loop
+    for ask in select * from jsonb_array_elements(pictures_asked(2)) loop
+      perform pictures_read((ask ->> 'n')::bigint, (ask ->> 'post')::uuid, (ask ->> 'by')::uuid, array(select m[1] from regexp_matches(ask ->> 'body', '\[img\]([^[]+)\[/img\]', 'g') m));
+    end loop;
+    if run = 1 then perform tests.post(ch, t, '[img]https://q.example/5.png[/img]'); end if;
+  end loop;
+  perform pg_temp.expect((select (p.asked_by, p.asked_at) = (late, posted) from pictures p where p.address = 'https://q.example/both.png'), 'a picture also in an older post keeps the newest one''s author and place');
+  loop
+    one := picture_claim();
+    exit when one is null;
+    -- The posts above this block are asked for too.
+    got := got || array_remove(array[substring(one ->> 'address' from 'q\.example/(\w+)\.png')], null);
+  end loop;
+  perform pg_temp.expect(got = array['5', 'both', '4', '3', '2', '1'], format('claimed newest first across runs, got %s', got));
+end $$;
+
 do $$
 declare role_name text; fn text;
 begin
