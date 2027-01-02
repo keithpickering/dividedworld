@@ -175,6 +175,7 @@ export const qualityControl: Persona = {
   // How soon it answers a summons while online, in minutes (the summoned staff design, section 2).
   pace: { least: 3, most: 8 },
   ignores: 'A repeat: a question you have already answered, or a point the thread has already made. It is closed.',
+  draws: 'Paperwork. A review form with its fields filled in, a rubber stamp landing across something, or the submission itself covered in red-pen arrows and notes. Straight lines, small letters, and a signature line nobody has signed.',
   // DRAFT for the owner: fangame-making trivia a regular answers without looking anything up, and two questions only the desk could ask.
   weakness: {
     kind: 'quiz',

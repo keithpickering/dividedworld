@@ -46,11 +46,44 @@
   pointer-events: auto;
 }
 
+/*
+ * Beside a HUD at the side (docs/plans/2026-12-30-landscape-phone-plan.md, Task 7): at the room's lower right, clear of a Lens beside the
+ * page, on the keyboard or on a low strip. A Lens that covers the room stands under them. The room is short, so past it the column
+ * scrolls, and it rests at its foot (the reversed column), where the newest toast and what became of a press are.
+ */
+:where(:root[data-kb-hud='side']) .kb-toasts {
+  --kb-toasts-foot: calc(max(var(--kb-hud-measured, 0px) + var(--kb-room-foot, 0px), var(--kb-float-bottom, 0px)) + var(--kb-captions-measured, 0px) + 8px);
+  left: auto;
+  right: calc(var(--kb-float-right, 0px) + 8px);
+  bottom: var(--kb-toasts-foot);
+  display: flex;
+  flex-direction: column-reverse;
+  width: min(360px, calc(100vw - var(--kb-hud-side, 0px) - var(--kb-float-right, 0px) - 16px));
+  max-height: calc(100dvh - var(--kb-toasts-foot) - var(--kb-room-top, 0px) - 8px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A toast keeps its height in the column that scrolls. */
+:where(:root[data-kb-hud='side']) .kb-toasts > *,
+:where(:root[data-kb-hud='side']) .kb-toasts-list > * {
+  flex: none;
+}
+
+:where(:root[data-kb-hud='side'][data-kb-float]) .kb-toasts {
+  z-index: 41;
+}
+
 .kb-toasts-more {
   align-self: flex-end;
   /* A glass button over the board (data-kb-over: an opaque face), 44px at least. */
   min-height: 44px;
   text-decoration: none;
+}
+
+/* The column clips where it scrolls: this is the room for the button's focus ring. */
+:where(:root[data-kb-hud='side']) .kb-toasts-more {
+  margin: var(--kb-glass-space-xs) var(--kb-glass-space-xs) 0 0;
 }
 
 .kb-glass-pane.kb-toast {

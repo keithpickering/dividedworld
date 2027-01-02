@@ -22,6 +22,7 @@ import { faceOf, withCardEconomy } from './faces.ts';
 import { landingOn, waysOn } from './land.ts';
 import { playOf, reachesOf, type BeyondPost, type CardRules, type CardTarget, type Play } from '../../rules/cards.ts';
 import { useRest } from '../glass/prepared.ts';
+import { LitSwap, waitAttrs } from '../glass/press.tsx';
 import { usePlay, type PlayTarget } from './play.tsx';
 import { livePlays, stackPlays, usePlays, type Plays } from './plays.ts';
 import { usePostVersion } from './tails.ts';
@@ -91,14 +92,16 @@ export function GhostMark({ act }: { readonly act: Act }) {
     <button
       type="button" className="kb-mark kb-meta-tile kb-ghost-mark kb-glass-lit" aria-label={ghostName(rules.name, down ? 'set' : how, act.seq)} data-kb-card={rules.key} data-kb-alignment={rules.alignment}
       style={{ '--kb-mark-color': face.art.color } as CSSProperties}
-      aria-busy={play.opening(rules.key, target) ? 'true' : undefined}
+      {...waitAttrs(play.opening(rules.key, target))}
       onClick={() => { if (how === 'cast' && own) play.choose(down); play.openForm(rules.key, target); }}
       {...rest}
     >
-      <span className="kb-meta-tile-in" aria-hidden="true">
-        {face.art.mark && <img className="kb-mark-icon kb-ghost-icon" src={face.art.mark} alt="" draggable={false} />}
-        <span className="kb-mark-plus">+</span>
-      </span>
+      <LitSwap on={play.opening(rules.key, target)}>
+        <span className="kb-meta-tile-in" aria-hidden="true">
+          {face.art.mark && <img className="kb-mark-icon kb-ghost-icon" src={face.art.mark} alt="" draggable={false} />}
+          <span className="kb-mark-plus">+</span>
+        </span>
+      </LitSwap>
     </button>
   );
 }
@@ -173,14 +176,16 @@ export function ReachGhost({ at }: { readonly at: ReachAt }) {
     <button
       type="button" className="kb-mark kb-meta-tile kb-ghost-mark kb-glass-lit" aria-label={reachGhostName(rules.name, how, at.name)} data-kb-card={rules.key} data-kb-alignment={rules.alignment} data-kb-reach={at.reach}
       style={{ '--kb-mark-color': face.art.color } as CSSProperties}
-      aria-busy={play.opening(rules.key, target) ? 'true' : undefined}
+      {...waitAttrs(play.opening(rules.key, target))}
       onClick={() => play.openForm(rules.key, target)}
       {...rest}
     >
-      <span className="kb-meta-tile-in" aria-hidden="true">
-        {face.art.mark && <img className="kb-mark-icon kb-ghost-icon" src={face.art.mark} alt="" draggable={false} />}
-        <span className="kb-mark-plus">+</span>
-      </span>
+      <LitSwap on={play.opening(rules.key, target)}>
+        <span className="kb-meta-tile-in" aria-hidden="true">
+          {face.art.mark && <img className="kb-mark-icon kb-ghost-icon" src={face.art.mark} alt="" draggable={false} />}
+          <span className="kb-mark-plus">+</span>
+        </span>
+      </LitSwap>
     </button>
   );
 }

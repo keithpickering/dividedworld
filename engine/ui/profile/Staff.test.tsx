@@ -57,14 +57,14 @@ describe('a Boss\'s profile', () => {
     expect(card).toHaveTextContent('what she says about herself, in character, and she may bluff');
   });
 
-  test('is one table under an About band: the group, the office badge, title, pronouns, interests, favorite members, mood, career, posts and joined each a label row, the signature and the plain note closing it', async () => {
+  test('is one table under an About band: the group, the office badge, title, pronouns, interests, favorite members, mood, career, posts, threads started and joined each a label row, the signature and the plain note closing it', async () => {
     open('director');
     const card = await screen.findByRole('table', { name: 'About The Director' });
     await waitFor(() => expect(card).toHaveTextContent('No office held yet.'));
     await waitFor(() => expect(card).toHaveTextContent('Joined'));
     expect(within(card).getByRole('columnheader', { name: 'About The Director' })).toBeInTheDocument();
     expect(card.querySelector('caption')).toBeNull();
-    expect(within(card).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Staff', 'Title', 'Group', 'Pronouns', 'Interests', 'Favorite Members', 'Current Mood', 'Career', 'Posts', 'Joined']);
+    expect(within(card).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Staff', 'Title', 'Group', 'Pronouns', 'Interests', 'Favorite Members', 'Current Mood', 'Career', 'Posts', 'Threads started', 'Joined']);
     expect(card.querySelector('td.kb-about-avatar')).toHaveAttribute('role', 'presentation');
     const rows = within(card).getAllByRole('row');
     const last = rows[rows.length - 1]!;
@@ -184,6 +184,17 @@ describe('a Mod Bot\'s profile', () => {
     expect(card).toHaveTextContent('Keeper of the Hall');
     expect(await screen.findByText(/Nothing here yet\. A Mod Bot's log lists their visits, the reports they judged and the appeals they heard, once they have any\./u)).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Moderation log' })).toBeNull();
+  });
+});
+
+describe('a Mod Bot\'s threads started', () => {
+  test('stand directly after Posts, with the number', async () => {
+    open('bot');
+    const card = await screen.findByRole('table', { name: 'About Hall Monitor' });
+    await waitFor(() => expect(within(card).queryByRole('rowheader', { name: 'Posts' })).not.toBeNull());
+    const labels = within(card).getAllByRole('rowheader').map((h) => h.textContent);
+    expect(labels[labels.indexOf('Posts') + 1]).toBe('Threads started');
+    expect(within(card).getByRole('rowheader', { name: 'Threads started' }).closest('tr')!.querySelector('td:not(.kb-about-avatar)')).toHaveTextContent(/^0$/u);
   });
 });
 

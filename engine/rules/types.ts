@@ -9,6 +9,7 @@
  * Aura is an integer count of hundredths of an orb wherever it is stored or returned. Times
  * are epoch milliseconds.
  */
+import type { ReadySprite } from '../system/sprites.ts';
 import type { GroupsContent } from './groups.ts';
 import type { BeyondPost, CardRules, Rarity } from './cards.ts';
 import type { PackRules, SlotSeed } from './packs.ts';
@@ -1199,6 +1200,8 @@ export interface Persona extends StaffSeed {
   readonly pace?: Pace;
   /** Whom it passes over and why, one line of at most 300 characters: asked to answer, it may pass instead (engine/system/pass.ts). Left out, it answers everyone. */
   readonly ignores?: string;
+  /** What it draws and how, told to it when it draws: at most 400 characters. Left out, it is never offered a picture. */
+  readonly draws?: string;
   /**
    * How it writes about what it did itself: a move's line, how its own move ended, its minutes, announcements and descriptions, its arrival, its farewell and its line on its
    * season. The engine sets these words in its own frame (`announcingText`) and adds them only to the calls that may write such words. Some of those also answer or judge a player (a
@@ -1318,6 +1321,8 @@ export interface SystemContent {
   /** The instance's stock lines under a ruling; the engine's own (`ADOPTION_LINES`) where it gives none. */
   readonly adoptionLines?: AdoptionLines;
   readonly stockLines: StockLines;
+  /** What the staff draw with (engine/system/canvas.ts): `sprites`, the ready-made pictures any of them may put in a drawing, each with its `about` and any `credit` its maker is owed. */
+  readonly drawing?: { readonly sprites: readonly ReadySprite[] };
   /** One sentence about the pictures this community posts, told to the model that describes them; an instance that gives none tells it nothing. */
   readonly picturesAre?: string;
   readonly feeds: readonly FeedSource[];

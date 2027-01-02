@@ -64,7 +64,7 @@ begin
   perform pg_temp.land('save', pg_temp.w('play')::text, d);
   insert into card_texts (play, version, text) values (pg_temp.w('play'), pg_temp.w('post'), 'words') returning id into n;
   perform pg_temp.land('write', n::text, d);
-  insert into post_veils (play, post, veil, author, caster_account, ends_at, post_kind) values (pg_temp.w('play'), pg_temp.w('post'), 'author', d, eve, now() + interval '1 day', 'post');
+  insert into post_veils (play, post, veil, author, caster_account, ends_at, post_kind, post_opens) values (pg_temp.w('play'), pg_temp.w('post'), 'author', d, eve, now() + interval '1 day', 'post', false);
   insert into duel_results (settlement, play, caster, target, caster_amount, target_amount, caster_ban) values (st, pg_temp.w('play'), e, d, 1, 2, pg_temp.w('play'));
   insert into duel_sides (play, character, opens, closes) values (pg_temp.w('play'), d, now() - interval '2 days', now() - interval '1 day');
   perform pg_temp.land('duel', pg_temp.w('play')::text, d);

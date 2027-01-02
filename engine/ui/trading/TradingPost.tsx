@@ -29,6 +29,7 @@ import { endOf, useHeard, useOnce, useWaiting, type Earlier } from '../useOnce.t
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
+import { LitSwap, waitAttrs } from '../glass/press.tsx';
 import { RefusalLine, sentence as refused, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { Tabs, tabsPanelId, tabsTabId } from '../glass/Tabs.tsx';
 import { Tag } from '../glass/Tag.tsx';
@@ -39,6 +40,7 @@ import { Ago, SignInPrompt } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
 import { shortTime } from '../postbit/dates.ts';
 import { useLocation } from '../router.tsx';
+import { waitsLit } from '../wait.ts';
 import { PageTitle } from '../title.ts';
 import { HandContext, useHand } from './hand.ts';
 import { RailSide, Side, shownLines, wantLines } from './Lines.tsx';
@@ -103,6 +105,9 @@ export function timeLeft(endsAt: string, nowMs: number): string {
 /** "are"/"is" and "come"/"comes" for what an offer gave: a sentence that says several things says "are". */
 const plural = (xs: readonly { readonly n: number }[]): boolean => xs.length > 1 || xs.some((x) => x.n > 1);
 const sentence = (text: string): string => `${text}.`;
+
+/** What a "Show more" says of its read: the wait's attributes, and before the flag busy and dimmed. */
+const loadingAttrs = (loading: boolean) => (waitsLit() ? waitAttrs(loading) : { 'aria-busy': loading || undefined, 'aria-disabled': loading || undefined });
 
 /** A part's failure: said in the part, with the way out. */
 function Failed({ retry }: { readonly retry: () => void }) {
@@ -175,7 +180,7 @@ function MineRow({ offer, names, onWithdrawn, onGone }: { readonly offer: TradeO
             {line !== null && <RefusalLine className="kb-trade-failure">{line}</RefusalLine>}
             <ButtonRow>
               <GlassButton size="s" kind="primary" busy={busy} onClick={() => void withdraw()}>Withdraw it</GlassButton>
-              <GlassButton size="s" onClick={() => { setAsking(false); setRefusal(null); }}>Keep it open</GlassButton>
+              <GlassButton size="s" held={waitsLit() && busy} onClick={() => { setAsking(false); setRefusal(null); }}>Keep it open</GlassButton>
             </ButtonRow>
           </div>
         ) : (
@@ -491,7 +496,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
           )}
       {!view.mineFailed && view.mineMoreFailed && <Failed retry={() => void moreMine()} />}
       {!view.mineFailed && !view.mineMoreFailed && view.mineNext !== null && (
-        <button ref={mineMore} type="button" className="kb-trade-fold kb-trade-pane-more" aria-busy={view.mineLoading || undefined} aria-disabled={view.mineLoading || undefined} onClick={() => void moreMine()}>Show more</button>
+        <button ref={mineMore} type="button" className="kb-trade-fold kb-trade-pane-more" {...loadingAttrs(view.mineLoading)} onClick={() => void moreMine()}><LitSwap on={view.mineLoading}><span className="kb-trade-pane-word">Show more</span></LitSwap></button>
       )}
     </Pane>
   );
@@ -510,7 +515,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
       )}
       {view.traded.length === 0 && !view.tradedFailed && !view.tradedLoading && <p className="kb-trade-pane-empty">Nothing has been traded yet.</p>}
       {tradedMore && !view.tradedFailed && (
-        <button type="button" className="kb-trade-fold kb-trade-pane-more" aria-busy={view.tradedLoading || undefined} aria-disabled={view.tradedLoading || undefined} onClick={moreTraded}>Show more</button>
+        <button type="button" className="kb-trade-fold kb-trade-pane-more" {...loadingAttrs(view.tradedLoading)} onClick={moreTraded}><LitSwap on={view.tradedLoading}><span className="kb-trade-pane-word">Show more</span></LitSwap></button>
       )}
     </Pane>
   );

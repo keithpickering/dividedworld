@@ -177,6 +177,7 @@ export const ontopic: Persona = {
   // How soon it answers a summons while online, in minutes (the summoned staff design, section 2).
   pace: { least: 1, most: 10 },
   ignores: 'A summons that is beneath you: a bare tag, a greeting, or a post with nothing in it to review.',
+  draws: 'Charts and certificates. A bar chart, a pie chart or a diagram that measures how on topic something is, every part labeled, proving very little; or an award certificate for one post, with a star on it and a long name for the award.',
   // DRAFT for the owner: what a regular could work out from how she reviews.
   weakness: {
     kind: 'quiz',

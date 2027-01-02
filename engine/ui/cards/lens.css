@@ -775,21 +775,8 @@
 
 .kb-lens-end { width: min(100%, 560px); }
 
-/* An action that reads before it shows holds its label and its loader in one grid cell of the tile, as the glass button does (parts.css): the width is the label's
-   busy or not, the label fades out and the loader in, centered where the label was. The loader is drawn, and moves, once the wait shows (`data-kb-waiting`, wait.ts). */
-.kb-lens-action:has(> .kb-spinner) { display: inline-grid; align-items: center; justify-items: center; }
-.kb-lens-action > .kb-kit-tile-label { grid-area: 1 / 1; opacity: 1; transition: opacity 180ms ease-in-out; }
-.kb-lens-action > .kb-spinner { grid-area: 1 / 1; opacity: 0; transition: opacity 180ms ease-in-out; }
-.kb-lens-action[data-kb-waiting] { cursor: progress; }
-.kb-lens-action[data-kb-waiting] > .kb-kit-tile-label { opacity: 0; }
-.kb-lens-action[data-kb-waiting] > .kb-spinner { opacity: 1; }
-.kb-lens-action:not([data-kb-waiting]) > .kb-spinner > i { animation: none; }
-:root[data-kb-motion='reduce'] .kb-lens-action > .kb-kit-tile-label,
-:root[data-kb-motion='reduce'] .kb-lens-action > .kb-spinner { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-kb-motion='full']) .kb-lens-action > .kb-kit-tile-label,
-  :root:not([data-kb-motion='full']) .kb-lens-action > .kb-spinner { transition: none; }
-}
+/* An action that reads before it shows swaps its label for the loader (WaitSwap, parts.css); the tile says it with the pointer too. */
+.kb-lens-action:has(> .kb-wait-swap[data-kb-waiting]) { cursor: progress; }
 /* A tab that reads before it shows: while the glass-loading flag is dark its spinner stands beside its label (glass/prepared.ts); lit, it takes the wait's line (glass/wait.css). An action's loader is sized to its label's line. */
 .kb-lens-tab .kb-spinner,
 .kb-lens-action .kb-spinner { height: 1em; }

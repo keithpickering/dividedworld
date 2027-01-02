@@ -46,12 +46,14 @@ import { plainClick } from '../glass/keys.ts';
 import { useCue, useWarmCues } from '../glass/useCue.ts';
 import { tabbables } from '../modal.tsx';
 import { usePlayer } from '../player.tsx';
+import { usePlay } from './play.tsx';
 import { SAFE_AGAIN } from '../once-words.ts';
 import { useHeard, useOnce, useWaiting } from '../useOnce.ts';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
 import type { Mine } from '../reactions/mine.ts';
 import { Link } from '../router.tsx';
-import { useShown, useSwapShown, waitsLit } from '../wait.ts';
+import { useShown, waitsLit } from '../wait.ts';
+import { WaitSwap, waitAttrs } from '../glass/press.tsx';
 import { WaitLine } from '../glass/WaitLine.tsx';
 import { spunCount, useSpunInto } from '../spin/spun.ts';
 import { day, when } from '../thread/lines.tsx';
@@ -576,7 +578,6 @@ function AsItLanded({ play }: { readonly play: Id }) {
   const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
   /* The moment is read before it shows (the glass-load design, section 4): the button is busy over `playMoment`, and the post's body changes once it is in. */
   const read = usePrepared<true>(async (signal) => { await store.readMoment(play, () => api.playMoment(play), signal); return true; }, () => play);
-  const shown = useSwapShown(read.busy);
   const rest = useRest(() => (!pressed && store.kept(play) === undefined ? read.early() : undefined));
   const cue = useCue();
   const press = () => {
@@ -589,8 +590,8 @@ function AsItLanded({ play }: { readonly play: Id }) {
   };
   return (
     <>
-      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} aria-busy={read.busy ? 'true' : undefined} data-kb-waiting={shown ? '' : undefined} onClick={press} {...rest}>
-        <span className="kb-kit-tile-label">As it landed</span><Spinner />
+      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} {...waitAttrs(read.busy)} onClick={press} {...rest}>
+        <WaitSwap on={read.busy}><span className="kb-kit-tile-label">As it landed</span></WaitSwap>
       </button>
       {/* refusal-line: the screen's own sentence, never server text */}
       {read.failed && <p role="alert" className="kb-lens-note">{PREPARED_FAILED}</p>}
@@ -724,7 +725,6 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   const once = useOnce();
   const waiting = useWaiting(TAKE_BACK_KIND, play.id);
   const [busy, setBusy] = useState(false);
-  const shown = useSwapShown(busy);
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = useId();
   const pressing = useRef(false);
@@ -781,8 +781,8 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   const line = refusal ?? (waiting && !busy ? SAFE_AGAIN : null);
   return (
     <>
-      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} aria-busy={busy ? 'true' : undefined} data-kb-waiting={shown ? '' : undefined} onClick={() => void press()}>
-        <span className="kb-kit-tile-label">Take back</span><Spinner />
+      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} {...waitAttrs(busy)} onClick={() => void press()}>
+        <WaitSwap on={busy}><span className="kb-kit-tile-label">Take back</span></WaitSwap>
       </button>
       <p id={said} className="kb-lens-note">Take this card back into your hand. The card back leaves the post.</p>
       {line && <RefusalLine className="kb-lens-note">{line}</RefusalLine>}
@@ -1307,6 +1307,21 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     return moment?.closest<HTMLElement>('[data-kb-content-area]') ?? moment ?? post;
   };
   const body = useRef<HTMLDivElement>(null);
+  /*
+   * A card armed from the hand is for a post on the page, so a Lens that covers the page's room gives it back (#3158). Focus stays where the
+   * hand left it, on the HUD's Hand button, which names the card. Held low for a moment it
+   * waits, and goes as it would cover the room again. A form with words typed in it stays: they would go with it.
+   */
+  const armed = usePlay()?.armed ?? null;
+  const armedWas = useRef(armed);
+  useEffect(() => {
+    if (armedWas.current === armed || placed === 'low') return;
+    armedWas.current = armed;
+    if (armed === null || placed !== 'over') return;
+    if ([...(body.current?.querySelectorAll('textarea') ?? [])].some((t) => t.value.trim() !== '')) return;
+    lensCue('close');
+    store.close();
+  }, [armed, placed, lensCue, store]);
   /* On open, focus moves to the open tab, or to a form's body. */
   useLayoutEffect(() => { (onForm ? body.current : tabs.current.get(open.card))?.focus({ preventScroll: true }); }, []);
   /* A form opened over the tab that was open (Appeal, from the visit's tab) takes the control that was pressed with it: focus goes to the form's body. */

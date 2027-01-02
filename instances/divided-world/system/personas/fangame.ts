@@ -172,6 +172,7 @@ export const fangame: Persona = {
   habits: { perDay: 4, minutes: { least: 15, most: 40 }, hours: [17, 0, 1, 2, 3, 4] },
   // How soon it answers a summons while online, in minutes (the summoned staff design, section 2).
   pace: { least: 0, most: 1 },
+  draws: 'Screenshots, title screens and level ideas from the Mario fangame you are working on, which is never finished. Ready-made sprites are how a fangame gets made, so you use them freely. Something in the corner gives away that it is a demo: a version number, a debug count, a tile that does not line up.',
   weakness: {
     kind: 'quiz',
     // DRAFT for the owner: the question the Mod asks of a post when it writes this visit's quiz question.

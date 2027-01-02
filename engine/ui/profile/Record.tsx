@@ -1,6 +1,6 @@
 /**
  * A character's full public record at /c/:id/record: its Acts, paged twenty to a page and filtered
- * by kind (?kind=post|spin|card|class, ?page=N; links, not a form). "All" is the character's own
+ * by kind (?kind=post|thread|spin|card|class, ?page=N; links, not a form). "All" is the character's own
  * Acts (posts, spins, card plays); its reveals and announced Turns are the "Class statements"
  * filter and its past seasons the "Seasons" filter, short lists read whole and paged here. Out of character and plain.
  */
@@ -32,13 +32,13 @@ function rowsOfPage(doc: RecordPage, words: Words): { readonly rows: readonly Re
   const links = turnLinksFrom(doc.targets, words.perPage);
   const plays = playLinksFrom(doc.targets, doc.acts, words.perPage);
   /* A kind's total is the character's counters, one row, never a count of its Acts. */
-  const totalOf = (counts: CharacterCounts) => (kind === 'all' ? counts.posts + counts.spins + counts.cards : kind === 'post' ? counts.posts : kind === 'spin' ? counts.spins : counts.cards);
+  const totalOf = (counts: CharacterCounts) => (kind === 'all' ? counts.posts + counts.spins + counts.cards : kind === 'post' ? counts.posts : kind === 'thread' ? counts.threads : kind === 'spin' ? counts.spins : counts.cards);
   const paged = (all: readonly RecordRow[]) => ({ rows: all.slice(offset, offset + RECORD_PAGE), total: all.length });
   const reveals = doc.reveals.map((x) => revealRow(x, words));
   const turns = doc.turns.map((x) => turnRow(x, words, links));
   if (kind === 'class') return paged(newest([...reveals, ...turns]));
   if (kind === 'seasons') return paged(doc.seasons.slice(0, SEASONS_SHOWN).map((a) => seasonRow(a, doc.character.id, words)));
-  const acts = doc.acts.map((a) => actRow(a, words, plays));
+  const acts = doc.acts.map((a) => actRow(a, words, plays, doc.titles));
   if (kind === 'all') {
     const more = newest([...reveals, ...turns, ...doc.seasons.map((a) => seasonRow(a, doc.character.id, words))]);
     return { rows: mergeWindow(more, acts, windowFrom, offset, RECORD_PAGE), total: totalOf(doc.counts) + more.length };

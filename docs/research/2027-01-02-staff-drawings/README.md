@@ -38,6 +38,9 @@ No model was called.
 - `canvas-hand.png`: three written by hand for this, `hand-level.txt`, `hand-form.txt` and `hand-chart.txt`, which use what the trial did not:
   a sprite tiled, a sprite flipped, large shapes under letters.
 
+Added by the PR that gave Divided World its ready-made sprites (Task 3): `sprites.png`, the six of them at four times their size on a
+colored ground, painted by `sprites.mjs` with the same canvas.
+
 The letters and the hand-written drawings were made for this repository and are under this folder's own terms. The one thing from elsewhere
-is the Wiggler in the trial's drawings: Keith Pickering's sprite sheet, first published on MFGG on 2005-04-17, credited and licensed as
+is the Wiggler, in the trial's drawings and in `sprites.png`: Keith Pickering's sprite sheet, first published on MFGG on 2005-04-17, credited and licensed as
 `instances/divided-world/licenses.json` says. Wiggler is a character and trademark of Nintendo and is not licensed here.
