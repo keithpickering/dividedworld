@@ -245,7 +245,6 @@ describe('profile edit', () => {
     /* The preview is the form's own values: nothing was sent, and the post is drawn as the thread draws it, a name that links nowhere. */
     expect(setProfile).not.toHaveBeenCalled();
     expect(within(postbit).queryByRole('link')).toBeNull();
-    expect(aside).toHaveTextContent('The preview follows what you type. Nothing changes on the board until you save.');
   });
 
   test('its whole page, preview included, is in the first render, from the document, and nothing is read for it', async () => {

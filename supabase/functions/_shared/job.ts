@@ -16,8 +16,8 @@ import { environment, fromTheService, json } from './serve.ts';
 import type { JobDeps } from './handler.ts';
 import { WORKER_LIFE_MS } from './worker.ts';
 
-/** `rest` is what a run takes past the two every one takes (the scheduled time, and a test's seam for the instance), handed on unchanged. */
-export function asJob<R extends unknown[] = []>(job: JobName, handle: (request: Request, deps: JobDeps, ...rest: R) => Promise<Response>): (request: Request, deps: JobDeps, ...rest: R) => Promise<Response> {
+/** `kayfabb-pictures` is named here until its `JOBS` entry arrives with its schedule (docs/plans/2027-01-01-picture-descriptions-plan.md, Task 5). `rest` is what a run takes past the two every one takes (the scheduled time, and a test's seam for the instance), handed on unchanged. */
+export function asJob<R extends unknown[] = []>(job: JobName | 'kayfabb-pictures', handle: (request: Request, deps: JobDeps, ...rest: R) => Promise<Response>): (request: Request, deps: JobDeps, ...rest: R) => Promise<Response> {
   return async (request, deps, ...rest) => {
     const response = await handle(request, deps, ...rest);
     if (response.status !== 200) return response;

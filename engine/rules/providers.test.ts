@@ -33,7 +33,7 @@ test('a bsky.app profile and an at:// address give who they name', () => {
     expect(want, `at://${who}`, `at://${who}/`, `at://${who}/app.bsky.feed.post/3k`);
   }
   expect(null, 'https://bsky.app/profile/name', 'https://bsky.app/profile/@name.social', 'at://name', 'at://https://pds.example.com',
-    'https://someone@bsky.app/profile/name.social');
+    'https://someone@bsky.app/profile/name.social', 'https://:word@pds.example.com');
   expect('https://bsky.app', 'https://bsky.app', 'https://bsky.app/profile', 'https://bsky.app/profile/', 'https://bsky.app/search?q=a');
 });
 
@@ -43,7 +43,7 @@ test('nothing typed makes handleOf throw', () => {
 
 test('clientMetadata takes an https origin and nothing more', () => {
   assert.equal(clientMetadata('https://Board.Test', 'B').client_uri, 'https://board.test');
-  for (const site of ['', 'board.test', 'https://someone@board.test', 'https://someone:word@board.test',
+  for (const site of ['', 'board.test', 'https://someone@board.test', 'https://someone:word@board.test', 'https://:word@board.test',
     'https://board.test/app', 'https://board.test/?a=1', 'https://board.test/#a']) {
     assert.throws(() => clientMetadata(site, 'B'), /a site is an https origin/, JSON.stringify(site));
   }

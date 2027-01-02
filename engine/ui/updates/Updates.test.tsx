@@ -185,7 +185,6 @@ describe('the page', () => {
     const post = await screen.findByRole('article', { name: 'Plain' });
     expect(within(post).getByText('The developers')).toBeInTheDocument();
     expect(post.querySelector('img')).toBeNull();
-    expect(screen.getByText(/The voice is The developers'; every fact in it is true\./u)).toBeInTheDocument();
   });
 
   test('with no update yet it says so plainly, and a visitor is asked to sign in', async () => {
@@ -252,11 +251,11 @@ describe('React and Spin a thread', () => {
     expect((await w.fake.myReactions([w.newest])).map((r) => [r.kind, r.character])).toEqual([['fire', w.pipe]]);
   });
 
-  test('says plainly that a reaction here pays no one and a spun thread opens on the board with the update in its origin box', async () => {
+  test('says plainly that a reaction here pays no one', async () => {
     const w = world();
     show(w.fake);
     const post = await screen.findByRole('article', { name: 'Traps now bite board cards' });
-    expect(within(post).getByText(/Reactions here pay no one\. A spun thread opens on the board with this update in its origin box\./u)).toBeInTheDocument();
+    expect(within(post).getByText('Reactions here pay no one.')).toBeInTheDocument();
   });
 
   test('another update\'s reactions are its own: the tally follows the open update', async () => {

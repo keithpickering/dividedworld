@@ -81,7 +81,7 @@ describe('Settings › The board', () => {
     open(w.fake);
     await screen.findByRole('radiogroup', { name: 'Mode' });
     expect(mode('Follow my device')).toBeEnabled();
-    expect(screen.getByText(/^The 2003 board stays 2003 whichever you choose\./u)).toBeInTheDocument();
+    expect(screen.getByText("The game's own pieces (orbs, cards, reactions, marks) keep their colors.")).toBeInTheDocument();
     await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(mode('Light')).toBeChecked();
     /* The held mode stays reachable, checked; only the others are greyed. */

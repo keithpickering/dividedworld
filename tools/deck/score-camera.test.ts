@@ -44,7 +44,8 @@ test('a page that loads things while it is filmed keeps the film\'s time: no eve
     const now = await cam.evaluate('performance.now() / 1000 - window.__deckScore().zero');
     assert.ok(Math.abs(now - length) < 0.001, `after ${frames} frames the page's time is ${now} s from zero, not ${length}`);
     const score = await cam.score();
-    const past = score.events.filter((e: { t: number }) => e.t - score.zero > length);
+    /* The same millisecond as above: the page's clock is rounded to a tenth of one, so the last frame's event can read a step past the end. */
+    const past = score.events.filter((e: { t: number }) => e.t - score.zero > length + 0.001);
     assert.equal(past.length, 0, `${past.length} events past the film's end`);
   } finally { await cam.close(); }
 });

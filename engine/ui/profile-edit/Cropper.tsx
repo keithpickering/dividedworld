@@ -220,7 +220,6 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     <section className="kb-avatar-editor" aria-labelledby={`${helpId}-head`}>
       <h2 id={`${helpId}-head`} className="kb-heading">Avatar</h2>
       <p className="kb-small kb-muted">
-        Choose one picture. It is cut in your browser and only the two crops are sent, as plain pictures with nothing else in them; the original stays with you.
         The portrait is shown beside your posts on a wide screen; the square is shown in lists and on a phone.
         {' '}A GIF, an animated WebP or an APNG moves beside your posts and on your profile, and is a still everywhere else.
       </p>

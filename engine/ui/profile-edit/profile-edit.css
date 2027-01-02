@@ -321,10 +321,6 @@
   font-size: var(--kb-size-small);
 }
 
-.kb-glass .kb-profile-edit .kb-profile-preview-note {
-  margin: 14px 0 0;
-}
-
 @media (max-width: 600px) {
   .kb-glass .kb-profile-preview-post { grid-template-columns: minmax(0, 1fr); }
   .kb-glass .kb-profile-preview-side { border-right: 0; border-bottom: 1px solid var(--kb-rule); }

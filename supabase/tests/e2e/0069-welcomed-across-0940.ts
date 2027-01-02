@@ -68,7 +68,8 @@ test('0940 marks the welcome and the tour seen for every account that holds a ch
     assert.equal(before.welcomed!.welcomed_at !== null, true, 'the fixture welcomed one');
     assert.equal(booted('noRow'), null, 'and one has no preferences row yet');
 
-    run(`begin;\n${insideOne(db.remaining)}\ncommit;`);
+    const migrate = (files: string[]) => run(`begin;\n${insideOne(files)}\ncommit;`);
+    migrate(db.remaining);
 
     for (const who of ['active', 'retired', 'waiting', 'pound', 'noRow', 'took'] as const) {
       const p = booted(who);
@@ -89,9 +90,9 @@ test('0940 marks the welcome and the tour seen for every account that holds a ch
 
     for (const who of untouched) assert.deepEqual(booted(who), before[who], `${who} is left as it was`);
 
-    // 0940 alone: a later migration may make a table, which cannot be made twice.
+    /* 0940 alone: a later migration may make a table, which is made once. */
     const once = rows();
-    run(`begin;\n${insideOne(db.remaining.slice(0, 1))}\ncommit;`);
+    migrate(db.remaining.slice(0, 1));
     assert.equal(rows(), once, 'run again, it changes nothing');
   } finally {
     db.drop();

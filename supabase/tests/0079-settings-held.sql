@@ -8,6 +8,20 @@
 
 create temp table poisons (key text, value text);
 insert into poisons (key, value) values
+  ('pictures', '{"dollarsPerDay": -0.01, "perCharacterPerDay": 20}'),
+  ('pictures', '{"dollarsPerDay": 100.01, "perCharacterPerDay": 20}'),
+  ('pictures', '{"dollarsPerDay": 1.005, "perCharacterPerDay": 20}'),
+  ('pictures', '{"dollarsPerDay": "1", "perCharacterPerDay": 20}'),
+  ('pictures', '{"dollarsPerDay": 1, "perCharacterPerDay": 0}'),
+  ('pictures', '{"dollarsPerDay": 1, "perCharacterPerDay": 1001}'),
+  ('pictures', '{"dollarsPerDay": 1, "perCharacterPerDay": 1.5}'),
+  ('pictures', '{"dollarsPerDay": 1, "perCharacterPerDay": "2"}'),
+  ('pictures', '{"dollarsPerDay": 1}'),
+  ('pictures', '{"perCharacterPerDay": 20}'),
+  ('pictures', '{"dollarsPerDay": 1, "perCharacterPerDay": 20, "extra": 1}'),
+  ('pictures', '5'),
+  ('pictures', 'null'),
+  ('pictures', '[]'),
   ('door', 'null'),
   ('door', '[]'),
   ('door', '"x"'),
@@ -1395,6 +1409,10 @@ insert into poisons (key, value) values
 
 create temp table goods (key text, value text);
 insert into goods (key, value) values
+  ('pictures', '{"dollarsPerDay": 1, "perCharacterPerDay": 40}'),
+  ('pictures', '{"dollarsPerDay": 0, "perCharacterPerDay": 1}'),
+  ('pictures', '{"dollarsPerDay": 100, "perCharacterPerDay": 1000}'),
+  ('pictures', '{"dollarsPerDay": 0.07, "perCharacterPerDay": 20}'),
   ('door', '{"ipHeader": null, "perIp": 10, "perAddress": 3, "minSeconds": 2, "throwaway": true}'),
   ('door', '{"ipHeader": "cf-connecting-ip", "perIp": 1, "perAddress": 1, "minSeconds": 0, "throwaway": false}'),
   ('door', '{"ipHeader": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "perIp": 1000, "perAddress": 1000, "minSeconds": 60, "throwaway": true}'),

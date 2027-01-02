@@ -61,6 +61,7 @@ function answer(request: ChatRequest, rng: () => number): unknown {
 
 export const stubModels = ((_env, record, options): Models => ({
   async chat(request) {
+    if (request.messages.some((m) => m.images?.length)) throw new Error('the trial\'s stub models cannot take images');
     const rng = seededRng(canonicalJson(request));
     let value = answer(request, rng);
     const cost = Math.round(PRETEND_MICRODOLLARS[request.tier] * (0.7 + 0.6 * rng()));

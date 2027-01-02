@@ -68,7 +68,7 @@ const manifest: BoardManifest = {
     {
       id: 'lead', role: 'text',
       name: 'Only you see this page. The classes here are never shown to anyone else unless you announce them.',
-      buildName: 'This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them.',
+      buildName: 'No other player can see this page.',
       /* Its x and width follow the title's, which carries the count: the lead is held by its words and type. */
       box: 'none',
     },
@@ -113,7 +113,7 @@ const manifest: BoardManifest = {
     {
       id: 'panel-most', role: 'text', name: 'Six characters at most. To free a slot, ask an admin to retire one; every Act it made stays on the board.',
       /* It says what the Pound's plan (docs/plans/2026-12-21-the-pound-plan.md, Task 13) says: giving one up frees its slot, which the board predates. */
-      buildName: '6 characters at most. Giving one up frees its slot; every Act it made stays on the board.',
+      buildName: 'Giving one up frees its slot; every Act it made stays on the board.',
       /* Below the Online status row, so only found: its words are compared, and neither its place nor its size (the board's line is shorter). */
       within: 'panel', box: 'none',
     },

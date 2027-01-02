@@ -19,7 +19,7 @@ Flags: picture-descriptions
 **Before PR 2 starts,** the second PR of `docs/plans/2027-01-01-moving-avatars-plan.md` has merged: its
 `splitMoving` is the reader Task 2 uses. PRs 1 and 4 need nothing and can start at once.
 
-**Migrations** are in Tasks 3, 4 and 5 and need the owner's yes. Their numbers (0970, 0980, 0990) move if main takes one.
+**Migrations** are in Tasks 3, 4 and 5 and need the owner's yes. Their numbers (0985, 0980, 0990) move if main takes one.
 
 **Every task** goes test first: the builder's own failing test, its red run, then the code. After it run
 `npm run typecheck` and `npm run build` once, with the tails in the PR. No build session or subagent opens a real address,
@@ -152,7 +152,7 @@ PR: 3, after 2
 - `engine/rules/types.ts`: `Settings.pictures`, `SystemContent.picturesAre?`. `engine/rules/instance.ts`: the setting's rule, as
   `owedLinesRule` is. `instances/divided-world/`: both values. The setting: `{ dollarsPerDay: 1, perCharacterPerDay: 40 }`. The sentence: `The board is for people who make and talk about fan games, so sprites, sprite sheets, screenshots and jokes about them are common.`
   Every test instance gets the setting.
-- `supabase/migrations/0970_pictures.sql` (stub): the tables and functions below; `settings_held`'s branch for `pictures`.
+- `supabase/migrations/0985_pictures.sql` (stub): the tables and functions below; `settings_held`'s branch for `pictures`.
 - `supabase/functions/pictures/` (`index.ts`, `handler.ts`, `core.ts`), on `conceal`'s pattern, and its table in `supabase/config.toml`. The handler
   answers 404 before anything else while the flag is dark. It records itself as the job `kayfabb-pictures`, whose
   `JOBS` entry waits for Task 5: if the types need it sooner, widen `asJob`'s name here and narrow it there.
@@ -166,7 +166,7 @@ PR: 3, after 2
 
 **The functions,** security definer, granted to `service_role` alone here. Times are `clock_timestamp()`; a day is a UTC day.
 
-Boundary: engine/system/model.ts, engine/system/describe.ts, engine/rules/types.ts, engine/rules/instance.ts, engine/rules/test-instance.ts, supabase/functions/_shared/models/index.ts, supabase/functions/_shared/models/anthropic.ts, supabase/functions/_shared/rpc.ts, supabase/functions/_shared/pictures/open.ts, supabase/functions/_shared/pictures/look.ts, supabase/functions/pictures/core.ts, supabase/migrations/0970_pictures.sql, supabase/tests/setup/fixtures.sql
+Boundary: engine/system/model.ts, engine/system/describe.ts, engine/rules/types.ts, engine/rules/instance.ts, engine/rules/test-instance.ts, supabase/functions/_shared/models/index.ts, supabase/functions/_shared/models/anthropic.ts, supabase/functions/_shared/rpc.ts, supabase/functions/_shared/pictures/open.ts, supabase/functions/_shared/pictures/look.ts, supabase/functions/pictures/core.ts, supabase/migrations/0985_pictures.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -221,7 +221,7 @@ SQL functions' own parameter names. `status` is `done` for a run that was not of
     `picture_failed('model', again: true)`; the run goes on to the next. A database that cannot be reached throws, and ends the run; the handler answers 500 as `conceal`'s does. `frames` is 1 for a still.
 20. No address and no description is ever logged.
 
-Acceptance: engine/system/describe.acceptance.test.ts, engine/rules/pictures-setting.acceptance.test.ts, supabase/functions/_shared/models/images.acceptance.test.ts, supabase/functions/pictures/core.acceptance.test.ts, supabase/tests/0970-pictures.acceptance.sql
+Acceptance: engine/system/describe.acceptance.test.ts, engine/rules/pictures-setting.acceptance.test.ts, supabase/functions/_shared/models/images.acceptance.test.ts, supabase/functions/pictures/core.acceptance.test.ts, supabase/tests/0985-pictures.acceptance.sql
 
 ## Task 4. A player's own words, and a covered picture
 

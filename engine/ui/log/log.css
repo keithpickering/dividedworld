@@ -1,7 +1,7 @@
 /*
  * My log on the glass (Log.tsx), as the Log board draws it (docs/research/2026-10-29-two-worlds/12-log.html):
- * the heading at the Settings board's 112px with the tabs at its foot on the right, the lead under it at
- * most 680px wide, and the table: the column heads in the neon text at the label size over a pale rule,
+ * the heading at the Settings board's 112px with the tabs at its foot on the right, the Aura
+ * multiplier's readout under it where there is one, and the table: the column heads in the neon text at the label size over a pale rule,
  * each row at the body size over a faint one, When in the semibold body, What in the heavy 22px, numbers
  * right-aligned in tabular figures, a gain in the neon text and a loss in the loss color. The text stands in
  * calms (calm.css), as the board's table stands in its own.
@@ -40,7 +40,6 @@
   outline-offset: 3px;
 }
 
-.kb-log-lead,
 .kb-log-empty {
   max-width: 680px;
   margin: var(--kb-glass-space-m) 0 0;
@@ -49,29 +48,11 @@
   color: var(--kb-glass-text);
 }
 
-/*
- * The row that holds the lead and the multiplier's readout. The lead's margin is the row's, so the lead stands where it stands without a readout. The readout stands at
- * the row's right end where the lead's 680px and 24rem fit on one line, and wraps under the lead where they do not (a narrow column, large text), so the lead is never narrowed for it.
- */
-.kb-log-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--kb-glass-space-l);
-  margin-top: var(--kb-glass-space-m);
-}
-
-.kb-log-top > .kb-log-lead {
-  flex: 0 1 680px;
-  margin: 0;
-}
-
 /* An edge line in the neon, the label over the figure in the display face, then the sentence; the sentence goes under the figure where it would be narrower than 9rem. */
 .kb-log-pays {
   box-sizing: border-box;
-  flex: 1 1 24rem;
   max-width: max-content;
+  margin-top: var(--kb-glass-space-m);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -346,7 +327,6 @@
   padding-top: var(--kb-glass-space-m);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-log-top,
 :where(:root[data-kb-layout='phone']) .kb-log-empty,
 :where(:root[data-kb-layout='phone']) .kb-log-foot {
   margin-top: var(--kb-glass-space-m);
@@ -355,11 +335,6 @@
 /* 48px of the display role's 64 on the phone. */
 :where(:root[data-kb-layout='phone']) .kb-log-pays-times {
   font-size: calc(var(--kb-glass-type-display-size) * 3 / 4);
-}
-
-/* Under the lead on the phone's layout, however wide the page is. */
-:where(:root[data-kb-layout='phone']) .kb-log-top {
-  display: grid;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-pays {

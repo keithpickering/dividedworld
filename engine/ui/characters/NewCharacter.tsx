@@ -94,7 +94,7 @@ export function NewCharacter() {
 
   return (
     <div className="kb-new-character">
-      <PageHead title="New character" lead="This page is out of character, and no other player can see it. No other player can tell who plays a character." leadUnder />
+      <PageHead title="New character" lead="No other player can tell who plays a character." leadUnder />
       <CalmRegion as="form" className="kb-new-form" aria-label="New character" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         {taken && <p id={takenId} className="kb-notice kb-new-taken">{taken.name} was taken. Choose another name; the rest is filled in from your application.</p>}
         <div className="kb-new-name">

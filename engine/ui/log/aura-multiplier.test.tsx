@@ -108,7 +108,6 @@ describe('a settlement\'s words', () => {
     await open(w, w.busy);
     expect(document.querySelector('.kb-log-pays')).toBeNull();
     expect(document.querySelector('.kb-log')!.textContent).not.toMatch(/×|Aura pays|multiplier/u);
-    expect(document.querySelector('.kb-log-top')!.children).toHaveLength(1);
   });
 
   test('a second copy without lines never replaces the one that has its multiplier', () => {

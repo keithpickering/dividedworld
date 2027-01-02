@@ -102,7 +102,7 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
   return (
     <>
       <h3>Season {item.season} results</h3>
-      <p>The final standings, and the class each player made public that season. Never who played them.</p>
+      <p>The final standings, and the class each player made public that season.</p>
       {/* The podium is the placed masks alone (#492): a season where none finished above 0 gave no place. */}
       {item.top.length === 0 && <p>No character finished above 0 Aura, so none took a place.</p>}
       {item.top.length > 0 && (
@@ -240,11 +240,12 @@ export function News({ items, mine, season, perPage, more, onMore, busy = false,
   const boss = season ? items.find((i) => i.kind === 'bossArrived' && i.season === season.number)?.name ?? null : null;
   return (
     <div ref={scope} className="kb-season-news">
-      <CalmRegion as="p" className="kb-season-lede">
-        {season ? `Season ${season.number} began ${dayAndTime(season.startsAt)}.` : ''}
-        {boss !== null && ` The Boss this season is ${boss}.`}
-        {' '}Everything here is public: final results, Turns, and the Boss coming and going.
-      </CalmRegion>
+      {season && (
+        <CalmRegion as="p" className="kb-season-lede">
+          {`Season ${season.number} began ${dayAndTime(season.startsAt)}.`}
+          {boss !== null && ` The Boss this season is ${boss}.`}
+        </CalmRegion>
+      )}
       {items.length === 0
         ? <CalmRegion as="p" className="kb-season-empty">Nothing yet. A Turn, a new Boss or a season&apos;s final results put news here.</CalmRegion>
         : (

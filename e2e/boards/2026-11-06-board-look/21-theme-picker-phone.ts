@@ -48,7 +48,7 @@ const manifest: BoardManifest = {
   inks: houseInks,
   size: { width: 390, height: 844 },
   build: { story: 'boards-19-theme-picker--picker-phone' },
-  landmarks: screen(0, HOUSE, HOUSE.replace('’', '\'')),
+  landmarks: screen(0, HOUSE, 'The game\'s own pieces (orbs, cards, reactions, marks) keep their colors.'),
   /* The board was drawn when the theme was Hot Rod; the build says its name since, Hot Debate. */
   also: [{ name: 'Hot Rod', build: { story: 'boards-19-theme-picker--one-mode-phone' }, landmarks: screen(1, HOT_ROD, HOT_ROD.replace('Hot Rod', 'Hot Debate')) }],
 };
