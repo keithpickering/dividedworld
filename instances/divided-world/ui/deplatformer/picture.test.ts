@@ -235,6 +235,23 @@ describe('what it points at', () => {
     assert.deepEqual([...doc.getElementsByTagName('*')].flatMap((e) => ['src', 'href', 'background', 'srcdoc'].filter((n) => e.hasAttribute(n))), []);
   });
 
+  test('names nothing outside by the style of a picture that cannot be had, its own or the page’s', async () => {
+    const markup = await markupOf(rowOf('<p>words <img src="https://elsewhere.test/p.png" style="background-image: url(https://elsewhere.test/bg.png)"><img src="/gone.png" style="background: url(/gone-too.png)"></p>'));
+    assert.ok(!/elsewhere|gone/.test(markup), markup);
+  });
+
+  test('names nothing outside by an attribute an svg paints by, by a custom property, or by a URL in capitals', async () => {
+    const markup = await markupOf(rowOf('<p style="--a: URL(https://elsewhere.test/u.png); background: var(--a)">words</p><svg><rect class="r" fill="url(https://elsewhere.test/a.svg#g)" filter="url(https://elsewhere.test/f.svg#x)" mask="url(/elsewhere.svg#m)"></rect></svg>'));
+    assert.ok(!/elsewhere/.test(markup), markup);
+    const rect = parsed(markup).getElementsByTagName('rect')[0]!;
+    assert.deepEqual([rect.getAttribute('fill'), rect.hasAttribute('filter'), rect.hasAttribute('mask')], ['none', false, false]);
+  });
+
+  test('keeps the row where `leave` matches the row itself, since it names what is in it', async () => {
+    const markup = await markupOf(rowOf('<p>kept <b data-x="">gone</b></p>', { row: 'data-x=""' }), { leave: '[data-x]' });
+    assert.ok(markup.includes('kept') && !markup.includes('gone'), markup);
+  });
+
   test('puts what a <use> points at in its place, since no id is carried', async () => {
     const doc = parsed(await markupOf(rowOf('<svg><defs><symbol id="star" viewBox="0 0 2 2"><path d="M0 0h1"></path></symbol></defs><use href="#star" x="3" width="4" height="4"></use></svg>')));
     assert.equal(doc.getElementsByTagName('use').length, 0);

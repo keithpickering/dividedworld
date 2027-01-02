@@ -89,7 +89,7 @@ function dataOf(url: string): Promise<string | null> {
 
 /* CSS text. */
 
-const URLS = /url\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^)"'\s]*))\s*\)/g;
+const URLS = /url\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^)"'\s]*))\s*\)/gi;
 const urlIn = (m: RegExpMatchArray): string => (m[1] ?? m[2] ?? m[3] ?? '').replace(/\\(.)/g, '$1');
 /** Nothing, where a picture was: an image that paints nothing, so that a mask that cannot be had hides what it would have cut and not the whole of a solid box. */
 const NOTHING = 'linear-gradient(#0000,#0000)';
@@ -306,6 +306,8 @@ interface Made {
   readonly codes: Set<number>;
   /** The pictures to fetch: each writes its `data:` URL, or stands the empty box. */
   readonly waiting: Promise<void>[];
+  /** The row itself is never left out: `leave` names what is in it. */
+  readonly row: HTMLElement;
   readonly leave: string | undefined;
 }
 
@@ -328,8 +330,8 @@ function attributes(from: Element, to: Element, made: Made): void {
     /* A style is written through the CSSOM, below: the site's policy refuses one written as an attribute. */
     if (name === 'style') continue;
     let text = writable(value);
-    /* A presentation attribute that points at an id: nothing is there to find. */
-    if (/url\(\s*["']?#/.test(text)) { if (name !== 'fill' && name !== 'stroke') continue; text = 'none'; }
+    /* A presentation attribute that points at an id, here or in another file: nothing is there to find. */
+    if (/url\(/i.test(text)) { if (name !== 'fill' && name !== 'stroke') continue; text = 'none'; }
     /* An address the element would load by: an `img`'s and an SVG image's are written where they are fetched, and any other is not carried. */
     const addressed = ['src', 'poster', 'background'].includes(localName) || (localName === 'href' && from.namespaceURI === SVG && !['a', 'image', 'feImage'].includes(from.localName));
     if (addressed && !/^(data:|#)/.test(text)) continue;
@@ -407,7 +409,7 @@ function copyOf(node: Node, made: Made, seen: ReadonlySet<Element> = new Set()):
     for (const c of text) made.codes.add(c.codePointAt(0)!);
     return made.doc.createTextNode(text);
   }
-  if (!(node instanceof Element) || DROPPED.has(node.localName) || node.matches(OVER_THE_SET) || (made.leave && node.matches(made.leave))) return null;
+  if (!(node instanceof Element) || DROPPED.has(node.localName) || node.matches(OVER_THE_SET) || (made.leave && node !== made.row && node.matches(made.leave))) return null;
   setIn(node, made);
   if (PLAYERS.has(node.localName)) return box(node, 'div', made);
   if (node.localName === 'img' || node.localName === 'video' || node.localName === 'canvas') return pictured(node, made);
@@ -498,7 +500,7 @@ const sizeOf = (row: HTMLElement) => unturned(row, () => laidOut(row, row.getBou
 
 async function build(row: HTMLElement, how: How): Promise<{ markup: string; w: number; h: number }> {
   const doc = document.implementation.createHTMLDocument('');
-  const made: Made = { doc, copies: new Map(), set: new Map(), codes: new Set(), waiting: [], leave: how.leave };
+  const made: Made = { doc, copies: new Map(), set: new Map(), codes: new Set(), waiting: [], row, leave: how.leave };
   /* All that is read of the row is read here, at once, before anything is waited for. */
   const { size, rules, html, rootSize, fills } = unturned(row, () => {
     const measured = laidOut(row, row.getBoundingClientRect());
@@ -524,18 +526,18 @@ async function build(row: HTMLElement, how: How): Promise<{ markup: string; w: n
   const everything = [...rules.css, ...fills, ...frames, ...own];
   /* A custom property that holds a url is fetched only where something asks for it: a theme holds many that no post shows. */
   const asked = new Set([...`${everything.join('\n')} ${[...html.querySelectorAll('[style]'), html].map((el) => el.getAttribute('style')).join(' ')}`.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
-  const unasked = (css: string): string => css.replace(/(--[\w-]+)\s*:[^;{}"']*url\((?:"(?:\\.|[^"\\])*"|[^)]*)\)[^;{}]*;?/g, (all, name: string) => (asked.has(name) ? all : ''));
+  const unasked = (css: string): string => css.replace(/(--[\w-]+)\s*:[^;{}"']*url\((?:"(?:\\.|[^"\\])*"|[^)]*)\)[^;{}]*;?/gi, (all, name: string) => (asked.has(name) ? all : ''));
 
-  const [css, faceRules] = await Promise.all([
-    inlined(writable(unasked(inPx(everything.join('\n'))))),
-    Promise.all(faces.map(faceRule)),
-    ...made.waiting,
-    ...[html, ...html.querySelectorAll<HTMLElement>('[style]')].map(async (el) => {
+  /* The styles are gone through once the pictures are in: a box that takes the place of one that cannot be had is given that one's style. */
+  const styled = async () => {
+    await Promise.all(made.waiting);
+    await Promise.all([html, ...html.querySelectorAll<HTMLElement>('[style]')].map(async (el) => {
       const style = (el as HTMLElement).style;
-      for (const name of Array.from(style)) if (name.startsWith('--') && !asked.has(name) && style.getPropertyValue(name).includes('url(')) style.removeProperty(name);
-      if (style.cssText.includes('url(')) style.cssText = await inlined(style.cssText);
-    }),
-  ]);
+      for (const name of Array.from(style)) if (name.startsWith('--') && !asked.has(name) && /url\(/i.test(style.getPropertyValue(name))) style.removeProperty(name);
+      if (/url\(/i.test(style.cssText)) style.cssText = await inlined(style.cssText);
+    }));
+  };
+  const [css, faceRules] = await Promise.all([inlined(writable(unasked(inPx(everything.join('\n'))))), Promise.all(faces.map(faceRule)), styled()]);
 
   const { w, h } = size;
   const svg = document.createElementNS(SVG, 'svg');
