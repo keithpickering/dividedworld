@@ -1,0 +1,25 @@
+/* The Tower stories' stage (TowerStage.tsx). Task 8's cover brings its own. */
+.tower-row { position: relative; overflow: hidden; block-size: clamp(360px, 68vh, 600px); }
+.tower-row > :not(.tower-stage) { visibility: hidden; }
+/* The row isolates its own stacking, which would keep the full-window climb under what comes after it. */
+.tower-row.tower-row { isolation: auto; }
+.tower-stage { position: absolute; inset: 0; overflow: hidden; visibility: visible; background: #000; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+.tower-stage.tower-on { touch-action: none; }
+.tower-stage.tower-full { position: fixed; inset: 0; z-index: 2000; block-size: 100dvh; }
+.tower-stage:focus-visible { outline: 3px solid var(--kb-focus); outline-offset: -3px; }
+.tower-sample { position: relative; overflow: hidden; block-size: 400px; margin: 8px; }
+.tower-view { position: absolute; inset: 0; }
+.tower-title { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
+.tower-title[hidden] { display: none; }
+.tower-press { position: absolute; inset-inline: 0; inset-block-end: 16%; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+.tower-button { pointer-events: auto; min-block-size: 44px; min-inline-size: 44px; padding: 0 18px; border: 2px solid #140a2c; border-radius: 8px; background: #fff; color: #140a2c; font: 700 14px/1 var(--kb-font-body); cursor: pointer; }
+.tower-card { margin: 0; padding: 10px 16px; background: #140a2c; color: #fff; font: 700 16px/1.4 var(--kb-font-body); text-align: center; }
+.tower-stage > .tower-card { position: absolute; inset-inline: 16px; inset-block-start: 40%; }
+.tower-count { position: absolute; inset-block-start: 10px; inset-inline-start: 12px; margin: 0; color: #fff; font: 700 15px/1.4 var(--kb-font-body); text-shadow: 0 1px 2px #000, 0 0 6px #000; pointer-events: none; }
+.tower-top { position: absolute; inset-block-start: 6px; inset-inline-end: 8px; display: flex; gap: 6px; }
+.tower-over { position: absolute; inset-block-start: 58px; inset-inline-start: 8px; z-index: 1; }
+.tower-over .tower-button[aria-pressed='true'] { background: #ffd86b; }
+.tower-jump { position: absolute; inset-inline-end: 22px; inset-block-end: 34px; inline-size: 88px; block-size: 88px; border-radius: 50%; touch-action: none; }
+.tower-stick { position: absolute; inline-size: 92px; block-size: 92px; margin: -46px 0 0 -46px; border: 3px solid rgb(255 255 255 / 0.7); border-radius: 50%; pointer-events: none; }
+.tower-nub { position: absolute; inline-size: 40px; block-size: 40px; inset-block-start: 23px; inset-inline-start: 23px; border-radius: 50%; background: rgb(255 255 255 / 0.85); }
+@media (forced-colors: active) { .tower-stick { border-color: CanvasText; } .tower-nub { background: CanvasText; } }
