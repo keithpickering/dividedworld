@@ -67,7 +67,6 @@ const LOCKUP: Moves = {
   'tab-PIPEWRENCH': { y: -4 },
   'tab-MRS. HOOLIGAN': { y: -4 },
   'tab-SPRITEY': { y: -4 },
-  lead: { y: 0 },
   table: { y: -4 },
   'head-when': { y: -4 },
   'head-what': { y: -4 },
@@ -76,4 +75,14 @@ const LOCKUP: Moves = {
   'row-wallet': { y: -4 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/** The wordiness pass (2027-01-01, the owner): the page lost a lead or a sentence that said what the screen already shows, so what follows it stands where it was measured without it. */
+const WORDS: Moves = {
+  table: { y: -95 },
+  'head-when': { y: -95 },
+  'head-what': { y: -95 },
+  'head-details': { y: -95 },
+  'row-what': { y: -95 },
+  'row-wallet': { y: -95 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), WORDS);

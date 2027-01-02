@@ -207,9 +207,6 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
           </CalmRegion>
         )}
       />
-      <CalmRegion as="p" className="kb-alerts-lede">
-        What happened to your characters, and what&apos;s new in the game. Every alert is true, and each one is also in your log or on the board. A thread drops off this list once you&apos;ve read it.
-      </CalmRegion>
       <CalmRegion ref={list} role="group" aria-label="Your alerts" className="kb-alerts-board" tabIndex={-1}>
         {data.rows.length === 0 && <p className="kb-alerts-empty">Nothing here yet. When something happens to one of your characters, or the game has news, it shows up here.</p>}
         {data.rows.length > 0 && current !== null && shown.length === 0 && <p className="kb-alerts-empty">Nothing for {current.name} yet. All shows everyone&apos;s.</p>}

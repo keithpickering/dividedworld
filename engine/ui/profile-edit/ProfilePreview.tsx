@@ -44,7 +44,6 @@ export function ProfilePreview({ character, title, signature, pipStyle, facts }:
           <Signature text={signature} />
         </div>
       </div>
-      <p className="kb-profile-preview-note">The preview follows what you type. Nothing changes on the board until you save.</p>
     </CalmRegion>
   );
 }

@@ -41,7 +41,6 @@ const manifest: BoardManifest = {
     { id: 'menu-settings', role: 'link', name: 'Settings', within: 'menu', box: 'height' },
 
     { id: 'title', role: 'heading', name: 'Updates', box: 'height', type: false },
-    { id: 'lead', role: 'text', name: 'What changed in the game, from the people who make it. The voice is Gabe\'s; every fact in it is true.', buildShift: { y: 36 } },
 
     /* The archive, newest first: its four titles and their days. */
     { id: 'archive', role: 'navigation', name: 'Earlier updates', buildName: 'All updates', type: false, buildShift: { y: 37 } },
@@ -57,7 +56,7 @@ const manifest: BoardManifest = {
     { id: 'post-title', role: 'heading', name: 'Traps now bite board cards', within: 'post', buildShift: { y: 36 } },
     { id: 'post-time', role: 'text', name: 'Nov 2 · 08:00 UTC', within: 'post', type: false, buildShift: { y: 36 } },
     { id: 'post-changed', role: 'heading', name: 'What changed', within: 'post', buildShift: { y: 36 } },
-    { id: 'post-note', role: 'text', name: 'Reactions here pay no one. A spun thread opens on the board with this update in its origin box.', within: 'post', box: 'position', buildShift: { y: 36 } },
+    { id: 'post-note', role: 'text', name: 'Reactions here pay no one. A spun thread opens on the board with this update in its origin box.', buildName: 'Reactions here pay no one.', within: 'post', box: 'position', buildShift: { y: 36 } },
   ],
 };
 
@@ -70,10 +69,9 @@ const manifest: BoardManifest = {
  *    less 2px: its margin under is the xs step, 8px for 6px); the changes' head 19.3px higher by the steps, 19.2px measured (the time's 17.3px, 2px more for the paragraph's margin above and 2px for its first block's margin under, both the m step,
  *    16px for 18px, less 2px, since the head's margin above is the xl step, 32px for 30px, plus 2px); the note 11.3px higher by the steps, 11.2px measured (the head's 19.3px, less 8px: the list's items' margins are the xs step, 8px for 6px, +4px over its
  *    three items, the actions' margin is the xl step, +2px, their padding the l step, 24px for 20px, +4px, and the note's own margin is the m step, 16px for 18px, -2px).
- *  - The lede's margin is the l step (24px for 20px): 4px lower. An archive entry's title is the `read` role at the `snug` leading and its padding the m step (16px for 14px): each entry is 1.8px to 2.8px taller.
+ *  - An archive entry's title is the `read` role at the `snug` leading and its padding the m step (16px for 14px): each entry is 1.8px to 2.8px taller.
  */
 const SCALES: Moves = {
-  lead: { y: 4 },
   archive: { height: 2.8 },
   'archive-1': { height: 1.8 },
   'archive-2': { y: 1.8 },
@@ -97,7 +95,6 @@ const SCALES: Moves = {
  */
 const LOCKUP: Moves = {
   title: { y: -11, height: -6 },
-  lead: { y: -9 },
   archive: { y: -9.5 },
   'archive-1': { y: -9.5 },
   'archive-2': { y: -8.5 },
@@ -111,4 +108,13 @@ const LOCKUP: Moves = {
   'post-note': { y: -9.24 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/** The wordiness pass (2027-01-01, the owner): the page lost a lead or a sentence that said what the screen already shows, so what follows it stands where it was measured without it. */
+const WORDS: Moves = {
+  archive: { y: -118.5 },
+  'archive-1': { y: -118.5 },
+  'archive-2': { y: -118.5 },
+  'archive-3': { y: -118.5 },
+  'archive-4': { y: -118.5 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), WORDS);

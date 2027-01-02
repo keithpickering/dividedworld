@@ -77,7 +77,7 @@ const manifest: BoardManifest = {
   build: { story: 'boards-19-theme-picker--picker' },
   landmarks: [
     ...rail('THE BOARD'),
-    ...rows({ name: 'The 2003 board stays 2003 whichever you choose. Only its look changes. The game’s own pieces (orbs, cards, reactions, marks) keep theirs.', buildName: 'The 2003 board stays 2003 whichever you choose. Only its look changes. The game\'s own pieces (orbs, cards, reactions, marks) keep theirs.' }, ['HOUSE', 'BLUE STEEL', 'MIDNIGHT', HOT_DEBATE_TILE, 'FAN SITE']),
+    ...rows({ name: 'The 2003 board stays 2003 whichever you choose. Only its look changes. The game’s own pieces (orbs, cards, reactions, marks) keep theirs.', buildName: 'The game\'s own pieces (orbs, cards, reactions, marks) keep their colors.' }, ['HOUSE', 'BLUE STEEL', 'MIDNIGHT', HOT_DEBATE_TILE, 'FAN SITE']),
   ],
 };
 

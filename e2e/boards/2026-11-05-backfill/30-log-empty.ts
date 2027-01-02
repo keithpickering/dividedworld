@@ -12,15 +12,13 @@ import type { BoardManifest, Landmark } from '../../board-match.ts';
 import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 
 /** How much lower the page head's clearance stands what is under the title than the board draws it (board 12's). The table's is 10px since the clearance is 32px, where it was 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10): it stood 22px lower, and its parts' own shifts still follow. */
-const LEAD = { y: 19 } as const;
 const TABLE = { y: 10 } as const;
 
-/** The title, tabs, lead and table head both log boards share, shifted as board 12's are. */
+/** The title, tabs and table head both log boards share, shifted as board 12's are. */
 export const logHead = (name: string, tabs: readonly string[]): Landmark[] => [
   { id: 'title', role: 'heading', name: 'My log' },
   { id: 'tabs', role: 'tablist', name: 'Characters', buildRole: 'navigation', buildName: 'Whose log', box: 'height', buildShift: { y: 1, height: -6 }, type: false },
   ...tabs.map((t): Landmark => ({ id: `tab-${t}`, role: 'tab', buildRole: 'button', name: t, within: 'tabs', box: 'height', buildShift: { y: 1, height: -6 }, type: false })),
-  { id: 'lead', role: 'text', box: 'position', buildShift: LEAD, name: "Everything on this page is true. Each line names the Act that did it, what it changed and how much Aura moved. It never says who reacted, or any character's class but your own." },
   { id: 'table', role: 'table', name: `${name}'s log`, buildName: `${name}'s log, newest first`, type: false, box: 'position', buildShift: TABLE },
   { id: 'head-when', role: 'text', name: 'When (UTC)', within: 'table', box: 'position', type: false, buildShift: TABLE },
   { id: 'head-what', role: 'text', name: 'What', within: 'table', box: 'position', type: false, buildShift: TABLE },
@@ -75,7 +73,6 @@ const LOCKUP: Moves = {
   'tab-PIPEWRENCH': { y: -4 },
   'tab-MRS. HOOLIGAN': { y: -4 },
   'tab-SPRITEY': { y: -4 },
-  lead: { y: 0 },
   table: { y: -4 },
   'head-when': { y: -4 },
   'head-what': { y: -4 },
@@ -84,4 +81,14 @@ const LOCKUP: Moves = {
   'row-details': { y: -8 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/** The wordiness pass (2027-01-01, the owner): the page lost a lead or a sentence that said what the screen already shows, so what follows it stands where it was measured without it. */
+const WORDS: Moves = {
+  table: { y: -95 },
+  'head-when': { y: -95 },
+  'head-what': { y: -95 },
+  'head-details': { y: -95 },
+  'row-what': { y: -95 },
+  'row-details': { y: -95 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), WORDS);

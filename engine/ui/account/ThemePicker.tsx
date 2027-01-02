@@ -220,7 +220,7 @@ export function ModeRow({ value, onChange }: { readonly value: LookValue; readon
   if (chosen.modes === 'both') {
     return (
       <ChoiceRow legend="Mode" level={3} options={MODE} value={value.mode ?? 'system'} onChange={onChange} stack
-        sentence="The 2003 board stays 2003 whichever you choose. Only its look changes. The game's own pieces (orbs, cards, reactions, marks) keep theirs." />
+        sentence="The game's own pieces (orbs, cards, reactions, marks) keep their colors." />
     );
   }
   const only = chosen.modes;
