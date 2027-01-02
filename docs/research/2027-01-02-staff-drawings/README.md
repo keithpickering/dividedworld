@@ -27,3 +27,17 @@ It ran as a subagent of a coding session, not through the staff's own call.
 
 **What it does not show.** One try each. Nothing was measured of cost or time in the staff's own call, and the font and the cut of
 the sprites were stand-ins.
+
+## Painted by the build
+
+Added by the PR that built the canvas (the plan's Task 2), for the owner to look at. `draw.mjs` paints all of them with the real code.
+No model was called.
+
+- `canvas-letters.png`: every letter at sizes 1 and 2, from `letters.txt`.
+- `canvas-trial.png`: the six drawings above, as the light tier wrote them for the trial, first tries on the left.
+- `canvas-hand.png`: three written by hand for this, `hand-level.txt`, `hand-form.txt` and `hand-chart.txt`, which use what the trial did not:
+  a sprite tiled, a sprite flipped, large shapes under letters.
+
+The letters and the hand-written drawings were made for this repository and are under this folder's own terms. The one thing from elsewhere
+is the Wiggler in the trial's drawings: Keith Pickering's sprite sheet, first published on MFGG on 2005-04-17, credited and licensed as
+`instances/divided-world/licenses.json` says. Wiggler is a character and trademark of Nintendo and is not licensed here.
