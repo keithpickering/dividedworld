@@ -179,7 +179,7 @@ describe('the account menu, its items', () => {
     await userEvent.click(item('Sign out'));
     expect(item('Sign out')).toHaveAttribute('aria-busy', 'true');
     expect(item('Sign out')).toHaveFocus();
-    expect(document.querySelector('.kb-hud-avatar .kb-spinner')).not.toBeNull();
+    await waitFor(() => expect(document.querySelector('.kb-hud-avatar .kb-spinner')).not.toBeNull());
     expect(await button()).toHaveAttribute('data-kb-pending', '');
     await userEvent.click(item('Sign out'));
     expect(signOut.sent).toHaveBeenCalledTimes(1);

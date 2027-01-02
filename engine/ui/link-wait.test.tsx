@@ -11,7 +11,7 @@ import { KayfaProvider, type Kayfa } from './context.tsx';
 import { Hud } from './frame/Hud.tsx';
 import { Overlay } from './glass/Overlay.tsx';
 import { Page } from './glass/Page.tsx';
-import { Link, RouterHold, RouterProvider, useRouterInternals } from './router.tsx';
+import { Link, RouterHold, RouterProvider, usePendingFrom, useRouterInternals } from './router.tsx';
 import { Routes, type Route } from './routes.tsx';
 import { buildWorld, renderIn, testGlass } from './test-world.tsx';
 import { GlassWaits } from './wait.ts';
@@ -193,6 +193,24 @@ describe('a screen held as it leaves', () => {
     expect(link('First')).toHaveAttribute('data-kb-waiting', 'box');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'hold' })); });
     unmarked();
+  });
+
+  test('a control that draws its own wait is told it is over, and dark is told of it until the screen is gone', async () => {
+    function Own() { return <output>{String(usePendingFrom('own'))}</output>; }
+    for (const at of ['dev', 'deployed'] as const) {
+      where.value = at;
+      function Leaving() {
+        const [hold, setHold] = useState(false);
+        return <><RouterHold held={hold}><Link to="/t/a" source="own">First</Link><Own /></RouterHold><button type="button" onClick={() => setHold(true)}>hold</button></>;
+      }
+      mount(<Leaving />);
+      expect(screen.getByRole('status')).toHaveTextContent('false');
+      await press('First');
+      expect(screen.getByRole('status')).toHaveTextContent('true');
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'hold' })); });
+      expect(screen.getByRole('status')).toHaveTextContent(at === 'dev' ? 'false' : 'true');
+      cleanup();
+    }
   });
 
   test('draws none of its links at rest again', async () => {

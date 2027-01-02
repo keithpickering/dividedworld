@@ -187,3 +187,103 @@ test('the corner plate slides over its box, and with motion off it is there at o
   await press();
   expect(await read()).toEqual({ off: 0, takes: '0s' });
 });
+
+/* The HUD's waits past loading-hud.acceptance.spec.ts: the rail, forced colors, a wallet that has just filled, a board that is leaving, and a row. */
+const orbs = (page: Page) => page.locator('.kb-hud-orbs .kb-orb');
+/** Opens a board and presses with no pointer near, so nothing is read ahead and no lit state is drawn. */
+async function hudAt(page: Page, query: string) {
+  await page.goto(`/b/general?${query}`);
+  await expect(page.locator('.kb-thread-list')).toBeVisible();
+  await expect(orbs(page)).toHaveCount(6);
+}
+const pressed = (page: Page, selector: string) => page.locator(selector).evaluate((e) => (e as HTMLElement).click());
+
+test('in the rail of a phone held sideways, the orbs wave through both rows in reading order', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await hudAt(page, SLOW);
+  await expect(page.locator('html')).toHaveAttribute('data-kb-hud', 'side');
+  /* Where each orb stands, before it moves. */
+  const at = await orbs(page).evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), r.left] as const; }));
+  expect(new Set(at.map(([top]) => top)).size, 'the orbs stand in two rows').toBe(2);
+  await pressed(page, '.kb-hud-orbs');
+  await expect(page.locator('.kb-hud-orbs')).toHaveAttribute('data-kb-waiting', 'box');
+  const delays = await orbs(page).evaluateAll((all) => all.map((e) => parseFloat(getComputedStyle(e).animationDelay) * 1000));
+  const reading = at.map((place, i) => ({ place, delay: delays[i]! })).sort((a, b) => a.place[0] - b.place[0] || a.place[1] - b.place[1]);
+  reading.forEach(({ delay }, i) => expect(delay).toBeCloseTo(i * 90, 3));
+});
+
+test('in forced colors, which drops the orbs\' colors, the waiting orbs have the line too', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await hudAt(page, SLOW);
+  await pressed(page, '.kb-hud-orbs');
+  await expect(page.locator('.kb-hud-orbs > .kb-wait-line')).toBeVisible();
+});
+
+test('an orb a settlement filled does not flash again as the wave ends', async ({ page }) => {
+  await hudAt(page, SLOW);
+  const flashes = await page.evaluate(async () => {
+    const orb = [...document.querySelectorAll('.kb-hud-orbs .kb-orb')].at(-1)!;
+    const started: string[] = [];
+    orb.addEventListener('animationstart', (e) => { started.push((e as AnimationEvent).animationName); });
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    orb.classList.add('kb-orb--flash');
+    await wait(800);
+    document.querySelector<HTMLElement>('.kb-hud-orbs')!.click();
+    /* The wave reaches the last orb 450 ms after it is shown. */
+    await wait(900);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await wait(400);
+    return { started, waiting: document.querySelector('.kb-hud-orbs')!.hasAttribute('data-kb-waiting') };
+  });
+  expect(flashes.waiting).toBe(false);
+  expect(flashes.started.filter((name) => name === 'kb-orb-flash')).toHaveLength(1);
+  expect(flashes.started, 'the wave ran between').toContain('kb-hud-orb-wave');
+});
+
+test('a board that leaves before the meter is due never shows it', async ({ page }) => {
+  await hudAt(page, 'latency=60');
+  const shown = await page.evaluate(async () => {
+    const menu = document.querySelector<HTMLElement>('.kb-hud-menu')!;
+    let meters = 0;
+    new MutationObserver(() => { if (menu.querySelector('.kb-spinner')) meters += 1; }).observe(menu, { childList: true, subtree: true });
+    menu.click();
+    const until = performance.now() + 5000;
+    while (menu.isConnected && performance.now() < until) await new Promise((done) => requestAnimationFrame(done));
+    return { meters, gone: !menu.isConnected };
+  });
+  expect(shown).toEqual({ meters: 0, gone: true });
+});
+
+test('the account menu opened again during a load has the line at the foot of the row chosen, which keeps its box', async ({ page }) => {
+  await hudAt(page, SLOW);
+  const row = page.getByRole('menuitem', { name: 'My characters' });
+  await pressed(page, '.kb-hud-avatar');
+  const before = (await row.boundingBox())!;
+  await row.evaluate((e) => (e as HTMLElement).click());
+  await pressed(page, '.kb-hud-avatar');
+  const line = row.locator('.kb-wait-line');
+  await expect(line).toBeVisible();
+  const [box, at] = [(await row.boundingBox())!, (await line.boundingBox())!];
+  expect(box).toEqual(before);
+  expect(at.y + at.height).toBeCloseTo(box.y + box.height, 0);
+  expect(at.width).toBeCloseTo(box.width, 0);
+  await expect(page.locator('.kb-account-item .kb-wait-line')).toHaveCount(1);
+});
+
+for (const [name, viewport] of [['foot', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }], ['rail', { width: 844, height: 390 }]] as const) {
+  test(`with motion off the ${name} HUD's wait line stands clear under the orbs and their figures`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(`/b/general?${SLOW}`);
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    await page.evaluate(async () => { await (globalThis as E2eWindow).__kbFake.setPreferences({ motion: 'reduce' }); });
+    await hudAt(page, SLOW);
+    await expect(page.locator('html')).toHaveAttribute('data-kb-motion', 'reduce');
+    await pressed(page, '.kb-hud-orbs');
+    await expect(page.locator('.kb-hud-orbs > .kb-wait-line')).toBeVisible();
+    const gap = await page.locator('.kb-hud-orbs').evaluate((e) => {
+      const feet = [...e.querySelectorAll('.kb-orb, .kb-orbs-figures, .kb-orbs-pending')].map((part) => part.getBoundingClientRect().bottom);
+      return e.querySelector('.kb-wait-line')!.getBoundingClientRect().top - Math.max(...feet);
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+  });
+}
