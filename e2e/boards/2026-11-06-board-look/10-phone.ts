@@ -38,6 +38,8 @@ const SCREEN = -828;
 const GROUP_ROW = 35;
 /** The Threads started row's room on the phone, in px: its label is two lines. */
 const STARTED_ROW = 46.5;
+/** The second row of the record's kinds, in px: a button and the gap. */
+const SECOND_ROW = 27.96;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/10-phone',
@@ -47,7 +49,7 @@ const manifest: BoardManifest = {
   landmarks: [
     { id: 'title', role: 'heading', name: 'Spritey’s public record', box: 'position', buildShift: { x: SCREEN, y: 52.6 + PHONE_MAST } },
     { id: 'kind-posts', role: 'link', name: 'posts', buildName: 'Posts', box: 'height', type: false, buildShift: { y: 55.6 + PHONE_MAST } },
-    { id: 'kind-seasons', role: 'link', name: 'seasons', buildName: 'Seasons', box: 'height', type: false, buildShift: { y: 55.6 + PHONE_MAST } },
+    { id: 'kind-seasons', role: 'link', name: 'seasons', buildName: 'Seasons', box: 'height', type: false, buildShift: { y: 55.6 + SECOND_ROW + PHONE_MAST } },
   ],
   /* The first screen, the profile, stands at the window's left: the build is the story `Boards/08 Profile`. */
   also: [{
