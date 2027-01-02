@@ -12,6 +12,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected } from '../_shared/models/index.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const MON = 'placeholder-monitor';
 const GAMES = '11111111-1111-4111-8111-111111111111';
@@ -427,4 +428,13 @@ test('a report\'s conferGroup names the post\'s writer, or the reporter, as the 
     assert.ok(![WRITER, THROUGH].some((id) => (m.chats[0]!.system + m.chats[0]!.messages[0]!.content).includes(id)), 'no id of a character is shown');
     assert.deepEqual(d.state.moves.map((c) => c.move.params), [{ character: who, group: 'trial', board: GAMES }], JSON.stringify(d.state.records[0]?.record.dropped));
   }
+});
+
+test('a report\'s read and its Mod\'s diary tell descriptions', async () => {
+  const d = fakeDbs();
+  const m = fakeModels(() => ({ verdict: 'dismissed', line: 'No.' }));
+  await go({ ...d, dbs: { ...d.dbs, service: withPictures(d.dbs.service) } }, m);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('pool_read')), said);
+  assert.ok(said.includes(toldOf('staff_diary')), said);
 });

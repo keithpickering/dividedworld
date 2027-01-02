@@ -105,7 +105,7 @@ import { motionReduced, useTextSize } from '../appearance.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
 import { useWordNotices } from '../data/once-page.tsx';
-import { GlassWaits } from '../wait.ts';
+import { GlassWaits, useSwapShown, waitsLit } from '../wait.ts';
 import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
 import { Seam } from '../glass/Seam.tsx';
@@ -191,12 +191,15 @@ export function Hud() {
   const loadOut = useRef(false);
   const { pending: loading } = useNavigation();
   loadOut.current = loading !== null && !loading.silent;
-  /* The links and Menu each name their load, so the control pressed shows the wait (the HUD sits on the board, outside any page's claims, so the claim is a no-op here). */
-  const avatarWait = usePendingControl();
+  /*
+   * The links and Menu each name their load, so the control pressed shows the wait (the HUD sits on the board, outside any page's claims, so the claim is a no-op here).
+   * The orbs are marked by their own link; Alerts and Menu swap for the meter, which waits a moment before it is shown.
+   */
   const orbsWait = usePendingControl();
   const alertsWait = usePendingControl();
   const menuWait = usePendingControl();
-  const menuSource = menuWait.source;
+  const alertsShown = useSwapShown(alertsWait.pending);
+  const menuShown = useSwapShown(menuWait.pending);
   const { board, scale } = useBoard();
   const wide = board === 'main';
   /* The HUD is a rail at the side (side.ts): the Phone board's, restyled (frame.css), with nothing mounted again. */
@@ -227,7 +230,7 @@ export function Hud() {
   const hud = player.hudCharacter;
   /* The thread the player is reading (thread/open.tsx), read from the hook and never from the route: it goes to the Reveal, and with the way to My characters, so the Reveal there can start on it. */
   const openThread = useOpenThread();
-  const { open: openMenu, toCharacters } = useOpenMenu(menuSource);
+  const { open: openMenu, toCharacters } = useOpenMenu(menuWait);
   const [revealing, setRevealing] = useState(false);
   const [turning, setTurning] = useState(false);
   const turnButton = useRef<HTMLButtonElement>(null);
@@ -855,7 +858,7 @@ export function Hud() {
                   ) : !player.loaded ? null : (
                     <>
                       {/* One button for both, in one place, so a question or a sign-out that is out is not lost as the mask arrives. */}
-                      <AccountMenu name={accountName} wait={avatarWait} character={!!hud} toCharacters={toCharacters} handOpen={handOpen} region={section}>
+                      <AccountMenu name={accountName} character={!!hud} toCharacters={toCharacters} handOpen={handOpen} region={section}>
                         {hud ? (
                           <>
                             <Avatar src={face?.avatarSquare ?? null} name={hud.name} className={hudBanned ? 'kb-banned' : undefined} />
@@ -929,10 +932,10 @@ export function Hud() {
                       to={GLASS_NAV.log}
                       source={orbsWait.source}
                       data-kb-pending={orbsWait.pending ? '' : undefined}
-                      className="kb-hud-orbs kb-glass-lit"
+                      className={`kb-hud-orbs kb-glass-lit${waitsLit() ? ' kb-hud-orbs--footed' : ''}`}
                       data-kb-tone="ready"
                     >
-                      {orbsWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
+                      {orbsWait.pending && !waitsLit() && <span className="kb-hud-wait"><Spinner /></span>}
                       <span className="kb-visually-hidden">My log: </span>
                       {/* On the Phone board the past-the-cap line is a row of its own under the controls (below), so the tab holds the orbs and the figures alone; the link's name keeps the way out. */}
                       <Orbs settled={player.wallet.balance} pending={player.pending} cap={walletCap} cascadeFrom={player.walletSeen} note={wide} />
@@ -980,6 +983,7 @@ export function Hud() {
                     source={alertsWait.source}
                     wait="own"
                     data-kb-pending={alertsWait.pending ? '' : undefined}
+                    data-kb-waiting={alertsShown ? 'own' : undefined}
                     className="kb-hud-alerts kb-glass-skew kb-glass-lit"
                     inert={modal || undefined}
                     data-kb-held={handOpen ? '' : undefined}
@@ -993,7 +997,7 @@ export function Hud() {
                     <span className="kb-hud-alerts-word kb-glass-display-face kb-glass-upright">Alerts</span>
                     {' '}
                     {unread !== null && <span className="kb-hud-alerts-count kb-glass-upright kb-num" aria-hidden="true">{unread}</span>}
-                    {alertsWait.pending && <span className="kb-hud-wait kb-glass-upright"><Spinner /></span>}
+                    {alertsShown && <span className="kb-hud-wait kb-glass-upright"><Spinner /></span>}
                   </Link>
                   <div className="kb-hud-actions">
                     <button
@@ -1002,6 +1006,7 @@ export function Hud() {
                       aria-keyshortcuts="Escape"
                       inert={modal || undefined}
                       data-kb-pending={menuWait.pending ? '' : undefined}
+                      data-kb-waiting={menuShown ? 'own' : undefined}
                       aria-busy={menuWait.pending || undefined}
                       onClick={openMenu}
                     >
@@ -1013,7 +1018,7 @@ export function Hud() {
                         </svg>
                       )}
                       {/* Over the label, not beside it: the label fades out under a centered spinner and the button keeps its width. */}
-                      {menuWait.pending && <span className="kb-hud-wait kb-glass-upright"><Spinner /></span>}
+                      {menuShown && <span className="kb-hud-wait kb-glass-upright"><Spinner /></span>}
                     </button>
                     <button
                       ref={handButton}

@@ -35,6 +35,7 @@ import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.t
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
+import { picturesOf } from '../_shared/pictures/words.ts';
 
 /** The most files one run takes, so that a backlog is worked off over several runs. No file is ruled on once the run's time, counted from the handler's start, has no room for a call (`roomForACall`). */
 export const FILES_PER_RUN = 10;
@@ -151,7 +152,7 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
     if (judge === null || selfPrompt === null) return waits('the judge has no prompt');
     const character = await db.rpc<AdoptionInput['character']>('adoption_character', { of_character: f.character });
     const names = await db.rpc<string[]>('adoption_names', { of_file: f.file });
-    const frame = adoptionPrompt({ selfPrompt, character, letters });
+    const frame = adoptionPrompt({ selfPrompt, character, letters, pictures: await picturesOf(db, character.posts) });
 
     let repaired: ReturnType<typeof repairAdoption> | undefined;
     let failed: string | undefined;

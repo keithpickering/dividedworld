@@ -301,7 +301,9 @@ describe('Give up', () => {
     await userEvent.dblClick(give);
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.getByRole('button', { name: 'Keep it' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Keep it' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Keep it' })).not.toHaveAttribute('disabled');
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(screen.getByRole('dialog', { name: 'Give up Spritey?' })).toBeInTheDocument();
     expect(sends).toHaveBeenCalledTimes(1);
   });

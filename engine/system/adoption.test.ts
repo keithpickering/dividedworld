@@ -349,3 +349,9 @@ test('recent posts typed in the shape of a picture note are shortened as any wor
   const [typed, plain] = [size('[picture, which you cannot see: '), size('I made this: ')];
   assert.ok(Math.abs(typed - plain) <= 100, `${typed} characters, against ${plain} for plain words`);
 });
+
+test('the character\'s posts tell a description', () => {
+  const m = adoptionPrompt(input({ character: character({ posts: ['see [img]https://i.example.com/a.gif[/img]'] }), pictures: () => ({ description: 'A caterpillar.', motion: '', words: '' }) }));
+  assert.ok(m.message.includes('see [picture. A machine describes it: A caterpillar.]'), m.message);
+  assert.equal(m.system.split(PICTURE_WORDS).length - 1, 1);
+});

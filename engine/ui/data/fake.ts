@@ -60,6 +60,7 @@ import { pageOf } from '../thread/pages.ts';
 import { PROFILE_ROWS, RECORD_PAGE, type RecordKind } from '../profile/record.ts';
 import { actsFollowed, actsNamed } from '../log/lines.ts';
 import { micros, newestLines, type LedgerRow, type LogRead, type ShareRow } from './log-page.ts';
+import type { PictureWords } from '../../system/pictures.ts';
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
@@ -500,13 +501,15 @@ export interface Fake extends KayfaApi {
   /** A test's read of what is connected to an account. */
   connectionsOf(account: Id): readonly { provider: ProviderKey; subject: string }[];
   signInAs(account: Id | null): void;
+  /** Holds a description of the picture at an address, as the `pictures` job would have written it. */
+  describePicture(address: string, told: PictureWords): void;
   /** Rules on the file open on a character, as the agency would; `writer` is the account whose letter is chosen. A test's control: it rules at any time, though the server waits for the file's close. */
   closeFile(character: Id, verdict: 'placed' | 'nobody' | 'failed', writer?: Id, line?: string): void;
   emailOf(account: Id): string;
   /** The `next` the last code was asked with, null where none was. */
   lastNext(): string | null;
-  /** The `door` (time on the form, and what its hidden website field held) the last code was asked with; undefined until a call carries one. */
-  readonly lastDoor?: { readonly shownFor: number; readonly website: string };
+  /** The `door` (time on the form) the last code was asked with; undefined until a call carries one. */
+  readonly lastDoor?: { readonly shownFor: number };
   /** Sets what `linksPage` answers (null for a caller who is not an admin); `closeLinkFlag`, `removeKnownLink`, `allowDoorAddress` and `removeAllowedAddress` change it as the SQL would. */
   setLinks(page: LinksPage | null): void;
   readonly clock: { now(): number; advance(ms: number): void };
@@ -751,7 +754,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** The address the last code was asked for, which `TEST_LINK` signs in. */
   let lastAsked: string | null = null;
   let lastNextAsked: string | null = null;
-  let lastDoorAsked: { readonly shownFor: number; readonly website: string } | undefined;
+  let lastDoorAsked: { readonly shownFor: number } | undefined;
   const views = new Map<Id, number>();
   /** Presence (0041): one row per character, written only by that character's own polls. */
   const presence = new Map<Id, { kind: PresencePlace['kind']; place: Id | null; board: Id | null; placeSince: number; onlineSince: number; seenAt: number }>();
@@ -820,6 +823,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   let developerId: Id | null = null;
   let updatesThreadId: Id | null = null;
 
+  /* The pictures a test, a story or the dev server holds a description of, by address (`describePicture`). */
+  const described = new Map<string, PictureWords>();
+
   /* The connected accounts, as the `connect` function holds them (the connected accounts plan, Task 5): no provider is called, and a test says what each answers. */
   const connections: { account: Id; provider: ProviderKey; subject: string; at: number }[] = [];
   const outcomes = new Map<ProviderKey, { readonly subject: string } | 'canceled' | 'down'>();
@@ -839,7 +845,6 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }
     return ok({ connected: provider });
   };
-
   let session: { email: string | null; account: Id | null } = { email: null, account: null };
   const sessionListeners = new Set<(s: Session) => void>();
   /** Each account's bar (null `until` is a ban) and whether it has accepted the current code: a test sets them through the seed; an account has accepted by default. */
@@ -1785,7 +1790,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const FAILED_PAGE = 200;
   /** `job_status`'s rows and pg_cron's last run of each, which a story or test sets (`Seed.job`, `Seed.jobRun`). */
   const jobDefaults: Readonly<Record<string, string>> = {
-    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-requests': '37 4 * * *', 'kayfabb-log-check': '13 9 * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-summons': '* * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *', 'kayfabb-warm-reads': '* * * * *',
+    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-requests': '37 4 * * *', 'kayfabb-log-check': '13 9 * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-pictures': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-summons': '* * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *', 'kayfabb-warm-reads': '* * * * *',
   };
   const jobOverrides = new Map<string, Partial<JobRow>>();
   const jobGone = new Set<string>();
@@ -5634,6 +5639,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const core: Sync<KayfaApi> = {
     now: () => now(),
     session: () => sessionNow(),
+    pictureWords: (addresses) => (session.email === null ? [] : [...new Set(addresses)].flatMap((address) => {
+      const told = described.get(address);
+      return told ? [{ address, ...told }] : [];
+    })),
     onSession(listener) { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; },
     requestCode(email, invite, next, conduct, door, application) {
       const address = email.trim().toLowerCase();
@@ -8424,6 +8433,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     emailOf: (account: Id) => accounts.get(account)!.email,
     lastNext: () => lastNextAsked,
     setLinks: (page: LinksPage | null) => { links = page; },
+    describePicture: (address: string, told: PictureWords) => { described.set(address, told); },
     clock: { now, advance: (ms: number) => { offset += ms; } },
     broadcast: {
       log,

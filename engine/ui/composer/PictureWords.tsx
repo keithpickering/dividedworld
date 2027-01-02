@@ -3,15 +3,30 @@
  * draft itself, as `[img=words]address[/img]`, so a preview, a draft kept and an edit all hold them. The draft is written through `onChange` alone: the words box's own insertion would take the focus from the box
  * being typed in, at the cost of the words box's own undo.
  */
-import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { MAX_PICTURE_WORDS } from '../../bbcode/parse.ts';
 import { picturesIn, withPictureWords } from '../../bbcode/picture-words.ts';
+import { saidOf } from '../bbcode/picture-alt.ts';
+import { usePicturesWords } from '../bbcode/picture-store.ts';
 
 /** The most code points of a file's name a label shows, as the note a model reads does. */
 const NAME_MOST = 60;
 /** What would draw the label wrongly: format characters (zero-width, direction controls) and control characters. */
 const UNSEEN = /[\p{Cf}\p{Cc}]/gu;
 const LINE_BREAKS = /\r\n|[\r\n\u2028\u2029]/gu;
+
+/** How long a draft's addresses stand still before they are asked about, so that one being typed is not asked at every key. */
+const ASK_AFTER = 500;
+
+/** `value` once it has stood for `ms`; the first one at once. */
+function useStill(value: string, ms: number): string {
+  const [still, setStill] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setStill(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return still;
+}
 
 /** A picture's file, decoded where that is whole and else as the address has it, or its host where the address names no file. */
 export function pictureName(address: string): string {
@@ -32,6 +47,7 @@ export function PictureWords({ draft, onChange, onSubmit }: { readonly draft: st
   const id = useId();
   const pictures = useMemo(() => picturesIn(draft), [draft]);
   const [typing, setTyping] = useState<Typing | null>(null);
+  const machineOf = usePicturesWords(useStill(pictures.map((p) => p.address).join('\n'), ASK_AFTER));
   if (pictures.length === 0) return null;
 
   const write = (at: number, address: string, typed: string) => {
@@ -53,6 +69,7 @@ export function PictureWords({ draft, onChange, onSubmit }: { readonly draft: st
       <p className="kb-picture-words-hint kb-small kb-muted">For anyone who can't see them. A screen reader reads your words in place of the picture.</p>
       {pictures.map((p) => {
         const mine = typing !== null && typing.at === p.at && typing.address === p.address && typing.wrote === p.words;
+        const machine = machineOf(p.address);
         return (
           <div key={p.at} className="kb-picture-words-one">
             <label htmlFor={`${id}-${p.at}`} className="kb-small">{`Picture ${p.at + 1}: ${pictureName(p.address)}`}</label>
@@ -65,7 +82,9 @@ export function PictureWords({ draft, onChange, onSubmit }: { readonly draft: st
               onChange={(e) => write(p.at, p.address, e.target.value)}
               onKeyDown={keys}
               onBlur={() => setTyping(null)}
+              aria-describedby={machine ? `${id}-${p.at}-said` : undefined}
             />
+            {machine && <p id={`${id}-${p.at}-said`} className="kb-picture-words-said kb-small kb-muted">{`A machine's description: ${saidOf(machine)}`}</p>}
           </div>
         );
       })}

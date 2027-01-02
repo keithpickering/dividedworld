@@ -2,8 +2,6 @@
  * The picture job's handler (index.ts serves it): the schedule calls it with the jobs key (the secret key named kayfabb_jobs, in apikey) and it answers at once that the run began (_shared/job.ts). The
  * work is core.ts; this is the edge: the environment, the database client, the models and the instance's sentence about its pictures. It reads nothing of Deno's: what it needs comes in as `deps`.
  *
- * Dark until the plan's last PR (the flag `picture-descriptions`): deployed, every call is answered 404 before anything is read.
- *
  * The database client repeats a read and every write but two: a second claim would spend a picture's try, and a second ledger row would count a call twice.
  */
 import { runPictures } from './core.ts';
@@ -15,10 +13,8 @@ import { environment, fromTheService, json, notTheService } from '../_shared/ser
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { answerFirst, asJob, runBegan } from '../_shared/job.ts';
 import { WORKER_LIFE_MS } from '../_shared/worker.ts';
-import { WHERE } from '../_shared/where.ts';
 import { DatabaseError } from '../_shared/rpc.ts';
 import type { JobDeps } from '../_shared/handler.ts';
-import { engineFlags, type Where } from '../../../engine/flags.ts';
 
 /** When every call of a run has ended, from the worker's start: a few seconds before the platform ends it, so each call has its ledger row. */
 const CALLS_END_MS = WORKER_LIFE_MS - 10_000;
@@ -40,9 +36,8 @@ const run = asJob('kayfabb-pictures', async (_request: Request, deps: JobDeps): 
   }
 });
 
-/** The service's call is answered at once and the run follows; any other caller is refused. While the flag is dark there is nothing here. */
-export const handle = async (request: Request, deps: JobDeps, where: Where = WHERE): Promise<Response> => {
-  if (!engineFlags.lit('picture-descriptions', where)) return json(404, { error: 'not found' });
+/** The service's call is answered at once and the run follows; any other caller is refused. */
+export const handle = async (request: Request, deps: JobDeps): Promise<Response> => {
   const env = environment(deps.env);
   if (!fromTheService(request, env.jobs)) return notTheService(env.jobs, 'pictures are described by the service');
   return answerFirst(deps, () => run(request, deps));

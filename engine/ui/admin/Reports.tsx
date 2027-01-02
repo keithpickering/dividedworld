@@ -20,6 +20,7 @@ import { useKayfa } from '../context.tsx';
 import { isNotAdminDoc, type NotAdminDoc } from '../glass-docs.ts';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
@@ -239,14 +240,14 @@ function ReviewItem({ review, onDecided }: { readonly review: AdminReview; reado
   const { api } = useKayfa();
   const id = useId();
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<'approve' | 'hideUntilEdited' | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
 
   const sending = useRef(false);
   const decide = async (outcome: 'approve' | 'hideUntilEdited') => {
     if (sending.current) return;
     sending.current = true;
-    setBusy(true);
+    setOut(outcome);
     setRefusal(null);
     try {
       const words = note.trim();
@@ -257,7 +258,7 @@ function ReviewItem({ review, onDecided }: { readonly review: AdminReview; reado
       setRefusal('No answer came back. It may have gone through: reload the page and look before you decide again.');
     } finally {
       sending.current = false;
-      setBusy(false);
+      setOut(null);
     }
   };
 
@@ -272,8 +273,8 @@ function ReviewItem({ review, onDecided }: { readonly review: AdminReview; reado
         <textarea id={`${id}-note`} className="kb-write-update-input" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
       </div>
       <ButtonRow>
-        <GlassButton kind="primary" busy={busy} onClick={() => void decide('approve')}>Approve the edit</GlassButton>
-        <GlassButton busy={busy} onClick={() => void decide('hideUntilEdited')}>Hide again until edited</GlassButton>
+        <GlassButton kind="primary" {...waitOf(out, 'approve', 'busy')} onClick={() => void decide('approve')}>Approve the edit</GlassButton>
+        <GlassButton {...waitOf(out, 'hideUntilEdited', 'busy')} onClick={() => void decide('hideUntilEdited')}>Hide again until edited</GlassButton>
       </ButtonRow>
       {refusal !== null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
     </Pane>

@@ -35,7 +35,7 @@ async function seeded(): Promise<Fake> {
 
 async function nameTaken(): Promise<Fake> {
   const fake = await seeded();
-  const asked = await fake.requestCode(EMAIL, null, null, instanceUi.conduct.version, { shownFor: 60_000, website: '' }, { name: 'Gloomba', class: 'heel', pronouns: HE });
+  const asked = await fake.requestCode(EMAIL, null, null, instanceUi.conduct.version, { shownFor: 60_000 }, { name: 'Gloomba', class: 'heel', pronouns: HE });
   if (!asked.ok) throw new Error(asked.error);
   fake.seed.character(fake.seed.account('rival', { email: 'rival@example.test' }), 'Gloomba', 'face');
   const verified = await fake.verifyCode(EMAIL, TEST_CODE);

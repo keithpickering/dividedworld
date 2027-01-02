@@ -66,7 +66,8 @@ import type { Models } from '../../../engine/system/model.ts';
 import { READ_WINDOW, type ThreadReadResult } from '../../../engine/system/read.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, said, type Db } from '../_shared/rpc.ts';
-import { readContext, readOf, type PoolRead, type ReadContext } from '../_shared/pool-read.ts';
+import { poolBodies, readContext, readOf, type PoolRead, type ReadBase } from '../_shared/pool-read.ts';
+import { picturesOf } from '../_shared/pictures/words.ts';
 import { readModGroups, type ModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, roomForACallIn } from '../_shared/models/index.ts';
@@ -114,9 +115,9 @@ export const instanceSet = (settings: { readonly pronouns?: PronounSet }): Prono
  * What a judge reads of a thread: one `pool_read` for the Mod (`staff`) with the judged post named, then the reader with the judged post as its must tier. `judged` says whether the judged post was
  * read: a ruling is never made on a post the model did not see, so a caller that needs it (every filing, report and appeal of a post) stops when it is false. `title` is the thread's.
  */
-export async function judgedRead(db: Db, settings: Instance['settings'], thread: string, staff: string, judged: string, ctx: ReadContext): Promise<{ readonly title: string; readonly read: ThreadReadResult; readonly judged: boolean }> {
+export async function judgedRead(db: Db, settings: Instance['settings'], thread: string, staff: string, judged: string, ctx: ReadBase): Promise<{ readonly title: string; readonly read: ThreadReadResult; readonly judged: boolean }> {
   const pooled = await db.rpc<PoolRead>('pool_read', { in_thread: thread, staff_key: staff, named: [judged], window: READ_WINDOW });
-  const read = readOf(pooled, instanceSet(settings), [judged], settings.pool.readMost, ctx);
+  const read = readOf(pooled, instanceSet(settings), [judged], settings.pool.readMost, { ...ctx, pictures: await picturesOf(db, poolBodies(pooled)) });
   return { title: pooled.title, read, judged: read.answered.length > 0 };
 }
 
@@ -198,7 +199,7 @@ export async function learnMod(db: Db, roster: readonly Persona[], settings: Pic
   const mentioned = [...new Set([...(memory ? [...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)] : []), ...diaryCharacters(reads.diary)])];
   const faces = mentioned.length ? await db.rpc<Record<string, { name: string; pronouns: PronounSet | null }>>('character_faces', { ids: mentioned }) : {};
   const names = Object.fromEntries(Object.entries(faces).map(([id, f]) => [id, taggedName(f.name.slice(0, 60), pronounsOr(f.pronouns, fallback))]));
-  return { persona, standing, career, memory, notes, read: { diary: reads.diary, looseEnds: reads.looseEnds, takesACard: persona.takesACard, see }, names, pronouns: own };
+  return { persona, standing, career, memory, notes, read: { diary: reads.diary, looseEnds: reads.looseEnds, takesACard: persona.takesACard, see: { ...see, pictures: reads.pictures } }, names, pronouns: own };
 }
 
 /** `started` is when the whole invocation began, so every job counts the same time. */

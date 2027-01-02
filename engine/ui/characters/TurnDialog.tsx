@@ -24,6 +24,7 @@ import { Choice } from '../glass/Choice.tsx';
 import { Stat, Stats } from '../glass/Stat.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { usePlayer } from '../player.tsx';
 import { Pips } from '../postbit/Postbit.tsx';
 import { shortDate } from '../postbit/dates.ts';
@@ -205,7 +206,7 @@ export function TurnDialog({ character, face, standing, nextSettlement, onClose,
           )}
           {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
           <ButtonRow>
-            <GlassButton disabled={busy} onClick={onClose}>Cancel</GlassButton>
+            <GlassButton {...waitOf(busy ? 'turn' : null, 'cancel', 'others')} onClick={onClose}>Cancel</GlassButton>
             <GlassButton type="submit" kind="primary" busy={busy} disabled={!to || needsThread}>{announce ? 'Announce the Turn' : pending ? 'Change the Turn' : 'Confirm Turn'}</GlassButton>
           </ButtonRow>
         </div>
