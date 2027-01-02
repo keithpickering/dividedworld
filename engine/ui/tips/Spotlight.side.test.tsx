@@ -82,6 +82,19 @@ describe('beside a HUD at the side', () => {
     expect(document.querySelector<HTMLElement>('.kb-tips-panel')!.style.getPropertyValue('--kb-tip-left')).toBe('184px');
   });
 
+  test('a target at the rail\'s top: the arrow keeps 28 from the panel\'s corner', () => {
+    holder.querySelector<HTMLElement>('.kb-hud button')!.dataset['at'] = '8 0 40 10';
+    expect(tip('.kb-hud button')).toMatchObject({ top: '8px', arrow: ['137px', '36px'] });
+  });
+
+  test('a target that moves only across takes the tip with it', async () => {
+    const t = tip('.kb-page button:last-child');
+    holder.querySelector<HTMLElement>('.kb-page button:last-child')!.dataset['at'] = '740 340 40 30';
+    await act(async () => { window.dispatchEvent(new Event('resize')); await new Promise((r) => setTimeout(r, 40)); });
+    expect(t.arrow[0]).toBe('800px');
+    expect(document.querySelector<HTMLElement>('.kb-tips-arrow')!.style.left).toBe('760px');
+  });
+
   test('with no side mark the tip is as it was', () => {
     root.removeAttribute('data-kb-hud');
     expect(tip('.kb-hud button')).toMatchObject({ place: 'above', left: '8px', width: '580px' });
