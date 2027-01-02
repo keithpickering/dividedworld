@@ -112,11 +112,18 @@ function Stage({ seed, chairs = 0, ads = false, by, chance, author, make, over, 
     return { tower, run: newRun({ tower, items: itemsOn(tower, KINDS), ...(ads ? { ads: adsOn(tower) } : {}), chairs }) };
   }, [make, seed, made.length, ads, chairs]);
 
+  /* The title being waited for, taken back when another is asked for or the stage goes. */
+  const wanted = useRef<AbortController | null>(null);
+  useEffect(() => () => wanted.current?.abort(), []);
   const retitle = useCallback(async () => {
     const el = holder.current, into = titled.current;
     if (!draws() || !el || !into) return;
+    wanted.current?.abort();
+    const mine = (wanted.current = new AbortController());
     const { tower, run } = fresh();
-    const got = await titleOf({ host: el, tower, run, picture: made.picture, pieces: made.pieces, emoji, wearing: wore.current, chance, by, into, late: () => again.current() });
+    const got = await titleOf({ signal: mine.signal, host: el, tower, run, picture: made.picture, pieces: made.pieces, emoji, wearing: wore.current, chance, by, into, late: () => again.current() });
+    /* A host with no size yet is drawn when it has one. */
+    if (mine.signal.aborted || (!got && !el.clientWidth)) return;
     setPhase((p) => (p === 'loading' ? (got ? 'title' : 'none') : p));
   }, [fresh, made, by, chance]);
   again.current = () => void retitle();
@@ -345,19 +352,17 @@ export function TwentyTitles({ chance }: { readonly chance: () => number }) {
   const boxes = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!draws()) return;
-    let gone = false;
+    const gone = new AbortController();
     void (async () => {
       let i = 0;
       for (const box of boxes.current?.children ?? []) {
         const tower = dealt(20270101 + i++, 600);
         const into = box.querySelector('canvas');
-        if (gone || !into) return;
-        await titleOf({ host: box as HTMLElement, tower, run: newRun({ tower }), picture: null, pieces: [], emoji, wearing: { author: null, climber: null }, chance, by: 'Kooper Trooper', into });
+        if (gone.signal.aborted || !into) return;
+        await titleOf({ signal: gone.signal, host: box as HTMLElement, tower, run: newRun({ tower }), picture: null, pieces: [], emoji, wearing: { author: null, climber: null }, chance, by: 'Kooper Trooper', into });
       }
     })();
-    return () => {
-      gone = true;
-    };
+    return () => gone.abort();
   }, [chance]);
   if (!draws()) return <p className="tower-card">This device can&apos;t draw the tower.</p>;
   return (

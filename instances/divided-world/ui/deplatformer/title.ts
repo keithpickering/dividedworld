@@ -4,7 +4,7 @@
  * page of towers holds pictures and no context. Drawn again (a new size, theme or head), it is another scene, and `into` takes it.
  * The lettering is a drawing: the words are the cover's.
  */
-import { sceneOf, type SceneEnv, type SceneOptions } from './scene.ts';
+import { browser, sceneOf, type SceneEnv, type SceneOptions } from './scene.ts';
 import { canvas, type Pen } from './paint.ts';
 
 export interface TitleOptions extends Omit<SceneOptions, 'unseen' | 'hands' | 'heard' | 'happened' | 'drawn' | 'lost' | 'stopped' | 'size'> {
@@ -14,6 +14,8 @@ export interface TitleOptions extends Omit<SceneOptions, 'unseen' | 'hands' | 'h
   readonly size?: { readonly width: number; readonly height: number };
   /** An avatar that did not come in time has come in now: draw it again. */
   readonly late?: () => void;
+  /** Takes the title back while it waits (its post is gone): no context is made for it. */
+  readonly signal?: AbortSignal;
   /** A canvas to draw into, instead of a new one. */
   readonly into?: HTMLCanvasElement;
 }
@@ -73,28 +75,70 @@ export function named(x: Pen, by: string, w: number, h: number): void {
 /** One title is drawn at a time, so that a page of towers never holds more than the one context. */
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Null where none can be made: no renderer, no size, or a hidden page. */
-export function titleOf(o: TitleOptions, env?: SceneEnv): Promise<HTMLCanvasElement | null> {
-  const drawn = queue.then(() => draw(o, env));
-  queue = drawn.catch(() => {});
-  return drawn;
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const done = queue.then(job);
+  /* One that throws is its caller's to hear of, and the next goes on. */
+  queue = done.catch(() => {});
+  return done;
 }
 
-async function draw(o: TitleOptions, env?: SceneEnv): Promise<HTMLCanvasElement | null> {
+const takenBack = (signal: AbortSignal | undefined): Promise<void> => new Promise((done) => { signal?.addEventListener('abort', () => done(), { once: true }); });
+
+/** Once the page is seen, or the title is taken back. */
+async function shown(signal: AbortSignal | undefined): Promise<void> {
+  if (!document.hidden) return;
+  let look = () => {};
+  const seen = new Promise<void>((done) => {
+    look = () => { if (!document.hidden) done(); };
+    document.addEventListener('visibilitychange', look);
+  });
+  await Promise.race([seen, takenBack(signal)]);
+  document.removeEventListener('visibilitychange', look);
+}
+
+/** The avatars that came in time, each by its URL. Waited for before a turn is taken, so that a slow one delays its own title only. */
+async function avatars(o: TitleOptions, env: SceneEnv): Promise<ReadonlyMap<string, CanvasImageSource | null>> {
+  const got = new Map<string, CanvasImageSource | null>();
+  const urls = [o.wearing.author, o.wearing.climber].filter((url): url is string => url !== null);
+  const all = Promise.all([...new Set(urls)].map((url) => env.load(url).then((image) => { got.set(url, image); }))).then(() => true);
+  let timer = 0;
+  const inTime = await Promise.race([all, takenBack(o.signal).then(() => false), new Promise<boolean>((done) => { timer = window.setTimeout(() => done(false), WAIT); })]);
+  window.clearTimeout(timer);
+  if (!inTime && !o.signal?.aborted) void all.then(() => o.late?.());
+  return got;
+}
+
+/** The page was hidden when its turn came. */
+const LATER = Symbol('later');
+
+/**
+ * The picture, or null where none can be made (no renderer, a context lost, a host with no size) or the title was taken back.
+ * A hidden page is not one of those: it is waited for.
+ */
+export async function titleOf(o: TitleOptions, env: SceneEnv = browser): Promise<HTMLCanvasElement | null> {
+  const got = await avatars(o, env);
+  const held: SceneEnv = { ...env, load: (url) => Promise.resolve(got.get(url) ?? null) };
+  for (;;) {
+    await shown(o.signal);
+    if (o.signal?.aborted) return null;
+    const out = await inTurn(async () => (o.signal?.aborted ? null : document.hidden ? LATER : draw(o, held)));
+    if (out !== LATER) return out;
+  }
+}
+
+async function draw(o: TitleOptions, env: SceneEnv): Promise<HTMLCanvasElement | null | typeof LATER> {
   const size = o.size ?? { width: o.host.clientWidth, height: o.host.clientHeight };
   if (!size.width || !size.height) return null;
   let lost = false;
   const scene = sceneOf({ ...o, size, unseen: true, lost: () => { lost = true; } }, env);
   if (!scene) return null;
   try {
-    let timer = 0;
-    const inTime = await Promise.race([scene.ready.then(() => true), new Promise<boolean>((done) => { timer = window.setTimeout(() => done(false), WAIT); })]);
-    window.clearTimeout(timer);
-    if (!inTime) void scene.ready.then(() => o.late?.());
-    if (lost || document.hidden) return null;
+    await scene.ready;
+    if (document.hidden) return LATER;
     const out = o.into ?? canvas(1, 1);
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     scene.title();
+    if (lost) return null;
     out.width = Math.round(size.width * ratio);
     out.height = Math.round(size.height * ratio);
     const x = out.getContext('2d');

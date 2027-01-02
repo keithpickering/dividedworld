@@ -102,7 +102,7 @@ export interface Scene {
 export type Renderer = Pick<WebGLRenderer, 'render' | 'setSize' | 'setPixelRatio' | 'dispose' | 'forceContextLoss' | 'domElement'> & { readonly capabilities?: { getMaxAnisotropy(): number } };
 export interface SceneEnv { renderer(): Renderer | null; load: Load; chair: LoadChair }
 
-const browser: SceneEnv = {
+export const browser: SceneEnv = {
   renderer() {
     try {
       return new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -219,7 +219,7 @@ export function sceneOf(o: SceneOptions, env: SceneEnv = browser): Scene | null 
     view.update(b, dt);
     stage.dome.position.copy(camera.position);
     me.face(camera, b);
-    extra.update(run, still ? 0 : elapsed, still ? 0 : dt, camera);
+    extra.update(run, still ? 0 : elapsed, dt, camera, still);
     if (still) extra.star.rotation.y = 0;
   }
 
@@ -272,7 +272,10 @@ export function sceneOf(o: SceneOptions, env: SceneEnv = browser): Scene | null 
     if (!o.heard) return;
     const heard = noisesOf(e, { chance: o.chance, held: run.items.filter((i) => i.state === 'held').length, rubbing: run.clock - rubbed < RUB });
     if (e.is === 'shove' && heard.length) rubbed = run.clock;
-    for (const h of heard) o.heard(h);
+    for (const h of heard) {
+      o.heard(h);
+      if (dead) return;
+    }
   }
 
   function tell(events: readonly RunEvent[]): void {
@@ -315,7 +318,10 @@ export function sceneOf(o: SceneOptions, env: SceneEnv = browser): Scene | null 
         if (!away) say(e);
         away = true;
       } else say(e);
+      /* Whoever listens may let go of the scene, and then nothing more is drawn in or told. */
+      if (dead) return;
       o.happened?.(e);
+      if (dead) return;
     }
   }
 
@@ -356,15 +362,17 @@ export function sceneOf(o: SceneOptions, env: SceneEnv = browser): Scene | null 
     }
     elapsed += dt;
     owed += dt;
-    while (owed >= STEP) {
+    /* Whoever listens may pause, and the frame's other steps are not taken. */
+    while (running && owed >= STEP) {
       owed -= STEP;
       if (run.won) {
         owed = 0;
         break;
       }
       tell(run.tick(o.hands?.want(view.angle) ?? STILL));
-      notice();
+      if (running) notice();
     }
+    if (dead || lostContext) return;
     resize();
     lay(dt);
     render();

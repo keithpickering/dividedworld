@@ -22,8 +22,9 @@ export interface Things {
   readonly star: Mesh;
   /** The star's own place, over the middle of the top. The title and the arrival borrow it, and put it back. */
   starHome(): void;
-  update(run: Run, t: number, dt: number, camera: PerspectiveCamera): void;
-  /** Where the ad's X and the held reaction are drawn now, in the world. */
+  /** `still` is reduced motion: what only decorates holds still, and what is over still goes. */
+  update(run: Run, t: number, dt: number, camera: PerspectiveCamera, still?: boolean): void;
+  /** Where the ad's X and a reaction are drawn now, in the world. */
   cross(ad: number): Vector3 | null;
   held(item: number): Vector3 | null;
   chair: Chair3d | null;
@@ -137,7 +138,7 @@ export function things(scene: ThreeScene, tower: Tower, o: { emoji: (kind: strin
     return hand.set(shoulder * 0.62 * Math.min(1, camera.aspect / 1.35) * half * camera.aspect, -0.52 * half, -far).applyMatrix4(camera.matrixWorld);
   }
 
-  function chairNow(run: Run, dt: number, camera: PerspectiveCamera): void {
+  function chairNow(run: Run, dt: number, camera: PerspectiveCamera, still: boolean): void {
     const c = run.chair;
     if (c?.is === 'raised' && was !== 'raised') {
       shoulder = o.chance() < 0.5 ? -1 : 1;
@@ -160,7 +161,7 @@ export function things(scene: ThreeScene, tower: Tower, o: { emoji: (kind: strin
         o3.position.copy(at);
         o3.quaternion.copy(camera.quaternion);
         o3.rotateZ(0.2);
-        o3.rotateX(Math.sin(age * 16) * 0.25 - 0.3);
+        o3.rotateX((still ? 0 : Math.sin(age * 16) * 0.25) - 0.3);
       }
     } else if (c?.is === 'thrown') {
       const u = Math.min(1, c.through);
@@ -238,7 +239,7 @@ export function things(scene: ThreeScene, tower: Tower, o: { emoji: (kind: strin
       ring.visible = false;
       off.on = false;
     },
-    update(run, t, dt, camera) {
+    update(run, t, dt, camera, still = false) {
       star.rotation.y = t * 2;
 
       /* The held ones go round the climber in the order they were taken. */
@@ -259,7 +260,7 @@ export function things(scene: ThreeScene, tower: Tower, o: { emoji: (kind: strin
         }
         const at = run.spot(i);
         s.position.set(at.x, at.y, at.z);
-        pops[i] = Math.max(0, (pops[i] ?? 0) - dt * 3);
+        pops[i] = still ? 0 : Math.max(0, (pops[i] ?? 0) - dt * 3);
         s.scale.setScalar(it.state === 'loose' ? 0.7 : 0.95 + Math.sin(pops[i]! * Math.PI) * 0.35);
         s.material.opacity = it.state === 'loose' ? 0.8 : o.faint?.(it.kind) || held.some((h) => run.items[h]!.kind === it.kind) ? 0.25 : 1;
       });
@@ -287,7 +288,7 @@ export function things(scene: ThreeScene, tower: Tower, o: { emoji: (kind: strin
         w.mesh.updateMatrixWorld();
       });
 
-      chairNow(run, dt, camera);
+      chairNow(run, dt, camera, still);
 
       if (dt) {
         const position = cloud.getAttribute('position') as BufferAttribute;
@@ -307,8 +308,7 @@ export function things(scene: ThreeScene, tower: Tower, o: { emoji: (kind: strin
       return w.mesh.localToWorld(new Vector3(AD.w * 0.39, AD.h * 0.39, AD.d * 0.3));
     },
     held(i) {
-      const s = sprites[i];
-      return s && states[i] === 'held' ? s.position : null;
+      return sprites[i]?.position ?? null;
     },
     dispose() {
       chair?.dispose();

@@ -50,27 +50,41 @@ export function wordsPlane(x0: number, x1: number, h: number, region: Region, pi
   return g;
 }
 
-/** Several shapes as one geometry, each part in the material `of(part, its own group)`. */
-export function joined(parts: readonly BufferGeometry[], of: (part: number, group: number) => number): BufferGeometry {
-  const out = new BufferGeometry();
+/**
+ * Several shapes' vertices in one geometry, which takes their place. Each run of each shape's indices (one to each of its own
+ * groups) is handed to `take`, moved to where its vertices now are, with where that shape's vertices end; the index is the caller's.
+ */
+function gathered(parts: readonly BufferGeometry[], take: (part: number, group: number, indices: number[], end: number) => void): { geometry: BufferGeometry } {
+  const geometry = new BufferGeometry();
   const all: Record<'position' | 'normal' | 'uv', number[]> = { position: [], normal: [], uv: [] };
-  const index: number[] = [];
   let from = 0;
   parts.forEach((g, i) => {
     for (const k of ['position', 'normal', 'uv'] as const) all[k].push(...g.getAttribute(k).array);
-    const start = index.length;
-    for (const v of g.index!.array) index.push(v + from);
-    from += g.getAttribute('position').count;
-    if (g.groups.length) for (const q of g.groups) out.addGroup(start + q.start, q.count, of(i, q.materialIndex ?? 0));
-    else out.addGroup(start, g.index!.count, of(i, 0));
+    const index = g.index!.array, end = from + g.getAttribute('position').count;
+    for (const q of g.groups.length ? g.groups : [{ start: 0, count: index.length, materialIndex: 0 }]) {
+      take(i, q.materialIndex ?? 0, Array.from(index.slice(q.start, q.start + q.count), (v) => v + from), end);
+    }
+    from = end;
     g.dispose();
   });
-  out.setAttribute('position', new Float32BufferAttribute(all.position, 3));
-  out.setAttribute('normal', new Float32BufferAttribute(all.normal, 3));
-  out.setAttribute('uv', new Float32BufferAttribute(all.uv, 2));
-  out.setIndex(index);
-  out.computeBoundingSphere();
-  return out;
+  geometry.setAttribute('position', new Float32BufferAttribute(all.position, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(all.normal, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(all.uv, 2));
+  geometry.computeBoundingSphere();
+  return { geometry };
+}
+
+/** Several shapes as one geometry, each part in the material `of(part, its own group)`. */
+export function joined(parts: readonly BufferGeometry[], of: (part: number, group: number) => number): BufferGeometry {
+  const index: number[] = [];
+  const groups: [number, number, number][] = [];
+  const { geometry } = gathered(parts, (i, run, indices) => {
+    groups.push([index.length, indices.length, of(i, run)]);
+    index.push(...indices);
+  });
+  for (const g of groups) geometry.addGroup(...g);
+  geometry.setIndex(index);
+  return geometry;
 }
 
 /**
@@ -79,32 +93,18 @@ export function joined(parts: readonly BufferGeometry[], of: (part: number, grou
  * Drawn in one call to a paint.
  */
 export function blocks(parts: readonly { g: BufferGeometry; block: number; of: (group: number) => number }[]): { geometry: BufferGeometry; upTo: readonly number[] } {
-  const geometry = new BufferGeometry();
-  const all: Record<'position' | 'normal' | 'uv', number[]> = { position: [], normal: [], uv: [] };
   const painted: number[][] = [];
   const upTo: number[] = [];
-  let from = 0;
-  for (const { g, block, of } of parts) {
-    for (const k of ['position', 'normal', 'uv'] as const) all[k].push(...g.getAttribute(k).array);
-    const index = g.index!.array;
-    for (const q of g.groups.length ? g.groups : [{ start: 0, count: index.length, materialIndex: 0 }]) {
-      const into = (painted[of(q.materialIndex ?? 0)] ??= []);
-      for (let i = q.start; i < q.start + q.count; i++) into.push(index[i]! + from);
-    }
-    from += g.getAttribute('position').count;
-    upTo[block] = from;
-    g.dispose();
-  }
+  const { geometry } = gathered(parts.map((p) => p.g), (i, run, indices, end) => {
+    (painted[parts[i]!.of(run)] ??= []).push(...indices);
+    upTo[parts[i]!.block] = end;
+  });
   const index: number[] = [];
   painted.forEach((of, paint) => {
     geometry.addGroup(index.length, of.length, paint);
     index.push(...of);
   });
-  geometry.setAttribute('position', new Float32BufferAttribute(all.position, 3));
-  geometry.setAttribute('normal', new Float32BufferAttribute(all.normal, 3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(all.uv, 2));
   geometry.setIndex(index);
-  geometry.computeBoundingSphere();
   return { geometry, upTo };
 }
 

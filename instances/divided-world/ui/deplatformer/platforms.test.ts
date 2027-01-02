@@ -53,3 +53,20 @@ test('each block is still drawn at its own drop, trembles when stood on, and is 
   assert.ok(shake !== 0 && Math.abs(shake) <= 0.046, `${shake}`);
   assert.ok(after[3]! < -100);
 });
+
+test('a belt\'s words go the way it carries whoever stands on it', () => {
+  for (const dir of [1, -1] as const) {
+    const base = towerOf(3, 12);
+    const tower: Tower = { ...base, platforms: [{ ...base.platforms[0]!, kind: 'belt', dir, w: 4, d: 2.7, h: 0.7 }] };
+    const made = platforms(tower, picture, pieces, skinOf(() => ''), 1);
+    const words: Mesh[] = [];
+    made.group.traverse((o: Object3D) => { if ((o as Mesh).geometry?.type === 'PlaneGeometry') words.push(o as Mesh); });
+    /* What of the picture is at the belt's left end: content that moves along +x is read from further back. */
+    const atLeft = (t: number) => {
+      made.update(t);
+      return words[0]!.geometry.getAttribute('uv').getX(0);
+    };
+    const moved = atLeft(0.2) - atLeft(0.1);
+    assert.ok(Math.sign(moved) === -dir, `dir ${dir}: ${moved}`);
+  }
+});

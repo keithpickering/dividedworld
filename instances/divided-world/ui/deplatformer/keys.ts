@@ -13,8 +13,8 @@ export function listenKeys(el: HTMLElement, hands: Hands, on: { escape?: () => v
       return on.escape();
     }
     if (e.code === 'KeyX' && on.letGo && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) return on.letGo();
-    /* A button keeps its own Space. */
-    if (e.target instanceof HTMLButtonElement) return;
+    /* A button in the stage keeps the keys that press it, and no others: arrows and WASD steer on. */
+    if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter')) return;
     if (hands.down(e)) e.preventDefault();
   };
   const up = (e: KeyboardEvent) => {

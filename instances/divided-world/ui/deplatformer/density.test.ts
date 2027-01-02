@@ -13,12 +13,42 @@ test('the device\'s own, at most 2', () => {
   assert.equal(densityOf(1).ratio, 1);
 });
 
-test('it falls where the last second ran long, and not under its least', () => {
+/** A screen whose frames cost what is drawn: shorter as the density falls. */
+const loaded = (d: Density, seconds: number) => {
+  for (let t = 0; t < seconds;) {
+    const frame = 0.04 * d.ratio;
+    d.note(frame);
+    t += frame;
+  }
+};
+
+test('it falls where frames run long and shorter for it, and not under its least', () => {
   const d = densityOf(2);
-  run(d, 1.1, 1 / 20);
+  loaded(d, 1.05);
   assert.equal(d.ratio, 1.75);
-  run(d, 20, 1 / 20);
+  loaded(d, 20);
   assert.equal(d.ratio, 0.75);
+});
+
+test('a screen held to 30 frames a second is not lowered for nothing: the drop is put back, and it lowers no more', () => {
+  const d = densityOf(2);
+  run(d, 1.05, 1 / 30);
+  assert.equal(d.ratio, 1.75);
+  run(d, 1.05, 1 / 30);
+  assert.equal(d.ratio, 2);
+  run(d, 10, 1 / 30);
+  assert.equal(d.ratio, 2);
+});
+
+test('a second between long and smooth starts the count of smooth ones again', () => {
+  const d = densityOf(2);
+  loaded(d, 1.05);
+  run(d, 3.1, 1 / 60);
+  for (let i = 0; i < 60; i++) d.note(i % 6 ? 1 / 60 : 1 / 30);
+  run(d, 2.4, 1 / 60);
+  assert.equal(d.ratio, 1.75);
+  run(d, 2.4, 1 / 60);
+  assert.equal(d.ratio, 2);
 });
 
 test('it comes back after a while of smooth frames, and waits longer each time coming back was wrong', () => {

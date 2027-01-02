@@ -56,3 +56,34 @@ test('a button keeps its own Space', () => {
   expect(e.defaultPrevented).toBe(false);
   expect(held.jump).toBe(false);
 });
+
+test('on a button, arrows and WASD still steer; Space and Enter are the button\'s', () => {
+  const { el, held } = set();
+  const button = document.createElement('button');
+  el.append(button);
+  const press = (code: string) => {
+    const e = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true });
+    button.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  expect([press('ArrowRight'), press('KeyW')]).toEqual([true, true]);
+  expect(held.lean.x).toBeGreaterThan(0);
+  expect(held.lean.y).not.toBe(0);
+  expect([press('Space'), press('Enter')]).toEqual([false, false]);
+  expect(held.jump).toBe(false);
+});
+
+test('X lets go once, not again as it repeats, and Escape is prevented', () => {
+  const el = document.createElement('div');
+  const letGo = vi.fn();
+  listenKeys(el, hands(), { letGo, escape: () => {} });
+  const press = (code: string, over: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { code, cancelable: true, ...over });
+    el.dispatchEvent(e);
+    return e;
+  };
+  press('KeyX');
+  press('KeyX', { repeat: true });
+  expect(letGo).toHaveBeenCalledTimes(1);
+  expect(press('Escape').defaultPrevented).toBe(true);
+});

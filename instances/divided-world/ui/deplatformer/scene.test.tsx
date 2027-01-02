@@ -6,7 +6,7 @@ import type { ChairArt } from './chair3d.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { adsOn, dealt } from './deal.ts';
 import { hands } from './hands.ts';
-import { run as climb } from './run.ts';
+import { MARK, run as climb } from './run.ts';
 import { sceneOf, type Renderer, type Scene, type SceneEnv, type SceneOptions } from './scene.ts';
 
 const frames = new Map<number, FrameRequestCallback>();
@@ -156,7 +156,8 @@ test('frames that run long bring the density down', () => {
   const env = fake();
   const s = scene(env);
   s.start();
-  for (let i = 0; i < 40; i++) step(60);
+  /* A device whose frames cost what is drawn. */
+  for (let i = 0; i < 40; i++) step(40 * (env.renderers[0]!.ratios.at(-1) ?? 2));
   expect(env.renderers[0]!.ratios.at(-1)).toBeLessThan(2);
 });
 
@@ -363,4 +364,225 @@ test('let go, everything it made is disposed of, a second head and the chair wit
   expect(held.size).toBeGreaterThan(50);
   s.letGo();
   expect([...left].map((t) => held.get(t))).toEqual([]);
+});
+
+/** Steps the climb for so many seconds, at the most a frame is stepped. */
+const pass = (seconds: number) => { for (let i = 0; i < seconds * 10; i++) step(100); };
+const adBoxes = (env: Fake) => all(drawn(env)).filter((x) => ((x as Mesh).geometry as { parameters?: { width?: number } } | undefined)?.parameters?.width === 1.4) as Mesh[];
+const chairOf = (env: Fake) => all(drawn(env)).find((x) => (x as Mesh).material instanceof ShaderMaterial)!.parent!.parent!;
+
+for (const still of [false, true]) {
+  describe(`what is over goes${still ? ', under reduced motion too' : ''}`, () => {
+    const withAds = () => {
+      const { env, o, said } = staged({ reduced: () => still });
+      const run = Object.create(climb({ tower: o.tower, ads: adsOn(o.tower) }), { chair: { get: () => said.chair }, tick: { value: () => said.events.splice(0) } }) as typeof o.run;
+      env.chair = () => Promise.resolve(art());
+      const s = sceneOf({ ...o, run }, env)!;
+      made.push(s);
+      s.start();
+      step();
+      return { env, said, s };
+    };
+
+    test('a shut window', () => {
+      const { env, said } = withAds();
+      said.events.push({ is: 'shut', ad: 0, opened: null });
+      pass(1);
+      expect(adBoxes(env)[0]!.visible).toBe(false);
+    });
+
+    test('a window pushed off', () => {
+      const { env, said } = withAds();
+      said.events.push({ is: 'off', ad: 0 });
+      pass(3);
+      expect(adBoxes(env)[0]!.visible).toBe(false);
+    });
+
+    test('a chair that has landed', async () => {
+      const { env, said } = withAds();
+      await Promise.resolve();
+      said.chair = { is: 'thrown', on: 0, mark: MARK_AT, through: 0.9 };
+      said.events.push({ is: 'thrown' });
+      step();
+      said.chair = null;
+      said.events.push({ is: 'clang' });
+      pass(5);
+      expect(chairOf(env).visible).toBe(false);
+    });
+  });
+}
+
+describe('a listener that stops the climb from inside a step', () => {
+  for (const by of ['heard', 'happened'] as const) {
+    test(`letGo from ${by}: nothing is ticked, laid or drawn after it`, () => {
+      const { env, o, said } = staged();
+      let s!: Scene, ticks = 0;
+      const run = Object.create(o.run, { tick: { value: () => { ticks++; return said.events.splice(0); } } }) as typeof o.run;
+      s = sceneOf({ ...o, run, [by]: () => s.letGo() }, env)!;
+      made.push(s);
+      s.start();
+      step();
+      said.events.push({ is: 'called' }, { is: 'called' });
+      const drawnBefore = env.renderers[0]!.seen.length;
+      const before = ticks;
+      step(100);
+      expect(ticks - before).toBe(1);
+      expect(env.renderers[0]!.seen.length).toBe(drawnBefore);
+      expect(frames.size).toBe(0);
+    });
+  }
+
+  test('pause from inside a step stops the rest of that frame\'s steps', () => {
+    const { env, o, said } = staged();
+    let s!: Scene, ticks = 0;
+    const run = Object.create(o.run, { tick: { value: () => { ticks++; return said.events.splice(0); } } }) as typeof o.run;
+    s = sceneOf({ ...o, run, happened: () => s.pause() }, env)!;
+    made.push(s);
+    s.start();
+    step();
+    said.events.push({ is: 'called' });
+    const before = ticks;
+    step(100);
+    expect(ticks - before).toBe(1);
+    expect(frames.size).toBe(0);
+  });
+});
+
+/** Where a point of the world is pressed, in a host 800 by 600. */
+const pressAt = (s: Scene, camera: PerspectiveCamera, at: Vector3) => {
+  s.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
+  const v = at.clone().project(camera);
+  return [((v.x + 1) * 800) / 2, ((1 - v.y) * 600) / 2] as const;
+};
+
+/** A staged climb with reactions and ads, whose states are the test's to say. */
+function things_(over: Partial<SceneOptions> = {}) {
+  const { env, o, said, cameras } = staged(over);
+  const items = [{ kind: 'like', platform: 1, lx: 0, lz: 0 }, { kind: 'sad', platform: 2, lx: 0, lz: 0 }];
+  const real = climb({ tower: o.tower, ads: adsOn(o.tower), items: items as never });
+  const state = { items: items.map((i) => ({ ...i, state: 'there' })), won: false };
+  const run = Object.create(real, { chair: { get: () => said.chair }, items: { get: () => state.items }, won: { get: () => state.won }, tick: { value: () => said.events.splice(0) } }) as typeof o.run;
+  const s = sceneOf({ ...o, run }, env)!;
+  made.push(s);
+  const sprites = () => all(drawn(env)).filter((x) => (x as { isSprite?: boolean }).isSprite) as (Object3D & { material: { opacity: number } })[];
+  return { env, o, said, cameras, s, run, state, sprites };
+}
+
+describe('what the scene holds to', () => {
+  test('a hidden page calls off what the run has in the air', () => {
+    const { env, o } = staged();
+    const pause = vi.fn();
+    const run = Object.create(o.run, { pause: { value: pause } }) as typeof o.run;
+    const s = sceneOf({ ...o, run }, env)!;
+    made.push(s);
+    s.start();
+    hide(true);
+    expect(pause).toHaveBeenCalled();
+  });
+
+  test('let go, it watches no size and no page, and is not the one a later climb stops', () => {
+    const disconnect = vi.fn();
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect = disconnect; });
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const env = fake(), stopped = vi.fn();
+    const first = scene(env, { stopped });
+    first.start();
+    first.letGo();
+    expect(disconnect).toHaveBeenCalled();
+    expect(removed).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+    scene(env).start();
+    expect(stopped).not.toHaveBeenCalled();
+    removed.mockRestore();
+  });
+
+  test('a long gap between frames steps a tenth of a second at most', () => {
+    const { env, o } = staged();
+    let ticks = 0;
+    const run = Object.create(o.run, { tick: { value: () => { ticks++; return []; } } }) as typeof o.run;
+    const s = sceneOf({ ...o, run }, env)!;
+    made.push(s);
+    s.start();
+    step();
+    ticks = 0;
+    step(5000);
+    expect(ticks).toBeGreaterThanOrEqual(11);
+    expect(ticks).toBeLessThanOrEqual(12);
+  });
+
+  test('a host with no size is not given one', () => {
+    const env = fake();
+    const sizes = vi.fn();
+    const make = env.renderer.bind(env);
+    env.renderer = () => Object.assign(make()!, { setSize: sizes });
+    const host = document.createElement('div');
+    let wide = 800;
+    Object.defineProperties(host, { clientWidth: { get: () => wide }, clientHeight: { value: 600 } });
+    const s = scene(env, { host });
+    sizes.mockClear();
+    /* A host that is hidden has no size, and keeps the one it had. */
+    wide = 0;
+    s.draw();
+    expect(sizes).not.toHaveBeenCalled();
+  });
+
+  test('a lost context is kept from the browser\'s own default, so it may be given back', () => {
+    const env = fake();
+    scene(env);
+    const e = new Event('webglcontextlost', { cancelable: true });
+    env.renderers[0]!.domElement.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  test('several reactions shaken loose at once are one noise', () => {
+    const heard = vi.fn();
+    const s = scene(fake(), { heard });
+    s.tell([{ is: 'loose', item: 0, why: 'hit' }, { is: 'loose', item: 1, why: 'hit' }]);
+    expect(heard.mock.calls.map(([h]) => h.noise)).toEqual(['away']);
+  });
+
+  test('only a held reaction is pressed', () => {
+    const { s, state, cameras, sprites } = things_();
+    s.draw();
+    const [x, y] = pressAt(s, cameras.at(-1)!, sprites()[0]!.position);
+    expect(s.itemAt(x, y)).toBeNull();
+    state.items[0]!.state = 'held';
+    s.draw();
+    expect(s.itemAt(...pressAt(s, cameras.at(-1)!, sprites()[0]!.position))).toBe(0);
+  });
+
+  test('a window\'s X is pressed from near it, and not from far below', () => {
+    const { env, s, run, cameras } = things_();
+    s.draw();
+    const cross = () => adBoxes(env)[0]!.localToWorld(new Vector3(1.4 * 0.39, 1.3 * 0.39, 0.09));
+    const at = adBoxes(env)[0]!.position;
+    const answers = [2, 12].map((down) => {
+      Object.assign(run.body, { x: at.x * 1.6, y: at.y - down, z: at.z * 1.6, on: null });
+      s.draw();
+      return s.adAt(...pressAt(s, cameras.at(-1)!, cross()));
+    });
+    expect(answers).toEqual([0, null]);
+  });
+
+  test('a faint kind is drawn faint, and a sent reaction not at all', () => {
+    const { s, state, sprites } = things_({ faint: (kind) => kind === 'sad' });
+    s.draw();
+    expect(sprites().map((x) => x.material.opacity)).toEqual([1, 0.25]);
+    state.items[0]!.state = 'sent';
+    s.draw();
+    expect(sprites()[0]!.visible).toBe(false);
+  });
+
+  test('the chair\'s mark is the run\'s, closes to its size as it lands, and is gone once the star is touched', () => {
+    const { env, s, said, state } = things_();
+    said.chair = { is: 'thrown', on: 0, mark: MARK_AT, through: 1 };
+    s.draw();
+    const rings = () => all(drawn(env)).filter((x) => /Circle|Ring/.test((x as Mesh).geometry?.type ?? '') && x.parent?.children.length === 3) as Mesh[];
+    const [closing, disc] = rings();
+    expect((disc!.geometry as unknown as { parameters: { radius: number } }).parameters.radius).toBe(MARK);
+    expect(closing!.scale.x).toBeCloseTo(MARK);
+    expect(closing!.parent!.visible).toBe(true);
+    state.won = true;
+    s.draw();
+    expect(closing!.parent!.visible).toBe(false);
+  });
 });
