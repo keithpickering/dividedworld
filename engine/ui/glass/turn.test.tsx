@@ -160,6 +160,31 @@ describe('the place', () => {
     expect(top()).toBe(60);
   });
 
+  test('a wait that ends once the window has its new size, and before its resize is heard, does not take the turn for none', () => {
+    reading();
+    turn();
+    frames(20);
+    vi.advanceTimersByTime(249);
+    /* The browser gives the window its size, and may run a timer before it says so. */
+    size(844, 390);
+    vi.advanceTimersByTime(1);
+    posts['post-42']!.top = 900;
+    turn(844, 390);
+    expect(top()).toBe(60);
+  });
+
+  test('a wait that ended so goes on for the new size, and then keeps the place', () => {
+    reading();
+    resize(700, 390);
+    size(720, 390);
+    settle();
+    scrollTo(540);
+    settle();
+    posts['post-42']!.top = 900;
+    turn();
+    expect(top()).toBe(20);
+  });
+
   test('once it has held, the new place is kept', () => {
     reading();
     resize(700, 390);
@@ -283,9 +308,11 @@ describe('the watch', () => {
   test('is dark in a deployed build: no listener and no scroll', () => {
     build.where = 'deployed';
     const add = vi.spyOn(window, 'addEventListener');
+    const onPage = vi.spyOn(document, 'addEventListener');
     reading();
     posts['post-42']!.top = 900;
     turn();
+    expect(onPage).not.toHaveBeenCalled();
     expect(add.mock.calls.filter(([type]) => type === 'scroll' || type === 'resize')).toEqual([]);
     expect(scrolls).toEqual([]);
     for (const stop of stops) stop();
@@ -454,12 +481,20 @@ describe('the hold', () => {
 });
 
 describe('a focused text field', () => {
-  function field(at: () => [number, number], within = document.body): HTMLTextAreaElement {
+  /* Where the field stands in the window before the turn, and after it. */
+  let now: [number, number] = [0, 0];
+  function field(before: [number, number] = [100, 50], within: Element = document.body): HTMLTextAreaElement {
+    now = before;
     const el = within.appendChild(document.createElement('textarea'));
-    el.getBoundingClientRect = () => rect(at()[0], at()[1]);
+    el.getBoundingClientRect = () => rect(now[0], now[1]);
     el.scrollIntoView = vi.fn();
     el.focus();
+    frame();
     return el;
+  }
+  function turnTo(after: [number, number], width?: number, h?: number): void {
+    now = after;
+    turn(width, h);
   }
   /* The room runs from the 40px bar to the foot of an 844px window. */
   const cases: [string, number, number, number][] = [
@@ -474,23 +509,92 @@ describe('a focused text field', () => {
     test(name, () => {
       reading();
       posts['post-42']!.top = 2000;
-      const el = field(() => [at, h]);
-      turn();
+      const el = field();
+      turnTo([at, h]);
       expect(el.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
       expect(scrolls).toEqual(by === 0 ? [] : [by]);
     });
   }
 
-  test('the room ends at the visual viewport\'s foot where it is not zoomed', () => {
+  /* More than a sliver, 18px, between the 40px bar and the foot of the 390px window it is turned from. */
+  const before: [string, number, boolean][] = [
+    ['a sliver under the bars', 8, false],
+    ['more than a sliver under the bars', 7.5 + 1, true],
+    ['a sliver at the foot', 372, false],
+    ['more than a sliver at the foot', 371.5, true],
+    ['far below', 900, false],
+    ['far above', -500, false],
+  ];
+  for (const [name, at, wins] of before) {
+    test(`${name} just before the turn, ${wins ? 'it wins over the post' : 'the post keeps its place'}`, () => {
+      reading();
+      const el = field([at, 50]);
+      posts['post-42']!.top = 900;
+      turnTo([2000, 50]);
+      if (wins) expect(el.scrollIntoView).toHaveBeenCalled();
+      else {
+        expect(el.scrollIntoView).not.toHaveBeenCalled();
+        expect(top()).toBe(60);
+      }
+      expect(document.activeElement).toBe(el);
+    });
+  }
+
+  test('scrolled away from after it took focus, it leaves the post its place', () => {
     reading();
-    const view = { scale: 1, offsetTop: 10, height: 500 };
+    const el = field();
+    now = [-600, 50];
+    scrollTo(500);
+    posts['post-42']!.top = 900;
+    turnTo([2000, 50]);
+    expect(el.scrollIntoView).not.toHaveBeenCalled();
+    expect(top()).toBe(60);
+  });
+
+  test('scrolled out of sight in what it stands in, it is out of view', () => {
+    reading();
+    const box = document.body.appendChild(document.createElement('div'));
+    box.style.overflowY = 'auto';
+    box.getBoundingClientRect = () => rect(150, 100);
+    const el = field([260, 50], box);
+    turnTo([260, 50]);
+    expect(el.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  test('covered by a keyboard it is out of view, and in view again once the keyboard has gone', () => {
+    reading();
+    const view = Object.assign(new EventTarget(), { scale: 1, offsetTop: 0, height: 390 });
     vi.stubGlobal('visualViewport', view);
-    field(() => [600, 50]);
-    turn();
+    stops.splice(0, 1)[0]!();
+    watch();
+    const el = field([300, 50]);
+    view.height = 200;
+    view.dispatchEvent(new Event('resize'));
+    frame();
+    turnTo([300, 50]);
+    expect(el.scrollIntoView).not.toHaveBeenCalled();
+    frames(20);
+    settle();
+    view.height = 844;
+    view.dispatchEvent(new Event('scroll'));
+    frame();
+    turnTo([300, 50], 844, 390);
+    expect(el.scrollIntoView).toHaveBeenCalled();
+  });
+
+  test('the room ends at the visual viewport\'s foot where it is not zoomed', () => {
+    const view = Object.assign(new EventTarget(), { scale: 1, offsetTop: 10, height: 500 });
+    vi.stubGlobal('visualViewport', view);
+    reading();
+    field();
+    turnTo([600, 50]);
     expect(scrolls).toEqual([140]);
+    frames(20);
+    now = [100, 50];
+    settle();
     view.scale = 2;
     scrolls = [];
-    turn(844, 390);
+    turnTo([600, 50], 844, 390);
     /* Zoomed, the window's own 390 is the foot: 650 - 390. */
     expect(scrolls).toEqual([260]);
   });
@@ -499,30 +603,64 @@ describe('a focused text field', () => {
     reading();
     const lens = document.body.appendChild(document.createElement('div'));
     lens.style.position = 'fixed';
-    const el = field(() => [900, 50], lens.appendChild(document.createElement('div')));
-    turn();
+    const el = field([100, 50], lens.appendChild(document.createElement('div')));
+    turnTo([900, 50]);
     expect(el.scrollIntoView).toHaveBeenCalled();
     expect(scrolls).toEqual([]);
   });
 
+  test('one in something fixed stands over the bars and the HUD, and only the window\'s edges hide it', () => {
+    reading();
+    const hud = document.body.appendChild(document.createElement('div'));
+    hud.className = 'kb-hud';
+    hud.getBoundingClientRect = () => rect(300, 90);
+    const hand = document.body.appendChild(document.createElement('div'));
+    hand.style.position = 'fixed';
+    const el = field([330, 50], hand);
+    turnTo([330, 50]);
+    expect(el.scrollIntoView).toHaveBeenCalled();
+    /* At the window's top, under where the page's bars are. */
+    for (const [at, wins] of [[0, true], [380, false]] as const) {
+      frames(20);
+      now = [at, 30];
+      resize(844, 390);
+      settle();
+      vi.mocked(el.scrollIntoView).mockClear();
+      turnTo([at, 30]);
+      expect(vi.mocked(el.scrollIntoView).mock.calls.length > 0, `at ${at}`).toBe(wins);
+    }
+  });
+
   test('is brought into view at scroll 0 on a page with no post', () => {
     watch();
-    const el = field(() => [900, 50]);
-    turn();
+    const el = field();
+    turnTo([900, 50]);
     expect(el.scrollIntoView).toHaveBeenCalled();
   });
 
-  test('needs no kept place: one on a page reached with no scroll is brought into view too', () => {
+  test('on a page reached with no scroll it is known from its focus', () => {
     reading();
     window.history.pushState(null, '', '/t/2');
-    field(() => [900, 50]);
-    turn();
+    field();
+    turnTo([900, 50]);
     expect(scrolls).toEqual([106]);
+  });
+
+  test('is known from one turn to the next, the page being where the turn left it', () => {
+    reading();
+    const el = field();
+    turnTo([100, 50]);
+    frames(20);
+    settle();
+    turnTo([900, 50], 844, 390);
+    expect(el.scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    expect(scrolls.at(-1)).toBe(950 - 390);
   });
 
   test('is held though another scrolls the window, and left once it has gone', () => {
     reading();
-    const el = field(() => [1500 - y, 50]);
+    const el = field();
+    el.getBoundingClientRect = () => rect(1500 - y, 50);
     turn();
     y -= 100;
     scrolls = [];
@@ -536,14 +674,15 @@ describe('a focused text field', () => {
   test('stops at a Lens beside the page, unless the field stands in it', () => {
     reading();
     root.setAttribute('data-kb-float', 'beside');
-    const el = field(() => [900, 50]);
-    turn();
+    const el = field();
+    turnTo([900, 50]);
     frame();
     expect(el.scrollIntoView).toHaveBeenCalledTimes(1);
+    settle();
     const lens = document.body.appendChild(document.createElement('div'));
     lens.className = 'kb-float';
-    const inside = field(() => [100, 50], lens);
-    turn(844, 390);
+    const inside = field([100, 50], lens);
+    turnTo([100, 50], 844, 390);
     frame();
     expect(inside.scrollIntoView).toHaveBeenCalledTimes(2);
   });
