@@ -395,6 +395,11 @@
   max-width: 100%;
 }
 
+/* Copy the link, under the link's field. */
+.kb-invite-new > .kb-button-row {
+  margin-top: var(--kb-glass-control-gap);
+}
+
 .kb-invite-list {
   margin: var(--kb-glass-space-m) 0 0;
   padding: 0;
