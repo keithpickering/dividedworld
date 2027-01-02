@@ -71,6 +71,15 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   padding-bottom: calc(16px + var(--kb-float-bottom, 0px));
 }
 
+/* In a phone held sideways the foot's words, wrapped in what a Lens leaves, would push Break free out of the view: they scroll instead. */
+:where(:root[data-kb-hud='side']) .kb-hold-foot {
+  max-height: 50%;
+}
+
+:where(:root[data-kb-hud='side']) .kb-hold-bar {
+  overflow-y: auto;
+}
+
 .kb-glass-dialog.kb-hold-view {
   --kb-dialog-pad-x: 28px;
   --kb-dialog-pad-top: 20px;

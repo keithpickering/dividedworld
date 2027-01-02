@@ -5,6 +5,11 @@
   position: relative;
 }
 
+/* It places the wait's line: at its foot, which is the input's, with the list below it. */
+.kb-glass-combo > .kb-glass-field {
+  position: relative;
+}
+
 .kb-glass-combo-list {
   /*
    * In the flow, under the field, not laid over what follows it: the glass pickers stand in dialogs whose next fields' labels must stay

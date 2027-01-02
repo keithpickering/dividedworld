@@ -141,7 +141,10 @@
   text-align: center;
 }
 
-.kb-visit-choice[aria-disabled="true"] {
+.kb-visit-choice .kb-spinner { height: 1em; }
+
+/* A held answer (another try is out) keeps its look. */
+.kb-visit-choice[aria-disabled="true"]:not(:where([data-kb-wait-held])) {
   cursor: default;
   opacity: 0.7;
 }

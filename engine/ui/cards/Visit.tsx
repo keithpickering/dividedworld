@@ -36,6 +36,8 @@ import {
 import { useMinute } from './minute.ts';
 import { LateNote } from '../jobs/LateNote.tsx';
 import './visit.css';
+import { LitSwap, waitAttrs } from '../glass/press.tsx';
+import { waitsLit } from '../wait.ts';
 
 /**
  * Opens the appeal form for an infraction (Forms.tsx's `AppealForm`, in the post's Lens): given the infraction's Act and the button that asked, which the Lens gives
@@ -220,21 +222,34 @@ export interface VisitPanelProps {
 }
 
 /** What the tab says is "a try": a quiz's answers, a bribe's price or a distraction's word, and the result in a status region. */
-function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
+function Challenge({ visit, mod, mask, spent: tried, picked, onTry, out }: {
   readonly visit: Visit; readonly mod: string; readonly mask: { readonly id: Id; readonly name: string } | null; readonly spent: boolean; readonly picked: string | null;
-  readonly onTry: (answer: string | null) => void; readonly busy: boolean;
+  readonly onTry: (answer: string | null) => void;
+  /** The try that is out: its answer, null for a bribe's price; undefined with none out. */
+  readonly out: string | null | undefined;
 }) {
   const { instance } = useKayfa();
   const hours = instance.settings.modBots.tailHours;
   const c = visit.challenge;
   const cue = useCue();
-  /* A press sounds as a button does, and a shut answer's as a dead control's. */
-  const turn = (answer: string | null) => { if (busy || tried) { cue('dead'); return; } cue(mask === null ? 'dead' : 'btn.secondary'); onTry(answer); };
-  /* A try spent keeps its buttons where they are, marked, so focus stays on the one pressed (a button that vanished would drop it). */
-  const spent = busy || tried;
-  /* A shut answer does nothing, so it is not lit (the lit state is what the next press does); its focus ring is the tile's own. */
-  const shut = spent || mask === null;
-  const tile = `kb-kit-tile kb-visit-choice${shut ? '' : ' kb-glass-lit'}`;
+  const lit = waitsLit();
+  const busy = out !== undefined;
+  /* A press sounds as a button does, and a shut answer's as a dead control's. One while a try is out is silent. */
+  const turn = (answer: string | null) => {
+    if (busy && lit) return;
+    if (busy || tried) { cue('dead'); return; }
+    cue(mask === null ? 'dead' : 'btn.secondary');
+    onTry(answer);
+  };
+  /* A try spent keeps its buttons where they are, marked, so focus stays on the one pressed (a button that vanished would drop it). Dark, a try that is out shuts them too. */
+  const shut = tried || mask === null || (busy && !lit);
+  /* A shut answer does nothing, so it is not lit (the lit state is what the next press does); its focus ring is the tile's own. The one out stays as it was. */
+  const tile = (answer: string | null) => {
+    const mine = lit && out === answer;
+    const waits = waitAttrs(mine, lit && busy && !shut);
+    return { mine, attrs: mine || !shut ? waits : { 'aria-disabled': true }, className: `kb-kit-tile kb-visit-choice${mine || !shut ? ' kb-glass-lit' : ''}` };
+  };
+  const price = tile(null);
   const who = mask?.name ?? 'your mask';
   return (
     <div className="kb-lens-section kb-visit-talk">
@@ -246,11 +261,14 @@ function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
         <>
           <p className="kb-visit-ask"><span className="kb-lens-who kb-glass-display">{mod}</span> asks: <span className="kb-visit-said">“{c.question}”</span></p>
           <div role="group" aria-label={`Answers to ${mod}'s question`} className="kb-visit-choices">
-            {c.choices.map((choice) => (
-              <button key={choice} type="button" className={tile} aria-disabled={shut ? 'true' : undefined} aria-pressed={picked === choice ? 'true' : undefined} onClick={() => turn(choice)}>
-                <span className="kb-kit-tile-label">{choice}</span>
-              </button>
-            ))}
+            {c.choices.map((choice) => {
+              const t = tile(choice);
+              return (
+                <button key={choice} type="button" className={t.className} {...t.attrs} aria-pressed={picked === choice ? 'true' : undefined} onClick={() => turn(choice)}>
+                  <LitSwap on={t.mine}><span className="kb-kit-tile-label">{choice}</span></LitSwap>
+                </button>
+              );
+            })}
           </div>
           <p className="kb-visit-terms">{tryTerms(mod, who, hours, instance.settings.warnBar.bands.minor)}</p>
         </>
@@ -258,8 +276,8 @@ function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
       {c.kind === 'bribe' && (
         <>
           <p className="kb-visit-terms">{mod} will go for a price, and the price goes nowhere. One try for {who}.</p>
-          <button type="button" className={tile} aria-disabled={shut ? 'true' : undefined} onClick={() => turn(null)}>
-            <span className="kb-kit-tile-label">Pay {auraWords(c.price)}</span>
+          <button type="button" className={price.className} {...price.attrs} onClick={() => turn(null)}>
+            <LitSwap on={price.mine}><span className="kb-kit-tile-label">Pay {auraWords(c.price)}</span></LitSwap>
           </button>
         </>
       )}
@@ -280,7 +298,8 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
   const [failed, setFailed] = useState(false);
   const [names, setNames] = useState(0);
   const [result, setResult] = useState('');
-  const [busy, setBusy] = useState(false);
+  /* The try that is out: its answer, null for a bribe's price; undefined with none. */
+  const [out, setOut] = useState<string | null | undefined>(undefined);
   /* The tries the server took from this panel, by mask and the answer given: a try is spent here whatever the reread of the story does. */
   const [taken, setTaken] = useState<ReadonlyMap<Id, string | null>>(new Map());
   const [localEnd, setLocalEnd] = useState<VisitEnd | null>(null);
@@ -343,8 +362,8 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
   const earlier = sibling !== null ? `You already answered this quiz with ${sibling.name}.` : tried === null ? '' : tried.payload['succeeded'] === true ? `${mask!.name} tried this visit and got past ${mod}.` : `${mask!.name} tried this visit and was wrong.`;
 
   const attempt = async (answer: string | null) => {
-    if (!mask || busy) return;
-    setBusy(true);
+    if (!mask || out !== undefined) return;
+    setOut(answer);
     setResult('');
     try {
       const a = await api.intercept(mask.id, visit.id, answer);
@@ -367,7 +386,7 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
     } catch {
       if (live.current) setResult('That could not be sent. Check your connection and open this visit again before you try again.');
     } finally {
-      if (live.current) setBusy(false);
+      if (live.current) setOut(undefined);
     }
   };
 
@@ -416,7 +435,7 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
         {state === 'filed' && appealWaiting && <p className="kb-visit-facts">An appeal of it is waiting to be heard. If it cannot be heard, the fee is refunded.</p>}
       </div>
       {/* Drawn from the story, never the page alone: a visit that ended since the page was read offers no try. */}
-      {state === 'open' && story !== null && <Challenge visit={visit} mod={mod} mask={mask} spent={tried !== null || sibling !== null || (mask !== null && taken.has(mask.id))} picked={mask && taken.has(mask.id) ? taken.get(mask.id) ?? null : typeof tried?.payload['answer'] === 'string' ? tried.payload['answer'] : typeof siblingAnswer === 'string' ? siblingAnswer : null} onTry={(a) => void attempt(a)} busy={busy} />}
+      {state === 'open' && story !== null && <Challenge visit={visit} mod={mod} mask={mask} spent={tried !== null || sibling !== null || (mask !== null && taken.has(mask.id))} picked={mask && taken.has(mask.id) ? taken.get(mask.id) ?? null : typeof tried?.payload['answer'] === 'string' ? tried.payload['answer'] : typeof siblingAnswer === 'string' ? siblingAnswer : null} onTry={(a) => void attempt(a)} out={out} />}
       {/* One live region for the visit: the result of a try stays when the visit it ended is over, and a region that was there before it spoke is announced. */}
       <p role="status" className="kb-visit-result">{result || (state === 'open' ? earlier : '')}</p>
       {appealable && inf && (

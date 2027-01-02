@@ -9,7 +9,7 @@
  */
 import { blockAt, blockMiddle, blockWidth, newBlocks, runBridge } from './bridge.ts';
 import type { Contact } from './turning.ts';
-import { apothemOf, crest, FOOTING, HEAD, isTurner, meetTurner, reach, rolledTo, rollerPegs, SETTLING, shovedByPegs, turned, warns } from './turning.ts';
+import { apothemOf, crest, EASE_OUT, FOOTING, HEAD, isTurner, meetTurner, reach, rolledTo, rollerPegs, SETTLING, shovedByPegs, turned, warns } from './turning.ts';
 
 export { turned, warns };
 
@@ -405,7 +405,7 @@ function meet(p: Platform, b: Body, t: number, was: number, stood: Body['on']): 
     const [px, pz] = shovedByPegs(p, t + STEP, lx, lz, b.y - q.y + apothemOf(p.kind), { r: R, tall: TALL });
     if (px !== lx || pz !== lz) [b.x, b.z] = outOf(q, px, pz);
     [lx, lz] = [px, pz];
-    const contact = meetTurner(p, t + STEP, STEP, q.y, { lx, lz, y: b.y, was, vy: b.vy }, { r: R, tall: TALL }, stoodOn);
+    const contact = meetTurner(p, t + STEP, q.y, { lx, lz, y: b.y, was, vy: b.vy }, { r: R, tall: TALL }, stoodOn);
     return contact !== null && apply(b, p, q, contact, lx, lz);
   }
   /* Only a lift's and a sink's height change, and a sink has moved already. */
@@ -453,15 +453,34 @@ const REACHES_OUT = 4;
 /** How near the column's top counts as coming down on it. */
 const TOP_LIP = 0.3;
 
+/**
+ * Holds what the solids have done to a body to what its own speed took it this step and an ease more, across. A push is as far
+ * as it is in, and one solid's leads into the next (a bridge's blocks one after another), which moved it more than a unit at once;
+ * what is left over is taken in the steps after. `x` and `z` are where it was as the step began.
+ */
+function eased(b: Body, x: number, z: number): void {
+  const dx = b.x - x;
+  const dz = b.z - z;
+  const far = Math.sqrt(dx * dx + dz * dz);
+  const most = (Math.sqrt(b.vx * b.vx + b.vz * b.vz) + EASE_OUT) * STEP;
+  if (far <= most) return;
+  b.x = x + (dx * most) / far;
+  b.z = z + (dz * most) / far;
+}
+
 /** Everything solid, in turn. Gives what the body stands on. */
 function collide(w: Tower, b: Body, t: number, was: number, stood: Body['on']): Body['on'] {
   let on: Body['on'] = null;
+  const fromX = b.x - b.vx * STEP;
+  const fromZ = b.z - b.vz * STEP;
   for (const p of w.platforms) {
     /* Heights first, which cost nothing, so that only the few platforms near are posed. */
     const above = p.y - p.sag - b.y;
     if (above > REACHES_DOWN || above < -REACHES_UP) continue;
     if (meet(p, b, t, was, stood)) on = p.id;
   }
+  /* Before the column and the floor's edge, which it is never to be inside or past. A body standing on a roller is left to its pegs, which shove it at once and no farther than a peg and a body are thick. */
+  if (!(typeof stood === 'number' && w.platforms[stood]!.pegs)) eased(b, fromX, fromZ);
   const r = Math.sqrt(b.x * b.x + b.z * b.z) || 1e-6;
   if (r < COLUMN + R) {
     if (b.y >= w.top - TOP_LIP && b.vy <= SETTLING) {

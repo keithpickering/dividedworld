@@ -19,7 +19,7 @@
  * A card that landed from a back opens its spring's Acts for one line above its rows (sprung.ts), the one read the Lens makes when it draws.
  *
  * It is not modal (glass/Float.tsx): it dims and blocks nothing and makes nothing inert, so the ink can be scrubbed with it
- * open; a press on the post leaves it open. It closes by Esc, its ×, its mark again, another post's Lens, or leaving the
+ * open (except where it covers the whole room beside a HUD at the side); a press on the post leaves it open. It closes by Esc, its ×, its mark again, another post's Lens, or leaving the
  * page, and focus goes back to the mark. One is open on a page (`LensProvider`); a post subscribes to whether it is the
  * one, so opening a Lens redraws two posts and not the page. It reads nothing when it opens: the reactions and the spins
  * were read with the page (thread/Thread.tsx `prepare`).
@@ -51,7 +51,8 @@ import { useHeard, useOnce, useWaiting } from '../useOnce.ts';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
 import type { Mine } from '../reactions/mine.ts';
 import { Link } from '../router.tsx';
-import { useShown, useSwapShown, waitsLit } from '../wait.ts';
+import { useShown, waitsLit } from '../wait.ts';
+import { WaitSwap, waitAttrs } from '../glass/press.tsx';
 import { WaitLine } from '../glass/WaitLine.tsx';
 import { spunCount, useSpunInto } from '../spin/spun.ts';
 import { day, when } from '../thread/lines.tsx';
@@ -132,9 +133,10 @@ export interface LensStore {
   kept(play: Id): PlayMoment | null | undefined;
   /**
    * Read a play's moment for the page with `load`, once: a read already on its way is not sent again, and its answer is kept even if
-   * the moment was hidden meanwhile. A failed read keeps nothing, and the promise rejects, so it can be asked again.
+   * the moment was hidden meanwhile. A failed read keeps nothing, and the promise rejects, so it can be asked again. Once `signal` says
+   * the asker gave up, the next ask sends its own and does not join one that may never answer.
    */
-  readMoment(play: Id, load: () => Promise<PlayMoment | null>): Promise<void>;
+  readMoment(play: Id, load: () => Promise<PlayMoment | null>, signal?: AbortSignal): Promise<void>;
   /**
    * Keep a moment the page already carried (the ORIGIN box's, `PageOrigin.moment`) as `readMoment` would keep one it read, so `useMomentRead` finds it kept and reads nothing. It never replaces a moment
    * already kept, and it wakes no one: it is called before the readers of the key are drawn, so none has seen the key unkept.
@@ -202,12 +204,12 @@ function createLensStore(): LensStore {
     seedMoment(key, moment) { if (!moments.has(key)) moments.set(key, moment); },
     run: (key) => runs.get(key) ?? 0,
     reset(key) { runs.set(key, (runs.get(key) ?? 0) + 1); wake(); },
-    readMoment(play, load) {
+    readMoment(play, load, signal) {
       if (moments.has(play)) return Promise.resolve();
-      const was = reading.get(play);
-      if (was) return was;
-      const read = load().then((m) => { moments.set(play, m); wake(); }).finally(() => reading.delete(play));
+      const forget = () => { if (reading.get(play) === read) reading.delete(play); };
+      const read: Promise<void> = reading.get(play) ?? load().then((m) => { moments.set(play, m); wake(); }).finally(forget);
       reading.set(play, read);
+      signal?.addEventListener('abort', forget, { once: true });
       return read;
     },
   };
@@ -574,8 +576,7 @@ function AsItLanded({ play }: { readonly play: Id }) {
   const store = useLensStore();
   const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
   /* The moment is read before it shows (the glass-load design, section 4): the button is busy over `playMoment`, and the post's body changes once it is in. */
-  const read = usePrepared<true>(async () => { await store.readMoment(play, () => api.playMoment(play)); return true; }, () => play);
-  const shown = useSwapShown(read.busy);
+  const read = usePrepared<true>(async (signal) => { await store.readMoment(play, () => api.playMoment(play), signal); return true; }, () => play);
   const rest = useRest(() => (!pressed && store.kept(play) === undefined ? read.early() : undefined));
   const cue = useCue();
   const press = () => {
@@ -588,8 +589,8 @@ function AsItLanded({ play }: { readonly play: Id }) {
   };
   return (
     <>
-      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} aria-busy={read.busy ? 'true' : undefined} data-kb-waiting={shown ? '' : undefined} onClick={press} {...rest}>
-        <span className="kb-kit-tile-label">As it landed</span><Spinner />
+      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} {...waitAttrs(read.busy)} onClick={press} {...rest}>
+        <WaitSwap on={read.busy}><span className="kb-kit-tile-label">As it landed</span></WaitSwap>
       </button>
       {/* refusal-line: the screen's own sentence, never server text */}
       {read.failed && <p role="alert" className="kb-lens-note">{PREPARED_FAILED}</p>}
@@ -723,7 +724,6 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   const once = useOnce();
   const waiting = useWaiting(TAKE_BACK_KIND, play.id);
   const [busy, setBusy] = useState(false);
-  const shown = useSwapShown(busy);
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = useId();
   const pressing = useRef(false);
@@ -780,8 +780,8 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   const line = refusal ?? (waiting && !busy ? SAFE_AGAIN : null);
   return (
     <>
-      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} aria-busy={busy ? 'true' : undefined} data-kb-waiting={shown ? '' : undefined} onClick={() => void press()}>
-        <span className="kb-kit-tile-label">Take back</span><Spinner />
+      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} {...waitAttrs(busy)} onClick={() => void press()}>
+        <WaitSwap on={busy}><span className="kb-kit-tile-label">Take back</span></WaitSwap>
       </button>
       <p id={said} className="kb-lens-note">Take this card back into your hand. The card back leaves the post.</p>
       {line && <RefusalLine className="kb-lens-note">{line}</RefusalLine>}

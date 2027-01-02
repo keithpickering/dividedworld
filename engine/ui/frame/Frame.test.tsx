@@ -712,7 +712,7 @@ describe('Esc and a load', () => {
     await userEvent.click(menu);
     expect(menu).toHaveAttribute('data-kb-pending');
     expect(menu).toHaveAttribute('aria-busy', 'true');
-    expect(menu.querySelectorAll('.kb-hud-wait .kb-spinner')).toHaveLength(1);
+    await waitFor(() => expect(menu.querySelectorAll('.kb-hud-wait .kb-spinner')).toHaveLength(1));
     /* The label and the key stay in the button, where they were: only the wait is added, as a layer over them. */
     expect(menu.textContent).toContain('Menu');
     expect(children().slice(0, before.length)).toEqual(before);
@@ -1200,7 +1200,7 @@ describe('the HUD\'s Alerts button and the toasts (the alerts plan, Task 10)', (
     expect(link).toHaveAttribute('data-kb-pending');
     expect(link).toHaveAttribute('aria-busy', 'true');
     expect(link).toHaveAccessibleName('Alerts 3 new');
-    expect(link.querySelectorAll('.kb-hud-wait .kb-spinner')).toHaveLength(1);
+    await waitFor(() => expect(link.querySelectorAll('.kb-hud-wait .kb-spinner')).toHaveLength(1));
     expect(parts().slice(0, before.length)).toEqual(before);
     expect(link.lastElementChild!.className).toContain('kb-hud-wait');
     await act(async () => { calls[0]!('alerts'); });

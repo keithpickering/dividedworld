@@ -33,6 +33,7 @@ import { fadeOf, showAll, Lens, LensProvider, moreBelow, scrolledPast, useLensFo
 import lensCss from './lens.css?raw';
 import type { CardUi, EffectProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { LOAD_LIMIT_MS } from '../ahead.ts';
 import { glassInk } from './ink.ts';
 import { lensHooks, width, KEYS, instance, cardUi, run, cards, world, type World, open, article, markOf, lens, tab, whoButton, openWho, unfold, pageAll, stackOf, rows, offPageLens, pressTea } from './test-lens.tsx';
 
@@ -671,7 +672,7 @@ describe('what the Lens says and offers', () => {
       /* React is the meta tile (glass/meta-tile.css), the others the kit's: both skew, both stand their words upright. */
       const meta = c.classList.contains('kb-meta-tile');
       expect(c, c.textContent ?? '').toHaveClass(meta ? 'kb-meta-tile' : 'kb-kit-tile');
-      expect(c.querySelector(meta ? ':scope > .kb-meta-tile-in' : ':scope > .kb-kit-tile-label'), `${c.textContent}'s words stand upright on the skew`).not.toBeNull();
+      expect(c.querySelector(meta ? ':scope > .kb-meta-tile-in' : ':scope > .kb-kit-tile-label, :scope > .kb-wait-swap > .kb-kit-tile-label'), `${c.textContent}'s words stand upright on the skew`).not.toBeNull();
     }
   });
 });
@@ -999,6 +1000,9 @@ describe('the page\'s one Lens', () => {
   });
 });
 
+/** The swap in an action's tile that holds its label and its loader, and says when the wait shows. */
+const swapOf = (tile: HTMLElement) => tile.querySelector<HTMLElement>(':scope > .kb-wait-swap')!;
+
 /*
  * As it landed (docs/plans/2026-11-03-effect-history-plan.md, Task 5): a play's moment drawn in the post's body, in a glass frame,
  * one on the page at a time and gone with its Lens. Card 1 stacks, so a moment runs it as live at the moment, from what it had saved then; Card 2 is
@@ -1266,8 +1270,8 @@ describe('As it landed', () => {
     vi.spyOn(w.fake, 'playMoment').mockImplementationOnce((id) => new Promise((resolve) => { release = () => resolve(real(id)); }));
     await userEvent.click(landedButton(k1b));
     expect(landedButton(k1b)).toHaveAttribute('aria-busy', 'true');
-    expect(landedButton(k1b)).not.toHaveAttribute('data-kb-waiting');
-    await waitFor(() => expect(landedButton(k1b)).toHaveAttribute('data-kb-waiting', ''));
+    expect(swapOf(landedButton(k1b))).not.toHaveAttribute('data-kb-waiting');
+    await waitFor(() => expect(swapOf(landedButton(k1b))).toHaveAttribute('data-kb-waiting', ''));
     expect(landedButton(k1b)).toHaveAccessibleName('As it landed');
     expect(within(await article(2)).queryByRole('group', { name: /^As it landed/u })).toBeNull();
     expect(screen.queryByText('Loading the moment…')).toBeNull();
@@ -1278,16 +1282,16 @@ describe('As it landed', () => {
     expect(plate.querySelector('[aria-busy="true"]')).toBeNull();
     expect(within(box).queryByText(/Loading/u)).toBeNull();
     expect(landedButton(k1b)).not.toHaveAttribute('aria-busy');
-    expect(landedButton(k1b)).not.toHaveAttribute('data-kb-waiting');
+    expect(swapOf(landedButton(k1b))).not.toHaveAttribute('data-kb-waiting');
   });
 
   test('As it landed holds its label and its loader in one stack, at rest and busy alike, with no text beside the loader', async () => {
     const { w, k1b } = await landed();
     vi.spyOn(w.fake, 'playMoment').mockImplementationOnce(() => new Promise(() => {}));
-    expect(stackOf(landedButton(k1b))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    expect(stackOf(swapOf(landedButton(k1b)))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
     await userEvent.click(landedButton(k1b));
     expect(landedButton(k1b)).toHaveAttribute('aria-busy', 'true');
-    expect(stackOf(landedButton(k1b))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    expect(stackOf(swapOf(landedButton(k1b)))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
   });
 
   test('a moment that does not load shows nothing in the post and says so plainly under the button, which is pressed again to ask again', async () => {
@@ -1303,6 +1307,20 @@ describe('As it landed', () => {
     expect(read).toHaveBeenCalledTimes(2);
     /* The note clears in its own state update, which can land after the frame shows. */
     await waitFor(() => expect(within(lens()).queryByText('That didn\u2019t load. Try again.')).toBeNull());
+  });
+
+  test('a moment whose read never answers ends at 20 seconds, and the next press asks for it again', async () => {
+    const { w, k1b } = await landed();
+    const read = vi.spyOn(w.fake, 'playMoment').mockImplementationOnce(() => new Promise(() => {}));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(landedButton(k1b));
+    await act(async () => { await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS); });
+    expect(within(lens()).getByRole('alert')).toHaveTextContent('That didn\u2019t load. Try again.');
+    expect(landedButton(k1b)).not.toHaveAttribute('aria-busy');
+    vi.useRealTimers();
+    await userEvent.click(landedButton(k1b));
+    expect(read).toHaveBeenCalledTimes(2);
+    await frame();
   });
 
   test('Back to now gives focus back to the play\'s As it landed', async () => {
@@ -1804,8 +1822,8 @@ describe('taking a back back', () => {
     expect(take).not.toHaveAttribute('aria-busy');
     await userEvent.click(take);
     expect(take).toHaveAttribute('aria-busy', 'true');
-    expect(take).not.toHaveAttribute('data-kb-waiting');
-    await waitFor(() => expect(take).toHaveAttribute('data-kb-waiting', ''));
+    expect(swapOf(take)).not.toHaveAttribute('data-kb-waiting');
+    await waitFor(() => expect(swapOf(take)).toHaveAttribute('data-kb-waiting', ''));
     await act(async () => { release(); });
   });
 
@@ -1816,10 +1834,10 @@ describe('taking a back back', () => {
     open(w);
     await openBack(4);
     const take = takeButton()!;
-    expect(stackOf(take)).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    expect(stackOf(swapOf(take))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
     await userEvent.click(take);
     expect(take).toHaveAttribute('aria-busy', 'true');
-    expect(stackOf(take)).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    expect(stackOf(swapOf(take))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
   });
 
   test('says the refusal in plain words, and stays open', async () => {

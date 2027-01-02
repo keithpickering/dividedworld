@@ -49,6 +49,9 @@ for (const [name, query] of [
   ['over two lines', '(max-width:\n  40em)'],
   ['in rem, which is the same line in a query', '(max-width: 40rem)'],
   ['with a trailing zero', '(max-width: 40.0em)'],
+  ['640px, the same line in px', '(max-width: 640px)'],
+  ['its inverse in px', '(min-width: 641px)'],
+  ['its inverse to the hundredth in px', '(min-width: 640.02px)'],
 ]) check(`${name} fires`, fires(`@media ${query} { .a { x: 1; } }`).length === 1, query);
 
 check('nested in another at-rule fires', fires(`@supports (display: grid) {\n  @media (max-width: 40em) { .a { x: 1; } }\n}`).length === 1);
@@ -64,7 +67,8 @@ for (const [name, css] of [
   ['64em', `@media (max-width: 64em) { .a { x: 1; } }`],
   ['140em', `@media (max-width: 140em) { .a { x: 1; } }`],
   ['40.5em', `@media (max-width: 40.5em) { .a { x: 1; } }`],
-  ['a px width', `@media (max-width: 640px) { .a { x: 1; } }`],
+  ['another px width', `@media (max-width: 560px) { .a { x: 1; } }`],
+  ['a height of 640px', `@media (min-width: 64em) and (max-height: 640px) { .a { x: 1; } }`],
   ['a height at 40em', `@media (min-width: 64em) and (max-height: 40em) { .a { x: 1; } }`],
   ['a container query', `@container (max-width: 40em) { .a { x: 1; } }`],
   ['a container query inside a media query', `@media print { @container card (width <= 40em) { .a { x: 1; } } }`],

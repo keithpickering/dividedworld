@@ -1,6 +1,6 @@
 /**
  * The side HUD: the layout of a window that is wide and short, as a phone held sideways is, where the HUD is a rail at the
- * side (docs/plans/2026-12-30-landscape-phone-plan.md). `sideHud` is the rule, and `sideHudHere` is the one place the
+ * side (docs/plans/2026-12-30-landscape-phone-plan.md). `sideHud` is the rule, and `landscapeLit` is the one place the
  * plan's flag is read: every style and branch of the plan hangs on the root's mark `data-kb-hud="side"`, which useBoard.ts
  * sets from this and nothing sets while the flag is dark.
  */
@@ -23,13 +23,49 @@ export function sideHud(w: SideWindow): boolean {
   return w.width > w.height && w.width >= NARROWEST && w.height < (w.textSize >= LARGE_TEXT ? SHORT_AT_LARGE_TEXT : SHORT);
 }
 
+/** Whether the feature is lit in this build: the one place its flag is read. */
+export function landscapeLit(): boolean {
+  return engineFlags.lit('landscape-phone', WHERE);
+}
+
 /**
  * The rule for this window, while the feature is lit in this build. It reads the window's own width and height, so a browser
  * that shortens the window for a keyboard is judged by the height that is left.
  */
 export function sideHudHere(size: number): boolean {
-  if (typeof window === 'undefined' || !engineFlags.lit('landscape-phone', WHERE)) return false;
+  if (typeof window === 'undefined' || !landscapeLit()) return false;
   return sideHud({ width: globalThis.innerWidth, height: globalThis.innerHeight, textSize: size });
+}
+
+/** The window right of the rail, less what a keyboard or a late note takes of it. */
+export interface SideRoom { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
+export interface SideLens { readonly at: 'beside' | 'over' | 'low'; readonly left: number; readonly top: number; readonly width: number; readonly height: number }
+
+/* The narrowest room, at 100% text, that holds a readable page beside a readable Lens; both grow with the text. */
+const BESIDE_FROM = 520;
+const BESIDE_SHARE = 0.47;
+const BESIDE_MIN = 280;
+const BESIDE_MAX = 360;
+const EDGE = 8;
+const OVER_LEFT = 16;
+/* A strip at the foot while a moment plays above it: its bar and a few lines. */
+const LOW_SHARE = 0.28;
+const LOW_MIN = 88;
+
+/** Where the Lens stands in the room: beside the page where it has the width, else over the room, or low in it while the page is what the reader watches. */
+export function sideLens(room: SideRoom, textSize: number, low: boolean): SideLens {
+  const w = room.right - room.left;
+  const h = room.bottom - room.top;
+  const tall = Math.max(0, h - 2 * EDGE);
+  if (w >= (BESIDE_FROM * textSize) / 100) {
+    const width = Math.min(BESIDE_MAX, Math.max(BESIDE_MIN, Math.round(w * BESIDE_SHARE)));
+    return { at: 'beside', left: room.right - EDGE - width, top: room.top + EDGE, width, height: tall };
+  }
+  const left = room.left + OVER_LEFT;
+  const width = Math.max(0, w - OVER_LEFT - EDGE);
+  if (!low) return { at: 'over', left, top: room.top + EDGE, width, height: tall };
+  const height = Math.max(LOW_MIN, Math.round(h * LOW_SHARE));
+  return { at: 'low', left, top: room.bottom - EDGE - height, width, height };
 }
 
 /* One resize listener and one watch of the root's text size behind every caller, put up with the first and taken down with the last. */

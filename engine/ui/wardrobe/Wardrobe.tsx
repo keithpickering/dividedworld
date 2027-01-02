@@ -31,6 +31,8 @@ import { GlassLink } from '../glass/Link.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Tabs } from '../glass/Tabs.tsx';
 import { Pane } from '../glass/Pane.tsx';
+import { waitAttrs, waitOf } from '../glass/press.tsx';
+import { waitsLit } from '../wait.ts';
 import { SignInPrompt } from '../mini.tsx';
 import { waits } from '../characters/pound.ts';
 import { usePlayer } from '../player.tsx';
@@ -203,6 +205,9 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
     return `No copy of ${nameOf(key)} is free: ${it.held} held${where.length > 0 ? `, ${where.join(', ')}` : ''}${s.here > 0 ? `, ${s.here} here` : ''}. ${s.elsewhereCount > 0 ? 'Take one off the other character to wear it here.' : 'Take one off here to wear it again.'}`;
   };
 
+  /* What a control that edits the arrangement says while a save is out; `off` is its own reason to be dead. */
+  const locked = (off: boolean) => waitOf<'save' | 'edit'>(busy ? 'save' : null, 'edit', 'disabled', off);
+
   /* While a save is out the arrangement is not edited: the save's answer would overwrite what was done meanwhile. */
   const change = (next: Piece[], index: number | null, words?: string) => {
     if (busy) return;
@@ -246,6 +251,8 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
     if (by === 0 || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     e.stopPropagation();
+    /* The held radios keep focus, so the arrows must not carry it off. */
+    if (busy) return;
     const to = faces[(faces.indexOf(v) + by + faces.length) % faces.length]!;
     faceTo(to);
     const radios = e.currentTarget.closest('fieldset')?.querySelectorAll<HTMLInputElement>('input[type="radio"]');
@@ -427,7 +434,7 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
   const tallness = face.portraitTallness ?? tall ?? FALLBACK_TALLNESS;
   const gearName = (p: Piece) => nameOf(p.gear);
   const ctl = (name: string, label: string, key: string, glyph?: string) => (
-    <GlassButton size="s" className="kb-wardrobe-ctl" aria-label={glyph ? name : undefined} onClick={moves[key]} disabled={current === null || busy}>
+    <GlassButton size="s" className="kb-wardrobe-ctl" aria-label={glyph ? name : undefined} onClick={moves[key]} {...locked(current === null)}>
       {glyph ? <span aria-hidden="true">{glyph}</span> : label}
     </GlassButton>
   );
@@ -481,13 +488,13 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
           <div className="kb-wardrobe-controls">
             {ctl('Move left', '', 'left', '←')}{ctl('Move up', '', 'up', '↑')}{ctl('Move down', '', 'down', '↓')}{ctl('Move right', '', 'right', '→')}
             {ctl('Bigger', 'Bigger', 'bigger')}{ctl('Smaller', 'Smaller', 'smaller')}
-            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnLeft} disabled={current === null || busy}>Turn <span className="kb-wardrobe-nowrap">left <span aria-hidden="true">↺</span></span></GlassButton>
-            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnRight} disabled={current === null || busy}>Turn <span className="kb-wardrobe-nowrap">right <span aria-hidden="true">↻</span></span></GlassButton>
-            <GlassButton size="s" className="kb-wardrobe-ctl kb-wardrobe-wide" disabled={current === null || top || busy} onClick={() => reorder(1)}>Bring forward</GlassButton>
-            <GlassButton size="s" className="kb-wardrobe-ctl kb-wardrobe-wide" disabled={current === null || bottom || busy} onClick={() => reorder(-1)}>Send back</GlassButton>
+            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnLeft} {...locked(current === null)}>Turn <span className="kb-wardrobe-nowrap">left <span aria-hidden="true">↺</span></span></GlassButton>
+            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnRight} {...locked(current === null)}>Turn <span className="kb-wardrobe-nowrap">right <span aria-hidden="true">↻</span></span></GlassButton>
+            <GlassButton size="s" className="kb-wardrobe-ctl kb-wardrobe-wide" {...locked(current === null || top)} onClick={() => reorder(1)}>Bring forward</GlassButton>
+            <GlassButton size="s" className="kb-wardrobe-ctl kb-wardrobe-wide" {...locked(current === null || bottom)} onClick={() => reorder(-1)}>Send back</GlassButton>
           </div>
           {current && faces.length > 1 && (
-            <fieldset className="kb-wardrobe-facing" disabled={busy}>
+            <fieldset className="kb-wardrobe-facing" {...(waitsLit() ? waitAttrs(false, busy) : { disabled: busy })}>
               <legend className="kb-wardrobe-facing-legend">Facing</legend>
               {faces.map((v) => (
                 <label key={v} className="kb-wardrobe-face kb-glass-lit" data-kb-chosen={facingShown === v || undefined}>
@@ -502,7 +509,7 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
               <p className="kb-wardrobe-facing-now">Facing: {FACING[facingShown!]}</p>
             </fieldset>
           )}
-          <ButtonRow><GlassButton onClick={takeOff} disabled={current === null || busy}>Take it off</GlassButton></ButtonRow>
+          <ButtonRow><GlassButton onClick={takeOff} {...locked(current === null)}>Take it off</GlassButton></ButtonRow>
         </Pane>
 
         <Pane as="section" className="kb-wardrobe-panel" aria-label="On the square">
@@ -534,7 +541,7 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
         ) : (
           <>
             {carousel}
-            {chosen && <ChosenPanel item={chosen} name={nameOf(chosen.gear)} line={rules(chosen.gear)?.line ?? ''} mask={name} why={whyChosen} gear={chosen.gear} put={putGear} />}
+            {chosen && <ChosenPanel item={chosen} name={nameOf(chosen.gear)} line={rules(chosen.gear)?.line ?? ''} mask={name} why={whyChosen} gear={chosen.gear} saving={busy} put={putGear} />}
           </>
         )}
       </section>
@@ -542,7 +549,7 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
   );
 }
 
-const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gear, put }: { readonly item: WardrobeItem; readonly name: string; readonly line: string; readonly mask: string; readonly why: string | null; readonly gear: string; readonly put: (gear: string) => void }) {
+const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gear, saving, put }: { readonly item: WardrobeItem; readonly name: string; readonly line: string; readonly mask: string; readonly why: string | null; readonly gear: string; /** A save is out, so nothing is put on. */ readonly saving: boolean; readonly put: (gear: string) => void }) {
   const reason = useId();
   return (
     <Pane as="section" className="kb-wardrobe-panel" aria-label={`${name}, in detail`}>
@@ -550,7 +557,7 @@ const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gea
       {line !== '' && <p className="kb-wardrobe-line">{line}</p>}
       {why !== null && <p id={reason} className="kb-wardrobe-note">{why}</p>}
       <ButtonRow>
-        <GlassButton aria-disabled={why !== null} aria-describedby={why !== null ? reason : undefined} onClick={() => { if (why === null) put(gear); }}>Put it on {mask}</GlassButton>
+        <GlassButton held={waitsLit() && saving} aria-disabled={why !== null} aria-describedby={why !== null ? reason : undefined} onClick={() => { if (why === null) put(gear); }}>Put it on {mask}</GlassButton>
       </ButtonRow>
     </Pane>
   );

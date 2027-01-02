@@ -67,6 +67,8 @@ async function read(url: string): Promise<string> {
 
 /** `url` as a `data:` URL, or null where it cannot be had. */
 function dataOf(url: string): Promise<string | null> {
+  /* No address reads as the page's own, and the page would be fetched and worn as a picture. */
+  if (url.trim() === '') return Promise.resolve(null);
   if (url.startsWith('data:')) return Promise.resolve(url);
   if (!allowed(url)) return Promise.resolve(null);
   const at = new URL(url, document.baseURI).href;
@@ -360,7 +362,7 @@ function box(el: Element, tag: 'div' | 'img', made: Made): HTMLElement {
 function pictured(el: Element, made: Made): HTMLElement {
   const size = laidOut(el, el.getBoundingClientRect());
   let url = '';
-  if (el instanceof HTMLImageElement) url = el.currentSrc || (el.getAttribute('src') ? el.src : '');
+  if (el instanceof HTMLImageElement) url = el.currentSrc || (el.getAttribute('src')?.trim() ? el.src : '');
   if (el instanceof HTMLImageElement && !url.startsWith('blob:')) {
     const stand = box(el, 'img', made);
     stand.removeAttribute('src');

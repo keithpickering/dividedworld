@@ -234,14 +234,16 @@ describe('the keys', () => {
 
   test('Escape while a reply is still on its way: the reply does not open the list when it lands', async () => {
     const replies: Array<(g: readonly ComboGroup[]) => void> = [];
-    const source = vi.fn(() => new Promise<readonly ComboGroup[]>((res) => { replies.push(res); }));
+    const source = vi.fn((_query: string, _signal: AbortSignal) => new Promise<readonly ComboGroup[]>((res) => { replies.push(res); }));
     const { user } = setup({}, source);
     await user.type(box(), 'wari');
     await settle();
     expect(replies).toHaveLength(1);
     await user.keyboard('{Escape}');
+    expect(source.mock.calls[0]![1].aborted).toBe(true);
     await act(async () => { replies[0]?.(GROUPS); });
     expect(box()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/u);
     expect(box()).toHaveValue('wari');
   });
 
