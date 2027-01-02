@@ -67,10 +67,10 @@ const soundCredit = (): LicenseCredit[] => {
   return [{ work: 'Sound effects', maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }];
 };
 
-/** The music is credited apart from the sound effects, a credit for each maker of it: AdFlock's two tracks, made with ElevenLabs Music on the owner's paid plan, and Deplatformer's tune and fanfare, rendered from ElevenLabs Sound Effects samples (ui/deplatformer/music/), under the same terms as the sound effects. */
+/** The music is credited apart from the sound effects, a credit for each maker of it: AdFlock's two tracks, made with ElevenLabs Music on the owner's paid plan, and Deplatformer's tune and fanfare, rendered from ElevenLabs Sound Effects samples (ui/deplatformer/music/), under the same terms as the sound effects. That card is not out yet, so its credit does not name it. */
 const MUSIC_WORKS: readonly (readonly [string, (r: SoundRow) => boolean])[] = [
   ['Music (Cracktro Mayhem, Cracktro Overdrive)', (r) => !r.file.startsWith(`${MUSIC}deplatformer`)],
-  ['Music (Deplatformer\'s tune and star fanfare)', (r) => r.file.startsWith(`${MUSIC}deplatformer`)],
+  ['Music (a platformer tune, a star fanfare)', (r) => r.file.startsWith(`${MUSIC}deplatformer`)],
 ];
 const musicCredit = (): LicenseCredit[] => MUSIC_WORKS.flatMap(([work, mine]) => {
   const first = soundRows.find((r) => music(r) && mine(r));

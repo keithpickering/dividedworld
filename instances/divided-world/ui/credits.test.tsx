@@ -87,15 +87,20 @@ describe('Divided World\'s credits', () => {
     const terms = { terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' };
     expect(credits.filter((c) => c.work.startsWith('Music ('))).toEqual([
       { work: 'Music (Cracktro Mayhem, Cracktro Overdrive)', maker: 'Divided World, with ElevenLabs Music', ...terms },
-      { work: 'Music (Deplatformer\'s tune and star fanfare)', maker: 'Divided World, with ElevenLabs Sound Effects samples', ...terms },
+      { work: 'Music (a platformer tune, a star fanfare)', maker: 'Divided World, with ElevenLabs Sound Effects samples', ...terms },
     ]);
     expect(credits.some((c) => c.work === 'music sounds'), 'music/ is no generated folder').toBe(false);
     expect(credits.find((c) => c.work === 'Sound effects')?.maker).toBe('Divided World, with ElevenLabs Sound Effects');
   });
 
+  /* A player can read /license before the card is out (docs/plans/2027-01-01-deplatformer-plan.md, PR 11). */
+  test('no credit names Deplatformer, whose card is not out', () => {
+    expect(JSON.stringify(credits)).not.toMatch(/deplatformer/iu);
+  });
+
   test('the Deplatformer band\'s samples are credited as ElevenLabs\', terms and all', () => {
-    expect(credits.filter((c) => c.work === 'Deplatformer\'s band: one-note samples')).toEqual([
-      { work: 'Deplatformer\'s band: one-note samples', maker: 'Divided World', terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms', source: 'https://elevenlabs.io/sound-effects' },
+    expect(credits.filter((c) => c.work === 'One-note samples of a band')).toEqual([
+      { work: 'One-note samples of a band', maker: 'Divided World', terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms', source: 'https://elevenlabs.io/sound-effects' },
     ]);
   });
 

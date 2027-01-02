@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BoardButton } from '../../../../engine/ui/button/BoardButton.tsx';
 import { stageSound, useSound, useWarmSounds, type SoundPlay } from '../../../../engine/ui/audio/sound.ts';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
+import { storyLater, storyWork } from '../../../../engine/ui/story-moves.ts';
 import type { World } from '../../../../engine/ui/story.tsx';
 import { instanceUi } from '../index.ts';
 import { arrange, when } from './music/song.js';
@@ -40,13 +41,15 @@ const CLIMB: readonly Step[] = [
 ];
 /** One round of the tune, in milliseconds. */
 const ROUND_MS = (when(arrange().steps) - when(arrange().intro)) * 1000;
+/** The opening, heard once. */
+const OPENING_MS = when(arrange().intro) * 1000;
 const GROUP = 'deplatformer-story';
 
 /** Plays the climb, the tune twice round and the fanfare, until `stopped`. */
 async function climb(sound: SoundPlay, stopped: AbortSignal, says: (words: string) => void): Promise<void> {
   const wait = (ms: number) => new Promise<void>((done) => {
-    const timer = setTimeout(done, ms);
-    stopped.addEventListener('abort', () => { clearTimeout(timer); done(); }, { once: true });
+    const cancel = storyLater(done, ms);
+    stopped.addEventListener('abort', () => { cancel(); done(); }, { once: true });
   });
   const hold = async (key: string, ms: number) => {
     const handle = sound.loop(key, { group: GROUP, id: `${GROUP}:${key}` });
@@ -60,12 +63,12 @@ async function climb(sound: SoundPlay, stopped: AbortSignal, says: (words: strin
     if ('loop' in step) { says(step.loop); await hold(slotOf(step.loop), step.ms); continue; }
     if ('event' in step && step.event.is === 'take') held++;
     const heard = 'noise' in step ? [{ noise: step.noise, rate: 1, gain: 1 }] : noisesOf(step.event, { chance: () => 0.5, held, rubbing: false });
-    for (const { noise, rate, gain } of heard) { says(noise); void sound.play(slotOf(noise), { rate, gain }); }
+    for (const { noise, rate, gain } of heard) { says(noise); void storyWork(sound.play(slotOf(noise), { rate, gain })); }
     await wait(step.wait ?? 600);
   }
   if (stopped.aborted) return;
   says('the tune, twice round');
-  await hold('deplatformer.tune', (instanceUi.sounds!.slots.find((s) => s.key === 'deplatformer.tune')!.loopFrom ?? 0) * 1000 + 2 * ROUND_MS);
+  await hold('deplatformer.tune', OPENING_MS + 2 * ROUND_MS);
   if (stopped.aborted) return;
   says('the fanfare');
   const played = await sound.play('deplatformer.fanfare');
@@ -90,7 +93,7 @@ function Board() {
   };
   useEffect(() => () => { run.current?.abort(); for (const handle of loops.current.values()) handle.stop(100); }, []);
   const press = (key: string, loop: boolean) => {
-    if (!loop) { void sound.play(key); return; }
+    if (!loop) { void storyWork(sound.play(key)); return; }
     const on = loops.current.get(key);
     if (on) { on.stop(100); loops.current.delete(key); } else {
       const handle = sound.loop(key, { group: GROUP, id: `${GROUP}:button:${key}` });
@@ -103,7 +106,7 @@ function Board() {
     stop();
     const mine = new AbortController();
     run.current = mine;
-    void climb(sound, mine.signal, (words) => setPlaying(words)).then(() => { if (run.current === mine) stop(); });
+    void storyWork(climb(sound, mine.signal, setPlaying)).then(() => { if (run.current === mine) stop(); });
   };
   return (
     <Frame>
