@@ -1180,6 +1180,17 @@
   margin-bottom: var(--kb-glass-space-s);
 }
 
+/* On the door the handle's label is the address's (.kb-acct-row-label); in Settings it stays the quieter one. */
+.kb-door .kb-handle-step .kb-acct-field-label {
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-open);
+  text-transform: uppercase;
+  color: var(--kb-glass-text);
+}
+
 .kb-handle-step .kb-acct-input::placeholder {
   color: var(--kb-glass-text-2);
   opacity: 0.7;
@@ -1192,9 +1203,19 @@
   border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
+/* High contrast draws the region's ground solid, ending at its edge: room under the last button. On a phone the aside's own ground follows. */
+:where(:root[data-kb-contrast='high']:not([data-kb-layout='phone'])) .kb-sign-in .kb-door-form > .kb-providers:last-child {
+  padding-bottom: var(--kb-glass-space-l);
+}
+
 /* No word of it stands alone on a last line. */
 .kb-unknown {
   text-wrap: balance;
+}
+
+/* On a phone its ways on fill the row, as the door's buttons do. */
+:where(:root[data-kb-layout='phone']) .kb-unknown ~ .kb-button-row > .kb-glass-button {
+  flex: 1 1 100%;
 }
 
 /* Over the application: what waits, or the providers, stands clear of the sheet. */

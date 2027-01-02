@@ -229,3 +229,38 @@ for (const [device, viewport] of [['a desktop', { width: 1280, height: 900 }], [
     expect(providers).toEqual([send, send]);
   });
 }
+
+/* The same plan's by-eye round: the handle's label, the unknown account's buttons and the ground under the last button. */
+test('the handle step, the unknown account and high contrast keep to the page around them', async ({ page }) => {
+  const signedOut = async (viewport: { width: number; height: number }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/settings?section=account');
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/$/u);
+    await page.evaluate(() => { window.history.pushState({}, '', '/sign-in'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await expect(page.getByRole('button', { name: 'Continue with Discord' })).toBeVisible();
+  };
+  const label = (text: string) => page.getByText(text, { exact: true }).evaluate((el) => {
+    const s = getComputedStyle(el);
+    return [s.fontSize, s.fontWeight, s.letterSpacing, s.lineHeight, s.textTransform, s.color];
+  });
+
+  await signedOut({ width: 1280, height: 900 });
+  await page.evaluate(() => { document.documentElement.setAttribute('data-kb-contrast', 'high'); });
+  const room = () => page.getByRole('button', { name: 'Continue with Discord' }).evaluate((el) => el.closest('.kb-door-form')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+  /* Once the page has come to rest. */
+  await page.waitForTimeout(1_000);
+  expect.soft(await room()).toBeGreaterThanOrEqual(16);
+  await page.getByRole('button', { name: 'Continue with Bluesky / atproto' }).click();
+  await expect(page.getByRole('textbox', { name: 'Your handle' })).toBeVisible();
+  expect.soft(await label('Your handle')).toEqual(await label('Email address'));
+
+  await signedOut({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Continue with Discord' }).click();
+  await expect(page.getByRole('heading', { name: 'No account here uses this Discord account yet' })).toBeVisible();
+  const wide = (name: string) => page.getByRole('link', { name }).evaluate((el) => [(el as HTMLElement).offsetWidth, (el.parentElement as HTMLElement).offsetWidth]);
+  for (const name of ['Register', 'I already have an account']) {
+    const [own, row] = await wide(name);
+    expect.soft(own, name).toBe(row);
+  }
+});
