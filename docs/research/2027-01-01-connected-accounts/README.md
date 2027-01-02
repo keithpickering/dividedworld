@@ -10,3 +10,12 @@ Added 2027-01-01 with the plan's Task 6, pictures of the built Settings row over
 (`-desktop`) and a phone (`-phone`): nothing connected (`built-row-nothing-connected-*.webp`), Bluesky connected
 (`built-row-one-connected-*.webp`), the handle step (`built-handle-step-*.webp`) and the step with a handle refused
 (`built-handle-refused-*.webp`).
+
+Added 2027-01-02 with the plan's Task 7, pictures of the built Sign in and Register over the demo world, signed out, with
+registration open, each on a desktop (`-desktop`) and a phone (`-phone`): Sign in (`built-signin-*.webp`), Register
+(`built-register-*.webp`, cut to the title, the buttons and the top of the sheet), the handle step on Sign in
+(`built-signin-handle-step-*.webp`), an unknown account (`built-unknown-account-*.webp`), a claim waiting on Sign in
+(`built-signin-waiting-*.webp`) and on Register (`built-register-waiting-*.webp`), and the two pages in the app's high
+contrast (`built-signin-high-contrast-*.webp`, `built-register-high-contrast-*.webp`). High contrast is an account's
+setting, which a signed-out visitor has no way to set, so those were made by putting it on the page with the app's own
+function.

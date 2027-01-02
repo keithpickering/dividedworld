@@ -26,7 +26,11 @@ test('the New character card, placed absolutely, keeps its box and has the line 
   const card = page.locator('.kb-roster-new-link');
   await expect(card).toBeVisible({ timeout: 20_000 });
   await card.scrollIntoViewIfNeeded();
-  /* At rest: two reads half a second apart agree, so what moves next is the press's doing. */
+  /*
+   * At rest: its entrance is over, and two reads half a second apart agree, so what moves next is the press's doing. Stillness alone
+   * is not rest: the entrance stands still through its delay, which is longer than the half second, and then moves the card (#3132).
+   */
+  await expect.poll(() => card.evaluate((e) => e.getAnimations().filter((a) => a.playState !== 'finished').length), { timeout: 15_000 }).toBe(0);
   await expect.poll(async () => {
     const first = JSON.stringify(await card.evaluate(boxOf));
     await page.waitForTimeout(500);

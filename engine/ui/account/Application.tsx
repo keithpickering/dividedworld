@@ -29,6 +29,8 @@ import { Barred } from './Barred.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
 import { useMoveOn } from './move-on.ts';
+import { Providers } from './providers/Providers.tsx';
+import { Waiting } from './providers/Waiting.tsx';
 import { useLinkHand } from './LinkHand.tsx';
 import { tokenHashOf } from './link.ts';
 import { safeNext } from './next.ts';
@@ -38,6 +40,7 @@ import '../characters/characters.css';
 import './account.css';
 import './application.css';
 
+const PROVIDERS_LEAD = 'You can connect an account to sign in with. Your application still needs an email address.';
 /** The first analysis, and the ones after it. */
 const FIRST_MS = 2500;
 const AGAIN_MS = 1000;
@@ -317,7 +320,9 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
         {title('Step 2 of 2: your code')}
         <div className="kb-door">
           <CalmRegion className="kb-door-form">
+            <Waiting until="code" />
             <CodeStep landing={landing} email={last.current?.email ?? awaited ?? ''} sent={sent} onResend={resend} onBack={back} onBarred={setBarred} />
+            <Providers lead={PROVIDERS_LEAD} offer={false} />
           </CalmRegion>
           <CalmRegion as="aside" aria-label="Other ways in" className="kb-door-aside">
             <Stuck />
@@ -406,6 +411,9 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
   return (
     <div className="kb-acct kb-app">
       {title('Step 1 of 2: your application', 'Complete every section. Your main character is created from this form when you first sign in.')}
+      {/* Over the sheet, so nothing typed in it is left behind. */}
+      <Waiting until="code" className="kb-door kb-app-ways" />
+      <Providers lead={PROVIDERS_LEAD} offer wrap={(drawn) => <div className="kb-door kb-app-ways"><CalmRegion className="kb-door-form">{drawn}</CalmRegion></div>} />
       <form ref={root} aria-label="Application form" aria-busy={busy} onSubmit={(e) => void submit(e)} noValidate>
         {asksInvite && (
           <div className="kb-door">
