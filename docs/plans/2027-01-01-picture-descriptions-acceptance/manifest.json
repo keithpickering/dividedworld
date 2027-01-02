@@ -5,7 +5,7 @@
     "2": ["supabase/functions/_shared/pictures/open.ts", "supabase/functions/_shared/pictures/look.ts"],
     "3": ["engine/system/model.ts", "engine/system/describe.ts", "engine/rules/types.ts", "engine/rules/instance.ts", "engine/rules/test-instance.ts", "supabase/functions/_shared/models/index.ts", "supabase/functions/_shared/models/anthropic.ts", "supabase/functions/_shared/rpc.ts", "supabase/functions/_shared/pictures/open.ts", "supabase/functions/_shared/pictures/look.ts", "supabase/functions/pictures/core.ts", "supabase/migrations/0985_pictures.sql", "supabase/tests/setup/fixtures.sql"],
     "4": ["engine/bbcode/parse.ts", "engine/bbcode/visible.ts", "engine/bbcode/picture-words.ts", "engine/system/pictures.ts", "engine/ui/bbcode/render.tsx", "engine/ui/cards/judge.ts", "engine/ui/cards/judged.ts", "engine/ui/cards/obscure.ts", "engine/ui/cards/types.ts", "engine/ui/composer/PictureWords.tsx", "engine/ui/composer/Editor.tsx", "engine/ui/context.tsx", "engine/ui/test-world.tsx", "supabase/migrations/0980_picture_words.sql", "supabase/tests/setup/fixtures.sql"],
-    "5": ["engine/flags.ts", "engine/rules/jobs.ts", "engine/system/pictures.ts", "engine/system/read.ts", "engine/system/extras.ts", "supabase/functions/_shared/pictures/words.ts", "supabase/functions/_shared/rpc.ts", "engine/ui/bbcode/picture-alt.ts", "engine/ui/bbcode/render.tsx", "engine/ui/data/api.ts", "engine/ui/context.tsx", "engine/ui/composer/Editor.tsx", "engine/ui/test-world.tsx", "supabase/migrations/0990_pictures_live.sql", "supabase/tests/setup/fixtures.sql"]
+    "5": ["engine/flags.ts", "engine/rules/jobs.ts", "engine/system/pictures.ts", "engine/system/read.ts", "engine/system/extras.ts", "supabase/functions/_shared/pictures/words.ts", "supabase/functions/_shared/rpc.ts", "engine/ui/bbcode/picture-alt.ts", "engine/ui/bbcode/render.tsx", "engine/ui/data/api.ts", "engine/ui/context.tsx", "engine/ui/composer/Editor.tsx", "engine/ui/test-world.tsx", "supabase/migrations/1005_pictures_live.sql", "supabase/tests/setup/fixtures.sql"]
   },
   "files": [
     {"source": "files/engine/system/pictures.ts", "target": "engine/system/pictures.ts", "task": "1", "kind": "stub"},
@@ -34,10 +34,10 @@
     {"source": "files/supabase/tests/0980-picture-words.acceptance.sql", "target": "supabase/tests/0980-picture-words.acceptance.sql", "task": "4", "kind": "test"},
     {"source": "files/supabase/functions/_shared/pictures/words.ts", "target": "supabase/functions/_shared/pictures/words.ts", "task": "5", "kind": "stub"},
     {"source": "files/engine/ui/bbcode/picture-alt.ts", "target": "engine/ui/bbcode/picture-alt.ts", "task": "5", "kind": "stub"},
-    {"source": "files/supabase/migrations/0990_pictures_live.sql", "target": "supabase/migrations/0990_pictures_live.sql", "task": "5", "kind": "stub"},
+    {"source": "files/supabase/migrations/0990_pictures_live.sql", "target": "supabase/migrations/1005_pictures_live.sql", "task": "5", "kind": "stub"},
     {"source": "files/engine/system/pictures-live.acceptance.test.ts", "target": "engine/system/pictures-live.acceptance.test.ts", "task": "5", "kind": "test"},
     {"source": "files/supabase/functions/_shared/pictures/words.acceptance.test.ts", "target": "supabase/functions/_shared/pictures/words.acceptance.test.ts", "task": "5", "kind": "test"},
     {"source": "files/engine/ui/bbcode/picture-live.acceptance.test.tsx", "target": "engine/ui/bbcode/picture-live.acceptance.test.tsx", "task": "5", "kind": "test"},
-    {"source": "files/supabase/tests/0990-pictures-live.acceptance.sql", "target": "supabase/tests/0990-pictures-live.acceptance.sql", "task": "5", "kind": "test"}
+    {"source": "files/supabase/tests/0990-pictures-live.acceptance.sql", "target": "supabase/tests/1005-pictures-live.acceptance.sql", "task": "5", "kind": "test"}
   ]
 }

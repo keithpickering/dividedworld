@@ -25,7 +25,7 @@ import type { Persona, Settings, SystemContent } from '../rules/types.ts';
 import { careerText, type Career } from './career.ts';
 import { memoryLines, pointsAge } from './chatter.ts';
 import { EXCERPT_WORDS, excerpt } from './excerpt.ts';
-import { excerptNotes, hasPictureNote, PICTURE_WORDS } from './pictures.ts';
+import { excerptNotes, hasPictureNote, PICTURE_WORDS, type PictureWords } from './pictures.ts';
 import { playLine, reactionLine, type ReadPlay, type Reactions } from './extras.ts';
 import { applyChanges, CHANGES_RULE, noteMost, PROFILE_MOST, PROFILE_RULE, type Memory, type MemoryChanges } from './memory.ts';
 import { repairProfile, ruleSchema, type Profile } from './meeting.ts';
@@ -331,6 +331,8 @@ export interface SeeOptions {
   readonly reactionName?: (kind: string) => string;
   /** The excerpt length the database cut words to (`digestExcerptChars`): words that long were cut, and are marked so. Absent, none is marked. */
   readonly cutAt?: number;
+  /** What a machine said of each picture (`ReadOptions.pictures`), of `recordBodies` and `diaryBodies`. */
+  readonly pictures?: (address: string) => PictureWords | null;
 }
 
 /** A play's `seen` sentence's inputs, as the live read builds them. */
@@ -341,7 +343,7 @@ const playText = (p: ReadPlay, o: SeeOptions, elsewhere = false): string => play
 /** Words on one line, marked where the database cut them. */
 const wordsLine = (text: string, o: SeeOptions): string => {
   const cut = o.cutAt !== undefined && text.length >= o.cutAt;
-  return `“${excerpt(excerptNotes(text, cut), 100_000, cut)}”`;
+  return `“${excerpt(excerptNotes(text, cut, o.pictures), 100_000, cut)}”`;
 };
 
 /** Model text on one line: every run of whitespace, a line break included, one space, so a line a model wrote cannot start another line of a prompt (an `[act ...]` heading it made up, a bullet). */
@@ -408,6 +410,17 @@ export function recordText(r: DayRecord, o: SeeOptions): string[] {
     }
   }
   return out;
+}
+
+/** The words a record and the Boss's word to the persona show, for the read that asks what is known of their pictures. */
+export function recordBodies(r: DayRecord): string[] {
+  const posts = [...r.acts, ...r.crowd.top, ...r.threads.flatMap((t) => t.shown), ...r.acts.flatMap((a) => a.answers)];
+  return [...posts.flatMap((p) => (p.text === null ? [] : [p.text])), ...(r.boss?.word ? [r.boss.word.line] : [])];
+}
+
+/** The words a diary quotes, its stance's among them, for the same. */
+export function diaryBodies(days: readonly DiaryDay[]): string[] {
+  return days.flatMap((d) => [d.about, ...d.items.map((i) => i.act)].flatMap((a) => (a?.text == null ? [] : [a.text])));
 }
 
 /* ------------------------------------------------------------------------------------------------ the diary ---- */
@@ -484,10 +497,13 @@ export function diarySections(i: DiaryRead): string[] {
   const diary = diaryLines(i.diary, i.see);
   const loose = looseEndLines(i.looseEnds, i.see.now);
   const stance = stanceLine(i.diary.at(-1) ?? null, i.see);
+  const noted = [...diary, stance].some(hasPictureNote);
   return [
     ...(diary.length ? [['Your diary. Each entry is your own, written at the end of that day; the quoted words are from the board.', ...diary].join('\n')] : []),
     ...(loose.length ? [['What you have left hanging:', ...loose].join('\n')] : []),
     ...(stance !== '' ? [stance] : []),
+    // A prompt with no read of a thread has no other place that says what a note is.
+    ...(noted ? [PICTURE_WORDS] : []),
   ];
 }
 

@@ -1191,7 +1191,7 @@ export interface PatrolInput extends ModPromptInput {
 const extrasOf = (p: PatrolSamplePost) => ({ poll: p.poll ?? null, plays: p.plays ?? [], reactions: p.reactions ?? {}, rewoundTo: p.rewoundTo ?? null });
 
 /** A sample post's words as the prompt shows them: under its cards' covers, its pictures noted. */
-const patrolBody = (p: PatrolSamplePost, reading: Omit<ReadOptions, 'origin'>): string => pictureNotes(reading?.covers === undefined ? p.body : coveredBody(p.body, p.plays ?? [], reading.covers, reading.coveredMost ?? 0));
+const patrolBody = (p: PatrolSamplePost, reading: Omit<ReadOptions, 'origin'>): string => pictureNotes(reading?.covers === undefined ? p.body : coveredBody(p.body, p.plays ?? [], reading.covers, reading.coveredMost ?? 0), reading?.pictures);
 
 /**
  * What a patrol showed with a name on it (`ModMoveContext.posts`), given each sample post's writer by its Act: the sample itself holds names alone. A post whose writer is not given (a moderator hid it, so its thread no longer shows

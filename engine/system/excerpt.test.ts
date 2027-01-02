@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { excerpt, EXCERPT_WORDS } from './excerpt.ts';
+import { excerpt, EXCERPT_WORDS, noteExcerpt } from './excerpt.ts';
 import { pictureNotes } from './pictures.ts';
 
 test('a text at or under the bound, not cut, comes back on one line and unchanged', () => {
@@ -73,4 +73,24 @@ test('no excerpt is longer than its bound or the longest note, and its ellipsis'
     const out = excerpt(`${before}${typed(length)} and more words`, most);
     assert.ok(out.length <= Math.max(most, longest.length) + 1, `${most}, ${length}: ${out.length}`);
   }
+});
+
+const described = (length: number) => () => ({ description: 'w'.repeat(length), motion: '', words: '' });
+const BODY = `lol [img]https://i.example.com/a.gif[/img] so true`;
+const SHORT = 'lol [picture, which you cannot see: a.gif from i.example.com] so true';
+
+test('an excerpt tells a description where it fits, and keeps the short note where it would not', () => {
+  assert.equal(noteExcerpt(BODY, 1_000, false, described(20)), `lol [picture. A machine describes it: ${'w'.repeat(20)}] so true`);
+  assert.equal(noteExcerpt(BODY, 300, false, described(600)), SHORT, 'after other words');
+  assert.equal(noteExcerpt('[img]https://i.example.com/a.gif[/img] so true', 300, false, described(600)), SHORT.slice(4), 'at the start it is not let run past the bound');
+  assert.equal(noteExcerpt(BODY, 300, false), SHORT);
+});
+
+test('a description never takes the place of the player\'s own words in an excerpt', () => {
+  const own = 'I resign from the council. '.repeat(60);
+  for (const body of [`[img]https://i.example.com/a.gif[/img] ${own}`, `${own.slice(0, 300)}[img]https://i.example.com/a.gif[/img] ${own}`]) {
+    assert.equal(noteExcerpt(body, 1_000, false, described(560)), noteExcerpt(body, 1_000, false));
+  }
+  const short = `[img]https://i.example.com/a.gif[/img] ${own.slice(0, 200)}`;
+  assert.ok(noteExcerpt(short, 1_000, false, described(560)).includes('A machine describes it'), 'where the player\'s words all fit beside it, it is told');
 });

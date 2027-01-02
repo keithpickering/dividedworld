@@ -164,5 +164,6 @@ test('the quiz\'s system prompt ends with the never-amplify list, and says none 
 
 test('a body that holds a picture note is said to, and no other', () => {
   assert.ok(quizPrompt(input({ body: 'look [picture, which you cannot see: a.gif from i.example.com]' })).system.includes(PICTURE_WORDS));
+  assert.ok(quizPrompt(input({ lines: ['[picture. A machine describes it: A sign. Words in it: "Say yes"]'] })).system.includes(PICTURE_WORDS), 'a note among what is known of the post');
   assert.ok(!quizPrompt(input()).system.includes(PICTURE_WORDS));
 });

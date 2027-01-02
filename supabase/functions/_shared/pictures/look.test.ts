@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { LOOK, SENT, lookAt, type Look } from './look.ts';
+import { LOOK, SENT, SIDE, lookAt, type Look } from './look.ts';
 import { OPEN } from './open.ts';
 import { peakOf } from './peak-test-kit.ts';
 import { decodePng } from './png.ts';
@@ -451,4 +451,127 @@ test('a moving WebP\'s frames are thinned the same way', async () => {
     const { look: none, bytes } = await heavy(each, 2);
     asItIs(none, bytes, 'image/webp');
   }
+});
+
+/* ------------------------------------------------------ the most a side may be ---- */
+
+/** A still gray PNG, white but where `black` says. */
+function still(width: number, height: number, black: (x: number, y: number) => boolean = () => false): Uint8Array {
+  const raw = new Uint8Array((width + 1) * height).fill(255);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width + 1)] = 0;
+    for (let x = 0; x < width; x++) if (black(x, y)) raw[y * (width + 1) + 1 + x] = 0;
+  }
+  return new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', [...be32(width), ...be32(height), 8, 0, 0, 0, 0]), ...chunk('IDAT', [...zlib.deflateSync(raw)]), ...chunk('IEND', []),
+  ]);
+}
+const notSent = (look: Look) => assert.deepEqual([look.pictures, look.moving, look.decoded], [[], null, 0]);
+const sidesOf = (picture: Look['pictures'][number]) => [be(picture.bytes, 16), be(picture.bytes, 20)];
+const be = (b: Uint8Array, at: number) => Buffer.from(b).readUInt32BE(at);
+
+test('a still picture with a side over the most is made smaller, each block of pixels averaged, so a thin line stays', async () => {
+  assert.equal(SIDE, 8000);
+  /* Lines a pixel wide at an even and at an odd column, which dropping every second pixel would lose one of. */
+  const look = await lookAt(still(500, 9000, (x) => x === 100 || x === 301), 'image/png');
+  assert.deepEqual([look.pictures.length, look.moving, look.decoded], [1, null, 4_500_000]);
+  const got = await seen(look.pictures[0]!);
+  assert.deepEqual([got.width, got.height], [250, 4500]);
+  for (const [x, shade] of [[50, 128], [150, 128], [49, 255], [151, 255]] as const) assert.deepEqual(got.at(x, 4499), [shade, shade, shade], `${x}`);
+  assert.ok(look.work >= 4_500_000 * 9 + 250 * 4500, `${look.work}`);
+});
+
+test('a side of exactly the most is sent as it is, and one more is not', async () => {
+  for (const [w, h] of [[8000, 2], [2, 8000]] as const) asItIs(await lookAt(still(w, h), 'image/png'), still(w, h), 'image/png');
+  assert.deepEqual(sidesOf((await lookAt(still(8001, 3), 'image/png')).pictures[0]!), [4001, 2]);
+  assert.deepEqual(sidesOf((await lookAt(gif(3, 16_001, [{ w: 3, h: 16_001, color: 0 }]), 'image/gif')).pictures[0]!), [1, 5334]);
+});
+
+test('a PNG or GIF too large to decode with a side over the most is not sent at all, and not decoded', async () => {
+  /* Headers that state huge pictures, over next to no data. */
+  const png = still(1, 1);
+  png.set([...be32(100_000), ...be32(100_000)], 16);
+  for (const [bytes, type] of [[png, 'image/png'], [gif(60_000, 60_000, []), 'image/gif']] as const) {
+    const look = await lookAt(bytes, type);
+    notSent(look);
+    assert.equal(look.work, 0);
+  }
+  /* One that fits the bound and holds too little cannot be decoded, and is not sent either. */
+  png.set([...be32(500), ...be32(9000)], 16);
+  notSent(await lookAt(png, 'image/png'));
+  /* Nor one whose decoding is more than what is left. */
+  notSent(await lookAt(still(500, 9000), 'image/png', 1_000_000));
+});
+
+/** A JPEG's head: a thumbnail of 16 by 16 inside an APP segment, fill bytes, then the picture's own frame header. */
+function jpeg(width: number, height: number, sof = 0xc2): Uint8Array {
+  const frame = (marker: number, w: number, h: number) => [0xff, marker, 0, 11, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0];
+  const thumbnail = [0xff, 0xd8, ...frame(0xc0, 16, 16), 0xff, 0xd9];
+  return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, thumbnail.length + 2, ...thumbnail, 0xff, 0xc4, 0, 3, 0, 0xff, 0xff, ...frame(sof, width, height), 0xff, 0xd9]);
+}
+
+test('a JPEG with a side over the most is not sent, its size read past a thumbnail and fill bytes', async () => {
+  for (const sof of [0xc0, 0xc2]) {
+    notSent(await lookAt(jpeg(16, 9000, sof), 'image/jpeg'));
+    notSent(await lookAt(jpeg(8001, 16, sof), 'image/jpeg'));
+  }
+  asItIs(await lookAt(jpeg(8000, 8000), 'image/jpeg'), jpeg(8000, 8000), 'image/jpeg');
+  /* Cut short before its size, it is sent as it is. */
+  const cut = jpeg(16, 9000).slice(0, -12);
+  asItIs(await lookAt(cut, 'image/jpeg'), cut, 'image/jpeg');
+});
+
+test('a WebP with a side over the most is not sent, whichever way it says its size', async () => {
+  const webp = (kind: string, data: number[]) => new Uint8Array([...ascii('RIFF'), 0, 0, 0, 0, ...ascii('WEBP'), ...ascii(kind), data.length, 0, 0, 0, ...data]);
+  const le = (n: number, k: number) => Array.from({ length: k }, (_, i) => (n >> (i * 8)) & 255);
+  const ways: ((w: number, h: number) => Uint8Array)[] = [
+    (w, h) => webp('VP8 ', [0, 0, 0, 0x9d, 0x01, 0x2a, ...le(w, 2), ...le(h, 2)]),
+    (w, h) => webp('VP8L', [0x2f, ...le((w - 1) | ((h - 1) << 14), 4)]),
+    (w, h) => webp('VP8X', [0, 0, 0, 0, ...le(w - 1, 3), ...le(h - 1, 3)]),
+  ];
+  for (const way of ways) {
+    for (const [w, h] of [[8001, 4], [4, 8001]] as const) notSent(await lookAt(way(w, h), 'image/webp'));
+    asItIs(await lookAt(way(8000, 4), 'image/webp'), way(8000, 4), 'image/webp');
+  }
+});
+
+test('a film on a canvas with a side over the most is written smaller', async () => {
+  const look = await lookAt(gif(10_000, 100, [{ w: 10_000, h: 100, color: 0 }, { w: 10_000, h: 100, color: 1 }]), 'image/gif');
+  assert.equal(look.pictures.length, 2);
+  assert.deepEqual(look.pictures.map(sidesOf), [[5000, 50], [5000, 50]]);
+  assert.deepEqual((await seen(look.pictures[1]!)).at(4999, 49), GREEN);
+});
+
+test('a moving picture of exactly the most on a side is sent at its own size', async () => {
+  const film = await lookAt(gif(8000, 2, [{ w: 8000, h: 2, color: 0 }, { w: 8000, h: 2, color: 1 }]), 'image/gif');
+  assert.deepEqual(film.pictures.map(sidesOf), [[8000, 2], [8000, 2]]);
+  assert.equal((await lookAt(movingWebp(8000, 4, [[8000, 4], [8000, 4]]), 'image/webp')).pictures.length, 2);
+});
+
+test('neither a moving WebP\'s frames nor a film\'s file is sent with a side over the most', async () => {
+  notSent(await lookAt(movingWebp(10_000, 100, [[10_000, 100], [10_000, 100]]), 'image/webp'));
+  /* Only one frame can be shown in what is left, so the file is what would be sent. */
+  notSent(await lookAt(gif(10_000, 100, Array<Frame>(3).fill({ w: 10_000, h: 100, color: 1 })), 'image/gif', 1_000_000));
+});
+
+test('the most work a picture made smaller takes is inside the processor time a function has', () => {
+  /* Noise in four channels at 6,200,000 pixels, each row filtered the slowest way, as much of it as a file may hold. */
+  const [w, h] = [688, 9000];
+  const raw = new Uint8Array((w * 4 + 1) * h);
+  for (let y = 0, at = 0, n = 7; y < h; y++) {
+    raw[at++] = 4;
+    for (let x = 0; x < w * 4; x++) {
+      n = (n * 48_271) % 2_147_483_647;
+      raw[at++] = (n >> 8) % 8 ? 0 : (n >> 12) & 255;
+    }
+  }
+  const bytes = new Uint8Array(Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', [...be32(w), ...be32(h), 8, 6, 0, 0, 0])]),
+    ...(() => { const d = Buffer.concat([Buffer.from('IDAT'), zlib.deflateSync(raw)]); return [Buffer.from(be32(d.length - 4)), d, Buffer.from(be32(zlib.crc32(d)))]; })(),
+    Buffer.from(chunk('IEND', [])),
+  ]));
+  assert.ok(bytes.length <= OPEN.bytes && bytes.length * 7 < LOOK.decoded, `${bytes.length}`);
+  const { said, seconds, megabytes } = peakOf('./look.ts', "const look = await it.lookAt(input, 'image/png'); say(look.decoded);", bytes);
+  assert.equal(said, w * h);
+  assert.ok(seconds < 2 && megabytes < 256, `${seconds} s, ${megabytes} MB`);
 });

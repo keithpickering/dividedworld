@@ -28,6 +28,8 @@ import { Video } from './Video.tsx';
 import { coverAttrs, firstCoveredAfter, useCoverPieces, type CoverState, type CoveredRange } from './cover.tsx';
 import { SecretGlyph, splitSecrets, useSecrets, type SecretEntry, type Piece } from '../emoji/SecretEmoji.tsx';
 import { usePictureLoading } from '../pictures.ts';
+import { altOf } from './picture-alt.ts';
+import { usePictureWords } from './picture-store.ts';
 import './bbcode.css';
 
 /** A screen's drawing of a mention: who is named (the id lowercased) and the name typed. */
@@ -80,9 +82,11 @@ function drawSecrets(text: string, secrets: ReadonlyMap<string, SecretEntry>, ke
   return pieces.map((p: Piece, i) => (typeof p === 'string' ? p : <SecretGlyph key={`${key}~${i}`} codeword={p.codeword} entry={p.entry} />));
 }
 
-/** Alt text for a picture a player linked and gave no words: where it comes from, since nothing says what it shows. */
-function altFor(src: string): string {
-  try { return `Image from ${new URL(src).hostname}`; } catch { return 'Image from another site'; }
+/** A posted picture. Where its player gave no words, a machine's description is its alt once one is told, and only the alt changes: the element stays. */
+function Picture({ src, own, loading, n }: { readonly src: string; readonly own: string | undefined; readonly loading: 'eager' | 'lazy'; readonly n: number }) {
+  const machine = usePictureWords(own === undefined ? src : null);
+  /* `data-kb-plain-alt` is what a copy takes instead of a description (picture-store.ts). */
+  return <img className="kb-bb-img" src={src} alt={altOf({ own, machine, src })} data-kb-plain-alt={machine ? altOf({ src }) : undefined} loading={loading} referrerPolicy="no-referrer" data-kb-img={n} />;
 }
 
 /**
@@ -400,7 +404,7 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
       /* The parser keeps what the player wrote, http: included; the page's img-src is https only (web/headers.ts), so an http: image would be a broken picture. A link to it is what can be shown; its "image: " words are the page's, and an image has no words in a post's text, so a quote reads them as the one gap a picture is (a quote holds only the post's own words, forged-quotes design, section 4). */
       /* The player's own words for it are what a screen reader reads: a picture's alt, and on such a link part of its name, after the words it shows. */
       if (/^http:/i.test(n.src)) return <a key={key} href={n.src} rel={REL} referrerPolicy="no-referrer" data-kb-quotable="gap" aria-label={n.words === undefined ? undefined : `image: ${n.src} (${n.words})`}>image: {n.src}</a>;
-      return <img key={key} className="kb-bb-img" src={n.src} alt={n.words ?? altFor(n.src)} loading={imgs.loading} referrerPolicy="no-referrer" data-kb-img={imgs.n++} />;
+      return <Picture key={key} src={n.src} own={n.words} loading={imgs.loading} n={imgs.n++} />;
     case 'video': return <Video key={key} video={n.video} />;
     case 'quote':
       return (

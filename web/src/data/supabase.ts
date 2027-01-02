@@ -38,6 +38,7 @@
  */
 import type { ProviderKey } from '../../../engine/rules/providers.ts';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { pictureWordsThrough } from '../../../engine/ui/data/picture-words.ts';
 import type { SignedIn } from '../../../engine/ui/data/api.ts';
 import { forgedList } from '../../../engine/bbcode/quoted.ts';
 import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REPORT_REFUNDS, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
@@ -1712,6 +1713,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return () => { pressListeners.delete(listener); };
     },
     session: currentSession,
+    pictureWords: pictureWordsThrough(
+      async () => (await client.auth.getSession()).data.session !== null,
+      async (addresses) => (await read(() => client.rpc('picture_words', { addresses }))).data,
+    ),
     onSession(listener) {
       sessionListeners.add(listener);
       let heardFor: string | null | undefined;

@@ -663,3 +663,15 @@ test('a player\'s words for a picture are never quoted as the post\'s words', ()
     assert.deepEqual(place('[quote #12]Look here[/quote] ok', shown).quoted, [act(12)]);
   }
 });
+
+test('a machine\'s description of a picture is never quoted as the post\'s words', () => {
+  const own = 'Look here [img]https://x.example/a.png[/img] friends';
+  const noted = pictureNotes(own, () => ({ description: 'A two headed caterpillar', motion: 'Its shoes step', words: 'EAT AT JOE' }));
+  const shown: QuotablePost = { ...post(12, own, noted), unnoted: own };
+  for (const passage of ['A two headed caterpillar', 'two headed', 'Its shoes step', 'EAT AT JOE', 'A machine describes it']) {
+    const r = place(`[quote #12]${passage}[/quote] ok`, [shown]);
+    assert.deepEqual(r.quoted, [], passage);
+    assert.equal(r.body, 'ok', passage);
+  }
+  assert.deepEqual(place('[quote #12]Look here[/quote] ok', [shown]).quoted, [act(12)]);
+});

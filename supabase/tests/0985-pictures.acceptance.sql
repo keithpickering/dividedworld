@@ -67,6 +67,7 @@ begin
   p2 := tests.post(other, th, '[img]https://x.example.com/old.png[/img]');
   p3 := tests.post(ch, th, '[img]https://x.example.com/hidden.png[/img]');
   perform tests.act(other, 'edit', th, '{"body": "[img]https://x.example.com/new.png[/img]"}', p2);
+  delete from picture_asks where true;
   insert into picture_asks (post) values (p1) returning n into n1;
   insert into picture_asks (post) values (p2) returning n into n2;
   insert into picture_asks (post) values (p1) returning n into n3;
@@ -254,7 +255,7 @@ begin
   foreach f in array array['pictures_asked(integer)', 'pictures_read(bigint, uuid, uuid, text[])', 'picture_claim()', 'picture_described(text, text, integer, text, text, text)',
     'picture_same(text, text)', 'picture_failed(text, text, boolean)', 'picture_words(text[])'] loop
     perform pg_temp.expect(has_function_privilege('service_role', 'public.' || f, 'execute'), '15. service_role may call ' || f);
-    perform pg_temp.expect(not has_function_privilege('anon', 'public.' || f, 'execute') and not has_function_privilege('authenticated', 'public.' || f, 'execute'), '15. no player may call ' || f);
+    perform pg_temp.expect(not has_function_privilege('anon', 'public.' || f, 'execute') and (f = 'picture_words(text[])') = has_function_privilege('authenticated', 'public.' || f, 'execute'), '15. no player may call ' || f);
     perform pg_temp.expect((select prosecdef from pg_proc where oid = ('public.' || f)::regprocedure), '15. security definer: ' || f);
   end loop;
   foreach f in array array['picture_asks', 'pictures'] loop

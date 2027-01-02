@@ -24,6 +24,7 @@ import type { Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
 import { roomForACall, said, stopsTheRun } from './core.ts';
+import { picturesOf } from '../_shared/pictures/words.ts';
 import type { Standing } from '../_shared/mod-groups.ts';
 import type { PostingOffice } from '../../../engine/system/pool.ts';
 
@@ -72,6 +73,7 @@ export async function runApologies(db: Db, models: Models, instance: Instance, c
   const maxWords = rulingMaxWords(tuned.settings);
   const pending = await db.rpc<Pending[]>('pending_apologies', {});
   const records: ApologyRecord[] = [];
+  const pictures = await picturesOf(db, pending.map((p) => p.body));
 
   for (const p of pending) {
     if (!roomForACall(clock, started)) { records.push(waits(p)); continue; }
@@ -83,7 +85,7 @@ export async function runApologies(db: Db, models: Models, instance: Instance, c
     // The judge is heard in the frame of the office it holds now: a Boss or a Mod, or, benched since it made the move, a member (which says it holds no office).
     const held = (await db.rpc<Standing>('mod_standing', { staff: p.staff })).office;
     const office: PostingOffice = held === 'boss' || held === 'mod' ? held : 'member';
-    const frame = apologyPrompt(tuned.system, persona, office, p.line, p.body, maxWords);
+    const frame = apologyPrompt(tuned.system, persona, office, p.line, p.body, maxWords, pictures);
     let failed: string | undefined;
     let repaired: ReturnType<typeof repairApology> | undefined;
     // The call. A transport failure was retried inside models.chat; what comes back is an answer, a rejection, or a failure.

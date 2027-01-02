@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS } from './read.ts';
-import { PICTURE_WORDS } from './pictures.ts';
-import { CLIPS, DIGEST_MOST, DIGEST_PARTS, DIGEST_PART_WORDS, renderDigest, requestsAsked, standingWords, shownRequests, type Digest, type DigestConversation } from './digest.ts';
+import { pictureAddresses, PICTURE_WORDS } from './pictures.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, DIGEST_PART_WORDS, renderDigest, requestsAsked, standingWords, shownRequests, type Digest, type DigestConversation, digestBodies, REQUEST_LIMITS } from './digest.ts';
 import type { Memory } from './memory.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 
@@ -715,4 +715,27 @@ test('the requests are chosen by their size with the notes in, and choosing twic
   assert.equal(first.shown.length, 1, 'the tags fit together and the notes do not');
   assert.equal(first.leftOut, 1);
   assert.deepEqual(shownRequests(first.shown, o).shown, first.shown);
+});
+
+const described = (address: string) => (address === 'https://i.imgur.com/wiggler.gif' || address === 'https://i.example.com/wiggler.gif' ? { description: 'A caterpillar.', motion: '', words: '' } : null);
+const TOLD = '[picture. A machine describes it: A caterpillar.]';
+
+test('a digest tells a description in every post it shows, a request\'s included, and asks about them all', () => {
+  const at = (n: number): string => `https://i.example.com/${n}.png`;
+  const pic = (n: number): string => `[img]${at(n)}[/img]`;
+  const d = {
+    ...small, bossReactions: [{ ...small.bossReactions[0]!, text: pic(1) }], excerpts: [{ ...small.excerpts[0]!, text: pic(2) }],
+    conversations: [conv(1, { exchange: { text: pic(3), reply: { character: id(3), text: pic(4) } } })], requests: [request(1, pic(5))],
+  };
+  assert.deepEqual(digestBodies(d).flatMap(pictureAddresses).sort(), [1, 2, 3, 4, 5].map(at).sort());
+  const text = renderDigest(d, null, [], REQUEST_LIMITS, { pictures: (a) => ({ description: `Seen at ${a}`, motion: '', words: '' }) });
+  for (const n of [1, 2, 3, 4, 5]) assert.ok(text.includes(`[picture. A machine describes it: Seen at ${at(n)}]`), `${n}\n${text}`);
+});
+
+test('the requests are sized with their descriptions in', () => {
+  const both = [request(1, PICTURE), request(2, PICTURE)];
+  assert.equal(shownRequests(both, { readMost: 150, meetingMost: 10 }).shown.length, 2);
+  const long = () => ({ description: 'w'.repeat(200), motion: '', words: '' });
+  assert.equal(shownRequests(both, { readMost: 150, meetingMost: 10 }, undefined, long).shown.length, 1);
+  assert.ok(shownRequests(both, REQUEST_LIMITS, undefined, described).shown[0]!.body.includes(TOLD));
 });
