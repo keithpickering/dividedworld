@@ -19,7 +19,7 @@ Flags: picture-descriptions
 **Before PR 2 starts,** the second PR of `docs/plans/2027-01-01-moving-avatars-plan.md` has merged: its
 `splitMoving` is the reader Task 2 uses. PRs 1 and 4 need nothing and can start at once.
 
-**Migrations** are in Tasks 3, 4 and 5 and need the owner's yes. Their numbers (0985, 0980, 0990) move if main takes one.
+**Migrations** are in Tasks 3, 4 and 5 and need the owner's yes. Their numbers (0985, 0980, 1005) move if main takes one.
 
 **Every task** goes test first: the builder's own failing test, its red run, then the code. After it run
 `npm run typecheck` and `npm run build` once, with the tails in the PR. No build session or subagent opens a real address,
@@ -278,7 +278,7 @@ Lifts: picture-descriptions
 **Files:**
 
 - `engine/flags.ts`: the entry goes, and the handler's refusal with it.
-- `supabase/migrations/0990_pictures_live.sql` (stub): a trigger after insert on `acts` that adds an ask for a `post`, `spin`, `update` or `edit` whose body holds `[img` in any case (an edit asks for the post it edits); `ask_old_pictures()`, which the migration calls once; `picture_words` granted to `authenticated`; the job `kayfabb-pictures` each minute on 0670's idle pattern, calling the function only when an ask or a due picture waits.
+- `supabase/migrations/1005_pictures_live.sql` (stub): a trigger after insert on `acts` that adds an ask for a `post`, `spin`, `update` or `edit` whose body holds `[img` in any case (an edit asks for the post it edits); `ask_old_pictures()`, which the migration calls once; `picture_words` granted to `authenticated`; the job `kayfabb-pictures` each minute on 0670's idle pattern, calling the function only when an ask or a due picture waits.
 - `engine/rules/jobs.ts`: `kayfabb-pictures`, `Describes pictures in posts`, grace 10; the fakes and worlds that list jobs. The instance's
   `jobGraceMinutes` gets no entry: the default holds, and the functions still running when the release writes its seed refuse a job they do not know. The laid test `engine/rules/jobs.acceptance.test.ts` pins sixteen jobs, so this PR carries an
   amendment of it to seventeen, which the owner's yes to the PR covers.
@@ -291,7 +291,7 @@ Lifts: picture-descriptions
 - The Strategy Guide, in its section on the staff, where they are on: that Staff read a description of a picture, that a machine writes it and can be wrong, that a player's own description goes with it, and that pictures in posts are sent to an outside model. In
   Gabe's voice: load `.claude/skills/gabes-voice/SKILL.md` first. README: the function, and §3's note for an instance on a home network.
 
-Boundary: engine/flags.ts, engine/rules/jobs.ts, engine/system/pictures.ts, engine/system/read.ts, engine/system/extras.ts, supabase/functions/_shared/pictures/words.ts, supabase/functions/_shared/rpc.ts, engine/ui/bbcode/picture-alt.ts, engine/ui/bbcode/render.tsx, engine/ui/data/api.ts, engine/ui/context.tsx, engine/ui/composer/Editor.tsx, engine/ui/test-world.tsx, supabase/migrations/0990_pictures_live.sql, supabase/tests/setup/fixtures.sql
+Boundary: engine/flags.ts, engine/rules/jobs.ts, engine/system/pictures.ts, engine/system/read.ts, engine/system/extras.ts, supabase/functions/_shared/pictures/words.ts, supabase/functions/_shared/rpc.ts, engine/ui/bbcode/picture-alt.ts, engine/ui/bbcode/render.tsx, engine/ui/data/api.ts, engine/ui/context.tsx, engine/ui/composer/Editor.tsx, engine/ui/test-world.tsx, supabase/migrations/1005_pictures_live.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -313,7 +313,7 @@ Spec:
 12. SQL: `cron.job` holds `kayfabb-pictures`, every minute.
 13. In the `Editor`, a described picture's box has under it `A machine's description: ` and the description, the movement and the words as rule 6 puts them; the box itself stays empty. This is asked whether or not the picture has the player's own words.
 
-Acceptance: engine/system/pictures-live.acceptance.test.ts, supabase/functions/_shared/pictures/words.acceptance.test.ts, engine/ui/bbcode/picture-live.acceptance.test.tsx, supabase/tests/0990-pictures-live.acceptance.sql
+Acceptance: engine/system/pictures-live.acceptance.test.ts, supabase/functions/_shared/pictures/words.acceptance.test.ts, engine/ui/bbcode/picture-live.acceptance.test.tsx, supabase/tests/1005-pictures-live.acceptance.sql
 
 **By eye, before PR 5 merges:** the Guide's words; a described picture in a thread with a screen reader, clear, in a spoiler, and under ink.
 
