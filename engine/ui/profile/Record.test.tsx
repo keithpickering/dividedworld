@@ -260,6 +260,16 @@ describe('the record\'s threads', () => {
     expect(dataRows()[0]).toHaveTextContent('Started a thread: Thread 21');
   });
 
+  test('the Posts view pages by the count of posts, the opening posts among them', async () => {
+    const fake = buildWorld();
+    const w = world(fake);
+    for (let i = 0; i < 21; i++) fake.seed.thread('general', w.spritey, `Thread ${i + 1}`, 'opening', { at: T0 + (4 + i) * DAY });
+    const pages = Math.ceil((await fake.characterCounts(w.spritey)).posts / 20);
+    expect(pages, 'more pages than the threads alone take').toBeGreaterThan(2);
+    open(fake, w.spritey, '?kind=post');
+    expect(await screen.findByText(new RegExp(`Page 1 of ${pages}`, 'u'))).toBeInTheDocument();
+  });
+
   test('an opening post says its thread\'s title; with none answered (an older database) it reads as a post', async () => {
     const fake = buildWorld();
     const w = world(fake, 1);
