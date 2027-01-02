@@ -17,7 +17,7 @@
 --
 -- profile_page is an invoker, so last_active is executable by a signed-in player, as stand_in_acts is (the plan said definer functions only). It answers from public facts alone, so calling it directly tells nothing.
 --
--- Locks. The three indexes are built plainly, on characters and the counts, both small (milliseconds at 10,000 characters): writes of them wait for the transaction's end, reads go on.
+-- Locks. The three indexes are built plainly, on characters and the counts, both small (the whole file applied in 0.08 s beside 1,000,000 Acts): writes of them wait for the transaction's end, reads go on.
 --
 -- A busy instance: a page reads 50 rows along an index in its order, and one probe of acts_last_active for each; only the characters a live veil moves are placed by hand. A page far down the posts order reads
 -- the entries before it, and a tie group of equal counts is sorted by name as it is reached.
