@@ -503,3 +503,12 @@ begin
   perform set_config('session_replication_role', 'origin', true);
   if not refused then raise exception 'an Act was changed in replica mode'; end if;
 end $$;
+
+-- Every table in public has row-level security, so one that is later granted by mistake still answers nothing.
+do $$
+declare bad text;
+begin
+  select string_agg(c.relname, ', ' order by c.relname) into bad from pg_class c
+  where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity;
+  if bad is not null then raise exception 'tables in public without row-level security: %', bad; end if;
+end $$;

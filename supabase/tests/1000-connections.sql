@@ -181,3 +181,117 @@ begin
   end;
   perform pg_temp.expect(got = '[]'::jsonb, format('with no caller my_connections gave %s', got));
 end $$;
+
+
+-- A disconnect ends the one provider it names.
+do $$
+declare
+  one uuid := tests.account('own-both');
+  said text;
+begin
+  perform pg_temp.connect(one, 'both-d');
+  perform pg_temp.connect(one, 'both-a', 'atproto');
+  said := pg_temp.disconnect(one);
+  perform pg_temp.expect(said = 'true', 'with both providers the disconnect said ' || said);
+  perform pg_temp.expect((select string_agg(provider, ' ') from connections where account = one) = 'atproto',
+    format('after disconnecting discord the account has %s', (select string_agg(provider, ' ') from connections where account = one)));
+end $$;
+
+-- An account that parted from a subject twice is paired once with the account it moves to.
+do $$
+declare
+  ann uuid := tests.account('own-twice-a');
+  bee uuid := tests.account('own-twice-b');
+begin
+  for i in 1..2 loop
+    perform pg_temp.connect(ann, 'twice');
+    perform pg_temp.disconnect(ann);
+  end loop;
+  perform pg_temp.expect(pg_temp.connect(bee, 'twice') = 'connected', 'the move is not connected');
+  perform pg_temp.expect(pg_temp.flags(ann, bee) = 1, format('two partings of one account raised %s flags', pg_temp.flags(ann, bee)));
+end $$;
+
+-- A flag an admin closed does not stop the pair being flagged again.
+do $$
+declare
+  ann uuid := tests.account('own-closed-a');
+  bee uuid := tests.account('own-closed-b');
+begin
+  perform pg_temp.connect(ann, 'closed');
+  perform pg_temp.connect(bee, 'closed');
+  insert into link_flag_closes (flag, as_) select f.id, 'dismissed' from link_flags f
+    where f.signal = 'connection' and f.a = least(ann, bee) and f.b = greatest(ann, bee);
+  perform pg_temp.connect(bee, 'closed');
+  perform pg_temp.expect(pg_temp.flags(ann, bee) = 2, format('after the first flag was closed the pair has %s flags', pg_temp.flags(ann, bee)));
+end $$;
+
+-- A move made through a waiting claim is seen too.
+do $$
+declare
+  ann uuid := tests.account('own-claimed-a');
+  bee uuid := tests.account('own-claimed-b');
+begin
+  perform pg_temp.connect(ann, 'claimed');
+  perform pg_temp.disconnect(ann);
+  perform pg_temp.hold('own-claimed', 'claimed');
+  perform pg_temp.expect(pg_temp.claim(bee, 'own-claimed') = 'connected', 'the claim is not connected');
+  perform pg_temp.expect(pg_temp.flags(ann, bee) = 1, format('a move through a claim raised %s flags', pg_temp.flags(ann, bee)));
+end $$;
+
+-- A disconnect keeps partings as long as linkSignals.networkDays says.
+do $$
+declare one uuid := tests.account('own-days');
+begin
+  delete from settings where key = 'linkSignals';
+  insert into settings (key, value) values ('linkSignals', '{"votes": 10, "days": 30, "share": 0.5, "networkDays": 60}');
+  insert into connection_partings (fingerprint, provider, account, at) values ('fp:days-old', 'discord', one, now() - interval '31 days');
+  perform pg_temp.connect(one, 'days');
+  perform pg_temp.disconnect(one);
+  perform pg_temp.expect(exists (select 1 from connection_partings where fingerprint = 'fp:days-old'),
+    'a parting 31 days old is gone with networkDays 60');
+  delete from settings where key = 'linkSignals';
+end $$;
+
+-- The same id at another provider is another account: nobody signs in by it.
+do $$
+declare
+  ann uuid := tests.account('own-login');
+  said text;
+begin
+  perform pg_temp.connect(ann, 'same-id');
+  said := pg_temp.svc($q$select connection_login('atproto', 'same-id')::text$q$);
+  perform pg_temp.expect(said is null, 'another provider''s id signs in ' || said);
+end $$;
+
+-- Nor is it held: another account may connect it, and no pair is flagged.
+do $$
+declare
+  ann uuid := tests.account('own-holder-a');
+  bee uuid := tests.account('own-holder-b');
+  said text;
+begin
+  perform pg_temp.connect(ann, 'other-id');
+  said := pg_temp.connect(bee, 'other-id', 'atproto');
+  perform pg_temp.expect(said = 'connected' and pg_temp.flags(ann, bee) = 0, 'another provider''s id is ' || said);
+end $$;
+
+-- With no door setting the count's perIp is 10, so thirty asks an hour.
+do $$
+begin
+  delete from settings where key = 'door';
+  delete from register_attempts where true;
+  for i in 1..30 loop
+    perform pg_temp.expect(pg_temp.svc($q$select connection_counted('unset')::text$q$) = 'true', format('ask %s of thirty is refused', i));
+  end loop;
+  perform pg_temp.expect(pg_temp.svc($q$select connection_counted('unset')::text$q$) = 'false', 'the thirty-first is let through');
+end $$;
+
+-- An account's connections go with it.
+do $$
+declare one uuid := tests.account('own-gone');
+begin
+  insert into connections (account, provider, subject, fingerprint) values (one, 'discord', 'gone', 'fp:gone');
+  delete from accounts where id = one;
+  perform pg_temp.expect(not exists (select 1 from connections where account = one), 'a deleted account keeps its connection');
+exception when foreign_key_violation then raise exception 'a connection stops its account being deleted';
+end $$;
