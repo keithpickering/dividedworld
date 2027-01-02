@@ -117,7 +117,7 @@ function compile(sprite: unknown): Stamp | null {
   grid.forEach((row, y) => row.forEach((c, x) => {
     let color = known.get(c);
     if (color === undefined) {
-      color = (isKey(c) && c !== '\t' && Object.hasOwn(table, c) ? colorOf(table[c]) : null) ?? -1;
+      color = (isKey(c) && Object.hasOwn(table, c) ? colorOf(table[c]) : null) ?? -1;
       known.set(c, color);
     }
     cells[y * width + x] = color;
@@ -415,12 +415,24 @@ function linesOf(source: string): { lines: string[]; unread: Skipped | null } {
 }
 
 const beginsSprite = (line: string): boolean => /^[ \t]*sprite[ \t]/i.test(line);
+/** A command's name and more, or a word and the three numbers of a `put` that leaves its word out. */
+const beginsCommand = (line: string): boolean => {
+  const [first, ...rest] = wordsOf(line);
+  if (first === undefined || rest.length === 0) return false;
+  if (COMMANDS.has(first.toLowerCase())) return true;
+  return numberOf(first) === null && rest.length >= 3 && rest.slice(0, 3).every((word) => numberOf(word) !== null);
+};
 const isEnd = (line: string): boolean => /^[ \t]*end[ \t]*$/i.test(line);
 
-/** The rows of the sprite that begins before line `start`, and the line after it. */
+/**
+ * The rows of the sprite that begins before line `start`, and the line after it. An `end` past a blank line and then a
+ * command is not this sprite's: taking it would swallow the drawing between them as rows, and say nothing.
+ */
 function rowsFrom(lines: readonly string[], start: number): { rows: string[]; next: number } {
   let end = start;
-  while (end < lines.length && !isEnd(lines[end]!) && !beginsSprite(lines[end]!)) end++;
+  for (; end < lines.length && !isEnd(lines[end]!) && !beginsSprite(lines[end]!); end++) {
+    if (isBlank(lines[end - 1]!) && beginsCommand(lines[end]!)) break;
+  }
   const ended = end < lines.length && isEnd(lines[end]!);
   const rows: string[] = [];
   let next = start;
@@ -575,18 +587,19 @@ export function spriteProblems(sprite: Sprite, most: number): string[] {
   if (list.length === 0) problems.add('it has no rows');
   if (list.length > most) problems.add(`it is taller than ${most} rows`);
   const widths = new Set<number>();
-  for (const row of list.slice(0, most)) {
+  for (const row of list) {
     if (typeof row !== 'string') {
       problems.add('a row is not a string');
       continue;
     }
-    const letters = characters(row, most + 1);
+    const letters = [...row];
     widths.add(letters.length);
     if (letters.length > most) problems.add(`a row is longer than ${most}`);
     for (const c of letters) {
       if (c !== '.' && c !== ' ' && c !== '\t' && !Object.hasOwn(table, c)) problems.add(`the letter ${quoted(c)} has no color`);
     }
   }
+  if (widths.size === 1 && widths.has(0)) problems.add('its rows are empty');
   if (widths.size > 1) problems.add('its rows are of different lengths');
   return [...problems];
 }

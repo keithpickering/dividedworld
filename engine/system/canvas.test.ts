@@ -281,6 +281,41 @@ test('the search for end stops at the next sprite', () => {
   assert.deepEqual([at(touching, 0, 0), at(touching, 1, 0), at(touching, 0, 1)], [R, G, W]);
 });
 
+test('a command after a blank line ends a sprite without end, so a stray end later does not swallow the drawing', () => {
+  const p = draw(['sprite s a=#f00', 'aa', '', 'rect 50 50 1 1 #00f', 'put s 10 10 1', 'end']);
+  assert.deepEqual([at(p, 10, 10), at(p, 50, 50)], [R, B]);
+  assert.deepEqual(p.skipped.map((s) => s.line), [6]);
+  const rows = draw(['sprite s a=#f00 p=#0f0 u=#0f0 t=#0f0', 'a', '', 'put', 'end', 'put s 0 0 1', 'rect 5 5 1 1 #00f']);
+  assert.deepEqual([at(rows, 0, 2), at(rows, 5, 5)], [G, B], 'a row that only spells a command is a row');
+});
+
+test('a put without its word, or a command in capitals, ends a sprite the same way', () => {
+  const p = draw(['sprite s a=#f00', 'aa', '', 's 10 10 1', 'end', 'sprite t a=#0f0', 'a', '', 'RECT 50 50 1 1 #00f', 'end']);
+  assert.deepEqual([at(p, 10, 10), at(p, 50, 50), p.marks], [R, B, 2]);
+  const digits = draw(['sprite s 1=#f00', '1', '', '1 1 1 1', 'end', 'put s 0 0 1']);
+  assert.deepEqual([at(digits, 6, 2), digits.skipped], [R, []], 'a row of digits and blanks is a row');
+});
+
+test('blanks at the end of a row do not widen a sprite', () => {
+  assert.deepEqual(draw(['sprite s a=#f00', 'a   ', 'end', 'put s 0 0 1']).own[0]!.rows, ['a']);
+});
+
+test('the entry past line 200 is cleaned and cut like any other', () => {
+  const [entry] = draw([...Array<string>(200).fill(''), `\u0000${'x'.repeat(3000)}`]).skipped;
+  assert.equal(entry!.text, `?${'x'.repeat(119)}`);
+});
+
+test('a slanted line under the least THICK is the thin one', () => {
+  for (const thick of [0, -7]) same(draw([`line 0 0 9 4 ${thick} #f00`]), draw(['line 0 0 9 4 1 #f00']));
+});
+
+test('a given name is read in small letters, in the drawing and in the guide, where long words are cut', () => {
+  const big = { ...ball, name: 'Ball', about: 'b'.repeat(400) };
+  assert.deepEqual(draw(['put ball 0 0 1'], { ready: [big], own: [] }).ready, ['Ball']);
+  const guide = canvasGuide({ ready: [big], own: [{ ...dot, name: 'n'.repeat(90) }] });
+  assert.ok(guide.includes(`\nball (1 by 1): ${'b'.repeat(300)}\n`) && guide.includes(`\n${'n'.repeat(64)} (1 by 1)\n`));
+});
+
 test('leading blanks of a row are see-through places', () => {
   const p = draw(['sprite s a=#f00', '  a', '\ta', 'end', 'put s 0 0 1']);
   assert.deepEqual(picture(p, 0, 0, 4, 2), ['..#.', '.#..']);
@@ -418,6 +453,10 @@ test('each problem is said once, in its own words', () => {
   assert.deepEqual(one({ ...fine, rows: ['aaaa', 'aaaa'] }), ['a row is longer than 3']);
   assert.deepEqual(one({ ...fine, rows: ['a', 'a', 'a', 'a'] }), ['it is taller than 3 rows']);
   assert.deepEqual(one({ ...fine, rows: ['aa', 'a'] }), ['its rows are of different lengths']);
+  assert.deepEqual(one({ ...fine, rows: ['', ''] }), ['its rows are empty']);
+  assert.deepEqual(one({ ...fine, rows: ['a', 'a', 'a', 'z'] }), ['it is taller than 3 rows', 'the letter "z" has no color']);
+  assert.deepEqual(one({ ...fine, rows: ['aaaaz', 'aaaaaa'] }),
+    ['a row is longer than 3', 'the letter "z" has no color', 'its rows are of different lengths']);
   assert.deepEqual(one({ ...fine, rows: ['zz'] }), ['the letter "z" has no color']);
   assert.deepEqual(one({ ...fine, colors: { a: '#000', b: 'x', c: 'x' }, rows: ['a'] }), ['"x" is not a color, which is #rrggbb']);
   for (const key of ['cd', '.', ' ', '', '\u0001', '\ud800']) {
