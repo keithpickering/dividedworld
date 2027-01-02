@@ -612,6 +612,15 @@ describe('where what is on the tower is drawn', () => {
     expect(at()).not.toBeCloseTo(first, 1);
   });
 
+  test('reactions held together are spread round the climber, none over another', () => {
+    const { s, state, sprites } = things_();
+    for (const item of state.items.slice(0, 2)) item.state = 'held';
+    s.start();
+    step();
+    const [a, b] = sprites().map((x) => x.position);
+    expect(Math.hypot(a!.x - b!.x, a!.z - b!.z)).toBeGreaterThan(1.4);
+  });
+
   test('a window stands on its platform, and goes round with one that spins', () => {
     const { env, o } = staged();
     const ads = adsOn(o.tower);

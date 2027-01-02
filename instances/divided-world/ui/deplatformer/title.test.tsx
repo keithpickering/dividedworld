@@ -189,6 +189,21 @@ test('a context lost while it is drawn gives no picture, and so does a host with
   expect(count.made).toBe(made);
 });
 
+test('each letter stands on a block of ink, drawn under its white edge', () => {
+  const strokes: [unknown, number][] = [];
+  const kept: Record<string | symbol, unknown> = {};
+  const pen = new Proxy(kept, {
+    get: (_, key) => key === 'strokeText' ? (_l: string, _x: number, y: number) => { strokes.push([kept.strokeStyle, y]); }
+      : key === 'measureText' ? () => ({ width: 10 }) : key === 'createLinearGradient' ? () => ({ addColorStop: () => {} }) : () => {},
+    set: (_, k, v) => { kept[k] = v; return true; },
+  });
+  lettering(pen as never, 'D', 100, 40, 40);
+  const white = strokes.findIndex(([style]) => style === '#fff');
+  const ink = strokes.slice(0, white).map(([, y]) => y);
+  expect(Math.max(...ink)).toBeCloseTo(40 * 0.128, 5);
+  expect(ink.at(-1)).toBe(0);
+});
+
 test('the lettering of two words leaves the space between them undrawn', () => {
   const drawnLetters: string[] = [];
   const pen = new Proxy({}, {

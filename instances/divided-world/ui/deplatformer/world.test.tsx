@@ -11,6 +11,11 @@ test('gears turn up the column and hang about the sky at every height of it, nei
   const made = world(scene, tower, skinOf(() => ''));
   const gears: Mesh[] = [];
   scene.traverse((o) => { if ((o as Mesh).geometry instanceof ExtrudeGeometry) gears.push(o as Mesh); });
+  /* Cut flat, back to front, with no edge swelling out behind the wall it turns on. */
+  for (const g of gears) {
+    g.geometry.computeBoundingBox();
+    expect(g.geometry.boundingBox!.min.z).toBe(0);
+  }
   const at = gears.map((g) => g.getWorldPosition(new Vector3()));
   const column = at.filter((p) => Math.abs(Math.hypot(p.x, p.z) - COLUMN * 0.98) < 1e-6);
   const sky = at.filter((p) => Math.abs(Math.hypot(p.x, p.z) - 34) < 1e-6);

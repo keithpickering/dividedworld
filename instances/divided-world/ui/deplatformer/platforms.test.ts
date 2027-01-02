@@ -74,8 +74,8 @@ test('a belt\'s words go the way it carries whoever stands on it', () => {
 test('the strips beside the words are the color most of the piece is, with a letter under its corner, and each piece is read once', () => {
   const INK = [16, 16, 96], PAPER = [255, 244, 224];
   let reads = 0, sampled = 0;
-  /* Paper, but for a letter over the piece's corner and a line of them through its middle. */
-  const ink = (x: number, y: number) => (x < 40 && y < 20) || (y > 60 && y < 80 && x % 30 < 10);
+  /* Paper, but for a rule down its left edge, a letter over its corner and a line of them through its middle. */
+  const ink = (x: number, y: number) => x < 6 || (x < 40 && y < 20) || (y > 60 && y < 80 && x % 30 < 10);
   const getImageData = (x0: number, y0: number, w: number, h: number) => {
     reads++;
     sampled += w * h;

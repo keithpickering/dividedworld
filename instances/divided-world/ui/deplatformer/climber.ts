@@ -84,7 +84,6 @@ export function climber(): Climber {
     },
     face(camera, b) {
       camera.updateMatrixWorld();
-      group.updateMatrixWorld();
       look.set(b?.vx ?? 0, 0, b?.vz ?? 0).applyQuaternion(inverse.copy(camera.quaternion).invert());
       lean.setFromEuler(euler.set(0, Math.max(-0.4, Math.min(0.4, look.x * 0.065)), -Math.max(-0.2, Math.min(0.2, look.x * 0.03))));
       /* Off to the side, as on the title, it is turned to the eye itself, so the whole face is seen. */
