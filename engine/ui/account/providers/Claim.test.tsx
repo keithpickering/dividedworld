@@ -462,3 +462,16 @@ test('one sent before, with the session unreadable: nothing is said, since it ma
   await screen.findByText(CONNECTED);
   expect(sent).toHaveBeenCalledTimes(2);
 });
+
+test('a notice does not come back with its account', async () => {
+  const { fake, me, other } = world();
+  await signedIn(fake, me);
+  draw(fake);
+  await screen.findByText(CONNECTED);
+  act(() => { fake.signInAs(other); });
+  await settle();
+  expect(screen.queryByRole('listitem')).toBeNull();
+  act(() => { fake.signInAs(me); });
+  await settle();
+  expect(screen.queryByRole('listitem')).toBeNull();
+});

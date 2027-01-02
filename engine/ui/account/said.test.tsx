@@ -1,9 +1,10 @@
 /** The one rule of Continue under a name (said.ts): which claim it lets go, and what it asks where it lets none go. */
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld } from '../test-world.tsx';
 import { useClaimNotices } from './providers/Claim.tsx';
+import { tellClaim } from './providers/notices.ts';
 import { waitingKept, writeWaiting } from './providers/waiting.ts';
 import { goOnNamed } from './said.ts';
 import { clearUnchecked, NOT_ASKED, useUnchecked } from './session.ts';
@@ -97,4 +98,23 @@ test('with nothing waiting nothing is read', async () => {
   await goOnNamed(fake, ME);
   expect(session).not.toHaveBeenCalled();
   expect(address).not.toHaveBeenCalled();
+});
+
+test('one notice dismissed leaves the others', () => {
+  const fake = world();
+  tellClaim(fake, 'a', 'c1', 'The first.', 'worked');
+  tellClaim(fake, 'a', 'c2', 'The second.', 'didNot');
+  const shown = notices(fake, 'a');
+  act(() => { shown.result.current.dismiss(shown.result.current.notices[0]!.id); });
+  expect(shown.result.current.notices.map((n) => n.line)).toEqual(['The second.']);
+});
+
+test('the session is listened to for no longer than it is being read', async () => {
+  const fake = world();
+  const real = fake.onSession.bind(fake);
+  let open = 0;
+  vi.spyOn(fake, 'onSession').mockImplementation((listener) => { const stop = real(listener); open += 1; return () => { open -= 1; stop(); }; });
+  await goOnNamed(fake, ME);
+  expect(fake.onSession).toHaveBeenCalled();
+  expect(open).toBe(0);
 });

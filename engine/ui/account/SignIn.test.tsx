@@ -40,6 +40,12 @@ describe('Sign in', () => {
   });
 
 
+  test('draws nothing for a provider where the instance offers none', async () => {
+    const { container } = open(world(), 'sign-in');
+    expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
+    expect(container.querySelector('.kb-providers')).toBeNull();
+  });
+
   test('says exactly the same words, and shows the same screen, for an address with an account and one without', async () => {
     const a = world();
     const first = open(a, 'sign-in');

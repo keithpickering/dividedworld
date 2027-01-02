@@ -84,6 +84,7 @@ test('the instance is the one KAYFABB_PROFILE names: for one there is not, no se
   try {
     const { status, calls } = await post({ action: 'begin', provider: 'atproto', purpose: 'sign-in', handle: 'name' });
     assert.deepEqual([status, calls, said.mock.callCount()], [400, [], 1]);
+    assert.match(String(said.mock.calls[0]!.arguments[0]), /^connect: the settings could not be read/);
   } finally { delete env.KAYFABB_PROFILE; }
 });
 

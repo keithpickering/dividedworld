@@ -1,11 +1,11 @@
 /** Signing in and registering with a provider past what the plan's acceptance cases hold: the other ways a trip ends, and where the keyboard goes. */
 import { StrictMode } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LOAD_LIMIT_MS } from '../../engine/ui/ahead.ts';
 import { forgetWaiting, waitingKept, writeWaiting } from '../../engine/ui/account/providers/waiting.ts';
-import { clearUnchecked } from '../../engine/ui/account/session.ts';
+import { clearUnchecked, useUnchecked } from '../../engine/ui/account/session.ts';
 import { LOST_ANSWER } from '../../engine/ui/data/api.ts';
 import { createFake, TEST_CODE, TEST_LINK, type Fake } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
@@ -541,6 +541,8 @@ test('over a session, a link that signs in another account names that one, and c
   await answer(() => { fake.signInAs(stranger); return { ok: true, value: { account: true } } as Answer; });
   await shows('You are signed in as stranger@example.test.');
   await settle();
+  /* The panel itself asks: the gate is left alone for an account that has agreed to the code. */
+  expect(renderHook(() => useUnchecked()).result.current).toBeNull();
   leaveTo('/guide');
   await settle(1_000);
   expect(sent).not.toHaveBeenCalled();
