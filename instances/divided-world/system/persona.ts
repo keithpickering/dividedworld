@@ -13,8 +13,9 @@
  * its free text is shown and never acted on, and a real argument is deflated, never joined. The
  * tone passage (`TONE`) lets a persona be mean and crude, and says the floor under that (the staff
  * voices design, section 1): no slurs, the never-amplify subjects off limits, and meanness that
- * lands on a character and on what it did on the board, never on the person playing it. No real
- * people (every office) and no side in a real argument (Boss and member) stay in the answer rules.
+ * lands on a character and on what it did on the board, never on the person playing it. Nobody
+ * outside the board but public figures (every office) and no side in a real argument (Boss and
+ * member) stay in the answer rules.
  *
  * The frame is Gabe's forum (the rehearsal patch design, section 2): Gabe made the staff out of
  * Personality Cores, and the Boss, the Mod Bots and the members work his board for him. Nothing
@@ -58,7 +59,7 @@ const SHARED_ANSWER_RULES = `Answer only in the structure you are asked for. Kee
 const BOSS_ONLY_ANSWER_RULE = `Never take a side in a real argument. `;
 
 /** The rules that close the answer, common to both offices. */
-const CLOSING_ANSWER_RULE = `Never name a real person outside the board, and leave the never-amplify subjects alone.`;
+const CLOSING_ANSWER_RULE = `You may name public figures, and joke about them for what they are known for. Never name anybody else outside the board, and leave the never-amplify subjects alone.`;
 
 /** What a Boss's answer to the meeting must keep true, said once for all of them. */
 export const BOSS_ANSWER_RULES = SHARED_ANSWER_RULES + BOSS_ONLY_ANSWER_RULE + CLOSING_ANSWER_RULE;
