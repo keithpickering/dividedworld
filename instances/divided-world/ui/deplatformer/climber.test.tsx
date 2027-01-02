@@ -52,3 +52,35 @@ test('a somersault goes round the middle of it, a skid leans back, and the shado
   expect(high[0]).toBeLessThan(1);
   expect(high[1]).toBeLessThan(low[1]);
 });
+
+test('the head turns and tips a little toward where it runs across the screen, and not for a run away from the eye', () => {
+  const still = seen(body(), null, 0), right = seen(body({ vx: 5 }), null, 0), left = seen(body({ vx: -5 }), null, 0);
+  expect(still.front.x).toBeCloseTo(0, 5);
+  expect(right.front.x).toBeCloseTo(Math.sin(0.325), 1);
+  expect(left.front.x).toBeCloseTo(-right.front.x, 5);
+  expect(right.top.x).toBeGreaterThan(0.1);
+  expect(left.top.x).toBeLessThan(-0.1);
+  expect(seen(body({ vz: -5 }), null, 0).front.x).toBeCloseTo(0, 5);
+});
+
+test('on the title the face is turned to the eye itself, however far to the side it stands', () => {
+  const me = climber(), camera = lens();
+  camera.position.set(6, 3, 10);
+  camera.lookAt(0, 0, 0);
+  me.body.position.set(-3, 1, 0);
+  me.face(camera, null);
+  const head = me.body.getObjectByName('head')!;
+  const front = new Vector3(0, 0, 1).applyQuaternion(head.getWorldQuaternion(new Quaternion()));
+  const eye = camera.position.clone().sub(head.getWorldPosition(new Vector3())).normalize();
+  expect(front.distanceTo(eye)).toBeLessThan(1e-5);
+});
+
+test('the body under the head is in red, and no part of the climber is left white but the face', () => {
+  const colors: string[] = [];
+  climber().body.traverse((o) => {
+    const m = (o as Mesh).material as MeshBasicMaterial | undefined;
+    if (m && o.name !== 'head') colors.push(m.color.getHexString());
+  });
+  expect(colors).toContain('e03a3e');
+  expect(colors).not.toContain('ffffff');
+});
