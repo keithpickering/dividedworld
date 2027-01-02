@@ -6,7 +6,7 @@
  * The copy is a copy of the post as it stood: nothing in it moves, loads or plays, nothing below the cut is in it that need not be, and each canvas holds only the piece's own box of what was there.
  */
 import { unturned } from '../../../../engine/ui/cards/body.ts';
-import { NEVER, OVER_THE_SET, shellOf } from '../row-copy.ts';
+import { dressAs, laidOut, movingIn, NEVER, OVER_THE_SET, px, set, shellOf, shiftBy, sourceOf, stillIt, styleOf, type Source } from '../row-copy.ts';
 import { DENT_SCALE } from '../steel-chair/dent.ts';
 import './still.css';
 
@@ -28,23 +28,20 @@ interface How { readonly wide: number; readonly tall: number; readonly cols: num
 const REPLACED = new Set(['img', 'video', 'canvas', 'iframe', 'audio', 'object', 'embed', 'input', 'select', 'textarea']);
 const PICTURES = 'canvas, img, video';
 const PLAYERS = 'iframe, audio, object, embed';
-/** What a canvas that stands for a picture or a video never takes from it. */
-const OF_THE_MEDIUM = new Set(['src', 'srcset', 'sizes', 'width', 'height', 'alt', 'loading', 'decoding', 'referrerpolicy', 'controls', 'preload', 'poster', 'autoplay', 'loop', 'muted', 'playsinline', 'crossorigin', 'usemap', 'name', 'tabindex', 'style']);
-/** The properties that place and dress an element, written on what stands for one whose tag selectors no longer match it. */
-const PLACING = [
-  'display', 'position', 'top', 'right', 'bottom', 'left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'float', 'clear', 'vertical-align', 'transform', 'transform-origin', 'translate', 'rotate', 'scale', 'opacity', 'filter',
-  'mix-blend-mode', 'mask', 'clip-path', 'z-index', 'box-shadow', 'background', 'image-rendering', 'align-self', 'justify-self', 'order', 'flex', 'grid-area', 'visibility', 'border-radius',
-  ...['top', 'right', 'bottom', 'left'].flatMap((side) => ['width', 'style', 'color'].map((of) => `border-${side}-${of}`)),
-];
+/** What stands in the master for an element of the row: itself, a canvas for a picture or a video, or an empty box for what loads or plays. */
+function standIn(el: Element): HTMLElement {
+  const picture = el.matches('img, video');
+  if (!picture && !el.matches(PLAYERS)) return el.cloneNode(false) as HTMLElement;
+  const made = picture ? blank() : document.createElement('div');
+  dressAs(el, made, picture);
+  if (!picture) {
+    const size = laidOut(el, el.getBoundingClientRect());
+    hold(made, size);
+    if (size.w === 0 || size.h === 0) made.style.display = 'none';
+  }
+  return made;
+}
 
-const px = (value: string): number => parseFloat(value) || 0;
-const styleOf = (el: Element, pseudo?: string) => { const s = getComputedStyle(el, pseudo); return (name: string): string => s.getPropertyValue(name) ?? ''; };
-const set = (el: HTMLElement, styles: Record<string, string>, priority = '') => { for (const [name, value] of Object.entries(styles)) el.style.setProperty(name, value, priority); };
-/** The size the layout gave an element, which a turn or a scale of its drawn box does not change. A layout size is a whole number, so where the two are the same but for that, the box's fraction is kept. */
-const laidOut = (el: Element, rect: DOMRect) => {
-  const of = (layout: number, drawn: number) => (layout && Math.abs(layout - drawn) >= 1 ? layout : drawn);
-  return { w: of((el as HTMLElement).offsetWidth, rect.width), h: of((el as HTMLElement).offsetHeight, rect.height) };
-};
 const blank = () => document.createElement('canvas');
 
 /* Below the cut. */
@@ -135,34 +132,6 @@ function shellFor(seen: Extract<Seen, { el: Element }>): HTMLElement {
   return shell;
 }
 
-/** What stands in the master for an element of the row: itself, a canvas for a picture or a video, or an empty box for what loads or plays. */
-function standIn(el: Element): HTMLElement {
-  const picture = el.matches('img, video');
-  if (!picture && !el.matches(PLAYERS)) return el.cloneNode(false) as HTMLElement;
-  const made = picture ? blank() : document.createElement('div');
-  for (const { name, value } of el.attributes) if (!OF_THE_MEDIUM.has(name) && !(name === 'data' && !picture)) made.setAttribute(name, value);
-  made.style.cssText = (el as HTMLElement).style.cssText;
-  const read = styleOf(el);
-  for (const name of PLACING) { const value = read(name); if (value) made.style.setProperty(name, value); }
-  if (!picture) {
-    const size = laidOut(el, el.getBoundingClientRect());
-    hold(made, size);
-    if (size.w === 0 || size.h === 0) made.style.display = 'none';
-  }
-  return made;
-}
-
-/** Moves all that is in a copy by as much as its original is scrolled: a clone starts at its own beginning, and one not on the page yet cannot be scrolled. `of`: what each child is the copy of. */
-function shiftBy(copy: HTMLElement, x: number, y: number, of: ReadonlyMap<Node, Element>): void {
-  for (const node of [...copy.childNodes]) {
-    let kid = node as HTMLElement;
-    if (!(node instanceof Element)) { kid = document.createElement('span'); node.replaceWith(kid); kid.append(node); }
-    const read = of.has(node) ? styleOf(of.get(node)!) : () => '';
-    if (!/^(relative|absolute)$/.test(read('position'))) kid.style.setProperty('position', 'relative');
-    set(kid, { left: `${px(read('left')) - x}px`, top: `${px(read('top')) - y}px` });
-  }
-}
-
 /** The master's copy of what was read. `lost` says that something was left out of it and no block has yet kept its height. */
 function build(seen: Extract<Seen, { el: Element }>, copies: Map<Element, HTMLElement>): { copy: HTMLElement; lost: boolean } {
   if (seen.el.namespaceURI === 'http://www.w3.org/2000/svg') {
@@ -208,57 +177,6 @@ function build(seen: Extract<Seen, { el: Element }>, copies: Map<Element, HTMLEl
   return { copy, lost };
 }
 
-/* Nothing moves. */
-
-const cssName = (key: string) => (key === 'cssFloat' ? 'float' : key === 'cssOffset' ? 'offset' : key.startsWith('--') ? key : key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`));
-const NOT_A_PROPERTY = new Set(['offset', 'computedOffset', 'easing', 'composite']);
-
-interface Moving { readonly values: Map<Element, Map<string, string>>; readonly paused: Map<Element, Map<'before' | 'after', { name: string; delay: number; order: number }[]>> }
-
-/** The running values of what moves in the row, read now. */
-function movingIn(row: HTMLElement): Moving {
-  const moving: Moving = { values: new Map(), paused: new Map() };
-  for (const animation of row.getAnimations?.({ subtree: true }) ?? []) {
-    const effect = animation.effect as KeyframeEffect | null;
-    const target = effect?.target;
-    if (!effect || !target || !row.contains(target)) continue;
-    const pseudo = effect.pseudoElement;
-    if (!pseudo) {
-      const read = styleOf(target);
-      const values = moving.values.get(target) ?? new Map<string, string>();
-      for (const frame of effect.getKeyframes()) for (const key of Object.keys(frame)) if (!NOT_A_PROPERTY.has(key)) values.set(cssName(key), read(cssName(key)));
-      moving.values.set(target, values);
-    } else if (pseudo === '::before' || pseudo === '::after') {
-      const name = (animation as CSSAnimation).animationName;
-      if (!name) continue;
-      const side = pseudo === '::before' ? 'before' : 'after';
-      const names = styleOf(target, pseudo)('animation-name').split(',').map((n) => n.trim());
-      const sides = moving.paused.get(target) ?? new Map();
-      /* Paused, a delay of d shows the frame at -d past its start, by the same iterations, direction and fill; so a delay of its own less the time it has run shows the frame it is at now. */
-      sides.set(side, [...(sides.get(side) ?? []), { name, order: names.indexOf(name), delay: Number(effect.getTiming().delay ?? 0) - Number(animation.currentTime ?? 0) }]);
-      moving.paused.set(target, sides);
-    }
-  }
-  return moving;
-}
-
-function stillIt(moving: Moving, copies: Map<Element, HTMLElement>): void {
-  for (const [el, values] of moving.values) {
-    const copy = copies.get(el);
-    if (!copy) continue;
-    for (const [name, value] of values) copy.style.setProperty(name, value, 'important');
-    copy.style.setProperty('animation', 'none', 'important');
-  }
-  for (const [el, sides] of moving.paused) {
-    const copy = copies.get(el);
-    if (!copy) continue;
-    for (const [side, list] of sides) {
-      copy.setAttribute(`data-dw-still-${side}`, '');
-      copy.style.setProperty(`--dw-still-${side}`, [...list].sort((a, b) => a.order - b.order).map((a) => `${a.delay}ms`).join(', '));
-    }
-  }
-}
-
 /* Canvases, pictures and videos. */
 
 /** Whether anything is painted on a canvas, or null where it cannot be read (a picture from elsewhere taints it). */
@@ -276,22 +194,6 @@ const meet = (a: Box, b: Box): Box | null => {
   const w = Math.min(a.x + a.w, b.x + b.w) - x, h = Math.min(a.y + a.h, b.y + b.h) - y;
   return w > 0 && h > 0 ? { x, y, w, h } : null;
 };
-
-interface Source { readonly image: CanvasImageSource; readonly w: number; readonly h: number }
-
-/** What can be drawn of a canvas, a picture or a video now: the source and its own size, or null. */
-function sourceOf(el: Element): Source | null {
-  const of = (image: CanvasImageSource, w: number, h: number) => (w > 0 && h > 0 ? { image, w, h } : null);
-  if (el instanceof HTMLCanvasElement) return of(el, el.width, el.height);
-  if (el instanceof HTMLImageElement) return el.complete ? of(el, el.naturalWidth, el.naturalHeight) : null;
-  const video = el as HTMLVideoElement;
-  const frame = video.readyState >= 2 ? of(video, video.videoWidth, video.videoHeight) : null;
-  /* A video shows its poster until it has a frame and has been played. */
-  if (!video.getAttribute('poster') || (frame && !(video.paused && video.currentTime === 0))) return frame;
-  const poster = new Image();
-  poster.src = video.poster;
-  return poster.complete ? of(poster, poster.naturalWidth, poster.naturalHeight) : frame;
-}
 
 /** Where the source is drawn in a content box of `w` by `h`, by the element's `object-fit` and `object-position`. */
 function placed(el: Element, source: Source, w: number, h: number): Box {

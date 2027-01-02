@@ -204,7 +204,7 @@
    * no art and no scene the layers are none and the foot is the banner's own.
    */
   --kb-banner-art-now: var(--kb-banner-art-moving);
-  /* The glow (tokens.css) at this width: a phone's is its own (the phone block below). */
+  /* The glow (tokens.css) at this width: a phone's is its own (the narrow rules below). */
   --kb-banner-glow-now: var(--kb-banner-glow);
   /* The scene, or while a theme's toy is on (Frame.tsx marks the banner) the scene the theme leaves under it, since the toy draws what moves. */
   --kb-banner-scene-now: var(--kb-banner-scene);
@@ -307,11 +307,9 @@
 /*
  * On a phone the Boards control stays beside the name, as the Phone board draws it, and the search box takes the row under them.
  */
-@media (max-width: 40em) {
-  .kb-banner { --kb-banner-glow-now: var(--kb-banner-glow-phone); }
-  .kb-banner > .kb-menu-button { order: 1; }
-  .kb-banner > .kb-banner-side { order: 2; flex: 1 0 100%; max-width: none; }
-}
+:where(:root[data-kb-room='narrow']) .kb-banner { --kb-banner-glow-now: var(--kb-banner-glow-phone); }
+:where(:root[data-kb-room='narrow']) .kb-banner > .kb-menu-button { order: 1; }
+:where(:root[data-kb-room='narrow']) .kb-banner > .kb-banner-side { order: 2; flex: 1 0 100%; max-width: none; }
 
 /*
  * The name, and under it the tagline in small type: the masthead, as a 2003 board set its subtitle. Under the name and not beside it, so
@@ -502,13 +500,11 @@
  * padding gives that height back: both stand centered and the banner keeps the board's height, with the search box and without it, signed
  * in and signed out alike (the owner's word of 2026-11-23; e2e/banner-height.spec.ts).
  */
-@media (min-width: 40.0625em) {
-  .kb-banner {
-    align-items: center;
-    /* The foot lowered by the theme's art or scene, if any (.kb-banner above). The padding above and below the words is --kb-banner-pad as
-     * drawn (6px by default), so a theme's padding is the one it sees at a desk. */
-    padding-block: var(--kb-banner-pad) calc(var(--kb-banner-pad) + var(--kb-banner-foot-clear));
-  }
+:where(:root[data-kb-room='wide']) .kb-banner {
+  align-items: center;
+  /* The foot lowered by the theme's art or scene, if any (.kb-banner above). The padding above and below the words is --kb-banner-pad as
+   * drawn (6px by default), so a theme's padding is the one it sees at a desk. */
+  padding-block: var(--kb-banner-pad) calc(var(--kb-banner-pad) + var(--kb-banner-foot-clear));
 }
 
 /* A phone's banner has no room for the search box, and its Boards menu holds the Search link. */
@@ -534,10 +530,8 @@
   padding-block: 0.1em;
 }
 
-@media (max-width: 40em) {
-  .kb-banner-search {
-    display: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-banner-search {
+  display: none;
 }
 
 .kb-menu-button {
@@ -2900,65 +2894,63 @@ button.kb-hud-secret:hover {
 
 /* world: board */
 
-@media (max-width: 40em) {
-  .kb-banner {
-    align-items: center;
-    padding: var(--kb-banner-pad) 16px calc(var(--kb-banner-pad) + var(--kb-banner-foot-clear));
-    /* The bar under it is hidden until the menu opens: the banner stands alone and takes all four corners. */
-    border-radius: var(--kb-radius);
-  }
+:where(:root[data-kb-room='narrow']) .kb-banner {
+  align-items: center;
+  padding: var(--kb-banner-pad) 16px calc(var(--kb-banner-pad) + var(--kb-banner-foot-clear));
+  /* The bar under it is hidden until the menu opens: the banner stands alone and takes all four corners. */
+  border-radius: var(--kb-radius);
+}
 
-  .kb-banner:has(+ .kb-nav[data-kb-open]) {
-    border-radius: var(--kb-radius) var(--kb-radius) 0 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-banner:has(+ .kb-nav[data-kb-open]) {
+  border-radius: var(--kb-radius) var(--kb-radius) 0 0;
+}
 
-  /* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). The tagline
-     is hidden here (the front door keeps it: front-door.css), so the mark takes the name's row alone and the two share a middle: over two
-     rows, half the mark's spare height would go to the empty second one and leave the name at the top. */
-  .kb-masthead {
-    align-items: center;
-  }
+/* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). The tagline
+   is hidden here (the front door keeps it: front-door.css), so the mark takes the name's row alone and the two share a middle: over two
+   rows, half the mark's spare height would go to the empty second one and leave the name at the top. */
+:where(:root[data-kb-room='narrow']) .kb-masthead {
+  align-items: center;
+}
 
-  .kb-masthead::before {
-    grid-row: 1;
-    width: var(--kb-logo-mark-size-phone);
-    height: var(--kb-logo-mark-size-phone);
-  }
+:where(:root[data-kb-room='narrow']) .kb-masthead::before {
+  grid-row: 1;
+  width: var(--kb-logo-mark-size-phone);
+  height: var(--kb-logo-mark-size-phone);
+}
 
-  .kb-logo {
-    font-size: var(--kb-size-logo-phone);
-  }
+:where(:root[data-kb-room='narrow']) .kb-logo {
+  font-size: var(--kb-size-logo-phone);
+}
 
-  /* Boards is set in the board's words, as the Phone board draws it, not at a control's smaller size. */
-  .kb-menu-button {
-    /* The board button's own flex box, so a theme's glyph keeps its gap from the label. */
-    display: inline-flex;
-    min-height: 44px;
-    padding: 0 12px;
-    font-size: var(--kb-size-body);
-  }
+/* Boards is set in the board's words, as the Phone board draws it, not at a control's smaller size. */
+:where(:root[data-kb-room='narrow']) .kb-menu-button {
+  /* The board button's own flex box, so a theme's glyph keeps its gap from the label. */
+  display: inline-flex;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: var(--kb-size-body);
+}
 
-  .kb-tagline {
-    display: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-tagline {
+  display: none;
+}
 
-  .kb-nav {
-    display: none;
-    padding: 5px 16px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-nav {
+  display: none;
+  padding: 5px 16px;
+}
 
-  .kb-nav[data-kb-open] {
-    display: block;
-  }
+:where(:root[data-kb-room='narrow']) .kb-nav[data-kb-open] {
+  display: block;
+}
 
-  .kb-nav ul {
-    flex-direction: column;
-    gap: 8px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-nav ul {
+  flex-direction: column;
+  gap: 8px;
+}
 
-  .kb-nav li.kb-nav-search {
-    margin-left: 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-nav li.kb-nav-search {
+  margin-left: 0;
 }
 
 /* world: glass */

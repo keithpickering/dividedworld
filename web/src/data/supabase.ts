@@ -38,6 +38,7 @@
  */
 import type { ProviderKey } from '../../../engine/rules/providers.ts';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { pictureWordsThrough } from '../../../engine/ui/data/picture-words.ts';
 import type { SignedIn } from '../../../engine/ui/data/api.ts';
 import { forgedList } from '../../../engine/bbcode/quoted.ts';
 import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REPORT_REFUNDS, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
@@ -1712,6 +1713,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return () => { pressListeners.delete(listener); };
     },
     session: currentSession,
+    pictureWords: pictureWordsThrough(
+      async () => (await client.auth.getSession()).data.session !== null,
+      async (addresses) => (await read(() => client.rpc('picture_words', { addresses }))).data,
+    ),
     onSession(listener) {
       sessionListeners.add(listener);
       let heardFor: string | null | undefined;
@@ -1737,7 +1742,6 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return a.ok ? { ok: true, value: {} } : a;
     },
     async requestCode(email, invite, next, conduct, door, application) {
-      /* `door.website` stays here: the account function drops a request that carries it without a word, and a browser or an extension may have filled it for a real person (#3104, until #3103). */
       const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor } : {}), ...(application ? { application: { ...application, pronouns: normalizePronouns(application.pronouns) } } : {}) }, NOT_DONE);
       return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? '') } } : a;
     },

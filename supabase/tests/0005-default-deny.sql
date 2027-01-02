@@ -206,6 +206,8 @@ declare
                            'admin_reports()', 'admin_failed_mail()', 'decide_report(bigint,jsonb)', 'decide(uuid,uuid,text,timestampwithtimezone,text)', 'admin_version(uuid)', 'my_hidden_version(uuid)', 'my_open_reports()',
                            -- The caller's own application whose name was taken (0930, granted in 0950): it takes no argument and reads auth.uid()'s row alone.
                            'my_application()',
+                           -- What is said of the pictures at the addresses given (0985, granted in 1005): of the addresses alone, the same for every caller.
+                           'picture_words(text[])',
                            'version_hidden(uuid,uuid)', 'quote_hidden(uuid)', 'conceal_layer(uuid)', 'shown_payload(jsonb,boolean,boolean,boolean,text)',
                            -- Whether an Act's kind is a post for a card (0374, granted in 0375): thread_page is a security invoker and asks it as the signed-in player. It reads nothing, takes one text and says nothing about anyone.
                            'post_kind(text)',
@@ -502,4 +504,13 @@ begin
   exception when raise_exception then refused := true; end;
   perform set_config('session_replication_role', 'origin', true);
   if not refused then raise exception 'an Act was changed in replica mode'; end if;
+end $$;
+
+-- Every table in public has row-level security, so one that is later granted by mistake still answers nothing.
+do $$
+declare bad text;
+begin
+  select string_agg(c.relname, ', ' order by c.relname) into bad from pg_class c
+  where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity;
+  if bad is not null then raise exception 'tables in public without row-level security: %', bad; end if;
 end $$;

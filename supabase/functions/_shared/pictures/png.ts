@@ -10,7 +10,7 @@ import { fourcc } from '../../../../engine/rules/moving-avatar.ts';
 export interface Picture { readonly width: number; readonly height: number; readonly rgba: Uint8Array }
 
 /** A size worth allocating. One that could not be read is NaN, which is none. */
-export const fits = (width: number, height: number) => width * height > 0 && width * height <= PIXELS;
+export const fits = (width: number, height: number, most = PIXELS) => width * height > 0 && width * height <= most;
 
 export const be32 = (b: Uint8Array, at: number) => ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
 /** By arithmetic, so a color that is not there is NaN, which none matches. */
@@ -19,13 +19,14 @@ const be16 = (b: Uint8Array, at: number) => b[at]! * 256 + b[at + 1]!;
 /** Bytes a pixel for each color type read here: gray, RGB, palette, gray with alpha, RGBA. */
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 
-export async function decodePng(b: Uint8Array): Promise<Picture | null> {
+/** `most` is the pixels it may have, more than PIXELS only for a caller that has bounded its work. */
+export async function decodePng(b: Uint8Array, most = PIXELS): Promise<Picture | null> {
   /* The header comes first, where whoever asks a PNG's size looks for it. */
   if (b.length < 29 || fourcc(b, 12) !== 'IHDR') return null;
   const [width, height, type] = [be32(b, 16), be32(b, 20), b[25]!];
   const n = CHANNELS[type];
   /* Bits a sample, then, after the color type, the compression, filter and interlace methods. */
-  if (!fits(width, height) || b[24] !== 8 || !n || b[26] !== 0 || b[27] !== 0 || b[28] !== 0) return null;
+  if (!fits(width, height, most) || b[24] !== 8 || !n || b[26] !== 0 || b[27] !== 0 || b[28] !== 0) return null;
   let palette: Uint8Array | undefined;
   let trns: Uint8Array | undefined;
   /* A file can be nothing but hundreds of thousands of empty chunks, so none is kept: the data is run together here. */

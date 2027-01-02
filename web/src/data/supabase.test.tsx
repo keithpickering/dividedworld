@@ -1824,13 +1824,13 @@ describe('signing in goes through the account function', () => {
   it.each([
     ['a sign-in', undefined],
     ['an application', { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he }],
-  ] as const)('%s carries the door\'s shownFor and nothing of what the hidden field holds, which a browser may have filled for a real person (#3104)', async (_what, application) => {
+  ] as const)('%s carries the door\'s shownFor and exactly the keys it should, never a stray one (#3104)', async (_what, application) => {
     const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
-    await h.api.requestCode('a@b.c', null, null, null, { shownFor: 4200, website: 'https://filled.example.test' }, application);
+    await h.api.requestCode('a@b.c', null, null, null, { shownFor: 4200, stray: 'https://filled.example.test' } as { shownFor: number }, application);
     const sent = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, ...(application ? { application: { name: 'Gloomba', class: 'heel' } } : {}) });
-    expect(sent[0]).not.toHaveProperty('website');
+    expect(Object.keys(sent[0]!).sort()).toEqual([...(application ? ['application'] : []), 'action', 'email', 'invite', 'next', 'shownFor'].sort());
     expect(JSON.stringify(sent[0])).not.toContain('filled.example.test');
   });
 
@@ -1899,6 +1899,23 @@ describe('signing in goes through the account function', () => {
     const answer = await bare.api.verifyLink(hash);
     expect(answer.ok).toBe(false);
     expect(await bare.api.session()).toEqual({ signedIn: false, account: null, bar: null, conductAccepted: true });
+  });
+
+  it('asks what a machine says of pictures once signed in, and nothing before', async () => {
+    const told = { address: 'https://x.example/a.png', description: 'A cat.', motion: '', words: '' };
+    const h = harness((r) => {
+      if (r.url.pathname === '/functions/v1/account') return json({ session: SESSION, account: true });
+      if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
+      if (r.url.pathname.endsWith('/rpc/whoami')) return json(A);
+      if (r.url.pathname.endsWith('/rpc/conduct_accepted')) return json(true);
+      if (r.url.pathname.endsWith('/rpc/picture_words')) return json([told]);
+      return undefined;
+    });
+    expect(await h.api.pictureWords([told.address])).toEqual([]);
+    expect(h.to('rpc/picture_words')).toEqual([]);
+    await h.api.verifyCode('a@b.c', '123456');
+    expect(await h.api.pictureWords([told.address])).toEqual([told]);
+    expect(h.to('rpc/picture_words').map((r) => r.body)).toEqual([{ addresses: [told.address] }]);
   });
 
   it('is signed out with no account call when there is no session', async () => {

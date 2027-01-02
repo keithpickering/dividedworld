@@ -36,39 +36,37 @@
   font-size: var(--kb-glass-type-title-size);
 }
 
-@media (max-width: 40em) {
-  .kb-frame:has(.kb-front-door) .kb-banner {
-    justify-content: center;
-    /* The foot is lowered by the banner's clear (frame.css, --kb-banner-foot-clear), the larger of the art's and the scene's, as every banner rule is (#1568). */
-    padding-block: var(--kb-glass-space-m) calc(var(--kb-glass-space-m) + var(--kb-banner-foot-clear));
-  }
+:where(:root[data-kb-room='narrow']) .kb-frame:has(.kb-front-door) .kb-banner {
+  justify-content: center;
+  /* The foot is lowered by the banner's clear (frame.css, --kb-banner-foot-clear), the larger of the art's and the scene's, as every banner rule is (#1568). */
+  padding-block: var(--kb-glass-space-m) calc(var(--kb-glass-space-m) + var(--kb-banner-foot-clear));
+}
 
-  .kb-frame:has(.kb-front-door) .kb-banner-side {
-    display: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-frame:has(.kb-front-door) .kb-banner-side {
+  display: none;
+}
 
-  .kb-frame:has(.kb-front-door) .kb-logo {
-    /* The phone layout's headline role is the 2.5rem this clamp ended at; its floor was 1.5rem (24px) and is the lead role's phone size, 20px, so the name reaches its floor on a narrower phone and is 4px smaller there. */
-    font-size: clamp(var(--kb-glass-type-lead-size), 8vw, var(--kb-glass-type-headline-size));
-    text-align: center;
-  }
+:where(:root[data-kb-room='narrow']) .kb-frame:has(.kb-front-door) .kb-logo {
+  /* The phone layout's headline role is the 2.5rem this clamp ended at; its floor was 1.5rem (24px) and is the lead role's phone size, 20px, so the name reaches its floor on a narrower phone and is 4px smaller there. */
+  font-size: clamp(var(--kb-glass-type-lead-size), 8vw, var(--kb-glass-type-headline-size));
+  text-align: center;
+}
 
-  /* The door keeps its tagline (below), so a theme's mark stands beside both lines, as at a desk, and not beside the name alone. */
-  .kb-frame:has(.kb-front-door) .kb-masthead {
-    align-items: start;
-  }
+/* The door keeps its tagline (below), so a theme's mark stands beside both lines, as at a desk, and not beside the name alone. */
+:where(:root[data-kb-room='narrow']) .kb-frame:has(.kb-front-door) .kb-masthead {
+  align-items: start;
+}
 
-  .kb-frame:has(.kb-front-door) .kb-masthead::before {
-    grid-row: 1 / span 2;
-  }
+:where(:root[data-kb-room='narrow']) .kb-frame:has(.kb-front-door) .kb-masthead::before {
+  grid-row: 1 / span 2;
+}
 
-  /* The forum's phone banner drops the tagline for room (frame.css); the door's banner has the room, since it draws no Boards and no search, and the
-     tagline is half of what makes it read as a board's masthead. It stands centered under the name. */
-  .kb-frame:has(.kb-front-door) .kb-tagline {
-    display: block;
-    justify-self: center;
-    text-align: center;
-  }
+/* The forum's phone banner drops the tagline for room (frame.css); the door's banner has the room, since it draws no Boards and no search, and the
+   tagline is half of what makes it read as a board's masthead. It stands centered under the name. */
+:where(:root[data-kb-room='narrow']) .kb-frame:has(.kb-front-door) .kb-tagline {
+  display: block;
+  justify-self: center;
+  text-align: center;
 }
 
 /* A staged post has no date, so its number stands where a thread's does: at the row's end. */
@@ -102,11 +100,9 @@
   padding-inline-start: 1.25em;
 }
 
-@media (max-width: 40em) {
-  /* The compound is repeated on purpose: the base rule is .kb-glass-pane.kb-front-door-note, and a lone class loses to it. */
-  .kb-glass-pane.kb-front-door-note {
-    padding: var(--kb-glass-space-m);
-  }
+/* The compound is repeated on purpose: the base rule is .kb-glass-pane.kb-front-door-note, and a lone class loses to it. */
+:where(:root[data-kb-room='narrow']) .kb-glass-pane.kb-front-door-note {
+  padding: var(--kb-glass-space-m);
 }
 
 /* On the front door note, right-align it so it looks more signaturey */

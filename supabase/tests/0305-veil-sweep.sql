@@ -393,6 +393,7 @@ select 'function', n, m, w from (values
   ('reclaim', 'no author', 'a write: the caller''s own character back out of the Pound'),
   ('write_letter', 'no author', 'a write: the caller''s own letter for a waiting character'),
   ('pound_page', 'no author', 'the characters waiting in the Pound, each under its own public give-up; it reads no post'),
+  ('picture_words', 'no author', 'what a machine said of the pictures at the addresses asked about (1005): no post, no character and no count, and the same answer whoever posted one'),
   ('punishments_now', 'no author', 'the bans and bars on a character the caller holds: ids, rules and dates, no character'),
   ('set_slot', 'no author', 'an admin''s write'),
   ('skip_tips', 'no author', 'a write: the caller''s own tips'),

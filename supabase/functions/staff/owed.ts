@@ -26,6 +26,7 @@ import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
 import { notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
+import { picturesOf } from '../_shared/pictures/words.ts';
 
 /** What `owed_lines_due` returns for a line: the speaker, the key, where it goes, the facts, the speaker's office now, and the act its call is recorded against (null when the debt has none). */
 interface Due {
@@ -66,6 +67,9 @@ export async function runOwedLines(db: Db, models: Models, instance: Instance, c
   if (due.length === 0) return { status: 'ok', lines: records };
   let used = await db.rpc<number>('standing_order_line_calls_today', {});
 
+  // Of the lapsed requests' posts, which the lines quote.
+  const pictures = await picturesOf(db, due.flatMap((d) => (d.line_key === 'requestLapsed' && typeof d.facts.body === 'string' ? [d.facts.body] : [])));
+
   const nameOf = (v: unknown): string => {
     const s = typeof v === 'string' ? v : '';
     return tuned.system.roster.find((r) => r.key === s)?.name ?? s;
@@ -102,11 +106,11 @@ export async function runOwedLines(db: Db, models: Models, instance: Instance, c
     try {
       used++;
       if (persona.voice === 'oldVoice') {
-        const frame = owedLineCompletion({ name: persona.name, owed });
+        const frame = owedLineCompletion({ name: persona.name, owed, pictures });
         const out = await models.complete({ duty: 'standingOrderLine', staff: d.staff, prompt: frame.prompt, temperature: 0.9, topP: 0.95, stop: frame.stop, maxTokens: OLD_VOICE_OWED_TOKENS, maxChars: 280 });
         ({ line, trims } = repairOwedLine(out.value));
       } else {
-        const frame = owedLinePrompt(tuned.system, persona, office, owed);
+        const frame = owedLinePrompt(tuned.system, persona, office, owed, pictures);
         const out = await models.chat({
           duty: 'standingOrderLine', tier: DUTY_SPECS.standingOrderLine.tier, staff: d.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
           schema: frame.schema, maxTokens: CHATTER_TOKENS,

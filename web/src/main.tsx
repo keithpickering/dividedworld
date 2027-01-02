@@ -7,6 +7,7 @@ import '../../engine/ui/glass/parts.css';
 import '../../engine/ui/glass/contrast.css';
 import '../../instances/divided-world/ui/vending/vending.css';
 import { applyAppearance, stageTheme, themeLanded } from '../../engine/ui/appearance.ts';
+import { watchRoom } from '../../engine/ui/room.ts';
 import { instanceUi } from '../../instances/divided-world/ui/index.ts';
 import { App } from './App.tsx';
 import { createBackend } from './data/backend.ts';
@@ -31,6 +32,8 @@ try { kept = localStorage.getItem(SPLASH_KEY); } catch { /* blocked storage */ }
 const early = story === null ? rememberedPreference(kept) : null;
 if (early) applyAppearance(document, early, instanceUi.themes, undefined, { remember: false });
 else applyAppearance(document, { theme: 'system', motion: 'system' }, instanceUi.themes);
+/* The narrow layout hangs on the root's mark, so it is there before the first render, whatever that draws. */
+watchRoom();
 if (story !== null) {
   /* The story's scripted moves are pending until it has drawn (engine/ui/story-moves.ts): the mark is held from before the story loads, and the route lets it go (StoryRoute.tsx). */
   const release = storyBusy();

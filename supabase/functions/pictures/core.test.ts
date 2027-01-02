@@ -142,3 +142,13 @@ test('a ledger that cannot be written ends the run, and so does a database that 
   await assert.rejects(runPictures(refused.deps), DatabaseError);
   assert.equal(refused.of('picture_claim').length, 1);
 });
+
+test('a picture with a side too long for the provider is failed once for its size, and nothing is asked', async () => {
+  const high = jpeg();
+  high.set([0x23, 0x28], 25);
+  const w = world({ files: { [a]: high }, due: [a] });
+  const out = await runPictures(w.deps);
+  assert.equal(w.asked.length, 0);
+  assert.deepEqual(w.of('picture_failed'), [{ address: a, why: 'size', again: false }]);
+  assert.equal(out.failed, 1);
+});

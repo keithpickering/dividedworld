@@ -49,6 +49,7 @@ import { pronounsOr, type PronounSet } from '../../../engine/rules/pronouns.ts';
 import { instanceSet, learnMod, roomForACall, said, stopsTheRun } from './core.ts';
 import { readModGroups } from '../_shared/mod-groups.ts';
 import { readContext, readingOf, type PoolRead } from '../_shared/pool-read.ts';
+import { picturesOf } from '../_shared/pictures/words.ts';
 
 /** An origin's post as `patrol_sample` answers: pronouns, poll, plays and reactions may be missing. */
 type PatrolOriginPost = Omit<ReadOriginPost, 'pronouns' | 'poll' | 'plays' | 'reactions'> & { pronouns?: PronounSet | null; poll?: ReadOriginPost['poll']; plays?: ReadOriginPost['plays']; reactions?: ReadOriginPost['reactions'] };
@@ -182,7 +183,8 @@ export async function runPatrols(db: Db, models: Models, instance: Instance, clo
     const read = await db.rpc<PatrolRow[]>('patrol_sample', { boards: standing.beat.map((b) => b.id), most: settings.modBots.patrolSample, pool: settings.modBots.patrolPool, seed: p.id });
     // Each post is read whole with what the board shows with it, as the reader reads a thread (the same `seen`, card names and reaction names); the newest always, the rest while they fit `readMost`.
     // A post left out for space is not in `sample`, so it is not in the context a finding is repaired against, and no visit is sent on a post that was not read. An author or an origin's post with no profile row takes the fallback pronouns, as the reader's.
-    const reading = readingOf(settings.pool.readMost, readContext(tuned, clock()));
+    const pictures = await picturesOf(db, read.flatMap((x) => [x.body, ...(x.origin?.post ? [x.origin.post.body] : [])]));
+    const reading = readingOf(settings.pool.readMost, { ...readContext(tuned, clock()), pictures });
     const whole: PatrolSamplePost[] = read.map((x) => ({
       ...x,
       pronouns: pronounsOr(x.pronouns, fallback),

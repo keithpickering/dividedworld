@@ -10,6 +10,7 @@ import { LOST_ANSWER } from '../data/api.ts';
 import { ReachAPerson } from '../contact/Contact.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { deviceStorage, forgetAsked } from './asked.ts';
 import type { useLanding } from './landing.ts';
 import { markClaim } from './providers/waiting.ts';
@@ -134,6 +135,8 @@ export function CodeStep({ email, sent, landing, onResend, onBack, onBarred, onS
   /* The address is given up: nothing of it is come back to. */
   const another = () => { forgetAsked(deviceStorage()); onBack(); };
   const shown = fresh ?? sent;
+  /* The button whose work is out; a page that is landing is the code's still. */
+  const out = busy === 'checking' ? 'sign-in' : busy === 'sending' ? 'again' : landing.busy ? 'sign-in' : null;
 
   return (
     <form aria-label="Enter the code" aria-busy={busy !== null} onSubmit={(e) => void verify(e)} noValidate>
@@ -144,8 +147,8 @@ export function CodeStep({ email, sent, landing, onResend, onBack, onBarred, onS
       </label>
       {refusal && <RefusalLine id={errId} className="kb-acct-refusal">{refusal.text}</RefusalLine>}
       <ButtonRow>
-        <GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Sign in</GlassButton>
-        <GlassButton busy={busy !== null || landing.busy} onClick={() => void again()}>Send a new code</GlassButton>
+        <GlassButton type="submit" kind="primary" {...waitOf(out, 'sign-in', 'busy')}>Sign in</GlassButton>
+        <GlassButton {...waitOf(out, 'again', 'busy')} onClick={() => void again()}>Send a new code</GlassButton>
         <GlassButton onClick={another}>Use another address</GlassButton>
         {stay}
       </ButtonRow>

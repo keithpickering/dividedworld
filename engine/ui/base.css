@@ -576,8 +576,6 @@ canvas[data-kb-landing='page'] {
   to { transform: none; }
 }
 
-@media (max-width: 40em) {
-  .kb-page {
-    width: 92%;
-  }
+:where(:root[data-kb-room='narrow']) .kb-page {
+  width: 92%;
 }

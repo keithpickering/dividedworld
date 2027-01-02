@@ -326,6 +326,12 @@ The deploy reads `verify_jwt = false` for each function from `supabase/config.to
 the legacy keys only, so every function checks its caller in its own code. In the dashboard, each function's
 **Details** should show **Enforce JWT verification** off.
 
+`pictures` describes the pictures in posts for the staff and for screen readers, while `systemEnabled` is on. It opens
+the `https` addresses players post and sends each picture to the model provider, within the setting `pictures`: a limit
+in dollars for each UTC day, and one on pictures for each character. It refuses number addresses and inside names, but a
+public name can point at a private address. **An instance that hosts itself on a home or office network should block its
+functions from that network.** On hosted Supabase they do not run inside the project's network.
+
 The functions import the engine and the instance from outside `supabase/functions/` (`engine/`, `instances/`).
 Whether the CLI bundles those is one of the checks for the first deploy (issue #5, gathered in #130); if a deploy says
 a module is not found, stop there and file what it printed.
@@ -366,8 +372,8 @@ a module is not found, stop there and file what it printed.
    `kayfabb_jobs_key` with the `kayfabb_jobs` secret key, which the jobs send in `apikey`. The Vault screen keeps the
    key out of the SQL editor's history. The next scheduled minute after both exist runs.
 3. **Check the schedules.** The admin **Jobs** page (`/admin/jobs`, from the strip's Jobs button or the Admin tab) reads
-   all sixteen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-log-check`, `kayfabb-mail`,
-   `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-requests`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-summons`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
+   all seventeen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-log-check`, `kayfabb-mail`,
+   `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-pictures`, `kayfabb-requests`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-summons`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
    `kayfabb-view-counts`, `kayfabb-warm-reads` and `kayfabb-write`. The seed's settings or the migrations schedule them,
    so every one should read running within its grace after the seed, and the two Vault entries of step 2 are what let
    the Edge Function jobs call out and `kayfabb-warm-reads` ping the Data API. The same
@@ -436,7 +442,7 @@ a module is not found, stop there and file what it printed.
 The seed writes `registrationMode` as `invite`, so the site is up and nobody can register until you open it here. Divided
 World then stays open: anyone with an email address may register. What guards an open door is already built
 (`docs/plans/2026-12-18-one-account-design.md`): one login for an address and all its variants, a list of throwaway
-domains, a limit on requests from one IP, a trap for bots, and a page that shows admins which accounts may be one person
+domains, a limit on requests from one IP, and a page that shows admins which accounts may be one person
 (`/admin/links`).
 
 1. **Set the address replies go to.** Moderation emails and the admins' alerts wait unsent until it exists, and a player's
@@ -561,7 +567,7 @@ goes on serving the test project until the release's last job, so nothing is dow
 6. **Check the jobs.** Dispatch **Job health** and read it green. Until each job has had its first good run it may read
    stopped "since" the time of the seed; one that stays so past its due time is a fault. `chatter`, `meet`, `settle`,
    `staff` and `warm-reads` need the Vault entries, so any of those red points at step 2. `outbox`, `write`, `mail`,
-   `summons` and `conceal` call out only when something waits, so their green says nothing about the Vault.
+   `summons`, `conceal` and `pictures` call out only when something waits, so their green says nothing about the Vault.
 7. **Open the door**: step 8 of the first deploy, on the new project.
 8. **Keep the test project's record, then pause it.** Export it as "Keep an export" in step 9 says, into a new directory
    kept as private as the database. Give the tool the test project's session-pooler connection string and its `default`

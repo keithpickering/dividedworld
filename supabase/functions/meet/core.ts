@@ -29,7 +29,7 @@
 import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
 import { shownBeats, type ArcRead, type PlotRead } from '../../../engine/system/beats.ts';
 import type { Career } from '../../../engine/system/career.ts';
-import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, requestsAsked, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, digestBodies, renderDigest, requestsAsked, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { calendarDay, type CalendarEntry } from '../../../engine/system/calendar.ts';
@@ -76,8 +76,9 @@ import { DatabaseError, TransportError, said, type Db } from '../_shared/rpc.ts'
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, SchemaRefused } from '../_shared/models/index.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
+import { picturesOf } from '../_shared/pictures/words.ts';
 import { isInfrastructure, readDayAndMood, runRecaps, siteReader, windowStart, type RecapRun } from './recaps.ts';
-import { meetingCause, type WordAnswer, type DiaryDay, type LooseEndFacts } from '../../../engine/system/recap.ts';
+import { diaryBodies, meetingCause, type WordAnswer, type DiaryDay, type LooseEndFacts } from '../../../engine/system/recap.ts';
 
 export interface SkippedFeed {
   readonly name: string;
@@ -384,8 +385,6 @@ export async function runMeeting(
     const digest = withPronouns(read.digest, instanceSet);
     // The requests waiting for the Boss's ruling, as the digest renders them: bounded by meetingMost and then by the reader's readMost over the bodies, whole or left out. The ones left out are not shown, so not answerable, and stay waiting.
     const requestLimits: RequestLimits = { readMost: settings.pool.readMost, meetingMost: settings.staffRequests.meetingMost };
-    const shownReqs = shownRequests(digest.requests ?? [], requestLimits).shown;
-
     // What the recaps wrote is read as of just after the slot, so the day written at the slot is the newest.
     const after = new Date(Math.max(now, slotAt + 1)).toISOString();
     const see = seeOf(tuned, slotAt);
@@ -395,6 +394,11 @@ export async function runMeeting(
       if (!got) { got = await readDayAndMood(db, key, after); dayOf.set(key, got); }
       return got;
     };
+
+    // One read of what is known of the pictures the meeting shows: the digest's posts and the words the Boss's own last day quotes. The requests are sized with their notes in.
+    const ownDay = (await readOf(bossKey)).day;
+    const pictures = await picturesOf(db, [...digestBodies(digest), ...diaryBodies(ownDay ? [ownDay] : [])]);
+    const shownReqs = shownRequests(digest.requests ?? [], requestLimits, undefined, pictures).shown;
 
     // Its own latest memory; a Boss with none (a new one) reads nothing, or the memory of the Boss its persona inherits.
     let memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: bossKey });
@@ -507,9 +511,9 @@ export async function runMeeting(
       ...(farewell ? { farewell } : {}),
       career,
       // The Boss's own latest day and loose ends, as its recap just left them.
-      day: (await readOf(bossKey)).day,
+      day: ownDay,
       looseEnds: await db.rpc<LooseEndFacts[]>('staff_loose_ends', { of_staff: bossKey, at: after, days: settings.recap.looseEndDays }),
-      see,
+      see: { ...see, pictures },
       roster: tuned.system.roster.filter((b) => successors.has(b.key)).map((b) => ({ key: b.key, name: b.name, pronouns: personaSet(b.pronouns) })),
     });
     // The group each shown character is in now, by name, for the reference list: one read for the ids the list holds.
@@ -532,6 +536,7 @@ export async function runMeeting(
         coveredMost: settings.postMaxLength,
         window: { lastMeetingAt: context.lastSlot, seasonStartsAt: context.season.startsAt },
         cardName: (key) => cardsByKey.get(key)?.name,
+        pictures,
       }, days),
       ...(due.length ? ['', ...inheritedText(due, settings.inheritanceGraceDays)] : []),
       ...(context.predecessor ? ['', ...predecessorText(context.predecessor)] : []),

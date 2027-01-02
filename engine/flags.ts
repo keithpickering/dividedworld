@@ -52,5 +52,4 @@ export const engineFlags = flags({
   'connected-accounts': { plan: 'docs/plans/2027-01-01-connected-accounts-plan.md' },
   'glass-loading': { plan: 'docs/plans/2026-12-30-glass-loading-plan.md' },
   'landscape-phone': { plan: 'docs/plans/2026-12-30-landscape-phone-plan.md' },
-  'picture-descriptions': { plan: 'docs/plans/2027-01-01-picture-descriptions-plan.md' },
 });

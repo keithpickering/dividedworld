@@ -95,7 +95,8 @@ describe('the code\'s form', () => {
     const sends = vi.spyOn(fake, 'requestCode');
     await press('Send a new code');
     expect(sends).not.toHaveBeenCalled();
-    expect(button('Send a new code')).toHaveAttribute('aria-busy', 'true');
+    expect(button('Send a new code')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Send a new code')).not.toHaveAttribute('disabled');
     await press('Use another address');
     expect(button('Send a code'), 'a press that would do nothing looks it').toHaveAttribute('aria-busy', 'true');
     /* Enter in the field submits past the busy button. */

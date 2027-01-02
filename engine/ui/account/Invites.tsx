@@ -13,7 +13,9 @@ import { useRouterInternals } from '../router.tsx';
 import type { MyInvite } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { spanWords } from './words.ts';
+import { waitsLit } from '../wait.ts';
 import { Pane } from '../glass/Pane.tsx';
+import { usePress, waitOf } from '../glass/press.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './account.css';
 
@@ -52,6 +54,8 @@ export function Invites({ invites: rows }: { readonly invites: readonly MyInvite
   const [pending, setPending] = useState<'make' | number | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  /* The clipboard's own wait, said only while the flag is lit: dark, a second press copies again. */
+  const copier = usePress<'copy'>();
   const justShown = useRef(false);
   const linkField = useRef<HTMLInputElement>(null);
 
@@ -65,6 +69,7 @@ export function Invites({ invites: rows }: { readonly invites: readonly MyInvite
   const open = rows.filter((i) => !i.used && !i.expired).length;
   const atCap = !admin && open >= cap;
   const lifetime = spanWords(settings.inviteLifetime);
+  const out = pending === null ? null : `${pending}`;
 
   const run = async (key: 'make' | number, make: () => ReturnType<typeof api.createInvite>, reissued: boolean) => {
     if (pending !== null) return;
@@ -126,7 +131,7 @@ export function Invites({ invites: rows }: { readonly invites: readonly MyInvite
                 <span title={whenIso(i) ? new Date(whenIso(i)!).toLocaleString('en-US') : undefined}>{whenWords(i)}</span>
               </span>
               <span className="kb-invite-actions">
-                {!i.used && <GlassButton size="s" busy={pending === i.id} disabled={pending !== null && pending !== i.id} aria-label={`Reissue invite ${ordinal.get(i.id)}`} onClick={() => void run(i.id, () => api.reissueInvite(i.id), true)}>Reissue</GlassButton>}
+                {!i.used && <GlassButton size="s" {...waitOf(out, `${i.id}`, 'others')} aria-label={`Reissue invite ${ordinal.get(i.id)}`} onClick={() => void run(i.id, () => api.reissueInvite(i.id), true)}>Reissue</GlassButton>}
               </span>
             </li>
           ))}
@@ -134,7 +139,7 @@ export function Invites({ invites: rows }: { readonly invites: readonly MyInvite
       )}
 
       <ButtonRow>
-        <GlassButton kind="primary" busy={pending === 'make'} disabled={atCap || (pending !== null && pending !== 'make')} aria-describedby="kb-invite-count" onClick={() => void run('make', () => api.createInvite(), false)}>Make an invite</GlassButton>
+        <GlassButton kind="primary" {...waitOf(out, 'make', 'others', atCap)} aria-describedby="kb-invite-count" onClick={() => void run('make', () => api.createInvite(), false)}>Make an invite</GlassButton>
       </ButtonRow>
       {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
       <p role="status" className="kb-acct-note" data-kb-enter="none">{note}</p>
@@ -148,7 +153,7 @@ export function Invites({ invites: rows }: { readonly invites: readonly MyInvite
             <span className="kb-acct-field-label">Invite link</span>
             <input ref={linkField} className="kb-acct-input kb-invite-link" readOnly value={shown.link} onFocus={(e) => e.currentTarget.select()} />
           </label>
-          <ButtonRow><GlassButton onClick={() => void copy()}>Copy the link</GlassButton></ButtonRow>
+          <ButtonRow><GlassButton busy={copier.out !== null} onClick={() => void (waitsLit() ? copier.run('copy', copy) : copy())}>Copy the link</GlassButton></ButtonRow>
           <p className="kb-acct-text">This link will not be shown again. Copy it now and send it to the person you invite; anyone who has it can use it once. If you lose it, reissue the invite for a new one.</p>
         </Pane>
       )}

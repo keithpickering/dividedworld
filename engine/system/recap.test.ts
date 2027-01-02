@@ -12,7 +12,7 @@ import { schemaProblems } from './schema.ts';
 import {
   dayWeight, meetingCause, bossDid, WORD_ANSWERS, diaryLines, dot, dotWords, looseEndLines, recapPrompt, recapSchema, recordText, repairRecap, stanceLine, shownActs, ownActs,
   DOT_SIDE, FEELING_MOST, ITEM_MOST, LOOSE_MOST, REASON_MOST, STANCES,
-  type BossDealings, type CrowdCounts, type DayAct, type DayRecord, type DiaryDay, type LooseEndFacts, type WeightFacts,
+  type BossDealings, type CrowdCounts, type DayAct, type DayRecord, type DiaryDay, type LooseEndFacts, type WeightFacts, diaryBodies, diarySections, recordBodies,
 } from './recap.ts';
 
 const H = 3_600_000;
@@ -683,4 +683,26 @@ test('a record\'s words note their pictures, one the database cut included, and 
   const plain = recapPrompt(input()).system;
   assert.ok(!plain.includes(PICTURE_WORDS));
   assert.equal(recapPrompt({ ...input(), record: cut, cutAt: text.length }).system, `${plain}\n\n${PICTURE_WORDS}`);
+});
+
+const described = () => ({ description: 'A caterpillar.', motion: '', words: '' });
+const TOLD = '[picture. A machine describes it: A caterpillar.]';
+const PIC = (n: number): string => `[img]https://i.example.com/${n}.png[/img]`;
+
+test('a record, the Boss\'s word and a diary tell descriptions, and their words are the ones asked about', () => {
+  const pictured: DayRecord = {
+    ...record,
+    acts: [{ ...record.acts[0]!, text: PIC(1), answers: [{ ...record.acts[0]!.answers[0]!, text: PIC(2) }] }],
+    threads: [{ ...record.threads[0]!, shown: [{ ...record.threads[0]!.shown[0]!, text: PIC(3) }] }],
+    crowd: { ...record.crowd, top: [{ ...record.crowd.top[0]!, act: id(3), text: PIC(4) }] },
+    boss: { word: { line: PIC(5), slot: at(30), meeting: 1 }, beat: null, allowance: null, rulings: [] },
+  };
+  assert.deepEqual(recordBodies(pictured).sort(), [1, 2, 3, 4, 5].map(PIC));
+  assert.equal(recordText(pictured, { ...opts, pictures: described }).join('\n').split(TOLD).length - 1, 5);
+  const act = { kind: 'post', character: id(7), name: 'Luigi', staff: false, thread: id(100), title: 'T', seq: 1, at: at(3), text: PIC(6) };
+  const day = { slot: at(30), stance: 'shrug' as const, about: { ...act, text: PIC(7) }, reason: 'r', feeling: null, items: [{ line: 'a line', act }] };
+  assert.deepEqual(diaryBodies([day]).sort(), [PIC(6), PIC(7)]);
+  const blocks = diarySections({ diary: [day], looseEnds: [], takesACard: '', see: { ...opts, pictures: described } });
+  assert.equal(blocks.join('\n').split(TOLD).length - 1, 2);
+  assert.equal(blocks.at(-1), PICTURE_WORDS, 'a diary that quotes a note says what one is');
 });

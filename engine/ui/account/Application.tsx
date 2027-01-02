@@ -26,7 +26,6 @@ import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { Link, match, useLocation } from '../router.tsx';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
 import { Barred } from './Barred.tsx';
-import { Honeypot } from './Honeypot.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
 import { useMoveOn } from './move-on.ts';
@@ -83,7 +82,6 @@ interface Payload {
   readonly email: string;
   readonly invite: string | null;
   readonly next: string | null;
-  readonly website: string;
   readonly application: { readonly name: string; readonly class: string; readonly pronouns: PronounSet };
 }
 type Refusal = { readonly text: string; readonly field: string | null };
@@ -112,7 +110,6 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
   const [invite, setInvite] = useState(query.get('invite') ?? '');
   const [ack, setAck] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const [website, setWebsite] = useState('');
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
@@ -232,7 +229,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     const mine = ++asking.current;
     const shownFor = await waitForDoor(shownAt.current!, true);
     if (asking.current !== mine || !here.current) return null;
-    const r = await api.requestCode(payload.email, payload.invite, payload.next, ui.conduct.version, { shownFor, website: payload.website }, payload.application);
+    const r = await api.requestCode(payload.email, payload.invite, payload.next, ui.conduct.version, { shownFor }, payload.application);
     if (asking.current !== mine) return null;
     if (r.ok) { last.current = payload; noteAsked(deviceStorage(), payload.email, api.now(), 'register'); }
     return r;
@@ -260,7 +257,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     setRefusal(null);
     try {
       const r = await send({
-        email, invite: asksInvite && invite.trim() !== '' ? invite.trim() : null, next: next === '/' ? null : next, website,
+        email, invite: asksInvite && invite.trim() !== '' ? invite.trim() : null, next: next === '/' ? null : next,
         application: { name, class: sendClass, pronouns: set },
       });
       if (r === null) return;
@@ -458,7 +455,6 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
               <span>I&apos;ve read and agree to the <Link to="/conduct" target="_blank" rel="noopener">code of conduct</Link>.</span>
             </label>
             <p className="kb-acct-row-sentence">We email a code to the address above.</p>
-            <Honeypot value={website} onChange={setWebsite} />
             <RefusalLine id={errId} className="kb-acct-refusal">{refusal?.text ?? null}</RefusalLine>
             <ButtonRow><GlassButton type="submit" kind="primary" busy={busy || landing.busy}>Submit application</GlassButton></ButtonRow>
             <p className="kb-acct-row-sentence">Already playing? <Link to={signInTo}>Sign in</Link></p>

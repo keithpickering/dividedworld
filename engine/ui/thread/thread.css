@@ -2,7 +2,7 @@
  * A thread, as the Main board draws it. The head is the title with the pages beside it, then the
  * table: a column head over side-by-side posts, and each post a grid, the postbit in the left
  * column the post's full height and the post's line (when, and its permalink) over the words. Stacked
- * or on a phone (40em and under), the postbit heads the post and there is no column head.
+ * or in a narrow room (../room.ts), the postbit heads the post and there is no column head.
  */
 /* world: board */
 
@@ -510,11 +510,6 @@
   --kb-event-reach: min(28px, 1.9vw);
 }
 
-/* Beside a HUD at the side the gutter is the room's, and the first 14px of it are the rail's tab's (frame.css, the side HUD). */
-:where(:root[data-kb-hud='side']) .kb-frame > .kb-page .kb-act[data-kb-event] {
-  --kb-event-reach: clamp(0px, calc((100vw - var(--kb-hud-side, 0px)) * 0.019 - 14px), 28px);
-}
-
 .kb-act[data-kb-event] > .kb-act-grid > .kb-act-main {
   padding: 0;
 }
@@ -597,90 +592,94 @@
   margin-bottom: 1px;
 }
 
-@media (max-width: 40em) {
-  .kb-frame > .kb-page .kb-act[data-kb-event] {
-    --kb-event-reach: 1.9vw;
-  }
+:where(:root[data-kb-room='narrow']) .kb-frame > .kb-page .kb-act[data-kb-event] {
+  --kb-event-reach: 1.9vw;
+}
 
-  .kb-acts-head {
-    display: none;
-  }
+/* Beside a HUD at the side the gutter is the room's, and the first 14px of it are the rail's tab's (frame.css, the side HUD). After the narrow
+ * room's reach, which weighs the same: a room beside the rail may be narrow, and this must still win. */
+:where(:root[data-kb-hud='side']) .kb-frame > .kb-page .kb-act[data-kb-event] {
+  --kb-event-reach: clamp(0px, calc((100vw - var(--kb-hud-side, 0px)) * 0.019 - 14px), 28px);
+}
 
-  .kb-act > .kb-act-grid,
-  .kb-act[data-kb-postbit] > .kb-act-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "bit"
-      "meta"
-      "main"
-      "foot"
-      "panels";
-    grid-template-rows: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-acts-head {
+  display: none;
+}
 
-  .kb-act-grid > .kb-postbit,
-  .kb-act-grid > .kb-postbit-system {
-    padding: 0.4em 3%;
-    margin-bottom: 1px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-act > .kb-act-grid,
+:where(:root[data-kb-room='narrow']) .kb-act[data-kb-postbit] > .kb-act-grid {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "bit"
+    "meta"
+    "main"
+    "foot"
+    "panels";
+  grid-template-rows: none;
+}
 
-  /*
-   * One column on a phone, whatever the layout chose. The column head is hidden but still the frame's first child, so the first post is the one
-   * after it. These repeat the one-column rules above for side-by-side posts and override the side rules (a postbit that is no longer at the
-   * bottom left, actions that now span the bottom); the panels-open reset needs no repeat, the side one already clears both corners.
-   */
-  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid,
-  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-moment-plate-slot {
-    --kb-row-corner-tl: var(--kb-acts-corner-left);
-    --kb-row-corner-tr: var(--kb-acts-corner);
-  }
+:where(:root[data-kb-room='narrow']) .kb-act-grid > .kb-postbit,
+:where(:root[data-kb-room='narrow']) .kb-act-grid > .kb-postbit-system {
+  padding: 0.4em 3%;
+  margin-bottom: 1px;
+}
 
-  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit,
-  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit-system {
-    border-top-left-radius: var(--kb-acts-corner-left);
-    border-top-right-radius: var(--kb-acts-corner);
-  }
+/*
+ * One column on a phone, whatever the layout chose. The column head is hidden but still the frame's first child, so the first post is the one
+ * after it. These repeat the one-column rules above for side-by-side posts and override the side rules (a postbit that is no longer at the
+ * bottom left, actions that now span the bottom); the panels-open reset needs no repeat, the side one already clears both corners.
+ */
+:where(:root[data-kb-room='narrow']) :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid,
+:where(:root[data-kb-room='narrow']) :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-moment-plate-slot {
+  --kb-row-corner-tl: var(--kb-acts-corner-left);
+  --kb-row-corner-tr: var(--kb-acts-corner);
+}
 
-  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-act-meta {
-    border-top-right-radius: 0;
-  }
+:where(:root[data-kb-room='narrow']) :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit,
+:where(:root[data-kb-room='narrow']) :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit-system {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
 
-  :is(.kb-acts > .kb-act:is([data-kb-kind="unmask"], [data-kb-event]):first-child, .kb-acts > .kb-acts-head + .kb-act:is([data-kb-kind="unmask"], [data-kb-event])) > .kb-act-grid > .kb-act-meta {
-    border-top-left-radius: var(--kb-acts-corner-left);
-    border-top-right-radius: var(--kb-acts-corner);
-  }
+:where(:root[data-kb-room='narrow']) :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-act-meta {
+  border-top-right-radius: 0;
+}
 
-  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit,
-  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit-system {
-    border-bottom-left-radius: 0;
-  }
+:where(:root[data-kb-room='narrow']) :is(.kb-acts > .kb-act:is([data-kb-kind="unmask"], [data-kb-event]):first-child, .kb-acts > .kb-acts-head + .kb-act:is([data-kb-kind="unmask"], [data-kb-event])) > .kb-act-grid > .kb-act-meta {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
 
-  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-foot,
-  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
-    border-bottom-left-radius: var(--kb-acts-corner-left);
-    border-bottom-right-radius: var(--kb-acts-corner);
-  }
+:where(:root[data-kb-room='narrow']) .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit,
+:where(:root[data-kb-room='narrow']) .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit-system {
+  border-bottom-left-radius: 0;
+}
 
-  .kb-act:is([data-kb-kind="unmask"], [data-kb-event]) > .kb-act-grid {
-    grid-template-areas:
-      "meta"
-      "main"
-      "foot"
-      "panels";
-  }
+:where(:root[data-kb-room='narrow']) .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-foot,
+:where(:root[data-kb-room='narrow']) .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
 
-  .kb-act-main {
-    padding: 0.5em 3%;
-  }
+:where(:root[data-kb-room='narrow']) .kb-act:is([data-kb-kind="unmask"], [data-kb-event]) > .kb-act-grid {
+  grid-template-areas:
+    "meta"
+    "main"
+    "foot"
+    "panels";
+}
 
-  .kb-act-meta,
-  .kb-act-foot {
-    padding-inline: 3%;
-  }
+:where(:root[data-kb-room='narrow']) .kb-act-main {
+  padding: 0.5em 3%;
+}
 
-  .kb-act-panels:has(> :not(:empty)) {
-    padding: 0.5em 3%;
-  }
+:where(:root[data-kb-room='narrow']) .kb-act-meta,
+:where(:root[data-kb-room='narrow']) .kb-act-foot {
+  padding-inline: 3%;
+}
+
+:where(:root[data-kb-room='narrow']) .kb-act-panels:has(> :not(:empty)) {
+  padding: 0.5em 3%;
 }
 
 .kb-postbit-system {
@@ -897,26 +896,24 @@
   grid-template-rows: none;
 }
 
-@media (max-width: 40em) {
-  .kb-act[data-kb-under] {
-    margin-inline-start: 0.6rem;
-  }
+:where(:root[data-kb-room='narrow']) .kb-act[data-kb-under] {
+  margin-inline-start: 0.6rem;
+}
 
-  .kb-act[data-kb-under][data-kb-postbit] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "cut"
-      "bit"
-      "meta"
-      "main"
-      "foot"
-      "panels";
-    grid-template-rows: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-act[data-kb-under][data-kb-postbit] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "cut"
+    "bit"
+    "meta"
+    "main"
+    "foot"
+    "panels";
+  grid-template-rows: none;
+}
 
-  .kb-act-cutline {
-    padding-inline: 3%;
-  }
+:where(:root[data-kb-room='narrow']) .kb-act-cutline {
+  padding-inline: 3%;
 }
 
 /*
@@ -982,11 +979,9 @@
   border-bottom-right-radius: var(--kb-acts-corner);
 }
 
-@media (max-width: 40em) {
-  .kb-acts > .kb-acts-head + .kb-act > .kb-moment-edge {
-    border-top-left-radius: var(--kb-acts-corner-left);
-    border-top-right-radius: var(--kb-acts-corner);
-  }
+:where(:root[data-kb-room='narrow']) .kb-acts > .kb-acts-head + .kb-act > .kb-moment-edge {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
 }
 
 /* The foot while a moment shows: what Quote, Edit, Report and the rest would do is to the post as it stands now, so it is inert (the attribute) and dimmed; it keeps its place and height. */

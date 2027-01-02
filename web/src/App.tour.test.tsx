@@ -28,7 +28,7 @@ async function world(taken: boolean): Promise<{ fake: Fake; demo: ReturnType<typ
   const fake = createFake({ instance, settings: { ...fallbackSettings, registrationMode: 'open' } });
   const demo = seedDemo(fake);
   await fake.signOut();
-  const asked = await fake.requestCode(EMAIL, null, null, instanceUi.conduct.version, { shownFor: 60_000, website: '' }, { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
+  const asked = await fake.requestCode(EMAIL, null, null, instanceUi.conduct.version, { shownFor: 60_000 }, { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he });
   if (!asked.ok) throw new Error(asked.error);
   if (taken) fake.seed.character(fake.seed.account('rival'), 'Gloomba', 'face');
   const verified = await fake.verifyCode(EMAIL, TEST_CODE);

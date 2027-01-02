@@ -19,6 +19,7 @@ import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../
 import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
 import type { DayRecord } from '../../../engine/system/recap.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const H = 3_600_000;
 const DAY = 24 * H;
@@ -2301,4 +2302,13 @@ test('the meeting reads a post under a card as the card\'s own sentence says it 
     assert.match(first!.content, /Not was me \[THE CARD SAYS SO\]/);
     assert.match(first!.content, /It was him \[A card/);
   }
+});
+
+test('the meeting\'s digest and the Boss\'s own day tell descriptions', async () => {
+  const d = fakeDb({ digest: { excerpts: [{ act: 'a1', thread: 't1', character: 'c1', reactions: 3, text: 'look' }] } });
+  const m = fakeModels(answer());
+  await run(withPictures(d.db), m.models, quiet, SLOT, clock, noFeeds);
+  const said = JSON.stringify(m.chats.filter((c) => c.duty === 'meeting'));
+  assert.ok(said.includes(toldOf('digest_excerpts')), said);
+  assert.ok(said.includes(toldOf('staff_diary')), said);
 });

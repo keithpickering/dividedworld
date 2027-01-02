@@ -199,7 +199,14 @@ export function applyGlass(root: HTMLElement, glass: GlassTheme, key: GlassKeyNa
 }
 
 /** The faces put in each document, by file, weight and style, so a second call adds none. */
-const installed = new WeakMap<object, Set<string>>();
+const installed = new WeakMap<object, Map<string, GlassTheme['fonts'][number]>>();
+
+/**
+ * The faces `installGlassFonts` put in `doc`. A `FontFace` does not say what file it was made from, and no rule names these, so what draws the page apart from it (an instance's picture of a post) asks here.
+ */
+export function glassFacesOf(doc: Document): readonly GlassTheme['fonts'][number][] {
+  return [...(installed.get(doc)?.values() ?? [])];
+}
 
 /** The CSS format a font file's extension names (its path's, with any query or fragment left off); WOFF2 where it names none. */
 const FONT_FORMATS: Readonly<Record<string, string>> = { woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' };
@@ -221,11 +228,11 @@ export function installGlassFonts(doc: Document, glass: GlassTheme): void {
   const Face = doc.defaultView?.FontFace;
   if (!doc.fonts || !Face) return;
   let done = installed.get(doc);
-  if (!done) installed.set(doc, (done = new Set()));
+  if (!done) installed.set(doc, (done = new Map()));
   for (const f of glass.fonts) {
     const face = `${f.file} ${f.weight} ${f.style}`;
     if (done.has(face)) continue;
-    done.add(face);
+    done.set(face, f);
     doc.fonts.add(new Face(f.family, `url(${JSON.stringify(f.file)}) format("${fontFormat(f.file)}")`, { weight: String(f.weight), style: f.style, display: 'swap' }));
   }
 }

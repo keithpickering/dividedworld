@@ -137,41 +137,37 @@
 /*
  * On a phone each segment keeps its words whole, and Way out wraps under the label when the row is full (docs/research/2026-11-06-board-look/15-phone.html).
  */
-@media (max-width: 40em) {
-  /* In the flow, over the frame's top edge (the board's table is pulled up under it, below), so a label that wraps to a second line pushes the notice down and never covers its band. */
-  .kb-move-notice > .kb-move-tag {
-    position: relative;
-    top: auto;
-    right: auto;
-    display: flex;
-    width: fit-content;
-    max-width: calc(100% - 2 * var(--kb-glass-space-xs));
-    margin: 0 var(--kb-glass-space-xs) 0 auto;
-    justify-content: flex-end;
-  }
+/* In the flow, over the frame's top edge (the board's table is pulled up under it, below), so a label that wraps to a second line pushes the notice down and never covers its band. */
+:where(:root[data-kb-room='narrow']) .kb-move-notice > .kb-move-tag {
+  position: relative;
+  top: auto;
+  right: auto;
+  display: flex;
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--kb-glass-space-xs));
+  margin: 0 var(--kb-glass-space-xs) 0 auto;
+  justify-content: flex-end;
+}
 
-  .kb-move-label,
-  .kb-move-way {
-    white-space: nowrap;
-  }
+:where(:root[data-kb-room='narrow']) .kb-move-label,
+:where(:root[data-kb-room='narrow']) .kb-move-way {
+  white-space: nowrap;
+}
 
-  /* No rule at Way out's start: when it wraps under the label the rule would stand at the start of a line of its own (15-phone draws none). */
-  .kb-move-way {
-    border-left: 0;
-  }
+/* No rule at Way out's start: when it wraps under the label the rule would stand at the start of a line of its own (15-phone draws none). */
+:where(:root[data-kb-room='narrow']) .kb-move-way {
+  border-left: 0;
 }
 
 /* world: board */
 
 /* On a phone the table is pulled up under the tag by 14px, and the band's top padding clears the same 14px, so the tag never covers the band's words. */
-@media (max-width: 40em) {
-  .kb-move-notice > .kb-move-table {
-    margin-top: -14px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-move-notice > .kb-move-table {
+  margin-top: -14px;
+}
 
-  .kb-move-notice .kb-table td.kb-bar {
-    padding-top: calc(0.55em + 14px);
-  }
+:where(:root[data-kb-room='narrow']) .kb-move-notice .kb-table td.kb-bar {
+  padding-top: calc(0.55em + 14px);
 }
 
 /* world: glass */

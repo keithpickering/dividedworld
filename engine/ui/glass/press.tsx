@@ -4,7 +4,7 @@
  * share one write, where the one pressed is `busy` and the rest are `held`.
  */
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useSwapShown } from '../wait.ts';
+import { useSwapShown, waitsLit } from '../wait.ts';
 import { Spinner } from './Spinner.tsx';
 
 /** Its children and the meter in one grid cell, so nothing changes size as the one gives way to the other (parts.css). Each child is an element: bare words have no box to fade. */
@@ -40,6 +40,19 @@ export function usePress<K extends string>(): Press<K> {
     }
   }, []);
   return useMemo(() => ({ out, run, of: (key) => ({ busy: out === key, held: out !== null && out !== key }) }), [out, run]);
+}
+
+/** How a group drew its wait before the flag: every button `disabled`; the one pressed busy and the `others` disabled; or every button `busy`. */
+export type OldWait = 'disabled' | 'others' | 'busy';
+
+/** What to spread on the GlassButton of `key` while `out` is the key whose work is out. `off` is a reason other than the wait to be disabled. Goes back to plain busy and held at the lift. */
+export function waitOf<K extends string>(out: K | null, key: K, old: OldWait, off = false): { busy: boolean; held: boolean; disabled: boolean } {
+  const mine = out === key;
+  const other = out !== null && !mine;
+  if (waitsLit()) return { busy: mine, held: other, disabled: off };
+  if (old === 'disabled') return { busy: false, held: false, disabled: off || out !== null };
+  if (old === 'others') return { busy: mine, held: false, disabled: off || other };
+  return { busy: out !== null, held: false, disabled: off };
 }
 
 /** What a control or a region that is not a GlassButton says of its wait. `busy` wins over `held`. */

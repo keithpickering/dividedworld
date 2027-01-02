@@ -14,6 +14,7 @@ import { GlassButton } from '../glass/Button.tsx';
 import { FieldCount } from '../glass/FieldCount.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { revealFooter } from './footers.ts';
 import { PreviewBox } from './PreviewBox.tsx';
 import { ThreadPicker, type ChosenThread } from './ThreadPicker.tsx';
@@ -69,7 +70,7 @@ export function RevealOverlay({ character, onClose, onDone, returnFocusTo, at = 
         {r.over && <p role="alert" className="kb-notice" data-kb-tone="refusal">The message is at most {MAX} characters.</p>}
         {r.refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{r.refusal}</RefusalLine>}
         <FormFoot line={revealFooter(ui.copy.gameWord)}>
-          <GlassButton disabled={r.busy} onClick={onClose}>Cancel</GlassButton>
+          <GlassButton {...waitOf(r.busy ? 'reveal' : null, 'cancel', 'others')} onClick={onClose}>Cancel</GlassButton>
           <GlassButton type="submit" kind="primary" busy={r.busy} disabled={!chosen || r.over}>{words.button}</GlassButton>
         </FormFoot>
       </form>

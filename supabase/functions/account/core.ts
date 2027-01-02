@@ -35,29 +35,27 @@
  * The door (docs/plans/2026-12-18-one-account-design.md, sections 3, 8 and 9; plan Task 5). Asking for a code goes through
  * these steps in this order, each before the answer, and every answer, the refusals included, still waits for the floor:
  *   1. The address's shape (400): nothing else can be judged on what is no address.
- *   2. The honeypot (`website`, a field no person sees): filled, the answer is the ordinary 202 with no `later`, so a bot
- *      learns nothing and nothing is counted, sent or checked. After the shape, so a bad address still says so; before
- *      the throwaway check, so a bot is not told which of its addresses are refused.
- *   3. A throwaway address (400, when the instance refuses them): before anything is counted, so a refusal costs no one a
+ *   2. A throwaway address (400, when the instance refuses them): before anything is counted, so a refusal costs no one a
  *      try, and the same words for every such address.
- *   4. An application only: the character it asks for (400), and whether its name is open (`name_open`). Before the count,
+ *   3. An application only: the character it asks for (400), and whether its name is open (`name_open`). Before the count,
  *      so choosing between taken names does not use up an hour's asks; a character's name is public.
- *   5. The count, `register_attempt(ip_key, address)`: the IP only as an HMAC (`ip:` and hex), never raw, and the address as
+ *   4. The count, `register_attempt(ip_key, address)`: the IP only as an HMAC (`ip:` and hex), never raw, and the address as
  *      given. The address is counted only for one IP (#2275): with no IP key nothing is counted and the edge logs the miss,
  *      naming neither. Before the invite and the time on the page, so every ask that gets this far is counted whatever else is
  *      wrong with it; false is 429. A 429 is the same for every address.
- *   6. An application only: the invite (400 where it opens nothing, or registration is closed), then the time on the page
+ *   5. An application only: the invite (400 where it opens nothing, or registration is closed), then the time on the page
  *      (`shownFor`): too little is the ordinary 202 with nothing saved and no `later`, so a script that submits at once is
  *      answered like anyone and sends nothing. Otherwise `save_application` holds the application.
- *   7. The answer. Its `later` asks `door_check(address)`: a 'variant' (the address differs from an account's only by
+ *   6. The answer. Its `later` asks `door_check(address)`: a 'variant' (the address differs from an account's only by
  *      dots, capitals or a +tag) gets the variant email and no code. Otherwise an application asks Auth for a code that may
  *      make a login; Sign in sends the no-account email for 'none', and asks Auth for a code that makes none for anything
  *      else. That check runs after the answer, so what the database knows about the address never reaches the answer or
- *      its timing.
+ *      its timing. Either of the door's own emails is counted before it is sent (`door_email_counted`, three to one
+ *      address in an hour, with an IP key or without): false, or a count that fails, and nothing is sent.
  * A sign-in that has a session notes the network it came from (`note_network(login, key)`, the same key the count used),
  * whether or not its account opened; that is best effort, so its failure is logged and the sign-in answers as it would.
  */
-import { DatabaseError, UnreadableAnswer, said, type Db } from '../_shared/rpc.ts';
+import { BARRED_HINT, DatabaseError, TransportError, UnreadableAnswer, said, type Db } from '../_shared/rpc.ts';
 import { REFUSAL_HINT } from '../act/core.ts';
 import { Refused, characterClass, characterName, characterPronouns } from '../../../engine/rules/actions.ts';
 import { sameSitePath } from '../../../engine/rules/next.ts';
@@ -106,7 +104,8 @@ const NOT_AN_APPLICATION = 'is not an application';
 const NAME_TAKEN = 'that name is taken';
 const APPLICATIONS_CLOSED = 'registration is closed, so no applications are taken';
 const BAD_INVITE = 'that invite opens nothing';
-const BARRED = 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal';
+/** Said only once the address or the provider's account is proven, so it tells nothing to anyone else; plain, never "try again". The hint is the one the screens read as a bar. */
+export const BARRED_ANSWER: AccountAnswer = { status: 403, body: { error: 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal', hint: BARRED_HINT } };
 const NO_MATCH = 'that code does not match, or it has expired: ask for a new one';
 const NO_LINK = 'that link does not work, or it has expired: ask for a new code';
 
@@ -158,30 +157,49 @@ function redirect(site: string, create: boolean, next: unknown): string {
 
 type Deps = { auth: Auth; service: Db; player: (token: string) => Db; site: string } & DoorDeps;
 
-const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+export const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+export async function hmacHex(secret: string, text: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
+}
 
 /** `ip:` and the hex of HMAC-SHA-256(secret, ip), or null where there is no ip (or no key to make it with): the raw ip never leaves this function. */
 export async function ipKey(ip: string | null | undefined, secret: string | undefined): Promise<string | null> {
   if (typeof ip !== 'string' || ip === '' || secret === undefined || secret === '') return null;
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return `ip:${hex(await crypto.subtle.sign('HMAC', key, enc.encode(ip)))}`;
+  return `ip:${await hmacHex(secret, ip)}`;
+}
+
+/** A failure as a log may name it where its words can hold an address: a database's function and SQLSTATE, otherwise the error's class. */
+export function named(e: unknown): string {
+  if (e instanceof DatabaseError) return `${e.message.split(':')[0]} [${e.code}]`;
+  if (e instanceof TransportError) return e.message.split(':')[0]!;
+  return e instanceof Error ? e.constructor.name : typeof e;
 }
 
 /** After a session is had: note the network it signed in from. Best effort; a failure is logged and changes nothing. */
-async function noteNetwork(deps: Deps, session: Session): Promise<void> {
+async function noteNetwork(deps: SessionDeps, session: Session): Promise<void> {
   try {
     const key = await ipKey(deps.ip, deps.secret);
     if (key !== null) await deps.service.rpc('note_network', { login: session.user.id, key });
   } catch (e) {
-    console.error('note_network failed', e instanceof Error ? e.message : 'unknown');
+    console.error('note_network failed', named(e));
   }
 }
 
-/** The honeypot and the throwaway check: the answer where one stops the ask, null where it goes on. */
-function stopped(deps: Deps, r: Fields, address: string, trapped: string): AccountAnswer | null {
-  // The honeypot: exactly the ordinary answer, and nothing else happens.
-  if (typeof r.website === 'string' && r.website !== '') return { status: 202, body: { message: trapped } };
+type SessionDeps = { service: Db; player: (token: string) => Db; ip?: string | null; secret?: string };
+
+/** What follows a session, however it was proven. The network is noted after the account opens: note_network records nothing for a login with no account, and this sign-in may be the one that makes it. */
+export async function signedIn(deps: SessionDeps, session: Session): Promise<AccountAnswer> {
+  const done = await opened(deps, session).catch((e: unknown) => ({ failed: e }));
+  await noteNetwork(deps, session);
+  if ('failed' in done) throw done.failed;
+  return done;
+}
+
+/** The throwaway check: the answer where it stops the ask, null where it goes on. */
+function stopped(deps: Deps, address: string): AccountAnswer | null {
   if ((deps.door ?? DEFAULT_DOOR).throwaway && isThrowaway(address)) return refused('email', NO_THROWAWAY);
   return null;
 }
@@ -217,13 +235,19 @@ const tooQuick = (deps: Deps, r: Fields): boolean =>
 /** The work after the answer: a variant address gets the variant email and no code, and anything else goes on with what the database found. */
 const afterDoorCheck = (deps: Deps, address: string, then: (found: string) => Promise<void>) => async (): Promise<void> => {
   const found = await deps.service.rpc<string>('door_check', { address });
-  if (found === 'variant') return mailed('variant', address, deps.sendVariant);
+  if (found === 'variant') return mailed(deps.service, 'variant', address, deps.sendVariant);
   await then(found);
 };
 
-/** Sends one of the door's own emails; a failure is logged, without the address a provider's words may quote, and goes no further. */
-async function mailed(which: string, address: string, send: ((address: string) => Promise<void>) | undefined): Promise<void> {
-  try { await send?.(address); } catch (e) {
+/** Sends one of the door's own emails, where the address has had fewer than three this hour; a failure, of the count or the send, is logged, without the address a provider's words may quote, and goes no further. */
+async function mailed(service: Db, which: string, address: string, send: ((address: string) => Promise<void>) | undefined): Promise<void> {
+  try {
+    if (await service.rpc<boolean>('door_email_counted', { address }) === false) {
+      console.warn(`the ${which} email was not sent: its address has had this hour's three`);
+      return;
+    }
+    await send?.(address);
+  } catch (e) {
     console.error(`the ${which} email failed`, e instanceof Error ? e.message.replace(new RegExp(address.replace(/[^\w@]/g, '\\$&'), 'gi'), '(the address)') : 'unknown');
   }
 }
@@ -237,7 +261,7 @@ function applicant(deps: Deps, application: unknown) {
 
 /** An application: held by `save_application` before the answer, and the one thing that may make a login. Every call before the answer is the same for every address. */
 async function apply(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
-  const stop = stopped(deps, r, address, RECEIVED);
+  const stop = stopped(deps, address);
   if (stop) return stop;
   let character: ReturnType<typeof applicant>;
   try {
@@ -264,13 +288,13 @@ async function apply(deps: Deps, r: Fields, address: string): Promise<AccountAns
 
 /** Sign in: it makes no login, and an address with no account is told by email how to apply. */
 async function signIn(deps: Deps, r: Fields, address: string): Promise<AccountAnswer> {
-  const stop = stopped(deps, r, address, SIGN_IN) ?? await overLimit(deps, address);
+  const stop = stopped(deps, address) ?? await overLimit(deps, address);
   if (stop) return stop;
   return {
     status: 202,
     body: { message: SIGN_IN },
     later: afterDoorCheck(deps, address, (found) => found === 'none'
-      ? mailed('no-account', address, deps.sendNoAccount)
+      ? mailed(deps.service, 'no-account', address, deps.sendNoAccount)
       : deps.auth.requestCode(address, { create: false, invite: null, redirect: redirect(deps.site, false, r.next) })),
   };
 }
@@ -290,27 +314,17 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
       const digits = code(r);
       if (typeof digits !== 'string') return digits;
       const out = await deps.auth.verifyCode(address, digits);
-      /* Said only after a correct code, so it proves nothing to anyone who does not hold the address; plain, never "try again". The hint is the one the screens read as a bar. */
-      if ('refused' in out && out.refused === 'barred') return { status: 403, body: { error: BARRED, hint: 'kayfabb.barred' } };
+      if ('refused' in out && out.refused === 'barred') return BARRED_ANSWER;
       if ('refused' in out) return refused('code', NO_MATCH);
-      // After the account opens: note_network records nothing for a login with no account, and this sign-in is the one that makes it.
-      const done = await opened(deps, out.session).catch((e: unknown) => ({ failed: e }));
-      await noteNetwork(deps, out.session);
-      if ('failed' in done) throw done.failed;
-      return done;
+      return signedIn(deps, out.session);
     }
     case 'verifyLink': {
       const hash = tokenHash(r);
       if (typeof hash !== 'string') return hash;
       const out = await deps.auth.verifyLink(hash);
-      /* The same plain answer as a code's: a banned login following its emailed link lands on the bar, never "try again". */
-      if ('refused' in out && out.refused === 'barred') return { status: 403, body: { error: BARRED, hint: 'kayfabb.barred' } };
+      if ('refused' in out && out.refused === 'barred') return BARRED_ANSWER;
       if ('refused' in out) return refused('link', NO_LINK);
-      // After the account opens: note_network records nothing for a login with no account, and this sign-in is the one that makes it.
-      const done = await opened(deps, out.session).catch((e: unknown) => ({ failed: e }));
-      await noteNetwork(deps, out.session);
-      if ('failed' in done) throw done.failed;
-      return done;
+      return signedIn(deps, out.session);
     }
     default:
       return refused('action', 'the actions are requestCode, verifyCode and verifyLink');
@@ -347,18 +361,20 @@ export function logged(e: unknown): unknown {
   return e instanceof DatabaseError ? `${said(e)} [${e.code}]` : e;
 }
 
-export async function runAccount(deps: Deps & { clock: Clock }, request: unknown): Promise<AccountAnswer> {
-  const start = deps.clock.now();
-  let out: AccountAnswer;
-  try {
-    out = await answer(deps, request);
-  } catch (e) {
-    console.error('account failed', logged(e));
-    out = { status: 503, body: { error: ['verifyCode', 'verifyLink'].includes((request as Fields | null)?.action as string) ? 'signing in is not working right now; try again' : 'that could not be done right now; try again' } };
-  }
-  const took = deps.clock.now() - start;
-  await deps.clock.sleep(Math.max(1, Math.ceil(took / ANSWER_FLOOR_MS)) * ANSWER_FLOOR_MS - took);
+/** The answer held to a whole number of floors from now; `work` answers its own failures. */
+export async function floored(clock: Clock, work: () => Promise<AccountAnswer>): Promise<AccountAnswer> {
+  const start = clock.now();
+  const out = await work();
+  const took = clock.now() - start;
+  await clock.sleep(Math.max(1, Math.ceil(took / ANSWER_FLOOR_MS)) * ANSWER_FLOOR_MS - took);
   return out;
+}
+
+export function runAccount(deps: Deps & { clock: Clock }, request: unknown): Promise<AccountAnswer> {
+  return floored(deps.clock, () => answer(deps, request).catch((e: unknown) => {
+    console.error('account failed', logged(e));
+    return { status: 503, body: { error: ['verifyCode', 'verifyLink'].includes((request as Fields | null)?.action as string) ? 'signing in is not working right now; try again' : 'that could not be done right now; try again' } };
+  }));
 }
 
 /** The one address a trusted header carries: the last of a comma list (the one the nearest proxy wrote, not one the caller could have sent), trimmed; none where it is absent, empty or over 64 characters. */

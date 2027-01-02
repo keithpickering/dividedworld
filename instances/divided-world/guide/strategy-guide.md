@@ -212,6 +212,12 @@ Each Mod Bot has its own beat, its own pet rules and its own weak spot. Learn ho
 
 Some Cores, at some times, are neither a Boss nor a Mod Bot. In that case, they don't have any special powers: they'll just post like normal characters. In any role, Cores receive no more information than regular players: as far as they are concerned, all of your characters are different people.
 
+### Pictures
+
+When you post a picture, a machine usually writes a description of it for screen readers. It can get it wrong, so you can write your own, which is read instead. Open **Describe your pictures**, below the box you're typing in, while you're writing a post or editing one.
+
+The words and pictures in your posts can be sent to an outside A.I. service.
+
 ### Rules, visits, and the warn bar
 
 While a Mod Bot is on their beat, you will occasionally see them visiting a post, indicated by a yellow timer mark. Press this mark to see details about the visit. You can attempt to talk them down before the timer runs out—but if you fail, it will likely attract unwanted attention.

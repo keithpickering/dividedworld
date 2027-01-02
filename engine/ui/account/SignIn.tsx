@@ -26,7 +26,6 @@ import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { addressOf, useLocation, useNavigate } from '../router.tsx';
-import { Honeypot } from './Honeypot.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
 import { useMoveOn } from './move-on.ts';
@@ -86,10 +85,9 @@ export function SignInScreen({ mode, onLinkLeft }: {
   const pressedBack = useRef(false);
   /* The ask under way, by number: going back to the form gives it up, and its answer is then nobody's. */
   const asking = useRef(0);
-  /* The door's two quiet tells: when the form first rendered (set once), and what the hidden website field holds. A person never fills that field, but their browser may, so the live client sends the time alone (#3104). */
+  /* What the door reads: when the form first rendered (set once). */
   const shownAt = useRef<number | null>(null);
   shownAt.current ??= Date.now();
-  const [website, setWebsite] = useState('');
   const [link, setLinkState] = useState<string | null>(start.tokenHash);
   const setLink = (value: string | null) => { hand?.hold(value, location.path); setLinkState(value); };
   /* The panel gave the link up: set aside, or refused. */
@@ -158,7 +156,7 @@ export function SignInScreen({ mode, onLinkLeft }: {
     const givenUp = () => asking.current !== mine;
     try {
       const shownFor = await waitForDoor(shownAt.current!, false);
-      const r = await api.requestCode(email.trim(), null, next === '/' ? null : next, null, { shownFor, website });
+      const r = await api.requestCode(email.trim(), null, next === '/' ? null : next, null, { shownFor });
       if (givenUp()) return null;
       if (!r.ok) return { refusal: sentence(r.field, r.error), field: r.field === 'email' ? r.field : null };
       /* The same for every address: it says only what this browser typed. */
@@ -228,7 +226,6 @@ export function SignInScreen({ mode, onLinkLeft }: {
               <input ref={emailField} className="kb-acct-input" type="email" name="email" autoComplete="email" readOnly={busy === 'sending'} value={email} onChange={(e) => setEmail(e.target.value)}
                 aria-invalid={refusal?.field === 'email' ? true : undefined} aria-describedby={refusal?.field === 'email' ? errId : undefined} />
             </label>
-            <Honeypot value={website} onChange={setWebsite} />
             {alert}
             <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Send a code</GlassButton>{stay}</ButtonRow>
           </form>

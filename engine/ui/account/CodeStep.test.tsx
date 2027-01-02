@@ -18,7 +18,7 @@ function Step(props: Props) { return <CodeStep {...props} landing={useLanding()}
 async function open(over: Partial<Props> = {}) {
   const fake = buildWorld();
   fake.seed.account('known', { email: EMAIL });
-  await fake.requestCode(EMAIL, null, null, null, { shownFor: 9999, website: '' });
+  await fake.requestCode(EMAIL, null, null, null, { shownFor: 9999 });
   noteAsked(localStorage, EMAIL, fake.now());
   const props = { email: EMAIL, sent: { message: 'A code is on its way.' }, onResend: vi.fn(async () => null), onBack: vi.fn(), onBarred: vi.fn(), onSignedIn: vi.fn(), ...over } satisfies Props;
   renderIn(fake, <Step {...props} />);
