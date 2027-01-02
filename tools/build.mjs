@@ -163,6 +163,8 @@ export const STEPS = [
   'node tools/check-refusal-lines.mjs',
   'node tools/test-web-reads.mjs',
   'node tools/check-web-reads.mjs',
+  'node tools/test-query-size.mjs',
+  'node tools/check-query-size.mjs',
   'node tools/test-id-reads.mjs',
   'node tools/check-id-reads.mjs',
   'node tools/test-name-folds.mjs',
