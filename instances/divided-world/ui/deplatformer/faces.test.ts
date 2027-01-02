@@ -18,3 +18,11 @@ test('an avatar is asked for cross-origin, so that WebGL may take it, and one th
   asked[0]!.onerror!();
   assert.equal(await got, null);
 });
+
+test('an avatar that comes is the image itself', async () => {
+  const asked: { onload?: () => void }[] = [];
+  Object.assign(globalThis, { Image: class { constructor() { asked.push(this); } } });
+  const got = loadImage('a.webp');
+  asked[0]!.onload!();
+  assert.equal(await Promise.race([got, new Promise((done) => setImmediate(() => done('nothing yet')))]), asked[0]);
+});

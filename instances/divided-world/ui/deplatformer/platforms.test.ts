@@ -1,7 +1,7 @@
 /** Deplatformer's bridge as drawn, the builder's tests (docs/plans/2027-01-01-deplatformer-plan.md, Task 7). */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Mesh, Object3D } from 'three';
+import type { Mesh, MeshLambertMaterial, Object3D } from 'three';
 
 import { platforms } from './platforms.ts';
 import { skinOf } from './skin.ts';
@@ -69,4 +69,30 @@ test('a belt\'s words go the way it carries whoever stands on it', () => {
     const moved = atLeft(0.2) - atLeft(0.1);
     assert.ok(Math.sign(moved) === -dir, `dir ${dir}: ${moved}`);
   }
+});
+
+test('the strips beside the words are the color most of the piece is, with a letter under its corner, and each piece is read once', () => {
+  const INK = [16, 16, 96], PAPER = [255, 244, 224];
+  let reads = 0, sampled = 0;
+  /* Paper, but for a letter over the piece's corner and a line of them through its middle. */
+  const ink = (x: number, y: number) => (x < 40 && y < 20) || (y > 60 && y < 80 && x % 30 < 10);
+  const getImageData = (x0: number, y0: number, w: number, h: number) => {
+    reads++;
+    sampled += w * h;
+    const data: number[] = [];
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) data.push(...(ink(x - 10, y) ? INK : PAPER), 255);
+    return { data };
+  };
+  const inked = { ...picture, canvas: { getContext: () => ({ getImageData }) } as unknown as HTMLCanvasElement };
+  const base = towerOf(3, 12);
+  const slab = { ...base.platforms[0]!, kind: 'slab' as const, w: 4, d: 2.7, h: 0.7 };
+  const made = platforms({ ...base, platforms: [slab, slab, slab, slab] }, inked, pieces, skinOf(() => ''), 1);
+  const colors = new Set<string>();
+  made.group.traverse((o: Object3D) => {
+    const m = (o as Mesh).material as MeshLambertMaterial | MeshLambertMaterial[] | undefined;
+    for (const one of m === undefined ? [] : [m].flat()) colors.add(one.color.getHexString());
+  });
+  assert.ok(colors.has('fff4e0'), [...colors].join(' '));
+  assert.ok(!colors.has('101060'));
+  assert.ok(reads <= 8 && sampled <= 8 * 380, `${reads} reads of ${sampled} pixels`);
 });

@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { adsOn, dealt } from './deal.ts';
 import { hands } from './hands.ts';
 import { MARK, run as climb } from './run.ts';
-import { sceneOf, type Renderer, type Scene, type SceneEnv, type SceneOptions } from './scene.ts';
+import { into, pose } from './tower.ts';
+import { reached, sceneOf, type Renderer, type Scene, type SceneEnv, type SceneOptions } from './scene.ts';
 
 const frames = new Map<number, FrameRequestCallback>();
 let asked = 0, now = 0;
@@ -584,5 +585,53 @@ describe('what the scene holds to', () => {
     state.won = true;
     s.draw();
     expect(closing!.parent!.visible).toBe(false);
+  });
+});
+
+test('the count says how many platforms are at or under the climber', () => {
+  const base = dealt(5, 600);
+  const ledge = base.platforms.find((p) => p.kind === 'slab')!;
+  const tower = { ...base, platforms: [1, 2, 3].map((y) => ({ ...ledge, y, sag: 0 })) };
+  expect([0, 1.7, 1.85, 2, 9].map((y) => reached(tower, y, 0))).toEqual([0, 1, 2, 2, 3]);
+});
+
+describe('where what is on the tower is drawn', () => {
+  test('a held reaction goes round the climber, at about an arm from it', () => {
+    const { s, state, run, sprites } = things_();
+    state.items[0]!.state = 'held';
+    s.start();
+    const at = () => {
+      const p = sprites()[0]!.position;
+      expect(Math.hypot(p.x - run.body.x, p.z - run.body.z)).toBeCloseTo(0.95, 5);
+      expect(Math.abs(p.y - run.body.y - 0.9)).toBeLessThan(0.2);
+      return Math.atan2(p.z - run.body.z, p.x - run.body.x);
+    };
+    step();
+    const first = at();
+    pass(1);
+    expect(at()).not.toBeCloseTo(first, 1);
+  });
+
+  test('a window stands on its platform, and goes round with one that spins', () => {
+    const { env, o } = staged();
+    const ads = adsOn(o.tower);
+    const spun = { ...o.tower, platforms: o.tower.platforms.map((p, i) => (i === ads[0]!.platform ? { ...p, kind: 'spin' as const, dir: 1 as const } : p)) };
+    let t = 0;
+    const run = Object.create(climb({ tower: spun, ads }), { t: { get: () => t }, tick: { value: () => [] } }) as typeof o.run;
+    const s = sceneOf({ ...o, tower: spun, run }, env)!;
+    made.push(s);
+    const ad = () => {
+      s.draw();
+      const box = adBoxes(env)[0]!, ledge = pose(spun.platforms[ads[0]!.platform]!, t);
+      expect(box.position.y - 1.3 / 2).toBeCloseTo(ledge.y, 5);
+      const [lx, lz] = into(ledge, box.position.x, box.position.z);
+      expect([lx, lz]).toEqual([expect.closeTo(ads[0]!.lx, 5), expect.closeTo(ads[0]!.lz, 5)]);
+      return { yaw: box.rotation.y - ledge.yaw, turned: box.rotation.y };
+    };
+    const first = ad();
+    t = 1;
+    const second = ad();
+    expect(second.yaw).toBeCloseTo(first.yaw, 5);
+    expect(second.turned).not.toBeCloseTo(first.turned, 1);
   });
 });

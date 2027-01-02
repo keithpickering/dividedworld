@@ -28,13 +28,29 @@ export interface Platforms {
 
 const lit = (color: string) => new MeshLambertMaterial({ color });
 
-/** The paper color of each piece, sampled off the picture just inside its corner, so that the words' plane meets the face without a seam. */
+/** The rows of a piece that are read, and the pixels counted along each. */
+const ROWS = 5, ACROSS = 60;
+
+/**
+ * The paper color of a piece, so that the words' plane meets the face without a seam: the color most of it has, counted over a few
+ * rows of the picture. Any one pixel may fall on a letter. Null where most of what is read is see-through, or nothing can be read.
+ */
 function paperOf(picture: Picture | null, piece: Piece | undefined): string | null {
   if (!picture || !piece || piece.w <= 0 || piece.h <= 0) return null;
   try {
-    const d = picture.canvas.getContext('2d')?.getImageData(Math.floor((piece.x + 2) * picture.scale), Math.floor((piece.y + 2) * picture.scale), 1, 1).data;
-    if (!d || d[3]! < 200) return null;
-    return `#${[d[0]!, d[1]!, d[2]!].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    const x = picture.canvas.getContext('2d');
+    if (!x) return null;
+    const left = Math.floor(piece.x * picture.scale), wide = Math.max(1, Math.floor(piece.w * picture.scale)), step = Math.max(1, Math.ceil(wide / ACROSS));
+    const seen = new Map<string | null, number>();
+    for (let row = 0; row < ROWS; row++) {
+      const d = x.getImageData(left, Math.floor((piece.y + ((row + 0.5) / ROWS) * piece.h) * picture.scale), wide, 1).data;
+      for (let i = 0; i < wide; i += step) {
+        const at = i * 4;
+        const color = d[at + 3]! < 200 ? null : `#${[d[at]!, d[at + 1]!, d[at + 2]!].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+        seen.set(color, (seen.get(color) ?? 0) + 1);
+      }
+    }
+    return [...seen].reduce((most, next) => (next[1] > most[1] ? next : most))[0];
   } catch {
     return null;
   }
@@ -78,9 +94,11 @@ export function platforms(tower: Tower, picture: Picture | null, pieces: readonl
   const onTop = (parent: Object3D, fit: Fit, y: number, d: number, x0: number, x1: number, region: Fit['region']) => words_(parent, x0, x1, fit.h, region, (g) => g.rotateX(-Math.PI / 2).translate(0, y, -(d - fit.h) / 2));
   const onFront = (parent: Object3D, fit: Fit, h: number, z: number, x0: number, x1: number, region: Fit['region']) => words_(parent, x0, x1, fit.h, region, (g) => g.translate(0, (h - fit.h) / 2, z));
 
+  /* Several platforms wear one piece, and it is read once. */
+  const read = pieces.map((piece) => paperOf(picture, piece));
   const movers = tower.platforms.map((p, i) => {
     const piece = pieces.length ? pieces[i % pieces.length] : undefined;
-    const own = paperOf(picture, piece);
+    const own = read.length ? read[i % read.length]! : null;
     const paper = made(lit(own ?? skin.paper));
     papers.push({ material: paper, own });
     const holder = new Group();

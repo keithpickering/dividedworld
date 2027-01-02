@@ -8,7 +8,7 @@ const hide = (hidden: boolean) => {
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
   document.dispatchEvent(new Event('visibilitychange'));
 };
-import { titleOf, type TitleOptions } from './title.ts';
+import { lettering, titleOf, type TitleOptions } from './title.ts';
 
 const pen: CanvasRenderingContext2D = new Proxy({} as Record<string | symbol, unknown>, {
   get: (kept, k) => kept[k] ?? (() => ({ addColorStop: () => {}, width: 1 })),
@@ -187,4 +187,15 @@ test('a context lost while it is drawn gives no picture, and so does a host with
   await vi.advanceTimersByTimeAsync(100);
   expect(await second).toBeNull();
   expect(count.made).toBe(made);
+});
+
+test('the lettering of two words leaves the space between them undrawn', () => {
+  const drawnLetters: string[] = [];
+  const pen = new Proxy({}, {
+    get: (_, key) => key === 'strokeText' || key === 'fillText' ? (l: string) => { drawnLetters.push(l); }
+      : key === 'measureText' ? () => ({ width: 10 }) : key === 'createLinearGradient' ? () => ({ addColorStop: () => {} }) : () => {},
+    set: () => true,
+  });
+  lettering(pen as never, 'POST GET!', 100, 40, 40);
+  expect([...new Set(drawnLetters)].sort()).toEqual([...new Set('POSTGET!')].sort());
 });
