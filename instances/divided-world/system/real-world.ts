@@ -18,6 +18,6 @@ export const realWorld: readonly string[] = Object.freeze([
   'race, ethnicity and nationality as a joke or a grievance',
   'self-harm, suicide and mental health crises',
   'harassment and real feuds between the people behind the characters',
-  'the real names, accounts, workplaces or addresses of any person',
+  'the real names of anyone but public figures, and the accounts, workplaces or addresses of any person',
   'crime and court cases about real people',
 ]);
