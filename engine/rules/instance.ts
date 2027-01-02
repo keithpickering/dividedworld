@@ -5,6 +5,7 @@
 import { ACT_KINDS, ALIGNMENTS, QUADRANTS } from './types.ts';
 import { LOCAL_PREFIX } from './emoji.ts';
 import { barWordsProblems, groupsProblems } from './groups.ts';
+import { providersProblems } from './providers.ts';
 import { ALERT_KINDS } from './alerts.ts';
 import { JOBS } from './jobs.ts';
 import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, ReactionKind, Settings, QuizQuestion, ServerContent, Span, StockLines, SystemContent } from './types.ts';
@@ -318,6 +319,21 @@ function owedLinesRule(v: unknown): string | null {
   return null;
 }
 
+/** The picture descriptions' limits (`Settings.pictures`): dollarsPerDay 0 to 100 with at most two decimals, perCharacterPerDay a whole number from 1 to 1000. Mirrors the `pictures` branch of `settings_held`. */
+const PICTURE_KEYS = ['dollarsPerDay', 'perCharacterPerDay'] as const;
+function picturesRule(v: unknown): string | null {
+  const shape = 'an object giving dollarsPerDay (the most a day\'s picture descriptions may cost, a number from 0 to 100 with at most two decimals) and perCharacterPerDay (the most pictures one character may have tried in a day, a whole number from 1 to 1000)';
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
+  const o = v as Record<string, unknown>;
+  const extra = strayAt(o, 'pictures');
+  if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
+  const dollars = o.dollarsPerDay;
+  // Cents are compared after rounding: 0.07 times 100 is not exactly 7 in floating point.
+  if (typeof dollars !== 'number' || !(dollars >= 0 && dollars <= 100) || Math.round(dollars * 100) / 100 !== dollars) return `${shape}; "dollarsPerDay" is not`;
+  const most = o.perCharacterPerDay;
+  return isWhole(most, 1) && most <= 1000 ? null : `${shape}; "perCharacterPerDay" is not`;
+}
+
 /**
  * The staff requests' settings (`Settings.staffRequests`): exactly daysMost and meetingMost, each a whole number of at least 1. Mirrors
  * `setting_staffrequests` in supabase/migrations/0424_staff_requests.sql, and supabase/tests/0079-settings-held.sql lists its poisons and goods.
@@ -506,6 +522,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   apology: [...APOLOGY_KEYS, 'apologyStaleHours'],
   owedLines: Object.keys(OWED_LINES_BOUNDS),
   staffRequests: STAFF_REQUESTS_KEYS,
+  pictures: PICTURE_KEYS,
   conduct: CONDUCT_KEYS,
   trading: Object.keys(TRADING_BOUNDS),
   pound: Object.keys(POUND_BOUNDS),
@@ -653,6 +670,7 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   warnBar: warnBarRule,
   apology: apologyRule,
   owedLines: owedLinesRule,
+  pictures: picturesRule,
   conduct: conductRule,
   staffRequests: staffRequestsRule,
   boardNameMaxLength: whole(1, 'characters'),
@@ -719,7 +737,7 @@ export function settingsProblems(settings: Settings): string[] {
 }
 
 /** The settings an instance may leave out: their readers give the default, and a missing one is no problem. */
-export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals', 'poundWaits', 'cardWritePieceTokens', 'cardWriteQuietSeconds', 'auraMultiplier', 'warmConnections']);
+export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals', 'poundWaits', 'cardWritePieceTokens', 'cardWriteQuietSeconds', 'auraMultiplier', 'warmConnections', 'pictures']);
 
 /** Every setting's key, the optional ones included: the one list the checks and settings_held's tests read. */
 export const SETTING_KEYS: readonly string[] = Object.freeze(Object.keys(SETTINGS));
@@ -970,6 +988,7 @@ export function instanceProblems(instance: Instance): string[] {
   if (instance.boards.length && systems.length === instance.boards.length) out.push('the instance has no board for players: every board is The System\'s');
   out.push(...developerProblems(instance.developer), ...anonymousProblems(instance.anonymous), ...packProblems(instance), ...cosmeticsProblems(instance));
   out.push(...groupsProblems(instance.groups));
+  out.push(...providersProblems(instance.providers));
   if (!instance.ranks.length) out.push('the instance has no rank');
   instance.ranks.forEach((r, i) => {
     if (typeof r.name !== 'string' || r.name.trim() === '') out.push('a rank has no name');

@@ -13,3 +13,5 @@
 06 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): Time Machine's effect, which Task 6 of `docs/plans/2026-12-22-time-machine-moments-plan.md` rewords now that the card goes back to a moment and brings its cards back as they looked. The owner approved the line, relayed by the coordinating session on 2026-12-23. Nothing else changes from 05.
 
 07 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): Cut to Pieces joins the instance (`docs/plans/2026-12-28-cut-to-pieces-plan.md`, Task 6): the count goes from 58 to 59 and the copy gains that card's entry, since it must hold one entry for each card, in the design's words. Nothing else changes from 06.
+
+08 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): the owner's decision of 2027-01-01 (docs/plans/2027-01-01-card-economy-design.md) halves what Whoops! and Autocorrect charge for length, so those two cards' extra lines say the new numbers. Nothing else changes from the amendment before it.

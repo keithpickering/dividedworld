@@ -209,8 +209,8 @@ export function assertMoment(name: string | null): MomentName {
   return name as MomentName;
 }
 
-/** The long post, #46: 812 characters, as the plan says; its length prices the play below. */
-const LONG_POST_LENGTH = 812;
+/** The long post, #46: past the 1,000 characters at which Whoops! first charges for length, so the play below pays something; its length prices that play. */
+const LONG_POST_LENGTH = 1012;
 const LONG_POST = (() => {
   const line = 'I did not splat anything. I want that on the record before the record is the splat. ';
   const end = 'Check the card Acts if you do not believe me. They are public, and so is every one of you.';

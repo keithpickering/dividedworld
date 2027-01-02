@@ -462,3 +462,25 @@ describe('the kept layer', () => {
     for (const p of [overlay(null), modal(null), screen(null), swap(null)]) expect(p).toEqual({});
   });
 });
+
+describe('an overlay that comes from the left (the hand beside the rail)', () => {
+  const snappy = { name: 'snappy' as const, ...feelTokens('snappy') };
+  const smooth = { name: 'smooth' as const, ...feelTokens('smooth') };
+  const anchor = { x: -60, y: 300 };
+
+  it('Snappy slides it in along x, never from below; its wipe and its anchor are as ever', () => {
+    const left = overlay(snappy, anchor, 'left');
+    expect(left.initial).toMatchObject({ x: -snappy.distance / 2 });
+    expect(left.initial).not.toHaveProperty('y');
+    expect(left.animate).toMatchObject({ x: 0 });
+    expect(left.animate).not.toHaveProperty('y');
+    expect(left.initial).toMatchObject({ transformOrigin: '-60px 300px' });
+    expect(left.exit).toEqual(overlay(snappy, anchor).exit);
+  });
+
+  it('every other caller rises from below as before, and Smooth and Off do not change', () => {
+    expect(overlay(snappy, anchor).initial).toMatchObject({ y: snappy.distance / 2 });
+    expect(overlay(smooth, anchor, 'left')).toEqual(overlay(smooth, anchor));
+    expect(overlay(null, anchor, 'left')).toEqual({});
+  });
+});

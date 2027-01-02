@@ -20,6 +20,10 @@ describe('the profile avatar', () => {
     expect(slot(character({ avatarPortrait: null }))).not.toHaveAttribute('data-kb-slot', 'portrait');
     expect(slot(character({ avatarPortrait: null, avatarSquare: null }))).not.toHaveAttribute('data-kb-slot', 'portrait');
   });
+
+  test('a mask with no picture shows the first letter of its name alone', () => {
+    expect(slot(character({ avatarPortrait: null, avatarSquare: null })).textContent).toBe('P');
+  });
 });
 
 describe('gear on the profile avatar', () => {

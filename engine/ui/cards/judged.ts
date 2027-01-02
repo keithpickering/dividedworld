@@ -9,7 +9,7 @@ import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CoveredRange } from '../bbcode/cover.tsx';
 import { liftedOver, unturned } from './body.ts';
-import { heldStretch, judgeWords, keepHeld, reachable, reselect, selectionTouches } from './judge.ts';
+import { PICTURE, coverPictures, heldStretch, judgeWords, keepHeld, reachable, reselect, selectionTouches } from './judge.ts';
 import { markOf } from './marks.ts';
 import type { Covers } from './obscure.ts';
 import type { Obscured } from './types.ts';
@@ -73,7 +73,7 @@ const WINDOW_MOST = 4;
  * Where no cover's `reading` is a judgment of its own they are one judgment, by `reading ?? at`, made once and given as one array. A link's words, which the renderer does not tag, are judged the same two ways by `reachable` on a split post (unread by `reading ?? at`, selectable as `covered` is), and once otherwise.
  *
  * It judges when the covers' version changes (a card says a new cover, or none), when `box` changes size (ResizeObserver), when the words are drawn again (MutationObserver, which only listens for a change of the box's *text*:
- * the renderer cutting its own spans changes none, so its own redrawing never wakes it) and when a picture in the words loads or fails to (a capture listener: a secret emoji's picture is judged covered until it has a box). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
+ * the renderer cutting its own spans changes none, so its own redrawing never wakes it) when a picture in the words loads or fails to (a capture listener: a secret emoji's picture is judged covered until it has a box), and when a spoiler in them opens or shuts. Each judging hides the covered posted pictures from a screen reader too (`coverPictures`). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
  * Every primary press is noted on a post with a cover on (not one with Shift, one on something lifted over the words, or another button's; a post that is not split pays nothing more), and while it is down every judgment of the selection side is made with its stamp, as the press leaves the cover: on a post
  * split from the start and on one that becomes split under it (Hot Box's first touch opening a clearing), whatever judges it (a version, a picture, a resize), and its `selectstart` is its own.
  * Two other times, only while the post is split, judge `covered` (and the selection side of a link's words) again, and draw it at once (`flushSync`, inside the listener):
@@ -106,6 +106,8 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
   const judgedText = useRef<string | null>(null);
   /* Whether `reachable` has been run with a cover on and not yet given everything back: only then is there anything for it to undo. */
   const touched = useRef(false);
+  /* True once a cover has been on, and until the pictures are given back: a post no cover has been on has none to search. */
+  const pictured = useRef(false);
   const isCovered = useCallback((x: number, y: number) => covers.all().some((c) => (c.reading ?? c.at)(x, y)), [covers]);
   /* Whether a primary press on the box is still down, and its stamp: noted on every post with a cover on (the press listener below), so every judgment while it is down, split from the start or split under it, is made as the press leaves the cover (`selecting`). Its caret is a drag's anchor, and holds its piece. */
   const pressed = useRef(false);
@@ -133,7 +135,7 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
   const keyCaret = useRef<{ readonly node: Node; readonly offset: number } | null>(null);
   /* Whether a caret in the box holds its piece now. */
   const caretHolds = useCallback(() => pressed.current || keyCaret.current !== null, []);
-  /* The links whose selection side `reachable` last left as it was, and a count bumped when the selection leaves one, which runs `reachable` again. */
+  /* The links whose selection side `reachable` last left as it was, and a count bumped when the selection leaves one or a picture in the words may have changed its box, which runs `reachable` again. */
   const heldLinks = useRef<readonly HTMLElement[]>([]);
   const [released, setReleased] = useState(0);
   /* Whether the selection lies on `el` and holds it: only on a split post, or one that still holds the stretch it was split in (`lingers`). */
@@ -165,6 +167,15 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
     if (sync) flushSync(() => setDrawn(next)); else setDrawn(next);
   }, [box, covers, caretHolds, attr]);
 
+  /* The posted pictures, by what a screen reader follows (`reading ?? at`): on every judging, and at once where one is drawn or given a new address under a cover. */
+  const judgePictures = useCallback(() => {
+    if (!box) return;
+    const covered = covers.all().length > 0;
+    if (!covered && !pictured.current) return;
+    pictured.current = covered;
+    coverPictures(box, covered ? isCovered : null);
+  }, [box, covers, isCovered]);
+
   const judge = useCallback(() => {
     if (!box) return;
     judgedText.current = box.textContent;
@@ -178,7 +189,8 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
     const selectable = split ? reuse(judgeWords(box, attr, selecting), was.covered, old.covered) : read;
     latest.current = { covered: selectable, unread: read };
     draw(false);
-  }, [box, covers, isCovered, selecting, draw, attr]);
+    judgePictures();
+  }, [box, covers, isCovered, selecting, draw, attr, judgePictures]);
 
   /* On the covers' version (and when a cover first comes or the last goes), and on a redrawer's new layout. */
   useLayoutEffect(() => { judge(); }, [judge, on, now.version, layout]);
@@ -318,25 +330,35 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
     if (!box || !on) return undefined;
     let stamps: number[] = [];
     let timer: ReturnType<typeof setTimeout> | null = null;
+    /* A link around a picture is judged by the picture (`reachable`), which the covers' version and the ranges say nothing of: it is judged again too. */
+    const links = () => { if (tabs && box.querySelector(PICTURE)) setReleased((n) => n + 1); };
+    const again = () => { judge(); links(); };
     const observed = () => {
       const t = performance.now();
       stamps = stamps.filter((s) => t - s < WINDOW_MS);
       if (stamps.length >= WINDOW_MOST) {
-        timer ??= setTimeout(() => { timer = null; stamps = []; judge(); }, WINDOW_MS);
+        timer ??= setTimeout(() => { timer = null; stamps = []; again(); }, WINDOW_MS);
         return;
       }
       stamps.push(t);
-      judge();
+      again();
     };
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(observed);
     resize?.observe(box);
-    const mutate = new MutationObserver(() => { if (box.textContent !== judgedText.current) observed(); });
-    mutate.observe(box, { childList: true, characterData: true, subtree: true });
+    const posted = (n: Node) => n instanceof Element && (n.matches(PICTURE) || n.querySelector(PICTURE) !== null);
+    const mutate = new MutationObserver((records) => {
+      /* A picture drawn here, or given a new address, is judged at once and not throttled: its alternative text is there to be read before it loads. */
+      if (records.some((r) => r.type === 'attributes' || Array.from(r.addedNodes).some(posted))) { judgePictures(); links(); }
+      if (box.textContent !== judgedText.current) observed();
+    });
+    mutate.observe(box, { childList: true, characterData: true, subtree: true, attributeFilter: ['src'] });
     /* A picture in the words loading (or failing to) changes no text and need not change the box's size, but a unit judged by it (judge.ts's `unsized`) is covered only until then. A load does not bubble, so it is heard in capture. */
     box.addEventListener('load', observed, true);
     box.addEventListener('error', observed, true);
-    return () => { resize?.disconnect(); mutate.disconnect(); box.removeEventListener('load', observed, true); box.removeEventListener('error', observed, true); if (timer) clearTimeout(timer); };
-  }, [box, on, judge]);
+    /* A spoiler opened gives the pictures in it their boxes. Neither does it bubble. */
+    box.addEventListener('toggle', observed, true);
+    return () => { resize?.disconnect(); mutate.disconnect(); box.removeEventListener('load', observed, true); box.removeEventListener('error', observed, true); box.removeEventListener('toggle', observed, true); if (timer) clearTimeout(timer); };
+  }, [box, on, judge, judgePictures, tabs]);
 
   /* After the renderer has drawn the ranges: Tab, then focus. The covers' version is a dependency too, since a control with no words is judged at its center whatever the ranges did. */
   useLayoutEffect(() => {

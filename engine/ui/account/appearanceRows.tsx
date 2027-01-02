@@ -95,7 +95,7 @@ export function MotionRow({ value, onChange, level }: { readonly value: Preferen
 export function TextSizeRow({ value, onChange, level }: { readonly value: Preferences['textSize']; readonly onChange: (v: Preferences['textSize']) => void } & Level) {
   return (
     <ChoiceRow legend="Text size" options={TEXT_SIZE} value={value} onChange={onChange} level={level}
-      sentence="Applies to the board and the glass together, and nothing is cut off at any size." />
+      sentence="Applies to the board and the glass together." />
   );
 }
 

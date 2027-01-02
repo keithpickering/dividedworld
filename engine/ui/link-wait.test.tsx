@@ -116,6 +116,24 @@ test('the form is read as the wait shows, not at the press', async () => {
   expect(link('First')).toHaveAttribute('data-kb-waiting', 'box');
 });
 
+test('the form is read again as each later wait shows', async () => {
+  function Restyled() {
+    const [wide, setWide] = useState(false);
+    return <><Link to="/t/a" style={wide ? { display: 'block' } : undefined}>First</Link><button type="button" onClick={() => setWide(true)}>widen</button></>;
+  }
+  const at = mount(<Restyled />);
+  await press('First');
+  await tick(150);
+  expect(link('First')).toHaveAttribute('data-kb-waiting', 'text');
+  await at.land();
+  await act(async () => { window.history.replaceState(null, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'widen' })); });
+  await press('First');
+  await tick(150);
+  expect(link('First')).toHaveAttribute('data-kb-waiting', 'box');
+  expect(link('First').querySelector('.kb-wait-line')).not.toBeNull();
+});
+
 describe('a screen held as it leaves', () => {
   /** A link inside a RouterHold that `hold` closes, with another screen's own GlassWaits inside it, as a held Page has. */
   function held() {

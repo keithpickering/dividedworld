@@ -19,6 +19,8 @@ export type Tier = 'strong' | 'steady' | 'light';
 export interface ChatMessage {
   readonly role: 'user' | 'assistant';
   readonly content: string;
+  /** Pictures shown before the words, in order. An adapter or a fake that cannot take them throws and says so: none drops them. */
+  readonly images?: readonly { readonly type: string; readonly base64: string }[];
 }
 
 /** Who is asking, for the call's ledger row: the staff member the duty belongs to, and the meeting it was made in. */
@@ -30,7 +32,8 @@ export interface CallContext {
 }
 
 export interface ChatRequest extends CallContext {
-  readonly duty: Duty;
+  /** A staff duty, or `picture`: describing a picture, which is no staff member's work. */
+  readonly duty: Duty | 'picture';
   readonly tier: Tier;
   readonly system: string;
   readonly messages: readonly ChatMessage[];

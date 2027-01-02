@@ -15,12 +15,12 @@ const now = new Date('2026-11-15T12:00:00Z');
 const live = (card = 'steel-chair') => ({ card, act: 'c1', reach: 'post' as const });
 const ended = () => ({ card: 'steel-chair', act: 'c0', reach: 'post' as const, ends: new Date(now.getTime() - 1000).toISOString() });
 
-test('Steel Chair is a common Salty Cast on a post, three to a post, that stays until an admin ends it; it costs 1.00 and nothing more to play', async () => {
+test('Steel Chair is a common Salty Cast on a post, three to a post, that stays until an admin ends it; it costs 0.50 and nothing more to play', async () => {
   const { steelChair, price } = await import('./steel-chair.ts');
   assert.deepEqual([steelChair.key, steelChair.name, steelChair.alignment, steelChair.rarity, steelChair.play ?? 'cast', steelChair.reaches, steelChair.stack], ['steel-chair', 'Steel Chair', 'salty', 'common', 'cast', undefined, 3]);
   assert.equal(steelChair.lasts, undefined, 'a chair has no span: it stays until an admin ends it');
-  assert.equal(price, 100);
-  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'steel-chair')!.price, 100);
+  assert.equal(price, 50);
+  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'steel-chair')!.price, 50);
   assert.ok(cards.some((c) => c.key === 'steel-chair'));
 });
 

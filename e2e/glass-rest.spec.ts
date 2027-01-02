@@ -294,8 +294,8 @@ for (const [label, viewport] of SIZES) {
     await open(page, PAGES.find((p) => p.name === 'The Vending Machine')!);
     await read('the machine', '.kb-vending-frame .kb-glass-button');
     await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
-    await page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/u }).click();
-    await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
+    await page.getByRole('button', { name: /^Buy Booster, 2\.50 orbs/u }).click();
+    await page.getByRole('button', { name: 'Buy Booster · 2.50' }).click();
     await page.getByRole('dialog', { name: 'Opening a Booster' }).waitFor();
     await page.waitForTimeout(1500);
     await read('the opening', '.kb-opening .kb-glass-button');

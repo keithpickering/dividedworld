@@ -262,6 +262,9 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
     return {
       chat(request: ChatRequest): Promise<ModelResult<unknown>> {
         return run('chat', request, options.tiers[request.tier], (m) => m.chat(request), () => {
+          if (request.messages.some((m) => m.images?.length)) {
+            return { fail: new Error('the rehearsal\'s stub models cannot take images'), row: emptyRow(request.duty, request, { outcome: 'failed' }) };
+          }
           let value: unknown = leastAnswer(request.schema);
           let trims: readonly Trim[] = [];
           if (request.rules) {

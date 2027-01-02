@@ -1,0 +1,192 @@
+{
+  "plan": "docs/plans/2027-01-02-staff-drawings-plan.md",
+  "boundary": {
+    "1": [
+      "engine/bbcode/parse.ts",
+      "engine/bbcode/visible.ts",
+      "engine/bbcode/picture-words.ts",
+      "engine/system/pictures.ts",
+      "engine/ui/bbcode/render.tsx",
+      "engine/ui/data/api.ts",
+      "engine/ui/context.tsx",
+      "engine/ui/test-world.tsx",
+      "supabase/migrations/1100_drawing_address.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "2": [
+      "engine/system/canvas.ts"
+    ],
+    "3": [
+      "engine/rules/types.ts",
+      "engine/rules/instance.ts",
+      "engine/rules/test-instance.ts",
+      "engine/system/canvas.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "4": [
+      "engine/rules/types.ts",
+      "engine/rules/instance.ts",
+      "engine/rules/test-instance.ts",
+      "supabase/migrations/1110_staff_drawings.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "5": [
+      "engine/system/chatter.ts",
+      "engine/system/schema.ts"
+    ],
+    "6": [
+      "engine/system/model.ts",
+      "engine/system/canvas.ts",
+      "engine/system/chatter.ts",
+      "engine/system/drawing.ts",
+      "engine/bbcode/parse.ts",
+      "engine/bbcode/picture-words.ts",
+      "engine/rules/types.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "supabase/functions/_shared/storage.ts",
+      "supabase/functions/_shared/pictures/png.ts",
+      "supabase/functions/_shared/models/index.ts",
+      "supabase/functions/_shared/drawing.ts"
+    ],
+    "7": [
+      "supabase/functions/chatter/core.ts",
+      "supabase/functions/summons/core.ts",
+      "supabase/functions/_shared/drawing.ts",
+      "supabase/functions/_shared/storage.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "engine/system/chatter.ts",
+      "engine/system/model.ts",
+      "engine/system/canvas.ts",
+      "engine/rules/types.ts",
+      "instances/divided-world/index.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/bbcode/drawing-address.acceptance.test.ts",
+      "target": "engine/bbcode/drawing-address.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/drawing-note.acceptance.test.ts",
+      "target": "engine/system/drawing-note.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/bbcode/drawing-picture.acceptance.test.tsx",
+      "target": "engine/ui/bbcode/drawing-picture.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1100-drawing-address.acceptance.sql",
+      "target": "supabase/tests/1100-drawing-address.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1100-drawing-address.holds.acceptance.sql",
+      "target": "supabase/tests/1100-drawing-address.holds.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/canvas.ts",
+      "target": "engine/system/canvas.ts",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/canvas.acceptance.test.ts",
+      "target": "engine/system/canvas.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/drawing-content.acceptance.test.ts",
+      "target": "engine/rules/drawing-content.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/system/drawing-sprites.acceptance.test.ts",
+      "target": "instances/divided-world/system/drawing-sprites.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1110_staff_drawings.sql",
+      "target": "supabase/migrations/1110_staff_drawings.sql",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/rules/drawings-setting.acceptance.test.ts",
+      "target": "engine/rules/drawings-setting.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1110-staff-drawings.acceptance.sql",
+      "target": "supabase/tests/1110-staff-drawings.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/chatter-picture.acceptance.test.ts",
+      "target": "engine/system/chatter-picture.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/drawing.ts",
+      "target": "engine/system/drawing.ts",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/_shared/drawing.ts",
+      "target": "supabase/functions/_shared/drawing.ts",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/drawing-tail.acceptance.test.ts",
+      "target": "engine/system/drawing-tail.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/_shared/drawing.acceptance.test.ts",
+      "target": "supabase/functions/_shared/drawing.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/chatter/core.stub.patch",
+      "target": "supabase/functions/chatter/core.ts",
+      "task": "7",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/supabase/functions/summons/core.stub.patch",
+      "target": "supabase/functions/summons/core.ts",
+      "task": "7",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/supabase/functions/chatter/pool-drawing.acceptance.test.ts",
+      "target": "supabase/functions/chatter/pool-drawing.acceptance.test.ts",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/summons/turn-drawing.acceptance.test.ts",
+      "target": "supabase/functions/summons/turn-drawing.acceptance.test.ts",
+      "task": "7",
+      "kind": "test"
+    }
+  ]
+}

@@ -15,7 +15,7 @@
  * Every section's rail ends with Reach a person, a sibling right after the sections' navigation, ruled off under it (board 33); signed out, where there is no rail, it stands at the foot.
  *
  * Account: the address the session signed in with, plainly and not as a field (it is changed nowhere
- * here), the player's invites (Invites.tsx), and Sign out at its foot. `/invites`, the page invites
+ * here), the accounts connected to it where the instance lists providers (providers/Connected.tsx), the player's invites (Invites.tsx), and Sign out at its foot. `/invites`, the page invites
  * had before, opens this section (web/src/App.tsx).
  *
  * Notifications: one switch for each kind of alert, saved the moment it is flipped, for whether that kind also toasts (it counts and waits in Alerts
@@ -45,6 +45,8 @@ import { GlassLink } from '../glass/Link.tsx';
 import { CaptionsRow, ChoiceRow, EffectsRow, MotionRow, SoundRow, Switch, TextSizeRow, TiltRow, TitleBarRow, type Option } from './appearanceRows.tsx';
 import { ModeRow, ThemeRow } from './ThemePicker.tsx';
 import { Invites } from './Invites.tsx';
+import { Connected } from './providers/Connected.tsx';
+import { connectsLit } from './providers/lit.ts';
 import { usePreferenceSaves, type TipsChange } from './preferences.ts';
 import { useSession } from './session.ts';
 import { useSignOut } from './sign-out.tsx';
@@ -105,10 +107,11 @@ const SECTIONS: readonly { readonly key: Section; readonly label: string }[] = [
 const sectionHref = (s: Section) => (s === 'accessibility' ? '/settings' : `/settings?section=${s}`);
 
 /** One of the board's rows: its label in the 230px column, and what it holds with its sentence under it. */
-function Row({ label, children, sentence }: { readonly label: string; readonly children: ReactNode; readonly sentence?: ReactNode }) {
+function Row({ label, children, sentence, group = false }: { readonly label: string; readonly children: ReactNode; readonly sentence?: ReactNode; /** A group named by its label, for a row of several controls. */ readonly group?: boolean }) {
+  const id = useId();
   return (
-    <div className="kb-acct-row kb-glass-stat-row">
-      <h3 className="kb-acct-row-label">{label}</h3>
+    <div className="kb-acct-row kb-glass-stat-row" {...(group ? { role: 'group', 'aria-labelledby': id } : {})}>
+      <h3 id={id} className="kb-acct-row-label">{label}</h3>
       <div className="kb-acct-row-body">
         {children}
         {sentence && <p className="kb-acct-row-sentence">{sentence}</p>}
@@ -134,8 +137,8 @@ function ToastSwitch({ title, sentence, byDefault, on, onChange }: {
 }
 
 /**
- * Tips: a switch for whether they show at all, and two buttons. In the glass's own voice, so it says plainly what each does and what it leaves
- * alone. The switch shows a click at once and goes back to what the account has if the change is refused.
+ * Tips: a switch for whether they show at all, and two buttons. In the glass's own voice, so it says plainly what the switch
+ * hides. The switch shows a click at once and goes back to what the account has if the change is refused.
  */
 function TipsRow({ on, change }: { readonly on: boolean; readonly change: (how: TipsChange) => void }) {
   const id = useId();
@@ -145,8 +148,7 @@ function TipsRow({ on, change }: { readonly on: boolean; readonly change: (how: 
       <div className="kb-acct-row-body">
         <Switch on={on} onChange={(next) => change(next ? 'resume' : 'skip')} words={['On', 'Off']} labelledBy={`${id}-name`} describedBy={`${id}-says`} />
         <p id={`${id}-says`} className="kb-acct-row-sentence">
-          Tips are the small notes that explain the board as you meet it: the HUD tour, the reaction grid, the ghost on your orbs and each card's marks. Off hides every tip and card note. On shows the ones you have not read yet.
-          Show tips again also brings back the ones you have read, and turns tips on. Replay the HUD tour shows the tour again and turns tips on.
+          The HUD tour, and the small notes that explain the board as you meet it. Off hides them all.
         </p>
         <ButtonRow>
           <GlassButton onClick={() => change('restore')}>Show tips again</GlassButton>
@@ -184,7 +186,8 @@ function Frame({ section, children }: { readonly section: Section | null; readon
  * and is drawn from boot and the player's session. The session is the player's, and the preferences are boot's while it has them.
  */
 export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }) {
-  const { settings } = useKayfa();
+  const { settings, instance } = useKayfa();
+  const providers = instance.providers ?? [];
   const session = useSession();
   const boot = useBoot();
   const { query } = useLocation();
@@ -226,14 +229,18 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
       <Frame section={section}>
         <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-account">
           <h2 id="kb-settings-account" className="kb-acct-section-title kb-glass-display">Account</h2>
-          <p className="kb-acct-lead">Out of character: what you sign in with, and who you bring in.</p>
-          <Row label="Sign-in address" sentence="The address the code and the link come to. It is not shown to anyone else.">
+          <Row label="Sign-in address" sentence="The address the code and the link come to.">
             <p className="kb-acct-value">{doc === undefined || isSignedOutDoc(doc) ? '' : doc.address ?? 'Your address could not be read right now. Reload the page to try again.'}</p>
           </Row>
+          {connectsLit() && providers.length > 0 && (
+            <Row label="Connected accounts" group sentence="Sign in with one of these instead of an emailed code. No other player can see them here.">
+              {doc === undefined || isSignedOutDoc(doc) ? <div aria-busy="true" /> : <Connected connections={doc.connections} providers={providers} />}
+            </Row>
+          )}
           {/* The invites are the route's document; between a change of account and the read that follows it there is none to draw. */}
           <Row label="Invites">{doc === undefined || isSignedOutDoc(doc) ? <div className="kb-invites" aria-busy="true" /> : <Invites invites={doc.invites} />}</Row>
           {said}
-          <Row label="Sign out" sentence="Ends this session on this device. Your characters and settings stay with your account.">
+          <Row label="Sign out" sentence="Signs out this device.">
             <ButtonRow><GlassButton busy={signOut.busy} onClick={signOut.press}>Sign out</GlassButton></ButtonRow>
           </Row>
         </Pane>
@@ -250,7 +257,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
       <Frame section={section}>
         <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-notifications">
           <h2 id="kb-settings-notifications" className="kb-acct-section-title kb-glass-display">Notifications</h2>
-          <p className="kb-acct-lead">Every alert still counts and waits in Alerts. These switches choose which kinds also pop up as a toast while you read.</p>
+          <p className="kb-acct-lead">Which alerts also pop up while you read. Every alert waits in Alerts either way.</p>
           <div role="group" aria-label="Which alerts toast">
             {NOTIFICATIONS.map((n) => (
               <ToastSwitch key={n.kind} title={n.title} sentence={n.sentence} byDefault={defaultKinds.includes(n.kind)} on={keptOn.includes(n.kind)} onChange={(on) => flip(n.kind, on)} />
@@ -301,10 +308,9 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
     <Frame section={section}>
       <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-accessibility">
         <h2 id="kb-settings-accessibility" className="kb-acct-section-title kb-glass-display">Accessibility</h2>
-        <p className="kb-acct-lead">These change how the board and the glass look, read and move. They never change how hard a card is to get through.</p>
         <MotionRow value={prefs.motion} onChange={(v) => change({ motion: v })} />
         <ChoiceRow legend="Smoke" level={3} options={SMOKE} value={prefs.smoke} onChange={(v) => change({ smoke: v })}
-          sentence="How much cloud sits behind the glass. Text is readable at every setting." />
+          sentence="How much cloud sits behind the glass." />
         <ChoiceRow legend="Contrast" level={3} options={CONTRAST} value={prefs.contrast} onChange={(v) => change({ contrast: v })}
           sentence="High puts solid black behind every line of text on the glass and lifts it all to at least 7:1." />
         <TextSizeRow value={prefs.textSize} onChange={(v) => change({ textSize: v })} />

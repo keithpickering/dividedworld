@@ -14,7 +14,7 @@ import { post } from './test-kit.ts';
 const now = new Date('2026-11-15T12:00:00Z');
 const effect = (ends: Date) => ({ card: 'hot-box', act: 'k1', ends: ends.toISOString() });
 
-test('Hot Box is a Salty common cast on a post for three days, one at a time, sold at 1.00', () => {
+test('Hot Box is a Salty common cast on a post for three days, one at a time, sold at 0.50', () => {
   assert.deepEqual([hotBox.key, hotBox.name, hotBox.alignment, hotBox.rarity], ['hot-box', 'Hot Box', 'salty', 'common']);
   assert.equal(hotBox.play, undefined, 'a cast');
   assert.equal(hotBox.reaches, undefined, 'a cast on a post');
@@ -22,8 +22,8 @@ test('Hot Box is a Salty common cast on a post for three days, one at a time, so
   assert.deepEqual(HOT_BOX_THINS, { unit: 'day', count: 3 });
   assert.equal(hotBox.stack, undefined, 'one at a time');
   assert.equal(hotBox.seeded, undefined, 'the smoke is drawn on each screen');
-  assert.equal(price, 100);
-  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'hot-box')?.price, 100);
+  assert.equal(price, 50);
+  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'hot-box')?.price, 50);
   assert.equal(cards.includes(hotBox as never), true);
 });
 

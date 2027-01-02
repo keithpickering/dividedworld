@@ -5,12 +5,14 @@ Reads wiggler-sheet.gif beside this file (the owner's own sprite sheet, from
 2005, copied from ui/hype) and writes wiggler-sheet-dropshadow.gif beside it.
 
 Every pixel that is not pure white is the sprite, its borders, headings and
-credit text alike. Each one casts a black shadow 3 px right and 3 px down, so
-the owner's request for a shadow under everything is met. The canvas grows by
-that offset (188x390 becomes 191x393), the original is placed on top at (0,0)
-with its white made transparent so the shadow shows through, the remaining
-space is filled white, and the result is saved as a GIF with a 256-color
-palette.
+credit text alike. Each one casts a shadow, so the owner's request for a shadow
+under everything is met. The shadow is meant to look like Photoshop's Drop
+Shadow with its defaults left alone: black at 75% opacity, offset a few pixels
+and softly blurred. The original goes on top at (0,0) with its white made
+transparent so the shadow shows through, over white, and the result is saved as
+a GIF with a 256-color palette. The canvas is 3 px wider and taller than the
+original (188x390 becomes 191x393); the sheet's own white margins hold the rest
+of the blur.
 
 Run from the repository root:
     python3 instances/divided-world/ui/front-door/dropshadow.py
@@ -21,50 +23,40 @@ section 6.
 
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "wiggler-sheet.gif"
 OUTPUT = HERE / "wiggler-sheet-dropshadow.gif"
 
-OFFSET = 3  # pixels right and down
+GROW = 3  # pixels added to the canvas's width and height
+OFFSET = 4  # pixels right and down
+BLUR = 1.5  # Gaussian radius, pixels
+OPACITY = 0.75
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 
 
 def main() -> None:
-    original = Image.open(SOURCE).convert("RGBA")
+    original = Image.open(SOURCE).convert("RGB")
     width, height = original.size
-    canvas_size = (width + OFFSET, height + OFFSET)
+    canvas_size = (width + GROW, height + GROW)
 
-    pixels = original.load()
+    # The sprite: opaque wherever the sheet is not pure white.
+    difference = ImageChops.difference(original, Image.new("RGB", original.size, WHITE))
+    bands = difference.split()
+    mask = ImageChops.lighter(ImageChops.lighter(bands[0], bands[1]), bands[2]).point(lambda value: 255 if value else 0)
 
-    # Shadow: black wherever the sprite is not pure white, offset down and right.
-    shadow = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
-    shadow_pixels = shadow.load()
-    for y in range(height):
-        for x in range(width):
-            r, g, b, _ = pixels[x, y]
-            if (r, g, b) != WHITE:
-                shadow_pixels[x + OFFSET, y + OFFSET] = BLACK + (255,)
+    # Its shadow: offset down and right, blurred, then thinned to OPACITY.
+    shadow = Image.new("L", canvas_size, 0)
+    shadow.paste(mask, (OFFSET, OFFSET))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(BLUR)).point(lambda value: round(value * OPACITY))
 
-    # Original on top at (0,0), with its white made transparent.
-    sprite = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
-    sprite_pixels = sprite.load()
-    for y in range(height):
-        for x in range(width):
-            r, g, b, a = pixels[x, y]
-            if (r, g, b) == WHITE:
-                sprite_pixels[x, y] = (0, 0, 0, 0)
-            else:
-                sprite_pixels[x, y] = (r, g, b, a)
+    result = Image.new("RGB", canvas_size, WHITE)
+    result.paste(BLACK, (0, 0), shadow)
+    result.paste(original, (0, 0), mask)
 
-    # Fill the rest white underneath everything.
-    result = Image.new("RGBA", canvas_size, WHITE + (255,))
-    result.alpha_composite(shadow)
-    result.alpha_composite(sprite)
-
-    result.convert("RGB").quantize(colors=256).save(OUTPUT, format="GIF")
+    result.quantize(colors=256).save(OUTPUT, format="GIF")
 
 
 if __name__ == "__main__":

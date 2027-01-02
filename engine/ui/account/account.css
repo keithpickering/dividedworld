@@ -358,7 +358,8 @@
 
 /* Nothing said, nothing in the way: the invites' note and the saves' note are always on the page and say nothing most of the time, so their room goes when they do (board 33's rows stand where it draws them). */
 .kb-invites .kb-acct-note:empty,
-.kb-settings-section > .kb-acct-note:empty {
+.kb-settings-section > .kb-acct-note:empty,
+.kb-connected > .kb-acct-note:empty {
   margin: 0;
 }
 
@@ -633,6 +634,11 @@
   inset-inline: 0;
   width: auto;
   height: var(--kb-glass-line-mark);
+}
+
+/* The wait's line stands above the bar again, as in a row. */
+:where(:root[data-kb-layout='phone']) .kb-tabs.kb-settings-nav[data-kb-direction='down'] .kb-glass-tab-bar + .kb-wait-line {
+  bottom: var(--kb-glass-line-mark);
 }
 
 /* A row's choices wrap onto lines on the phone, as the board draws them (a Choice's own row scrolls sideways, which is for a tab row, not for the words of a setting); Mode's stack, each the row's full width. */
@@ -1147,4 +1153,66 @@
 
 [data-kb-world='board'] .kb-acct .kb-glass-button:focus-visible {
   outline-color: var(--kb-focus);
+}
+
+/* world: glass */
+/* ---- connected accounts (providers/) ---- */
+
+.kb-connected,
+.kb-handle-step {
+  display: grid;
+  gap: var(--kb-glass-space-s);
+  min-width: 0;
+}
+
+.kb-connected-one p,
+.kb-handle-step p {
+  margin: 0 0 var(--kb-glass-space-xs);
+}
+
+/* Clear of the field's focus ring, which stands outside its border. */
+.kb-handle-step .kb-acct-field-label {
+  display: block;
+  margin-bottom: var(--kb-glass-space-s);
+}
+
+.kb-handle-step .kb-acct-input::placeholder {
+  color: var(--kb-glass-text-2);
+  opacity: 0.7;
+}
+
+.kb-provider {
+  --kb-provider-room: calc(var(--kb-control-height) - 2 * var(--kb-control-border));
+  display: inline-flex;
+  align-items: center;
+}
+
+/*
+ * The companies' marks, at their own shapes and as large as the button's own height allows inside its border (`--kb-provider-room`), each
+ * with its clear space on every side. Bluesky asks for the butterfly's own size, so it is a third of the room: 15.3px high, and 12.7px on a
+ * phone. Discord's page draws a third of the symbol's width and this keeps half: 19.2px high, and 15.8px. Nothing is drawn over or through them.
+ */
+.kb-provider-logo {
+  display: block;
+  flex: none;
+  width: auto;
+}
+
+.kb-provider-logo[data-provider='atproto'] {
+  height: calc(var(--kb-provider-room) / 3);
+  margin: 0 calc(var(--kb-provider-room) / 3 * 568 / 501);
+}
+
+.kb-provider-logo[data-provider='discord'] {
+  height: calc(var(--kb-provider-room) / 2.4);
+  margin: 0 calc(var(--kb-provider-room) / 2.4 * 0.66);
+}
+
+/* Forced colors may give a button a light face, where a white mark would be lost: it keeps the glass's dark ground under its clear space. */
+@media (forced-colors: active) {
+  .kb-provider-logo {
+    forced-color-adjust: none;
+    background: var(--kb-glass-ground);
+    padding: var(--kb-glass-space-2xs);
+  }
 }

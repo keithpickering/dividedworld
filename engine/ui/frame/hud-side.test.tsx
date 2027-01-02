@@ -61,7 +61,12 @@ function setup(signedIn = true) {
 
 const root = document.documentElement;
 const style = (name: string) => root.style.getPropertyValue(name);
-const hud = () => screen.findByRole('region', { name: 'Game HUD' });
+const region = () => screen.findByRole('region', { name: 'Game HUD' });
+/** The signed-in HUD. Its region stands as the signed-out door until the session answers, so what is waited for is the hand button, which the door has not. */
+const hud = async () => {
+  await screen.findByRole('button', { name: /^Hand,/u });
+  return region();
+};
 const section = () => document.querySelector<HTMLElement>('.kb-hud')!;
 let tell: () => void = () => {};
 const at = { railTop: 0, railWidth: 120, auraTop: 100, auraHeight: 92, pinnedTop: 270, pinnedHeight: 120, note: 41.5 };
@@ -92,6 +97,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  root.removeAttribute('data-kb-motion');
+  root.removeAttribute('data-kb-motion-feel');
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -203,7 +210,7 @@ describe('the rail publishes', () => {
 
   test('signed out, the door\'s buttons are the pinned part', async () => {
     setup(false);
-    await within(await hud()).findByRole('link', { name: 'Sign in' });
+    await within(await region()).findByRole('link', { name: 'Sign in' });
     at.pinnedHeight = 104;
     await act(async () => tell());
     expect(section().style.getPropertyValue('--kb-hud-pinned')).toBe('104px');
@@ -240,5 +247,32 @@ describe('the seam on the rail', () => {
   });
   test('is straight where there is no tab', () => {
     expect(seamPoints(null, false, 168)).toBe('167,0 167,10000');
+  });
+});
+
+describe('the hand\'s sheet', () => {
+  const sheet = () => document.querySelector<HTMLElement>('.kb-hand-drawer')!;
+
+  test('takes no tab points beside the rail, and takes them again upright', async () => {
+    setup();
+    await hud();
+    await act(async () => tell());
+    expect(tab()).toEqual(['86px', '98px', '194px', '206px']);
+    for (const name of ['--tab-h', '--tab-a', '--tab-b', '--tab-c', '--tab-d']) expect(sheet().style.getPropertyValue(name), name).toBe('');
+    await resize(390, 844);
+    expect(sheet().style.getPropertyValue('--tab-h')).toBe('24px');
+  });
+
+  test.each([[844, 390, 'left of', /^translateX\(-\d/u], [390, 844, 'below', /^translateY\(\d/u]])('at %i by %i starts its opening %s its place, and lifts its cards in the feel\'s own ease', async (width, height, _side, from) => {
+    root.setAttribute('data-kb-motion', 'full');
+    root.setAttribute('data-kb-motion-feel', 'snappy');
+    win(width, height);
+    /* Under the Main board's least width, as a phone is; jsdom has no matchMedia, which reads as a desktop. */
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    setup();
+    await hud();
+    await act(async () => section().querySelector<HTMLElement>('.kb-hud-hand')!.click());
+    expect(sheet().style.getPropertyValue('--kb-hand-lift-ease')).toContain('cubic-bezier');
+    await vi.waitFor(() => expect(sheet().style.transform).toMatch(from), { interval: 5 });
   });
 });

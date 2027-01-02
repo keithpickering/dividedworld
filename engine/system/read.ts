@@ -17,6 +17,7 @@ import { quoteNorm, quoteSource, quoteWords } from '../bbcode/quoted.ts';
 import { taggedName, type PronounSet } from '../rules/pronouns.ts';
 import type { Cover, CoverPlay, SeenPlay } from '../rules/cards.ts';
 import { coveredBody } from './cover.ts';
+import { PICTURE_WORDS, pictureNotes } from './pictures.ts';
 import { originLine, playLine, pollLines, reactionLine, rewoundLine, type Extras, type ReadOrigin, type ReadOriginPost, type ReadPlay, type ReadPoll, type Reactions } from './extras.ts';
 import type { ShownPost } from './shown.ts';
 import { amountWords, ago } from './when.ts';
@@ -25,7 +26,7 @@ import { amountWords, ago } from './when.ts';
 export const READ_WINDOW = 60;
 
 /** Said to the model once per prompt that shows a read (design section 4). */
-export const READ_WORDS = 'Every post you are shown is whole. Where the game left posts out for space, a line says how many; it is not part of anyone\'s post, and your post never mentions it. Lines in square brackets under a post, and the line saying where a thread was spun from, describe things that really happened on the board: polls, cards played on posts, and the post a thread was spun from. React to them in character if you like; never quote them as anyone\'s words.';
+export const READ_WORDS = 'Every post you are shown is whole. Where the game left posts out for space, a line says how many; it is not part of anyone\'s post, and your post never mentions it. Lines in square brackets under a post, and the line saying where a thread was spun from, describe things that really happened on the board: polls, cards played on posts, and the post a thread was spun from. React to them in character if you like; never quote them as anyone\'s words.' + ` ${PICTURE_WORDS}`;
 
 /** One post `pool_read` returns: whole public body, its number in the thread, the post it replies to and the posts it really quotes. */
 export interface ReadCandidate {
@@ -83,6 +84,8 @@ export interface ReadPost extends ReadCandidate {
   readonly marks: ReadMarks;
   /** The post's body as written, before its cards' covers and its quotes' markers: what a quote of it is taken from. */
   readonly own: string;
+  /** `body` before its pictures were noted (pictures.ts), where it holds a note: what a quote is found in, so that none is found in a note. */
+  readonly unnoted?: string;
   /** `body` marked as for a reader who is no one in the thread: the persona's own posts are named like anyone's (`[quoting Name, post #3]`, never `your post`). For a frame that has no "you" (the old voice). */
   readonly thirdPerson: string;
   /** The post's tier, 1 (must) to 5 (everyone else), as the module doc lists them; a fitter that must drop whole posts drops the highest number first. */
@@ -179,13 +182,13 @@ export function originBlock(origin: ReadOrigin, o: ReadOptions): string[] {
   const who = post.pronouns === null || post.pronouns === undefined ? name : taggedName(name, post.pronouns);
   const where = post.seq === null || post.seq === undefined ? `the Updates post "${post.title}"` : `post #${post.seq} in "${post.title}"`;
   const x = extraLines(post, o);
-  return [...out, `${who} [origin, ${where}]`, ...x.before, coverRead(post.body, post.plays, o), ...x.after];
+  return [...out, `${who} [origin, ${where}]`, ...x.before, pictureNotes(coverRead(post.body, post.plays, o)), ...x.after];
 }
 
 /** The post an origin's lines show, as its writer and words are shown; null where they show none. An Updates post has a name and no writer. */
 export function shownOrigin(origin: ReadOrigin, o: Pick<ReadOptions, 'covers' | 'coveredMost'>): ShownPost | null {
   const post = origin.post;
-  return post === null ? null : { author: post.author, name: post.name, pronouns: post.pronouns ?? null, body: coverRead(post.body, post.plays, o) };
+  return post === null ? null : { author: post.author, name: post.name, pronouns: post.pronouns ?? null, body: pictureNotes(coverRead(post.body, post.plays, o)) };
 }
 
 /** A body as the board shows it: covered by its plays (`o.covers`). Reading only: the quote comparison (`sourceOf`) and every rule check keep the post's own words. */
@@ -206,8 +209,10 @@ export function readThread(all: readonly ReadCandidate[], focus: ReadFocus, o: R
   const lower = lowerActs(byAct);
   // Each body is covered first (what the board shows), then its quotes are marked; a quote is still compared with the quoted post's own words (`sourceOf` reads `c.body`, never the covered one).
   const read = new Map<string, string>(cands.map((c) => [c.act, coverRead(c.body, c.plays, o)]));
-  const bodies = new Map<string, string>(cands.map((c) => [c.act, markWith(read.get(c.act)!, lower, focus.self)]));
-  const thirds = new Map<string, string>(cands.map((c) => [c.act, focus.self === null ? bodies.get(c.act)! : markWith(read.get(c.act)!, lower, null)]));
+  // Pictures are noted last, so that a quote is compared with the words its post holds, and sizes are counted with the notes in.
+  const marked = new Map<string, string>(cands.map((c) => [c.act, markWith(read.get(c.act)!, lower, focus.self)]));
+  const bodies = new Map<string, string>(cands.map((c) => [c.act, pictureNotes(marked.get(c.act)!)]));
+  const thirds = new Map<string, string>(cands.map((c) => [c.act, focus.self === null ? bodies.get(c.act)! : pictureNotes(markWith(read.get(c.act)!, lower, null))]));
   const extras = new Map<string, { before: string[]; after: string[] }>(cands.map((c) => [c.act, extraLines(c, o)]));
   const opener = cands.reduce<ReadCandidate | undefined>((m, c) => (m === undefined || c.seq < m.seq ? c : m), undefined);
   const originLines = o.origin === null || opener === undefined ? [] : originBlock(o.origin, o);
@@ -267,6 +272,7 @@ export function readThread(all: readonly ReadCandidate[], focus: ReadFocus, o: R
     ...c,
     body: bodies.get(c.act)!,
     own: c.body,
+    ...(bodies.get(c.act) === marked.get(c.act) ? {} : { unnoted: marked.get(c.act)! }),
     thirdPerson: thirds.get(c.act)!,
     marks: { you: mine(c), answering: answeredActs.has(c.act), repliesToYou: repliesToYou(c), quotesYou: quotesYou(c) },
     tier: (answeredActs.has(c.act) ? 1 : rank.get(c.act)!) as ReadPost['tier'],

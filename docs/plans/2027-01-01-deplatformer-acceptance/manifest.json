@@ -1,0 +1,178 @@
+{
+  "plan": "docs/plans/2027-01-01-deplatformer-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/deplatformer/tower.ts"
+    ],
+    "2": [
+      "instances/divided-world/ui/deplatformer/words.ts",
+      "instances/divided-world/ui/deplatformer/deal.ts",
+      "instances/divided-world/ui/deplatformer/tower.ts"
+    ],
+    "3": [
+      "instances/divided-world/ui/deplatformer/run.ts",
+      "instances/divided-world/ui/deplatformer/deal.ts",
+      "instances/divided-world/ui/deplatformer/tower.ts"
+    ],
+    "4": [
+      "engine/ui/thread/Thread.tsx",
+      "engine/ui/cards/types.ts",
+      "engine/ui/data/fake.ts"
+    ],
+    "5": [
+      "instances/divided-world/ui/deplatformer/picture.ts",
+      "instances/divided-world/ui/deplatformer/pieces.ts"
+    ],
+    "6": [
+      "instances/divided-world/ui/sounds.ts"
+    ],
+    "8": [
+      "instances/divided-world/ui/deplatformer/Cover.tsx",
+      "instances/divided-world/ui/deplatformer/Effect.tsx",
+      "instances/divided-world/ui/deplatformer/words.ts",
+      "instances/divided-world/ui/deplatformer/deal.ts",
+      "instances/divided-world/ui/deplatformer/tower.ts",
+      "engine/ui/cards/types.ts",
+      "engine/ui/reactions/deck.ts"
+    ],
+    "9": [
+      "instances/divided-world/ui/deplatformer/worn.ts",
+      "engine/ui/cards/types.ts"
+    ],
+    "11": [
+      "instances/divided-world/index.ts",
+      "instances/divided-world/ui/index.ts",
+      "engine/rules/cards.ts",
+      "engine/rules/instance.ts",
+      "engine/ui/tips/problems.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/tower.ts",
+      "target": "instances/divided-world/ui/deplatformer/tower.ts",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/tower.acceptance.test.ts",
+      "target": "instances/divided-world/ui/deplatformer/tower.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/words.ts",
+      "target": "instances/divided-world/ui/deplatformer/words.ts",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/deal.ts",
+      "target": "instances/divided-world/ui/deplatformer/deal.ts",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/words.acceptance.test.ts",
+      "target": "instances/divided-world/ui/deplatformer/words.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/deal.acceptance.test.ts",
+      "target": "instances/divided-world/ui/deplatformer/deal.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/run.ts",
+      "target": "instances/divided-world/ui/deplatformer/run.ts",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/run.acceptance.test.ts",
+      "target": "instances/divided-world/ui/deplatformer/run.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/thread/cover-given.acceptance.test.tsx",
+      "target": "engine/ui/thread/cover-given.acceptance.test.tsx",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/picture.ts",
+      "target": "instances/divided-world/ui/deplatformer/picture.ts",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/pieces.ts",
+      "target": "instances/divided-world/ui/deplatformer/pieces.ts",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/picture.acceptance.test.ts",
+      "target": "instances/divided-world/ui/deplatformer/picture.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/pieces.acceptance.test.ts",
+      "target": "instances/divided-world/ui/deplatformer/pieces.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/sounds.deplatformer.acceptance.test.ts",
+      "target": "instances/divided-world/ui/sounds.deplatformer.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/Cover.tsx",
+      "target": "instances/divided-world/ui/deplatformer/Cover.tsx",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/Effect.tsx",
+      "target": "instances/divided-world/ui/deplatformer/Effect.tsx",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/Cover.acceptance.test.tsx",
+      "target": "instances/divided-world/ui/deplatformer/Cover.acceptance.test.tsx",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/Effect.acceptance.test.tsx",
+      "target": "instances/divided-world/ui/deplatformer/Effect.acceptance.test.tsx",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/worn.ts",
+      "target": "instances/divided-world/ui/deplatformer/worn.ts",
+      "task": "9",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer/worn.acceptance.test.ts",
+      "target": "instances/divided-world/ui/deplatformer/worn.acceptance.test.ts",
+      "task": "9",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deplatformer.acceptance.test.tsx",
+      "target": "instances/divided-world/ui/deplatformer.acceptance.test.tsx",
+      "task": "11",
+      "kind": "test"
+    }
+  ]
+}

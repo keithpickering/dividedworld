@@ -11,8 +11,9 @@
  *    the thunder", "shrugged off", where the board wrote "stole thunder" and "polite shrug") and a Show
  *    posts control where the board has "Act 2214": a settlement is no Act, and the control is the log
  *    shares design's (section 4), which makes the row taller, so its cells are compared by position.
- *    Its wallet is 4.72, not 3.72: a card is paid for once at the machine (#78; the glass plan's
- *    section 2.1 amendment moves every later figure by 1.00).
+ *    Its wallet is 5.22, not 3.72: a card is paid for once at the machine (#78; the glass plan's
+ *    section 2.1 amendment moves every later figure by 1.00), and Whoops! costs 0.50 less there than
+ *    the board's 1.00.
  *  - The board's eight rows are six in the build (the glass plan's section 3: no Stick Around lines),
  *    so the table is compared by position alone.
  *  - "Tell an admin" is a link to /contact, which says how to reach an admin (the onboarding follow-ups plan, Task 8); the foot's text is the board's.
@@ -52,10 +53,6 @@ const manifest: BoardManifest = {
     { id: 'tab-pipewrench', role: 'link', buildRole: 'button', name: 'Pipewrench', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
     { id: 'tab-hooligan', role: 'link', buildRole: 'button', name: 'Mrs. Hooligan', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
     { id: 'tab-spritey', role: 'link', buildRole: 'button', name: 'Spritey', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
-    {
-      id: 'lead', role: 'text', buildShift: { y: 19 },
-      name: 'Everything on this page is true. Each line names the Act that did it, what it changed and how much Aura moved. It never says who reacted, or any character\'s class but your own.',
-    },
 
     { id: 'table', role: 'table', name: 'Pipewrench\'s log, newest first', type: false, box: 'position', buildShift: { y: 22 } },
     { id: 'head-when', role: 'columnheader', name: 'When (UTC)', within: 'table', buildShift: { y: 22 } },
@@ -72,7 +69,7 @@ const manifest: BoardManifest = {
       buildName: 'Scored as a Heel for Oct 29: drew heat +0.20, stole the thunder +0.20, shrugged off −0.05. Show posts',
     },
     { id: 'row-aura', role: 'cell', name: '+0.35', within: 'table', box: 'position', buildShift: { y: 22 } },
-    { id: 'row-wallet', role: 'cell', name: '3.72', buildName: '4.72', within: 'table', box: 'position', buildShift: { y: 22 } },
+    { id: 'row-wallet', role: 'cell', name: '3.72', buildName: '5.22', within: 'table', box: 'position', buildShift: { y: 22 } },
 
     /* Under the table, which holds fewer rows than the board's (above): its words and type are compared, and not where it falls. */
     { id: 'foot', role: 'text', name: 'If a line here looks wrong, that is a bug and not the game. Tell an admin.', box: 'none' },
@@ -114,7 +111,6 @@ const LOCKUP: Moves = {
   'tab-pipewrench': { y: -4 },
   'tab-hooligan': { y: -4 },
   'tab-spritey': { y: -4 },
-  lead: { y: -8 },
   table: { y: -8 },
   'head-when': { y: -8 },
   'head-what': { y: -8 },
@@ -128,4 +124,19 @@ const LOCKUP: Moves = {
   'row-wallet': { y: -8 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/** The wordiness pass (2027-01-01, the owner): the page lost a lead or a sentence that said what the screen already shows, so what follows it stands where it was measured without it. */
+const WORDS: Moves = {
+  table: { y: -95 },
+  'head-when': { y: -95 },
+  'head-what': { y: -95 },
+  'head-details': { y: -95 },
+  'head-aura': { y: -95 },
+  'head-wallet': { y: -95 },
+  'row-when': { y: -95 },
+  'row-what': { y: -95 },
+  'row-details': { y: -95 },
+  'row-aura': { y: -95 },
+  'row-wallet': { y: -95 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), WORDS);

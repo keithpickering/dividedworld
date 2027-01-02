@@ -28,6 +28,7 @@ import { StaffBadge, showsStaffBadge } from './StaffBadge.tsx';
 import { WarnMeter } from './WarnMeter.tsx';
 import { TrophyBadge, heldBelts, postbitTrophies } from './Trophy.tsx';
 import { usePictureLoading } from '../pictures.ts';
+import { useMovingPicture } from '../moving-picture.ts';
 import './postbit.css';
 
 /** A character and what a postbit shows beside it, gathered once for a page of posts. */
@@ -58,13 +59,15 @@ export type PostbitLayout = 'side' | 'stacked';
 function Avatar({ character, layout }: { readonly character: Character; readonly layout: PostbitLayout }) {
   const { avatarSquare: square, avatarPortrait: portrait, outfit, squareFrame, portraitTallness } = character;
   const loading = usePictureLoading();
-  if (layout === 'stacked' || !portrait) {
+  const banded = layout === 'stacked' || !portrait;
+  const still = banded ? square : portrait;
+  const picture = useMovingPicture(still);
+  if (banded) {
     const squareFor = portrait && outfit.length > 0 ? <Outfit pieces={outfit} on="square" frame={squareFrame ?? (portraitTallness ? { x: 0, y: 0, w: 1, h: 1 / portraitTallness } : null)} /> : null;
-    const src = layout === 'stacked' ? square : square ?? portrait;
     return (
-      <span className="kb-postbit-avatar" data-kb-slot={layout === 'side' && src ? 'tall' : 'square'} aria-hidden="true">
-        {src ? <img src={src} alt="" loading={loading} decoding="async" /> : <span className="kb-postbit-none">{character.name.slice(0, 1)}</span>}
-        {src && src === square && squareFor}
+      <span className="kb-postbit-avatar" data-kb-slot={layout === 'side' && still ? 'tall' : 'square'} aria-hidden="true">
+        {picture.src ? <img ref={picture.ref} src={picture.src} onError={picture.onError} alt="" loading={loading} decoding="async" /> : <span className="kb-postbit-none">{character.name.slice(0, 1)}</span>}
+        {still && still === square && squareFor}
       </span>
     );
   }
@@ -72,7 +75,7 @@ function Avatar({ character, layout }: { readonly character: Character; readonly
   return (
     <span className="kb-postbit-avatar" data-kb-slot="portrait" data-kb-shaped={portraitTallness === null ? undefined : ''} aria-hidden="true" style={slotShape(portraitTallness)}>
       <picture>
-        <img src={portrait} alt="" loading={loading} decoding="async" />
+        <img ref={picture.ref} src={picture.src!} onError={picture.onError} alt="" loading={loading} decoding="async" />
       </picture>
       <Outfit pieces={outfit} on="portrait" />
     </span>

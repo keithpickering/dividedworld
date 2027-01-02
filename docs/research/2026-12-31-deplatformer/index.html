@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deplatformer bench</title>
+<meta name="claude:search" content="A playable bench for a forum-game card that turns a message-board post into a 3D climbing level. Run and jump up a clockwork tower whose platforms wear pieces of the post, collect reactions on the way, dodge flying chairs and reach the star to read the post. Choose the board's skin, the tower's height and the effects on the post. Styled as a 2003 message board.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Record, written 2026-12-31. The Deplatformer card's first bench (README.md). three.js is MIT, from the CDN; the chair, its materials, the faces and the sounds are the game's own (make-data.mjs). -->
+<style id="board">
+.post{--bg:#eef4fb;--side:#f7fafd;--fg:#0d1b2e;--rule:#7f9fc6;--link:#123e7a;--bar:linear-gradient(#ffffff,#e4edf8 50%,#d5e2f2 51%,#c7d8ee);--barfg:#0d1b2e;
+  position:relative;display:grid;grid-template-columns:132px minmax(0,1fr);border:1px solid var(--rule);background:var(--bg);color:var(--fg);font:13px/1.55 Verdana,"DejaVu Sans",sans-serif;text-align:left}
+.post[data-skin=dark]{--bg:#0b0f16;--side:#101722;--fg:#e8eef7;--rule:#2f4f7f;--link:#8ec4ff;--bar:linear-gradient(#1e3a66,#172f55 50%,#122746 51%,#0d1e38);--barfg:#fff}
+.post[data-skin=rod]{--bg:#0d0605;--side:#180a06;--fg:#f4e6d8;--rule:#7a2a00;--link:#ffcc00;--bar:linear-gradient(#3a0d00,#1a0500);--barfg:#ffcc00}
+.post[data-skin=fan]{--bg:#0a2a3c;--side:#0b3a55;--fg:#e6f4ff;--rule:#0e76a4;--link:#ffff66;--bar:linear-gradient(#0e76a4,#0b6390);--barfg:#e6f4ff}
+.post[data-skin=green]{--bg:#001a01;--side:#002b02;--fg:#e6ffe0;--rule:#0a7a10;--link:#98cf40;--bar:#004f03;--barfg:#fff}
+.post *{box-sizing:border-box}
+.side{background:var(--side);border-right:1px solid var(--rule);padding:8px;font-size:11px}
+.side b{display:block;color:var(--link);font-size:13px;margin-bottom:4px}
+.side img{display:block;width:84px;height:84px;margin:6px 0;border:1px solid var(--rule)}
+.when{background:var(--bar);color:var(--barfg);border-bottom:1px solid var(--rule);padding:5px 9px;font-size:11px;display:flex;justify-content:space-between}
+.words{padding:10px 12px 14px;position:relative}
+.words p{margin:0 0 1em}.words p:last-child{margin:0}
+.tape{position:relative;white-space:nowrap}
+.tape i{position:absolute;top:-1px;bottom:-1px;left:50%;transform:translateX(-50%);min-width:calc(100% + 4px);padding:0 4px;background:#f3e9b8;color:#26210f;font:700 13px/1.55 "Courier New",monospace;display:grid;place-items:center;box-shadow:0 1px 2px rgb(0 0 0/.4)}
+.untaped .tape i{display:none}
+.fab .words{background-image:linear-gradient(115deg,rgb(255 90 160/.42),rgb(255 190 70/.42) 22%,rgb(250 255 120/.42) 38%,rgb(90 235 150/.42) 54%,rgb(80 190 255/.42) 72%,rgb(190 110 255/.42))}
+@media (max-width:620px){.post{grid-template-columns:minmax(0,1fr)}.side{border-right:0;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:auto 1fr;column-gap:10px}.side img{width:52px;height:52px;margin:0;grid-row:1/4}}
+</style>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#c9d8ea;color:#0d1b2e;font:15px/1.5 Verdana,"DejaVu Sans",sans-serif;color-scheme:light;overflow-x:clip}
+.top{background:#123e7a;color:#fff;padding:14px 16px}
+.top h1{font-size:clamp(20px,5vw,30px);line-height:1.1;margin:0}
+.top p{margin:4px 0 0;font-size:13px;max-width:70ch}
+main{max-width:900px;margin:0 auto;padding:12px 10px 40px}
+.row{position:relative;overflow:hidden}
+.row.shut{height:min(600px,86vh)}
+.row.shut.words-on{height:auto}
+.row.shut .post{visibility:hidden;position:absolute;inset:0 0 auto}
+.stage{position:absolute;inset:0;background:#000;overflow:hidden;border:1px solid #7f9fc6;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
+.stage.on{touch-action:none}
+.stage.full{position:fixed;z-index:50;border:0;height:100dvh}
+.stage canvas{display:block;width:100%;height:100%}
+.stage[hidden]{display:none}
+.stage:focus-visible{outline:3px solid #ffcc00;outline-offset:-3px}
+.hud{position:absolute;inset:0;pointer-events:none;color:#fff;font-weight:700;text-shadow:0 1px 2px #000,0 0 6px rgb(0 0 0/.7)}
+.hud .at{position:absolute;left:12px;top:10px;font-size:15px}
+.hud .got{position:absolute;right:58px;top:6px;display:flex;gap:4px}
+.slot{appearance:none;border:0;padding:0;font-size:24px;width:44px;height:44px;color:#fff;border-radius:50%;display:grid;place-items:center;font-size:19px;background:conic-gradient(#fff calc(var(--left,0)*1turn),rgb(255 255 255/.22) 0);position:relative;text-shadow:none}
+.slot::before{content:"";position:absolute;inset:3px;border-radius:50%;background:#14202f}
+.slot span{position:relative}.slot.sent{background:#5fe08a}.slot.held{pointer-events:auto}
+.say{position:absolute;left:0;right:0;top:62px;text-align:center;font-size:16px;padding:0 16px}
+.stage button{font:700 14px/1 Verdana,"DejaVu Sans",sans-serif}
+.fullb{position:absolute;right:8px;top:6px;width:44px;height:44px;background:rgb(0 0 0/.45);color:#fff;border:1px solid rgb(255 255 255/.6);font-size:20px!important}
+.press{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;background:rgb(0 0 0/.28);text-align:center;color:#fff;text-shadow:0 2px 3px #000;padding:16px}
+.press[hidden]{display:none}
+#words-go{min-height:44px;padding:0 18px;font-size:15px!important;background:rgb(10 20 50/.82);color:#fff;border:2px solid #fff;border-radius:6px;text-shadow:none}
+.told{display:none;background:var(--told-bg,#0b1a33);color:var(--told-ink,#e8f1ff);border:1px solid var(--line,#6f97c9);padding:12px;font:14px/1.5 "Courier New",Courier,monospace}
+.told.on{display:block}
+.told .top{background:none;padding:0;color:inherit;display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:bold}
+.told .top button{min-height:44px}
+.told svg{display:block;width:100%;max-width:520px;height:auto;margin:8px auto;background:rgb(255 255 255/.04)}
+.told .lines{min-height:9.5em;max-height:15em;overflow:auto;border-block:1px solid currentColor;padding:8px 0;margin:8px 0}
+.told .lines p{margin:0 0 .6em;opacity:.62}.told .lines p:last-child{opacity:1;margin:0;font-weight:bold}
+.told .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.told .keys button,.told .top button{font:bold 15px "Courier New",Courier,monospace;min-height:52px;background:transparent;color:inherit;border:2px solid currentColor;border-radius:4px;padding:4px 6px;cursor:pointer}
+.told .keys button:hover:not([aria-disabled=true]){background:rgb(255 255 255/.14)}
+.told .keys [aria-disabled=true]{opacity:.45}
+.told .keys .wide{grid-column:span 2}
+.told :focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+.told details{margin-top:10px;font-size:13px}
+.told .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sound details{flex-basis:100%;width:100%}.sound summary{cursor:pointer;padding:8px 0}
+#takes{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:4px 18px}
+#takes div{display:flex;align-items:center;gap:6px}#takes span{flex:1}
+#takes button{min-width:44px;min-height:44px;border:1px solid var(--line,#6f97c9);background:transparent;color:inherit;font:inherit;border-radius:4px;cursor:pointer}
+#takes button[aria-pressed=true]{background:#143e78;color:#fff;font-weight:bold}
+#white,#card{position:absolute;inset:0;pointer-events:none;z-index:5}
+#white{background:#fff;opacity:0;z-index:6}#white.clears{transition:opacity .9s ease-out}
+:is(#white,#card).full{position:fixed;z-index:60}#white.full{z-index:61}
+#card{width:100%;height:36%;top:auto;bottom:0;visibility:hidden}
+#card.on{visibility:visible;animation:card .55s cubic-bezier(.2,1.7,.4,1) both}
+@keyframes card{from{transform:scale(.2) rotate(-8deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){#card.on{animation:none}#white.clears{transition-duration:.4s}}
+.stage.won :is(#at,#got,#pad,#leap,#full,#say){visibility:hidden}
+#title{position:absolute;inset:0;width:100%;height:100%;display:none}
+.stage.title #title{display:block}
+.row.comes .stage{bottom:auto;height:min(600px,86vh);background:none;visibility:hidden}.row.comes.out .stage{visibility:visible}.row.comes #full{visibility:hidden}
+.row.comes.shakes .post{animation:shakes .45s linear both}.row.comes.shakes{overflow:clip;overflow-clip-margin:8px}
+.row.comes.fades .stage{animation:fades .4s ease-out both}.row.comes.fades .post{visibility:visible}
+@keyframes fades{from{opacity:0}}
+@keyframes shakes{0%{transform:none}12%{transform:translate(-1px,1px)}24%{transform:translate(2px,-1px) rotate(.1deg)}36%{transform:translate(-2px,-1px) rotate(-.15deg)}48%{transform:translate(3px,1px) rotate(.2deg)}60%{transform:translate(-3px,2px) rotate(-.25deg)}72%{transform:translate(4px,-2px) rotate(.3deg)}84%{transform:translate(-4px,1px) rotate(-.3deg)}100%{transform:none}}
+.stage.title .press{background:none;align-content:end;padding-bottom:9%}
+.stage.title .press strong{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.stage.title.coarse .press small{max-width:22ch}
+.stage.title :is(#at,#got,#pad,#leap){visibility:hidden}
+.press strong{font:900 clamp(30px,8vw,54px)/1 Impact,"Arial Black",sans-serif;letter-spacing:.02em}
+.press button{min-height:52px;padding:0 26px;font-size:18px!important;background:linear-gradient(#ffe27a,#ffb400);color:#2a1500;border:2px solid #fff;border-radius:6px}
+.press small{font-size:13px;max-width:36ch}
+.pad{position:absolute;inset:48% 50% 0 0;touch-action:none}
+.nub{position:absolute;width:112px;height:112px;margin:-56px;border-radius:50%;border:2px solid rgb(255 255 255/.55);background:rgb(0 0 0/.2);left:84px;bottom:84px;top:auto;pointer-events:none}
+.nub i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:rgb(255 255 255/.75)}
+.leap{position:absolute;right:20px;bottom:26px;width:92px;height:92px;border-radius:50%;border:2px solid #fff;background:rgb(255 180 0/.85);color:#2a1500;font-size:17px!important;touch-action:none}
+.touch{display:none}.coarse .touch{display:block}
+.reacts{display:flex;flex-wrap:wrap;gap:6px;border:1px solid #7f9fc6;border-top:0;background:#f7fafd;padding:8px;font-size:13px;align-items:center;min-height:46px}
+.reacts span{border:1px solid #7f9fc6;padding:2px 8px;background:#fff}
+.reacts .mine{border-color:#123e7a;box-shadow:inset 0 0 0 1px #123e7a}
+fieldset{border:1px solid #7f9fc6;background:#eef4fb;margin:14px 0 0;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+legend{font-weight:700;padding:0 6px;background:#eef4fb;border:1px solid #7f9fc6}
+label{display:inline-flex;align-items:center;gap:7px;min-height:44px}
+input[type=checkbox]{width:22px;height:22px;accent-color:#123e7a}
+select,.act{font:16px Verdana,"DejaVu Sans",sans-serif;min-height:44px;padding:0 10px;border:1px solid #123e7a;background:#fff;color:#0d1b2e}
+.act{background:#123e7a;color:#fff}
+#goo{position:absolute;left:0;top:0;pointer-events:none}
+.runs{margin:14px 0 0;border:1px solid #7f9fc6;background:#fff;padding:10px 12px;font-size:13px}
+.runs h2{font-size:15px;margin:0 0 4px}.runs ol{margin:0;padding-left:1.6em}.runs p{margin:6px 0 0}
+</style>
+</head>
+<body>
+<div class="top"><h1>Deplatformer bench</h1><p>Climb to the star to read the post. Touch a reaction and it's yours in 5 seconds, unless you're knocked off first or tap it to let it go.</p></div>
+<main>
+  <div class="row shut" id="row">
+    <article class="post" id="post" data-skin="house">
+      <div class="side"><b>Bob-omb Bill</b><img id="author" alt=""><div>Midcarder</div><div>Posts: 412</div></div>
+      <div>
+        <div class="when"><span>Dec 31, 2026, 4:27 PM</span><span>#7</span></div>
+        <div class="words" id="words"></div>
+      </div>
+    </article>
+    <canvas id="card" aria-hidden="true"></canvas><div id="white"></div>
+    <section class="told" id="told" aria-label="Climb in words">
+      <div class="top"><span id="told-at"></span><button type="button" id="told-out">Leave</button></div>
+      <svg id="told-map" viewBox="0 0 520 210" aria-hidden="true"></svg>
+      <div class="lines" id="told-lines" tabindex="0" role="group" aria-label="What has happened"></div>
+      <div class="sr" id="told-say" role="status"></div>
+      <div class="keys" id="told-keys">
+        <button type="button" data-k="hop">Hop</button><button type="button" data-k="leap">Leap</button><button type="button" data-k="wait">Wait</button><button type="button" data-k="duck">Duck</button>
+        <button type="button" data-k="use" class="wide">Nothing to do here</button><button type="button" data-k="letgo">Let go</button><button type="button" data-k="again">Say again</button>
+      </div>
+      <details><summary>How to climb</summary><p>Each press is one beat, and the tower moves only when you press.</p><p>A hop makes 3 off and 2 up, and lands on the near side. A leap makes 6 off and 3 up, and lands on the far side. Leap where a hop would do and you lose a beat.</p><p>You're in the air for half a beat, so jump for where it's going.</p><p>Keys: H hop, L leap, W wait, D duck, E the thing at hand, X let go, R say again.</p></details>
+    </section>
+    <div class="stage" id="stage" tabindex="0" role="application" aria-label="The post as a tower to climb. Arrow keys or WASD run, Space jumps, F washes goop, X lets go of a reaction, Escape pauses.">
+      <canvas id="view"></canvas>
+      <div class="hud"><div class="at" id="at"></div><div class="got" id="got"><button class="slot" type="button" tabindex="-1"><span></span></button><button class="slot" type="button" tabindex="-1"><span></span></button><button class="slot" type="button" tabindex="-1"><span></span></button></div><div class="say" id="say" role="status"></div></div>
+      <div class="touch"><div class="pad" id="pad"><div class="nub" id="nub"><i></i></div></div><button class="leap" id="leap" type="button">Jump</button></div>
+      <button class="fullb" id="full" type="button" aria-label="Fill the screen">⤢</button>
+      <canvas id="title" aria-hidden="true"></canvas>
+      <div class="press" id="press"><strong>DEPLATFORMER</strong><button id="go" type="button">Loading…</button><button id="words-go" type="button">Climb in words</button><small id="how"></small></div>
+    </div>
+  </div>
+  <div class="reacts" id="reacts" aria-label="Reactions on this post"></div>
+  <fieldset><legend>The level</legend>
+    <label>Skin <select id="skin"><option value="house">House</option><option value="dark">House, dark</option><option value="rod">Hot Rod</option><option value="fan">Fan Site</option><option value="green">Minimal Green</option></select></label>
+    <label>Post <select id="long"><option value="0">One line</option><option value="1" selected>The usual</option><option value="2">An essay</option></select></label>
+    <button class="act" id="deal" type="button">New tower</button> <button class="act" id="near" type="button">Start at the top</button> <button class="act" id="arrive" type="button">Play the arrival</button>
+  </fieldset>
+  <fieldset><legend>On the post</legend>
+    <label><input type="checkbox" id="chair" checked> Steel Chair</label>
+    <label><input type="checkbox" id="fab"> Feelin' Fab</label>
+    <label><input type="checkbox" id="fog"> Hot Box</label>
+    <label><input type="checkbox" id="tape" checked> Autocorrect</label>
+    <label><input type="checkbox" id="ink"> Whoops!</label>
+    <label><input type="checkbox" id="ads"> AdFlock</label>
+  </fieldset>
+  <fieldset class="sound"><legend>Sound</legend>
+    <label><input type="checkbox" id="music" checked> Music</label>
+    <label><input type="checkbox" id="mute"> Mute</label>
+    <button class="act" id="hear-tune" type="button">Play the tune</button>
+    <button class="act" id="hear-star" type="button">Play the ending</button>
+    <details><summary>Sound board</summary><p>Press a number to hear that take. The game uses the last one you pressed.</p><div id="takes"></div><p>Your picks: <span id="picks"></span></p></details>
+  </fieldset>
+  <section class="runs"><h2>Your runs</h2><ol id="runs"></ol><p id="diag"></p></section>
+</main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+<script type="module" src="bench.js"></script>
+</body>
+</html>

@@ -9,7 +9,8 @@
  */
 import { joinPages, micros } from './data/log-page.ts';
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
-import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, PoundPage, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
+import type { KayfaApi, Act, AlertsPage, ConductLogRow, Connection, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, PoundPage, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
+import { connectsLit } from './account/providers/lit.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
 
 /** What a glass loader needs of the app: the api, and whether a player is signed in now. */
@@ -123,10 +124,12 @@ export const settingsSection = (query: Query): SettingsSection => {
 
 export const settingsKey = (query: Query): string => settingsSection(query);
 
-/** Settings › Account: the caller's invites, and the address they sign in with (null where it could not be read: the row says so, and the section still opens). */
+/** Settings › Account: the caller's invites, the address they sign in with and their connected accounts (each of the last two null where it could not be read: the row says so, and the section still opens). */
 export interface AccountDoc {
   readonly invites: readonly MyInvite[];
   readonly address: string | null;
+  /** Null too while the feature is dark, when nothing is read. */
+  readonly connections: readonly Connection[] | null;
 }
 
 /** Account reads the invites and the sign-in address, both the caller's own; the other sections read nothing beyond boot, so they are their chunk alone. */
@@ -134,8 +137,13 @@ export function loadSettings(env: GlassEnv, query: Query, preload: Preload): Pro
   if (settingsSection(query) !== 'account') return loadChunk(preload);
   return beside(preload, async () => {
     if (!(await env.signedIn())) return SIGNED_OUT_DOC;
-    const [invites, address] = await Promise.all([env.api.invites(), env.api.signInAddress().catch((): string | null => null)]);
-    return { invites, address };
+    const [invites, address, connections] = await Promise.all([
+      env.api.invites(),
+      env.api.signInAddress().catch((): string | null => null),
+      /* Dark, nobody is granted the read, so it is not asked. */
+      connectsLit() ? env.api.myConnections().catch((): null => null) : null,
+    ]);
+    return { invites, address, connections };
   });
 }
 

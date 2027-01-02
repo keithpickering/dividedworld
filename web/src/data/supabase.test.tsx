@@ -1821,13 +1821,23 @@ describe('signing in goes through the account function', () => {
     expect(h.log.some((r) => /\/auth\/v1\/(otp|verify|recover|signup|magiclink)/.test(r.url.pathname))).toBe(false);
   });
 
-  it('posts the door\'s shownFor and website with a code request, and neither without one', async () => {
+  it.each([
+    ['a sign-in', undefined],
+    ['an application', { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he }],
+  ] as const)('%s carries the door\'s shownFor and nothing of what the hidden field holds, which a browser may have filled for a real person (#3104)', async (_what, application) => {
     const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
-    await h.api.requestCode('a@b.c', null, null, null, { shownFor: 4200, website: '' });
+    await h.api.requestCode('a@b.c', null, null, null, { shownFor: 4200, website: 'https://filled.example.test' }, application);
+    const sent = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, ...(application ? { application: { name: 'Gloomba', class: 'heel' } } : {}) });
+    expect(sent[0]).not.toHaveProperty('website');
+    expect(JSON.stringify(sent[0])).not.toContain('filled.example.test');
+  });
+
+  it('a code request with no door carries no shownFor', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
     await h.api.requestCode('a@b.c', null, null);
-    const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
-    expect(bodies[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, website: '' });
-    expect('shownFor' in bodies[1]! || 'website' in bodies[1]!).toBe(false);
+    expect(h.log.find((r) => r.url.pathname === '/functions/v1/account')!.body).not.toHaveProperty('shownFor');
   });
 
   it('an answer with no message in it is an empty one, never the word undefined', async () => {
@@ -2077,6 +2087,18 @@ describe('the avatar', () => {
     expect([...form.keys()].sort()).toEqual(['character', 'frames', 'square']);
     expect(JSON.parse(form.get('frames') as string).portrait).toBeNull();
     expect(r).toEqual({ ok: false, error: 'the square is 256 by 256', field: 'square' });
+  });
+
+  it('sends the moving files of an avatar that moves beside the stills, and only the square one on a recrop', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/avatar' ? json({ error: 'no', field: 'square' }, 400) : rows([])));
+    const frame = { x: 0, y: 0, w: 1, h: 1 };
+    await h.api.setAvatar({ character: B, square: new Blob(['sq']), portrait: new Blob(['po']), squareFrame: frame, portraitFrame: frame, moving: { square: new Blob(['msq']), portrait: new Blob(['mpor']) } });
+    await h.api.setAvatar({ character: B, square: new Blob(['sq']), portrait: null, squareFrame: frame, portraitFrame: null, moving: { square: new Blob(['msq']), portrait: null } });
+    const forms = h.log.filter((x) => x.url.pathname === '/functions/v1/avatar').map((x) => x.body as FormData);
+    expect([...forms[0]!.keys()].sort()).toEqual(['character', 'frames', 'movingPortrait', 'movingSquare', 'portrait', 'square']);
+    expect([(forms[0]!.get('movingSquare') as File).size, (forms[0]!.get('movingPortrait') as File).size]).toEqual([3, 4]);
+    expect([(forms[0]!.get('movingSquare') as File).name, (forms[0]!.get('movingPortrait') as File).name]).toEqual(['square.moving.webp', 'portrait.moving.webp']);
+    expect([...forms[1]!.keys()].sort()).toEqual(['character', 'frames', 'movingSquare', 'square']);
   });
 });
 
@@ -5629,4 +5651,49 @@ describe('a sign-in that arrives behind the screen', () => {
     await vi.waitFor(() => expect(booted).toHaveBeenCalledTimes(1));
     expect(rpcs).toContain('boot');
   }, 5_000);
+});
+
+describe('connected accounts', () => {
+  const connect = (reply: (body: Record<string, unknown>) => Response) => harness((r) => (r.url.pathname === '/functions/v1/connect' ? reply(r.body as Record<string, unknown>) : undefined));
+
+  it('posts each step to the connect function and answers in the screens\' words', async () => {
+    const h = connect((b) => b['action'] === 'begin' ? json({ url: 'https://discord.example/a', hold: 'h' })
+      : b['action'] === 'claim' ? json({ connected: 'discord' })
+        : b['action'] === 'disconnect' ? json({ disconnected: 'discord' })
+          : json((b['params'] as { state: string }).state === 'u' ? { unknown: { provider: 'atproto', claim: 'c' } } : { connected: 'discord' }));
+    expect(await h.api.beginProvider('atproto', { purpose: 'connect', handle: null })).toEqual({ ok: true, value: { url: 'https://discord.example/a', hold: 'h' } });
+    await h.api.beginProvider('discord', { purpose: 'sign-in' });
+    expect(await h.api.finishProvider('h', { state: 's', code: 'c' })).toEqual({ ok: true, value: { connected: 'discord' } });
+    expect(await h.api.finishProvider('h', { state: 'u' })).toEqual({ ok: true, value: { unknown: { provider: 'atproto', claim: 'c' } } });
+    expect(await h.api.claimProvider('c')).toEqual({ ok: true, value: { connected: 'discord' } });
+    expect(await h.api.disconnectProvider('discord')).toEqual({ ok: true, value: { disconnected: 'discord' } });
+    expect(h.log.map((r) => r.body)).toEqual([
+      { action: 'begin', provider: 'atproto', purpose: 'connect', handle: null },
+      { action: 'begin', provider: 'discord', purpose: 'sign-in' },
+      { action: 'finish', hold: 'h', params: { state: 's', code: 'c' } },
+      { action: 'finish', hold: 'h', params: { state: 'u' } },
+      { action: 'claim', claim: 'c' },
+      { action: 'disconnect', provider: 'discord' },
+    ]);
+  });
+
+  it('takes a refusal with its field, and a session as a code\'s is taken', async () => {
+    const h = connect(() => json({ error: 'Type your whole handle, such as name.bsky.social.', field: 'handle' }, 400));
+    expect(await h.api.beginProvider('atproto', { purpose: 'connect', handle: 'x' })).toEqual({ ok: false, field: 'handle', error: 'Type your whole handle, such as name.bsky.social.' });
+    const inside = harness((r) => (r.url.pathname === '/auth/v1/user' ? json(SESSION.user) : json({ session: SESSION, account: true })));
+    expect(await inside.api.finishProvider('h', {})).toEqual({ ok: true, value: { account: true } });
+    expect(inside.log.some((r) => r.url.pathname === '/auth/v1/user')).toBe(true);
+    const barred = connect(() => json({ error: 'barred', hint: 'kayfabb.barred' }, 403));
+    expect(await barred.api.finishProvider('h', {})).toEqual({ ok: true, value: { account: false, barred: { until: undefined } } });
+  });
+
+  it('reads the caller\'s connections through my_connections', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/my_connections') ? json([{ provider: 'discord', at: '2026-10-29T12:00:00+00:00' }]) : undefined));
+    expect(await h.api.myConnections()).toEqual([{ provider: 'discord', at: '2026-10-29T12:00:00+00:00' }]);
+  });
+
+  it('keeps a connection flag\'s provider as a word', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/admin_links') ? json({ flags: [{ id: 1, signal: 'connection', at: 't', evidence: { provider: 'discord' }, a: { account: 'x', characters: [] }, b: null }], more: false, known: [] }) : json({}, 404)));
+    expect((await h.api.linksPage())!.flags[0]).toMatchObject({ signal: 'connection', evidence: { provider: 'discord' } });
+  });
 });

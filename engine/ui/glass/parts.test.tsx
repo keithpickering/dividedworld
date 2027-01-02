@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
@@ -571,7 +571,7 @@ describe('a control at rest and lit', () => {
     expect(at(".kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet'])),")).toBeLessThan(primary);
     expect(at('.kb-glass-button:disabled,')).toBeGreaterThan(primary);
     expect(at(':is(:focus-visible, :active)::before,')).toBeGreaterThan(primary);
-    expect(declsOf(css, '.kb-glass-button:where(:not(:disabled, [aria-disabled=\'true\'], [aria-busy=\'true\'])):is(:focus-visible, :active)::before')['inset']).toBe('calc(var(--kb-control-border, 1px) * -1)');
+    expect(declsOf(css, '.kb-glass-button:where(:not(:disabled, [aria-disabled=\'true\'], [data-kb-waiting])):is(:focus-visible, :active)::before')['inset']).toBe('calc(var(--kb-control-border, 1px) * -1)');
   });
 
   test('every kind but quiet takes the control pane\'s face, filter and edge', () => {
@@ -598,8 +598,8 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, ":where(:root[data-kb-contrast='high']) .kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toContain('--kb-glass-pane-solid');
   });
 
-  /* A disabled or a busy control is never lit by these rules. */
-  const OFF = ":not(:disabled, [aria-disabled='true'], [aria-busy='true']";
+  /* A disabled control and one that shows its wait are never lit by these rules. A wait not yet shown changes nothing, so a quick answer does not blink the light. */
+  const OFF = ":not(:disabled, [aria-disabled='true'], [data-kb-waiting]";
   const BUTTON = `.kb-glass-button:where(${OFF}))`;
   const NOT_PRIMARY = `.kb-glass-button:where(${OFF}, [data-kb-kind='primary']))`;
   const PRIMARY = `.kb-glass-button[data-kb-kind='primary']:where(${OFF}))`;
@@ -729,7 +729,7 @@ describe('a control at rest and lit', () => {
       if (ch === '{') {
         const h = head.trim();
         /* A style rule that names :hover, outside every hover query, lights on a touch screen's sticky :hover (a disabled control's edge does not light it). */
-        if (!h.startsWith('@') && h.includes(':hover') && !/^\.kb-glass-button(?::disabled|\[aria-disabled='true'\]):hover/.test(h) && !stack.some((x) => x.startsWith('@media (hover: hover)'))) bare.push(h);
+        if (!h.startsWith('@') && h.includes(':hover') && !/^\.kb-glass-button(?::disabled|\[aria-disabled='true'\]:where\(:not\(\[data-kb-wait-held\]\)\)):hover/.test(h) && !stack.some((x) => x.startsWith('@media (hover: hover)'))) bare.push(h);
         stack.push(h);
         head = '';
       } else if (ch === '}') { stack.pop(); head = ''; } else if (ch === ';') head = '';
@@ -926,9 +926,9 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, ':where(.kb-glass-choice input:focus-visible + .kb-glass-lit:not(.kb-glass-button, .kb-glass-tab))')).toEqual(tile);
   });
 
-  test('a disabled or busy control is never lit, and disabled takes no fill and keeps its dashed edge', () => {
+  test('a disabled control and one that shows its wait are never lit, and disabled takes no fill and keeps its dashed edge', () => {
     expect(BUTTON).toContain(':not(:disabled');
-    expect(BUTTON).toContain("[aria-busy='true']");
+    expect(BUTTON).toContain('[data-kb-waiting]');
     const dis = declsOf(css, '.kb-glass-button:disabled');
     expect(dis['border']).toBe('var(--kb-glass-line-edge) dashed var(--kb-glass-text-hi)');
     expect(dis['background']).toBe('none');
@@ -1116,8 +1116,8 @@ describe('the busy button', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  test('a button\'s spinner animates only while the button is busy: an idle one is hidden, and its four moving bars would each hold a compositor layer', () => {
-    const decls = declsOf(sheet('parts.css'), ".kb-glass-button:not([aria-busy='true']) .kb-spinner > i");
+  test('a button\'s spinner animates only while the button shows its wait: an idle one is hidden, and its four moving bars would each hold a compositor layer', () => {
+    const decls = declsOf(sheet('parts.css'), '.kb-glass-button:not([data-kb-waiting]) .kb-spinner > i');
     expect(decls['animation']).toBe('none');
   });
 
@@ -1138,8 +1138,38 @@ describe('the busy button', () => {
     expect(declsOf(css, '.kb-glass-button.kb-glass-skew > .kb-glass-upright')['display']).toBe('inline-grid');
     expect(declsOf(css, '.kb-glass-button .kb-glass-label')['grid-area']).toBe('1 / 1');
     expect(declsOf(css, '.kb-glass-button .kb-spinner')['grid-area']).toBe('1 / 1');
-    expect(declsOf(css, ".kb-glass-button[aria-busy='true']")['cursor']).toBe('progress');
-    expect(declsOf(css, ".kb-glass-button[aria-busy='true'] .kb-glass-label")['opacity']).toBe('0');
+    expect(declsOf(css, '.kb-glass-button[data-kb-waiting]')['cursor']).toBe('progress');
+    expect(declsOf(css, '.kb-glass-button[data-kb-waiting] .kb-glass-label')['opacity']).toBe('0');
+  });
+
+  test('the swap a tile or an icon button draws is the button\'s: its children and the meter in one cell, faded as the wait shows, the meter still until then', () => {
+    const css = sheet('parts.css');
+    expect(declsOf(css, '.kb-wait-swap')['display']).toBe('inline-grid');
+    expect(declsOf(css, '.kb-wait-swap > *')).toMatchObject({ 'grid-area': '1 / 1', transition: declsOf(css, '.kb-glass-button .kb-glass-label')['transition'] });
+    expect(declsOf(css, '.kb-wait-swap > .kb-spinner')['opacity']).toBe('0');
+    expect(declsOf(css, '.kb-wait-swap[data-kb-waiting] > *')['opacity']).toBe('0');
+    expect(declsOf(css, '.kb-wait-swap[data-kb-waiting] > .kb-spinner')['opacity']).toBe('1');
+    expect(declsOf(css, '.kb-wait-swap:not([data-kb-waiting]) > .kb-spinner > i')['animation']).toBe('none');
+    expect(declsOf(css, ":root[data-kb-motion='reduce'] .kb-wait-swap > *")['transition']).toBe('none');
+    expect(declsOf(css, ":root:not([data-kb-motion='full']) .kb-wait-swap > *")['transition']).toBe('none');
+  });
+
+  test('a held button keeps its look: a dead control\'s rules leave it alone, a tone\'s own rule takes it, and no light does', () => {
+    const css = sheet('parts.css');
+    /* The rules a button of these attributes takes, each read as if the pointer were on it. */
+    const rules = (attrs: string) => {
+      const host = document.createElement('div');
+      host.innerHTML = `<button class="kb-glass-button" data-kb-kind="primary" data-kb-tone="salty" ${attrs}></button>`;
+      const own = [...css.matchAll(/([^{}]+)\{[^{}]*\}/gu)].flatMap((m) => m[1]!.split(/,(?![^(]*\))/u)).map((x) => x.trim()).filter((sel) => sel.startsWith('.kb-glass-button') && !sel.includes('::'));
+      return own.filter((sel) => host.firstElementChild!.matches(sel.replace(/:is\(:hover\)|:hover/gu, '')));
+    };
+    const rest = rules('');
+    const still = rest.filter((sel) => !sel.includes(':hover'));
+    expect(still.length).toBeLessThan(rest.length);
+    expect(still.some((sel) => sel.includes("[data-kb-tone='salty']"))).toBe(true);
+    expect(rules('aria-disabled="true"').some((sel) => sel.startsWith(".kb-glass-button[aria-disabled='true']"))).toBe(true);
+    expect(rules('aria-disabled="true" data-kb-wait-held=""').filter((sel) => sel !== '.kb-glass-button[data-kb-wait-held]')).toEqual(still);
+    expect(declsOf(css, '.kb-glass-button[data-kb-wait-held]')).toEqual({ cursor: 'default' });
   });
 
   test('under reduced motion the bars run no animation and stand at four heights', () => {
@@ -1191,15 +1221,16 @@ describe('a busy link button', () => {
   }
 
   test('every way a button waits, a busy prop and a link\'s load out, is outside the idle rule that stills the spinner, and an idle one is inside it', async () => {
-    const idleRule = ".kb-glass-button:not([aria-busy='true'])";
+    const idleRule = '.kb-glass-button:not([data-kb-waiting])';
+    const shown = (el: HTMLElement) => waitFor(() => expect(el.matches(idleRule)).toBe(false));
     mountLink();
     const link = () => screen.getByRole('link', { name: 'Open it' });
     expect(link().matches(idleRule)).toBe(true);
     await userEvent.click(link());
-    expect(link().matches(idleRule)).toBe(false);
+    await shown(link());
     expect(link().querySelector('.kb-spinner > i')).not.toBeNull();
     render(<KayfaProvider value={kayfa}><RouterProvider><GlassButton busy>Saving</GlassButton><GlassButton>Rest</GlassButton></RouterProvider></KayfaProvider>);
-    expect(screen.getByRole('button', { name: 'Saving' }).matches(idleRule)).toBe(false);
+    await shown(screen.getByRole('button', { name: 'Saving' }));
     expect(screen.getByRole('button', { name: 'Rest' }).matches(idleRule)).toBe(true);
   });
 
@@ -1229,7 +1260,7 @@ describe('a busy link button', () => {
 
 describe('a button\'s tone (the glass screens plan, Task 1)', () => {
   const { rest: css } = forcedColors(sheet('parts.css'));
-  const ALIVE = ':where(:not(:disabled, [aria-disabled=\'true\']))';
+  const ALIVE = ':where(:not(:disabled, [aria-disabled=\'true\']), [data-kb-wait-held])';
   const rest = (tone: string) => declsOf(css, `.kb-glass-button[data-kb-kind='primary'][data-kb-tone='${tone}']${ALIVE}`);
 
   test('the tone is the mark on the control, and none is the neon\'s: no mark', () => {
@@ -1314,7 +1345,7 @@ describe('a button\'s tone (the glass screens plan, Task 1)', () => {
       expect(css.indexOf(needle), needle).toBeGreaterThan(-1);
       expect(css.indexOf(needle), needle).toBeLessThan(disabledAt);
     }
-    expect(css.indexOf('.kb-glass-button[aria-disabled=\'true\'] {')).toBeGreaterThan(disabledAt);
+    expect(css.indexOf('.kb-glass-button[aria-disabled=\'true\']:where(:not([data-kb-wait-held])) {')).toBeGreaterThan(disabledAt);
   });
 
   test('each tone sets its colors once, as properties on the mark, and the lit rules read only those', () => {
@@ -1328,7 +1359,7 @@ describe('a button\'s tone (the glass screens plan, Task 1)', () => {
       for (const [prop, token] of Object.entries(props)) expect(set[prop], `${tone} ${prop}`).toBe(`var(${token})`);
     }
     /* One set of lit rules for both tones: no rule of the sheet names a tone's own lit, text or ink token (Salty's ink is also the resting fill's), outside the two property blocks. */
-    const rules = css.replace(/\[data-kb-tone='(?:ready|salty)'\](?::where\(:not\(:disabled, \[aria-disabled='true'\]\)\))?\s*\{[^}]*\}/gu, '');
+    const rules = css.replace(/\[data-kb-tone='(?:ready|salty)'\](?::where\(:not\(:disabled, \[aria-disabled='true'\]\), \[data-kb-wait-held\]\))?\s*\{[^}]*\}/gu, '');
     expect(rules).not.toMatch(/--kb-glass-(?:lit|bloom)-(?:ready|salty)|--kb-glass-(?:ready|salty)-text|--kb-glass-ink-ready|--kb-tone-(?:lo|bloom)/u);
   });
 

@@ -228,7 +228,7 @@ Keep in mind that these are in-character events: game mechanics that put Aura at
 
 ## The actual rules
 
-The Boss's rules are a game mechanic. The actual rules are in the [code of conduct](/conduct), and they apply to people, not to characters.
+The Boss's rules are a game mechanic. The actual rules are in the [code of conduct](/conduct), and they apply to you, whichever character you're playing.
 
 The point of the game is to play a hero or a villain, and put on a good show. In this game, we are the performers as well as the crowd. If somebody is genuinely hurt, that degrades the experience. Real issues will be handled with real moderation, up to and including hiding the content and banning the account.
 

@@ -346,3 +346,8 @@ describe('a second person at the door', () => {
     expect(within(section).queryByRole('list')).toBeNull();
   });
 });
+
+test('a connection flag naming a provider this build does not know still reads as a sentence', () => {
+  const flag = { id: 1, signal: 'connection', at: '', evidence: { provider: 'mastodon' }, a: { account: 'a', characters: [] }, b: null } as unknown as Parameters<typeof flagSentence>[0];
+  expect(flagSentence(flag)).toBe('Both accounts used the same outside account to sign in, or tried to.');
+});

@@ -13,7 +13,7 @@ import { stageSound } from '../audio/sound.ts';
 import { KayfaProvider, useKayfa, type Kayfa } from '../context.tsx';
 import { PlayerProvider } from '../player.tsx';
 import { buildWorld, renderIn, renderInWorld } from '../test-world.tsx';
-import { Link, RouterProvider, useLocation } from '../router.tsx';
+import { Link, RouterProvider, useLocation, useRouterInternals } from '../router.tsx';
 import { createPortal } from 'react-dom';
 import { Leaving } from './Held.tsx';
 import { Routes, type Route } from '../routes.tsx';
@@ -26,6 +26,9 @@ import { ScreenBody } from './ScreenBody.tsx';
 import { forgetBoard, rememberBoard } from './back.ts';
 import { CUE_WORLD, heard, heardAt, recorded, warmed } from './cue-recorder.ts';
 
+/* The flag's one read is WHERE: a test sets it to 'deployed' to draw the page as a deployed build does. */
+const where = vi.hoisted(() => ({ value: 'dev' as string }));
+vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
 vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 vi.mock('./enter.ts', async (orig) => {
@@ -456,7 +459,7 @@ describe('the page while a load is out', () => {
     expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy', 'true');
     await userEvent.click(screen.getByRole('link', { name: 'Open season' }));
     expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
-    expect(container.querySelector('.kb-glass-page')).toHaveAttribute('data-kb-pending');
+    expect(container.querySelector('.kb-glass-page')).toHaveAttribute('data-kb-pending', '');
     await land();
     expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy', 'true');
     expect(container.querySelector('.kb-glass-page')).not.toHaveAttribute('data-kb-pending');
@@ -486,19 +489,156 @@ describe('the page while a load is out', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  test('a link on the page that is pending is a claimed source: the menu bar\'s corner shows no spinner beside it', async () => {
+  test('a link on the page that is pending shows the corner plate too, once its wait is shown', async () => {
     const { container } = mount();
     await screen.findByRole('navigation', { name: 'Menu' });
     await userEvent.click(screen.getByRole('link', { name: 'Open season' }));
-    expect(screen.getByRole('link', { name: 'Open season' }).querySelector('.kb-spinner')).not.toBeNull();
-    expect(container.querySelector('.kb-glass-menu-corner .kb-spinner')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open season' })).toHaveAttribute('data-kb-pending');
+    await waitFor(() => expect(container.querySelector('.kb-glass-menu-corner[data-kb-on] .kb-spinner')).not.toBeNull());
+    expect(screen.getByRole('status')).toHaveTextContent('Loading');
   });
 
-  test('a plain Link on the page claims nothing, so the menu bar\'s corner shows the wait', async () => {
-    const { container } = mount();
-    await screen.findByRole('navigation', { name: 'Menu' });
-    await userEvent.click(screen.getByRole('link', { name: 'plain' }));
-    expect(container.querySelector('.kb-glass-menu-corner .kb-spinner')).not.toBeNull();
+  test.each([['lit', 'dev'], ['dark', 'deployed']] as const)('a silent re-read, while the flag is %s, leaves the page with no progress cursor, main at rest and no word said', async (_, value) => {
+    where.value = value;
+    try {
+      let retry: () => void = () => undefined;
+      function Retry() { retry = useRouterInternals().retry; return null; }
+      const loads: Array<(doc: unknown) => void> = [];
+      const routes: Route[] = [{ path: '/alerts', load: () => new Promise<unknown>((r) => { loads.push(r); }), render: () => <p>alerts</p> }];
+      const { container } = renderInWorld(<Page surface="log"><Retry /><Routes routes={routes} /></Page>, { path: '/alerts', seed: signedIn });
+      await waitFor(() => expect(loads).toHaveLength(1));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await act(async () => { loads[0]!('doc'); });
+      const rest = () => {
+        expect(container.querySelector('.kb-glass-page')).not.toHaveAttribute('data-kb-pending');
+        expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy');
+        expect(container.querySelector('.kb-glass-menu-corner')).toBeNull();
+      };
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      await act(async () => { retry(); });
+      expect(loads).toHaveLength(2);
+      rest();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      rest();
+      await act(async () => { loads[1]!('doc'); });
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    } finally { vi.useRealTimers(); where.value = 'dev'; }
+  });
+
+  test('while the flag is dark a claimed link draws no corner, and the status says nothing until it lands', async () => {
+    where.value = 'deployed';
+    try {
+      const { container, land } = mount();
+      await screen.findByRole('navigation', { name: 'Menu' });
+      await userEvent.click(screen.getByRole('link', { name: 'Open season' }));
+      await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+      expect(screen.getByRole('link', { name: 'Open season' }).querySelector('.kb-spinner')).not.toBeNull();
+      expect(container.querySelector('.kb-glass-menu-corner')).toBeNull();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      await land();
+      expect(screen.getByRole('status')).toHaveTextContent('Screen loaded');
+    } finally { where.value = 'dev'; }
+  });
+
+  test('while the flag is dark a plain Link claims nothing, so the old corner shows the wait', async () => {
+    where.value = 'deployed';
+    try {
+      const { container } = mount();
+      await screen.findByRole('navigation', { name: 'Menu' });
+      await userEvent.click(screen.getByRole('link', { name: 'plain' }));
+      expect(container.querySelector('.kb-glass-menu-corner[data-kb-old] .kb-spinner')).not.toBeNull();
+    } finally { where.value = 'dev'; }
+  });
+
+  test.each([[false, true], [true, false]])('the plate is kept for its 400 ms over a move from a page with the bar %s to one with it %s, and does not slide in again', async (from, to) => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    let land: (doc: unknown) => void = () => undefined;
+    const routes: Route[] = [
+      { path: '/alerts', render: () => <p>alerts</p> },
+      { path: '/season', load: () => new Promise<unknown>((r) => { land = r; }), render: () => <p>arrived</p> },
+    ];
+    function At() { return <Page surface="log" menu={useLocation().path === '/alerts' ? from : to}><Link to="/season">plain</Link><Routes routes={routes} /></Page>; }
+    const { container } = renderInWorld(<At />, { path: '/alerts', seed: signedIn });
+    const link = await screen.findByRole('link', { name: 'plain' });
+    const on = () => container.querySelectorAll('.kb-glass-menu-corner[data-kb-on]');
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => { link.click(); });
+      await tick(150);
+      expect(on()).toHaveLength(1);
+      expect(on()[0]).not.toHaveAttribute('data-kb-kept');
+      await tick(50);
+      await act(async () => { land('doc'); });
+      expect(screen.getByText('arrived')).toBeInTheDocument();
+      expect(on()).toHaveLength(1);
+      expect(on()[0]!.hasAttribute('data-kb-fixed')).toBe(!to);
+      expect(on()[0]).toHaveAttribute('data-kb-kept');
+      await tick(349);
+      expect(on()).toHaveLength(1);
+      await tick(1);
+      expect(on()).toHaveLength(0);
+      expect(container.querySelectorAll('.kb-glass-menu-corner')).toHaveLength(1);
+      await tick(180);
+      expect(container.querySelector('.kb-glass-menu-corner')).toBeNull();
+    } finally { vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); }
+  });
+
+  test('a plate that changes place twice, or as it goes, is marked as kept until it is gone', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    const lands: Array<(doc: unknown) => void> = [];
+    const load = () => new Promise<unknown>((r) => { lands.push(r); });
+    const routes: Route[] = [
+      { path: '/', render: () => <p>start</p> },
+      { path: '/alerts', load, render: () => <p>alerts</p> },
+      { path: '/season', load, render: () => <p>arrived</p> },
+    ];
+    function At() { return <Page surface="log" menu={useLocation().path !== '/season'}><Link to="/season">to season</Link><Link to="/alerts">to alerts</Link><Routes routes={routes} /></Page>; }
+    const { container } = renderInWorld(<At />, { path: '/', seed: signedIn });
+    await screen.findByText('start');
+    const plate = () => container.querySelector('.kb-glass-menu-corner');
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const go = (name: string) => act(async () => { screen.getAllByRole('link', { name }).at(-1)!.click(); });
+    const land = () => act(async () => { lands.at(-1)!('doc'); });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await go('to season');
+      await tick(150);
+      await tick(50);
+      await land();
+      await go('to alerts');
+      await land();
+      expect(plate()).toHaveAttribute('data-kb-on');
+      expect(plate()).not.toHaveAttribute('data-kb-fixed');
+      expect(plate()).toHaveAttribute('data-kb-kept');
+      /* The 400 ms, then the slide out. */
+      await tick(400);
+      await tick(180);
+      expect(plate()).toBeNull();
+      /* Out for longer than its 400 ms: it changes place in the commit that ends it, and slides out from where it stood. */
+      await go('to season');
+      await tick(150);
+      expect(plate()).not.toHaveAttribute('data-kb-kept');
+      await tick(1000);
+      await land();
+      expect(plate()).toHaveAttribute('data-kb-fixed');
+      expect(plate()).not.toHaveAttribute('data-kb-on');
+      expect(plate()).toHaveAttribute('data-kb-kept');
+    } finally { vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); }
+  });
+
+  test.each([['lit', 'dev', 1], ['dark', 'deployed', 0]] as const)('while the flag is %s a page with no menu bar draws the plate only if lit', async (_, value, plates) => {
+    where.value = value;
+    try {
+      const routes: Route[] = [
+        { path: '/alerts', render: () => <p>alerts</p> },
+        { path: '/season', load: () => new Promise<unknown>(() => undefined), render: () => <p>arrived</p> },
+      ];
+      const { container } = renderInWorld(<><Page surface="log" menu={false}><Link to="/season">plain</Link></Page><Routes routes={routes} /></>, { path: '/alerts', seed: signedIn });
+      await userEvent.click(await screen.findByRole('link', { name: 'plain' }));
+      await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+      expect(container.querySelectorAll('.kb-glass-menu-corner[data-kb-fixed][data-kb-on]')).toHaveLength(plates);
+    } finally { where.value = 'dev'; }
   });
 });
 

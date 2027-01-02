@@ -76,7 +76,7 @@ import { Layers } from '../glass/layer.tsx';
 import { deliveryMs, landing, pulse, toHand, useFeel, type ActiveFeel, type Rect } from '../glass/motion.ts';
 import { PackArt } from './PackArt.tsx';
 import { PackContents, PackOdds } from './PackOdds.tsx';
-import { PackOpening } from './PackOpening.tsx';
+import { PackOpening, useWarmOpening } from './PackOpening.tsx';
 import { fixedNames, oddsGroups, packCards, packLine, packSize, moveWords, priceNote, soldWhy, unsoldOnTheirOwn } from './machine-words.ts';
 import { PageTitle } from '../title.ts';
 
@@ -376,6 +376,7 @@ function Machine({ items, askable, status, picked, onPick, onAbout, onBuy, busy,
 
 export function Vending() {
   const { api, instance, settings, ui, chance } = useKayfa();
+  useWarmOpening();
   const names = useRefusalNames();
   const player = usePlayer();
   const location = useLocation();
@@ -647,7 +648,7 @@ export function Vending() {
             <p className="kb-vending-fine kb-vending-outcome" role="status" aria-live="polite" data-kb-enter="none" data-kb-tone="done">{line?.tone === 'refusal' ? '' : line?.text ?? ''}</p>
             {/* refusal-line: shows sentence() itself */}
             <p className="kb-vending-fine kb-vending-outcome" role="alert" data-kb-enter="none" data-kb-tone="refusal">{line?.tone === 'refusal' ? sentence(line.text, names) : ''}</p>
-            <p className="kb-vending-fine">The ghost estimate can't be spent. What you buy is private: no other player sees it until you play it.</p>
+            <p className="kb-vending-fine">No other player sees what you buy until you play it.</p>
           </CalmRegion>
         </Pane>
         {/* Every card there is, in print or not, whether or not the machine sells it now (the Cards page). */}

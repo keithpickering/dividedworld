@@ -1,0 +1,11 @@
+diff --git a/engine/ui/cards/judge.ts b/engine/ui/cards/judge.ts
+index 4d348e61c..21eccc89e 100644
+--- a/engine/ui/cards/judge.ts
++++ b/engine/ui/cards/judge.ts
+@@ -356,3 +356,6 @@ export function heldStretch(root: HTMLElement, sel: Selection | null, caret: boo
+ export function selectionTouches(el: Node, sel: Selection | null, caret: boolean): boolean {
+   return rangesOf(sel, caret).some((r) => r.intersectsNode(el));
+ }
++
++/** Stub (Task 4): hides a covered picture from a screen reader. */
++export function coverPictures(_root: HTMLElement, _isCovered: CoveredAt | null): void {}

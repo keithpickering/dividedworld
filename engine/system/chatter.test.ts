@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS, readThread, type ReadCandidate, type ReadPost, type ThreadReadResult } from './read.ts';
+import { PICTURE_WORDS } from './pictures.ts';
 import { testSystem } from '../rules/test-system.ts';
 import { parse } from '../bbcode/parse.ts';
 import { PITCH_PREMISE, PITCH_RULE, pitchSchema, repairPitch, chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, SOURCE_LINE_MOST, sourceLine, withSourceLine, type OfferedCard, type RepairFacts, type ChatterInput } from './chatter.ts';
@@ -547,7 +548,7 @@ test('Spritey\'s thread: a 312-character opener and an 813-character reply that 
   const p = chatterPrompt({ ...base, trigger: 'answered', offeredCards: [], title: 'Spritey\'s thread', read });
   assert.ok(p.message.includes('Why did it happen?') && p.message.includes('Who else saw it?'), 'both questions');
   assert.ok(p.message.includes('[quoting your post #3]'));
-  assert.ok(!p.message.includes('…') && !p.system.includes('…'), 'no ellipsis');
+  assert.ok(!p.message.includes('…') && !p.system.replace(PICTURE_WORDS, '').includes('…'), 'no ellipsis but the one the picture sentence quotes');
   assert.equal(p.message.split('Who else saw it?').length - 1, 1, 'the answered reply appears once');
   assert.ok(p.message.includes('o'.repeat(312)), 'the opener whole');
   assert.equal(p.system.split(READ_WORDS).length - 1, 1, 'READ_WORDS once');

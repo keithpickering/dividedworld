@@ -87,7 +87,7 @@ afterEach(() => {
 });
 
 describe('My log', () => {
-  test('opens on the HUD\'s character, with a tab for All and each character, and says it is true', async () => {
+  test('opens on the HUD\'s character, with a tab for All and each character', async () => {
     const { fake, me, pipe } = world();
     await open(fake, me, pipe);
     expect(await screen.findByRole('heading', { level: 1, name: 'My log' })).toBeInTheDocument();
@@ -95,7 +95,6 @@ describe('My log', () => {
     /* In the order the characters debuted, as the boards and the roster list them. */
     expect(tabs).toEqual(['All', 'Pipewrench', 'Mrs. Hooligan']);
     expect(tab('Pipewrench')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(/^Everything on this page is true\./u)).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Pipewrench\'s log, newest first' })).toBeInTheDocument();
     const foot = document.querySelector('.kb-log-foot')!;
     expect(foot).toHaveTextContent('If a line here looks wrong, that is a bug and not the game. Tell an admin.');

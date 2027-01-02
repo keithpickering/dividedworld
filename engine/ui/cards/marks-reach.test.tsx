@@ -216,6 +216,27 @@ describe('how far the marks reach over a post\'s area', () => {
     host.remove();
   });
 
+  test('an area drawn a hair under its size (the last of a dialog\'s scaling in) is told the reach it has at rest', async () => {
+    const { areaUnder, watchReach } = await import('./marks-reach.ts');
+    const host = document.body.appendChild(document.createElement('div'));
+    host.innerHTML = '<header><span class="kb-marks-anchor"><span class="kb-marks"></span></span></header><div data-kb-content-area data-kb-marks-under></div>';
+    const strip = host.querySelector<HTMLElement>('.kb-marks')!;
+    /* Laid out 300px wide, the strip standing 103.77px in (issue #2655). At 0.9951 the area is drawn 1.5px narrower, which must not count whole toward the reach. */
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'clientLeft', 'get').mockReturnValue(0);
+    const area = areaUnder(strip)!;
+    const stop = watchReach(strip, area);
+    for (const scale of [0.98, 0.9951, 0.9974, 0.9999, 1]) {
+      areaWidth = 300 * scale;
+      lefts = () => 40 + (300 - 103.765625) * scale;
+      resized(area);
+      expect(reach(area), `drawn at ${scale}`).toBe('104px');
+    }
+    stop();
+    host.remove();
+  });
+
   test('every area starts at 0, so a box inside a post never inherits the post\'s', () => {
     const css = fs.readFileSync('engine/ui/thread/thread.css', 'utf8');
     expect(/\n\[data-kb-content-area\] \{([^}]*)\}/u.exec(css)![1]).toContain('--kb-marks-reach: 0px;');

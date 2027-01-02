@@ -4,8 +4,8 @@
  * or write back in the ink, and everyone loads into their version (the screens' design, section
  * 11). Up to three Whoops! stack on one post, each its own play, layer and seed; the server
  * chooses each play's seed, and every reader draws the same splat from it. The card sells at its
- * base price; playing it on a long post costs the rest, 0.25 per 500 characters, never more than
- * 3.00 in all (the core loop's design, section 10).
+ * base price; playing it on a long post costs the rest, 0.25 per 1,000 characters, never more than
+ * 1.50 in all.
  *
  * A stroke is kept in shares of the post body's box, with the proportions of the box it was made in,
  * never in widths of a fixed layout: across from 0 to 1 and down from 0 to 1, to a ten-thousandth,
@@ -111,4 +111,4 @@ export const whoops: CardRules<{ color: string }> = {
 };
 
 /** What the Vending Machine sells it for, in hundredths of an orb. */
-export const price: Hundredths = 100;
+export const price: Hundredths = 50;

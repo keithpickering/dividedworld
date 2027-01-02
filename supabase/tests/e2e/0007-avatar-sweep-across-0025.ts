@@ -121,6 +121,33 @@ test('the sweep removes each file no profile names that was written over an hour
   }
 });
 
+test('a moving file is kept while a profile names its still, and swept once none does', async () => {
+  sql(`
+    do $$
+    declare
+      ann uuid := tests.account('sweep-moving');
+      a uuid := tests.character(ann, 'Swept Mover');
+    begin
+      insert into character_profiles (character, avatar_square, avatar_portrait, square_frame, portrait_frame)
+      values (a, 'live.moves.webp', null, '{"x": 0, "y": 0, "w": 1, "h": 0.5}', null);
+    end $$;`);
+  const store = await fakeStorage();
+  const old = new Date(Date.now() - 2 * HOUR).toISOString();
+  for (const name of ['named-sq.webp', 'named-pt.webp', 'live.moves.webp', 'live.moving.webp', 'gone.moving.webp']) store.objects.set(name, old);
+  try {
+    const out = await run(['--from', scratchUrl(), '--storage', store.url]);
+    assert.equal(out.status, 0, out.stderr + out.stdout);
+    assert.deepEqual([...store.objects.keys()].sort(), ['live.moves.webp', 'live.moving.webp', 'named-pt.webp', 'named-sq.webp']);
+    sql(`update character_profiles set avatar_square = 'next.webp' where avatar_square = 'live.moves.webp'`);
+    store.objects.set('next.webp', old);
+    const again = await run(['--from', scratchUrl(), '--storage', store.url]);
+    assert.equal(again.status, 0, again.stderr + again.stdout);
+    assert.deepEqual([...store.objects.keys()].sort(), ['named-pt.webp', 'named-sq.webp', 'next.webp']);
+  } finally {
+    await store.close();
+  }
+});
+
 test('0025 on a database holding profiles with an original lists each original for the sweep, and keeps each profile\'s crops; a sweep from a database naming no avatar is refused', async () => {
   // A database as the migrations before 0025 left it, from the runner's snapshot of its replay; only the migrations from 0025 on are applied here.
   const old = databaseBefore('0025', 'avatars');

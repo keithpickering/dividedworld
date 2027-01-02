@@ -1,0 +1,70 @@
+bg #5c94fc
+rect 0 0 256 20 #000000
+text 4 4 1 #ffffff none SCORE 000200  WORLD 1-1  TIME 300
+oval 30 70 40 16 #ffffff
+oval 200 80 40 16 #ffffff
+oval 110 100 30 12 #ffffff
+text 20 40 2 #ffffff #000000 SUPER WIGLER BROS
+oval 0 170 50 22 #00a800
+oval 170 164 60 28 #00a800
+rect 0 192 256 32 #c84c0c
+rect 0 188 256 4 #00a800
+line 0 200 256 200 1 #7c2c00
+line 0 208 256 208 1 #7c2c00
+line 0 216 256 216 1 #7c2c00
+line 16 192 16 200 1 #7c2c00
+line 48 192 48 200 1 #7c2c00
+line 80 192 80 200 1 #7c2c00
+line 112 192 112 200 1 #7c2c00
+line 144 192 144 200 1 #7c2c00
+line 176 192 176 200 1 #7c2c00
+line 208 192 208 200 1 #7c2c00
+line 240 192 240 200 1 #7c2c00
+line 32 200 32 208 1 #7c2c00
+line 64 200 64 208 1 #7c2c00
+line 96 200 96 208 1 #7c2c00
+line 128 200 128 208 1 #7c2c00
+line 160 200 160 208 1 #7c2c00
+line 192 200 192 208 1 #7c2c00
+line 224 200 224 208 1 #7c2c00
+line 16 208 16 216 1 #7c2c00
+line 48 208 48 216 1 #7c2c00
+line 80 208 80 216 1 #7c2c00
+line 112 208 112 216 1 #7c2c00
+line 144 208 144 216 1 #7c2c00
+line 176 208 176 216 1 #7c2c00
+line 208 208 208 216 1 #7c2c00
+line 240 208 240 216 1 #7c2c00
+line 32 216 32 224 1 #7c2c00
+line 64 216 64 224 1 #7c2c00
+line 96 216 96 224 1 #7c2c00
+line 128 216 128 224 1 #7c2c00
+line 160 216 160 224 1 #7c2c00
+line 192 216 192 224 1 #7c2c00
+line 224 216 224 224 1 #7c2c00
+rect 64 140 40 8 #c84c0c
+box 64 140 40 8 #000000
+line 80 140 80 148 1 #000000
+line 94 140 94 148 1 #000000
+rect 120 120 16 16 #fcb800
+box 120 120 16 16 #000000
+text 125 123 1 #000000 none ?
+rect 220 160 24 32 #00a800
+rect 216 156 32 8 #00a800
+box 220 160 24 32 #000000
+rect 224 164 4 28 #58d854
+sprite hero R=#e40000 S=#fcbcb0 B=#5c3000 U=#0000fc
+..RRRR..
+.RRRRRRR
+.BBSSSB.
+.BSSSSB.
+..SSSS..
+.UUUUUU.
+UUUUUUUU
+UUU..UUU
+BBB..BBB
+end
+put hero 120 174 2
+put wiggler 8 158 1
+put wiggler 150 158 1
+text 4 204 1 #ffffff #000000 DEMO v0.1 pls dont laugh

@@ -15,6 +15,9 @@ import { LoadedThread } from '../loaded.tsx';
 import type { World } from '../story.tsx';
 import { Postbit } from './Postbit.tsx';
 import testCup from './test-cup.png?url';
+/* A moving avatar, cut by the cropper's own encoder from shapes drawn for it. The moving file is imported so that it ships beside its still. */
+import movingStill from './story-avatar.moves.webp?url';
+import './story-avatar.moving.webp?url';
 import { storyWork } from '../story-moves.ts';
 
 const MIN = 60_000;
@@ -115,3 +118,16 @@ type Story = StoryObj<typeof PostbitStory>;
 
 /** The two posts with the side postbit, then the stacked band, on the Main board's layout. */
 export const GearAndTrophies: Story = {};
+
+function Moving() {
+  const { instance } = useKayfa();
+  const character: Character = {
+    id: 'story-moving', name: 'Pipewrench', title: 'Professional Wrench', signature: '', avatarSquare: square, avatarPortrait: movingStill,
+    squareFrame: { x: 0, y: 0, w: 1, h: 0.5 }, portraitFrame: null, portraitTallness: 1.5, outfit: [], trophies: [], pipStyle: instance.pipStyles[0]?.key ?? 'default',
+    pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '2026-10-01', group: 'members',
+  };
+  return <Postbit person={{ character, posts: 212, standing: 650, revealed: null }} layout="side" />;
+}
+
+/** A side postbit whose avatar moves (docs/plans/2027-01-01-moving-avatars-design.md): the still until it is in view, and for a reader with motion off. */
+export const MovingAvatar: Story = { render: () => <Moving /> };

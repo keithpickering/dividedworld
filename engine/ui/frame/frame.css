@@ -1600,10 +1600,11 @@ button.kb-hud-secret:hover {
   color: var(--kb-glass-text-2);
 }
 
-/* The notch's sockets stand where the orbs will: empty, dashed, with the orbs' own gloss faint in them. */
+/* The notch's sockets stand where the orbs will: empty, dashed, with the orbs' own gloss faint in them, in the middle of the tab, as the line under them is (e2e/hud-door-center.spec.ts). */
 .kb-hud-sockets {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--kb-glass-space-m);
   margin-top: var(--kb-glass-space-s);
 }
@@ -1620,7 +1621,8 @@ button.kb-hud-secret:hover {
 
 .kb-hud-aura-line {
   max-width: 27.5rem;
-  margin: var(--kb-glass-space-s) 0 0;
+  margin: var(--kb-glass-space-s) auto 0;
+  text-align: center;
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-snug);
@@ -1635,6 +1637,16 @@ button.kb-hud-secret:hover {
   gap: var(--kb-glass-space-s);
   margin-top: var(--kb-glass-space-2xl);
   min-width: 0;
+}
+
+/*
+ * Where registration is open no note stands under the desk's buttons, so they stand level with the middle of the character plate beside them: centered in a
+ * box that starts where the plate does and is as tall as it is.
+ */
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-door-actions:where(:not(:has(.kb-hud-door-note))) {
+  justify-content: center;
+  min-height: 9.375rem;
+  margin-top: var(--kb-hud-plate-top);
 }
 
 .kb-hud-door-note {
@@ -3469,6 +3481,113 @@ button.kb-hud-secret:hover {
 :where(:root[data-kb-hud='side']) .kb-hud.kb-hud .kb-account-pop {
   min-width: min(15rem, calc(100vw - var(--kb-hud-side, 0px) - 16px));
   max-width: calc(100vw - var(--kb-hud-side, 0px) - 16px);
+}
+
+/*
+ * The hand beside the rail (the plan's Task 6): the drawer is the room, from the rail to the window's right edge and from the room's top to its foot, so a
+ * keyboard covers none of it. Nothing is cut and it has no edge at its top: its one edge runs down its left. Its parts wrap as one row of flex: the heading,
+ * the filters and Close, then the row of cards, then the card's line and the Vending Machine. Room to spare falls between the rows, and past the window it scrolls.
+ */
+:where(:root[data-kb-hud='side']) .kb-hand-drawer.kb-glass-pane {
+  box-sizing: border-box;
+  left: var(--kb-hud-side, 0px);
+  top: var(--kb-room-top, 0px);
+  bottom: var(--kb-room-foot, 0px);
+  max-height: none;
+  padding-bottom: var(--kb-glass-space-xs);
+  scroll-padding-bottom: var(--kb-glass-space-xs);
+  clip-path: none;
+  border-top: 0;
+  border-left: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+}
+
+/* The pane keeps `hidden`: only a drawer that is shown is a flex box. */
+:where(:root[data-kb-hud='side']) .kb-hand-drawer.kb-glass-pane:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: space-between;
+  align-items: flex-start;
+}
+
+/* The bar's two parts stand in the drawer's own rows, so the filters can come between them. */
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-bar {
+  display: contents;
+}
+
+/* As tall as Close beside it, its words in the middle; positioned, as the bar it stood in was, so the smoke lies under it. */
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-head {
+  position: relative;
+  align-content: center;
+  min-height: 48px;
+  margin: var(--kb-glass-space-xs) 0 0 var(--kb-glass-space-s);
+}
+
+/* Its focus ring reaches 6px past it, and the sheet cuts what leaves it. */
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-close {
+  order: 2;
+  margin: var(--kb-glass-space-xs) var(--kb-glass-space-s) 0 auto;
+}
+
+/* Between the heading and Close, its first chips level with their middle (48px less a chip's 32, halved, below their top). */
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-finder {
+  order: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: calc(var(--kb-glass-space-s) + var(--kb-glass-space-2xs)) var(--kb-glass-space-s) 0;
+}
+
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-cards {
+  order: 3;
+  box-sizing: border-box;
+  flex: 0 0 100%;
+}
+
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-empty {
+  order: 3;
+  flex: 1 1 100%;
+}
+
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-says {
+  order: 4;
+  flex: 1 1 0;
+  min-width: 0;
+  margin-top: 0;
+}
+
+/* A refusal stands on the sheet's foot over the cards while the line's own place is below the window, so it is never missed. */
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-says[data-kb-refusal] {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--kb-glass-ground);
+}
+
+/* Beside the line, and under the words of an empty hand in the middle of its own row. */
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-vending {
+  order: 5;
+  flex: 0 1 auto;
+  margin: var(--kb-glass-space-2xs) var(--kb-glass-space-m) 0 0;
+}
+
+:where(:root[data-kb-hud='side']) .kb-hand-drawer .kb-hand-empty ~ .kb-hand-vending {
+  flex-basis: 100%;
+  margin-inline: var(--kb-glass-space-m);
+}
+
+/* From 150% text the filters, the card's line and the Vending Machine each take a row. */
+:where(:root[data-kb-hud='side']:is([data-kb-text-size='150'], [data-kb-text-size='200'])) .kb-hand-drawer .kb-hand-close {
+  order: 1;
+}
+
+:where(:root[data-kb-hud='side']:is([data-kb-text-size='150'], [data-kb-text-size='200'])) .kb-hand-drawer .kb-hand-finder {
+  order: 2;
+  flex-basis: 100%;
+  margin-inline: var(--kb-glass-space-m);
+}
+
+:where(:root[data-kb-hud='side']:is([data-kb-text-size='150'], [data-kb-text-size='200'])) .kb-hand-drawer :is(.kb-hand-says, .kb-hand-vending) {
+  flex-basis: 100%;
+  margin-inline: var(--kb-glass-space-m);
 }
 
 /* world: board */

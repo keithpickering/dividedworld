@@ -1,6 +1,6 @@
 /**
  * Divided World's Vending Machine, computed by rule from the cards and their prices (docs/plans/2026-11-14-base-set-design.md,
- * section 4.3), so a new card adds no line here and two card builds never meet in this file. The Booster comes first, on sale at 3.00.
+ * section 4.3), so a new card adds no line here and two card builds never meet in this file. The Booster comes first, on sale at 2.50.
  * Then every common is on sale: the Moves, then the Reversals, then the Gimmicks, each group by the card's name. Then every uncommon, rare
  * and legendary card follows, hidden, by rarity and then by name. An event-only card has no slot: it is found only through its events. The owner's words: "I haven't actually been listing uncommons or rarer in
  * the machine, because it incentivizes buying a pack and makes the pulls more special", and the grid must not grow until it scrolls and
@@ -14,7 +14,7 @@ import type { SlotSeed } from '../../engine/rules/packs.ts';
 import { cards, prices } from './cards/index.ts';
 
 const PLAYS = ['cast', 'set', 'use'] as const;
-const BOOSTER_PRICE = 300;
+const BOOSTER_PRICE = 250;
 
 const byName = (a: CardRules, b: CardRules): number => a.name.localeCompare(b.name, 'en');
 

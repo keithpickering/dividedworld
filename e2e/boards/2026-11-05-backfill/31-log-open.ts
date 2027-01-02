@@ -22,7 +22,7 @@ const manifest: BoardManifest = {
     /* The rows stand 12px higher than the board's: the page head's 32px clearance, where it was 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), and the table's other 8px. */
     { id: 'row-what', role: 'text', name: 'Settlement', within: 'table', box: 'position', type: false, buildShift: { y: -12 } },
     { id: 'row-aura', role: 'text', name: '+0.35', within: 'table', box: 'none', type: false },
-    { id: 'row-wallet', role: 'text', name: '4.72', within: 'table', box: 'position', type: false, buildShift: { y: -12 } },
+    { id: 'row-wallet', role: 'text', name: '4.72', buildName: '5.22', within: 'table', box: 'position', type: false, buildShift: { y: -12 } },
     { id: 'hide', role: 'button', name: 'HIDE POSTS', buildName: 'Hide posts', within: 'table', box: 'none', type: false },
     { id: 'reason-1', role: 'text', name: 'Drew heat: excited, negative reactions to its posts and cards', buildName: "Drew heat: excited, negative reactions to the character's posts and cards", within: 'table', origin: 'hide', originEdge: 'bottom', box: 'position', type: false },
     { id: 'reason-1-amount', role: 'text', name: '+0.20', within: 'table', origin: 'hide', originEdge: 'bottom', box: 'position', type: false, buildShift: { x: 9.3 } },
@@ -67,7 +67,6 @@ const LOCKUP: Moves = {
   'tab-PIPEWRENCH': { y: -4 },
   'tab-MRS. HOOLIGAN': { y: -4 },
   'tab-SPRITEY': { y: -4 },
-  lead: { y: 0 },
   table: { y: -4 },
   'head-when': { y: -4 },
   'head-what': { y: -4 },
@@ -76,4 +75,14 @@ const LOCKUP: Moves = {
   'row-wallet': { y: -4 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/** The wordiness pass (2027-01-01, the owner): the page lost a lead or a sentence that said what the screen already shows, so what follows it stands where it was measured without it. */
+const WORDS: Moves = {
+  table: { y: -95 },
+  'head-when': { y: -95 },
+  'head-what': { y: -95 },
+  'head-details': { y: -95 },
+  'row-what': { y: -95 },
+  'row-wallet': { y: -95 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), WORDS);

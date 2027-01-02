@@ -432,7 +432,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
                 <option value="hidden">Hidden</option>
               </select>
             </label>
-            <p id={`presence-help-${c.id}`} className="kb-roster-line">A hidden character isn't listed in Who is online or Users browsing. While you post as {words(c.pronouns).them}, no other player sees {words(c.pronouns).them} there.</p>
+            <p id={`presence-help-${c.id}`} className="kb-roster-line">A hidden character isn't listed in Who is online or Users browsing.</p>
           </>
         )}
         {problem?.id === c.id && problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
@@ -447,14 +447,14 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
           {live && c.classShownAt === null && <GlassButton aria-label={`Reveal ${c.name}'s class`} onClick={() => show({ kind: 'reveal', id: c.id })}>Reveal…</GlassButton>}
           {live && <GiveUpControl c={c} onOpen={() => show({ kind: 'giveUp', id: c.id })} />}
         </div>
-        <p className="kb-roster-line kb-roster-most">{per} characters at most. Giving one up frees its slot; every Act it made stays on the board.</p>
+        <p className="kb-roster-line kb-roster-most">Giving one up frees its slot; every Act it made stays on the board.</p>
       </Leaving>
     );
   };
 
   return (
     <div className="kb-characters" ref={root}>
-      <PageHead title="Your characters" count={`(${active.length} of ${per})`} lead="This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them." />
+      <PageHead title="Your characters" count={`(${active.length} of ${per})`} lead="No other player can see this page." />
       <div role="status" className="kb-flash">{flash && <CalmRegion as="p" className="kb-notice">{flash}</CalmRegion>}</div>
 
       {/* A refusal about a character the read after it no longer holds (adopted meanwhile) has no panel to stand in. */}

@@ -24,7 +24,7 @@ interface Note { readonly phrase: string; readonly words?: string; readonly by?:
 interface Card { readonly card: string; readonly config?: Record<string, unknown>; readonly by?: 'spritey' | 'pipewrench'; readonly layer?: number }
 interface Seed { readonly filler?: number; readonly body?: string; readonly notes?: readonly Note[]; readonly cards?: readonly Card[]; readonly author?: 'hooligan' | 'other' }
 
-/** Collects what must stay silent: a ResizeObserver complaint on the console or on the window, and any uncaught error. */
+/** Collects what must stay silent: a ResizeObserver complaint on the console, and any uncaught error. The browser's "ResizeObserver loop" report comes to neither; `listenToThis` answers for THIS's part in one. */
 function listen(page: Page): { readonly problems: string[]; readonly origins: Set<string> } {
   const problems: string[] = [];
   const origins = new Set<string>();
@@ -34,13 +34,43 @@ function listen(page: Page): { readonly problems: string[]; readonly origins: Se
   return { problems, origins };
 }
 
+/**
+ * Listens to THIS's own ResizeObservers, from before the page's code runs: how often they were told of a size, and every watched box they changed the size of while they were being told.
+ *
+ * The browser's "ResizeObserver loop" report names no observer, and the page makes such reports with no note on it: the HUD writes its height inside its own delivery (engine/ui/frame/Hud.tsx's
+ * `--kb-hud-measured`), the footer and the page grow by it, and the browser reports it on the loads where the page's landing observer (engine/ui/shine/landing.ts) was made before the HUD's. So
+ * the count of reports says nothing of THIS (#3026). A delivery loops by changing the size of a box an observer watches (THIS's own box is the first it would change), so that is what is read here,
+ * for THIS's observers alone: every watched box is measured before the callback and again after the microtasks the callback itself queued, before the next observer is told.
+ */
+async function listenToThis(page: Page): Promise<() => Promise<{ readonly told: number; readonly resized: readonly string[] }>> {
+  await page.addInitScript(() => {
+    const heard = { told: 0, resized: [] as string[] };
+    (window as unknown as { __thisObservers: typeof heard }).__thisObservers = heard;
+    const watched = new Set<Element>();
+    const own = new WeakSet<ResizeObserver>();
+    const sizes = () => new Map([...watched].filter((el) => el.isConnected).map((el) => { const r = el.getBoundingClientRect(); return [el, `${r.width}x${r.height}`] as const; }));
+    window.ResizeObserver = class extends ResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        super((entries, self) => {
+          if (!own.has(self)) { callback(entries, self); return; }
+          heard.told += 1;
+          const before = sizes();
+          callback(entries, self);
+          queueMicrotask(() => { for (const [el, now] of sizes()) { const was = before.get(el); if (was !== undefined && was !== now) heard.resized.push(`${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}: ${was} to ${now}`); } });
+        });
+      }
+      override observe(el: Element, options?: ResizeObserverOptions) {
+        watched.add(el);
+        if (/(^|\s)dw-this(-|\s|$)/u.test(el.getAttribute('class') ?? '')) own.add(this);
+        super.observe(el, options);
+      }
+    };
+  });
+  return () => page.evaluate(() => (window as unknown as { __thisObservers: { told: number; resized: string[] } }).__thisObservers);
+}
+
 async function open(page: Page, size: { width: number; height: number }, seed: Seed = {}): Promise<string> {
   await page.setViewportSize(size);
-  await page.addInitScript(() => {
-    const w = window as unknown as { __errs: string[] };
-    w.__errs = [];
-    window.addEventListener('error', (e) => w.__errs.push(e.message));
-  });
   await page.goto('/b/general');
   await page.waitForFunction(() => '__kbFake' in globalThis);
   const thread = await page.evaluate((s) => {
@@ -144,22 +174,29 @@ for (const size of SIZES) {
   test.describe(size.name, () => {
     test(`two notes are under their phrases, stay so after a narrow and a wide window, and make no ResizeObserver noise or off-origin request`, async ({ page }) => {
       const heard = listen(page);
-      await open(page, size, { notes: NOTES });
+      const ofThis = await listenToThis(page);
+      /* The first note's words take one more line in the narrow window at both sizes, so the resizes make THIS write a new height: a loop in its observer shows only when it writes one. */
+      await open(page, size, { notes: [{ phrase: FIRST, words: 'finally somebody said it, and it took them long enough' }, NOTES[1]!] });
       await expect.poll(async () => (await read(page)).every((r) => r.placed)).toBe(true);
-      /* A thread page with no THIS on it already gets one "ResizeObserver loop" report as it loads (some other observer of the board; seen on a thread with no note on it), so the count is taken here, once the notes are placed, and what THIS must add while the window is resized is none. A report THIS made as it first mounted would be in this count; the page errors below are held empty over the whole test. */
-      await page.waitForTimeout(1500);
-      const errors = () => page.evaluate(() => (window as unknown as { __errs: string[] }).__errs.filter((m) => /ResizeObserver/iu.test(m)).length);
-      const atLoad = await errors();
-      expectPlaced(await read(page), 2, `${size.name}`);
+      await expect.poll(async () => { try { expectPlaced(await read(page), 2, size.name); return true; } catch { return false; } }, { timeout: 5000 }).toBe(true);
+      /* Past the observer's first telling, which comes as it starts to watch. */
+      await settle(page);
+      const atLoad = await ofThis();
       /* Narrowed and widened again: the lines are other lines, and the notes follow them. */
       await page.setViewportSize({ width: 320, height: size.height });
       await settle(page);
       await expect.poll(async () => { try { expectPlaced(await read(page), 2, 'narrowed'); return true; } catch { return false; } }, { timeout: 5000 }).toBe(true);
+      const narrow = await read(page);
       await page.setViewportSize({ width: size.width, height: size.height });
       await settle(page);
       await expect.poll(async () => { try { expectPlaced(await read(page), 2, 'widened'); return true; } catch { return false; } }, { timeout: 5000 }).toBe(true);
-      expectPlaced(await read(page), 2, 'widened again');
-      expect(await errors(), 'ResizeObserver reports added by THIS while resizing').toBe(atLoad);
+      const wide = await read(page);
+      expectPlaced(wide, 2, 'widened again');
+      expect(narrow[0]!.gapHeight, 'the resizes made THIS write another height').not.toBe(wide[0]!.gapHeight);
+      const resizing = await ofThis();
+      /* Told while the window was resized, or the next line would hold with nothing listened to. */
+      expect(resizing.told, 'THIS\'s own ResizeObserver was told of the resizes').toBeGreaterThan(atLoad.told);
+      expect(resizing.resized, 'watched boxes THIS\'s own ResizeObserver resized while it was being told').toEqual([]);
       expect(heard.problems).toEqual([]);
       const face = await page.evaluate(() => [...document.fonts].filter((f) => f.family.replace(/"/gu, '') === 'Permanent Marker').map((f) => f.status));
       expect(face, 'Permanent Marker is declared and loaded').toEqual(['loaded']);

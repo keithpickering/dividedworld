@@ -1,0 +1,20 @@
+{
+  "plan": "docs/plans/2027-01-01-card-economy-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/index.ts",
+      "instances/divided-world/settings.ts",
+      "instances/divided-world/machine.ts",
+      "instances/divided-world/cards/index.ts",
+      "engine/rules/cards.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/instances/divided-world/card-economy.acceptance.test.ts",
+      "target": "instances/divided-world/card-economy.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    }
+  ]
+}

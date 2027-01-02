@@ -88,9 +88,16 @@ function shifted(ev, zero) {
 }
 
 /**
+ * How far past the film's end, in seconds, an event may be stamped. The page's clock is rounded to a tenth of a millisecond, so a
+ * sound made on the last frame can read one step past the end although the page kept the film's time.
+ */
+const CLOCK_SLACK = 0.001;
+
+/**
  * Turn a score into steps in seconds from its zero, ordered by `at` and, at one `at`, by the events' order; everything standing at
  * zero is carried in as steps at 0 first. Throws an Error naming the event's index in `events` and its op for a node used before its
- * create, a connect to an id never created, a start on a source with no buffer, or an event more than `length` seconds after zero.
+ * create, a connect to an id never created, a start on a source with no buffer, or an event past `length`
+ * seconds from zero by more than CLOCK_SLACK.
  */
 export function planScore(score, { length }) {
   const zero = score.zero;
@@ -170,7 +177,7 @@ export function planScore(score, { length }) {
   for (const { ev, index } of order) {
     const { op, node } = ev;
     if (!OPS.has(op)) fail(index, op, 'unknown op');
-    if (ev.t - zero > length) fail(index, op, `at ${ev.t - zero} s from zero, past the length ${length}`);
+    if (ev.t - zero > length + CLOCK_SLACK) fail(index, op, `at ${ev.t - zero} s from zero, past the length ${length}`);
     if (!carried && ev.t >= zero) carry();
     let n;
     if (op === 'create') {

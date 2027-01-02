@@ -94,7 +94,7 @@ describe('Settings on the glass\'s parts (the glass screens plan, Task 4)', () =
     expect(smoke.querySelectorAll('.kb-glass-tab-bar')).toHaveLength(1);
     expect(within(smoke).getByRole('radio', { name: 'Full' }).nextElementSibling!.querySelector('.kb-glass-tab-bar')).not.toBeNull();
     /* Its sentence is still under the choices. */
-    expect(within(smoke).getByText('How much cloud sits behind the glass. Text is readable at every setting.')).toBeInTheDocument();
+    expect(within(smoke).getByText('How much cloud sits behind the glass.')).toBeInTheDocument();
     /* None of the old skewed segment's classes is left. */
     expect(document.querySelector('.kb-acct-seg, .kb-acct-seg-face, .kb-acct-seg-option')).toBeNull();
   });
@@ -227,11 +227,11 @@ describe('Settings, as board 11 draws it', () => {
     expect(offered('Contrast')).toEqual(['Standard', 'High']);
     expect(offered('Text size')).toEqual(['100%', '125%', '150%', '200%']);
     /* The sentences under the choices, in the words the copy pass settled. */
-    expect(screen.getByText('How much cloud sits behind the glass. Text is readable at every setting.')).toBeInTheDocument();
+    expect(screen.getByText('How much cloud sits behind the glass.')).toBeInTheDocument();
     expect(screen.queryByText(/Off leaves plain black/u)).toBeNull();
     expect(screen.getByText('High puts solid black behind every line of text on the glass and lifts it all to at least 7:1.')).toBeInTheDocument();
     expect(screen.queryByText(/The smoke stays at the edges/u)).toBeNull();
-    expect(screen.getByText('Applies to the board and the glass together, and nothing is cut off at any size.')).toBeInTheDocument();
+    expect(screen.getByText('Applies to the board and the glass together.')).toBeInTheDocument();
     expect(screen.queryByText(/Past 150% the glass folds/u)).toBeNull();
     expect(offered('Brighter effects')).toEqual(['Off', 'On']);
     expect(screen.getByText('Let card effects on posts use their full colors, even below the usual contrast standard. Some posts may be harder to read.')).toBeInTheDocument();
@@ -411,12 +411,8 @@ describe('Settings, as board 11 draws it', () => {
     expect(screen.getByRole('button', { name: 'Show tips again' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Replay the HUD tour' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show card tips again' })).toBeNull();
-    /* Plain and true: it says what each control does, including what turning tips on does not bring back. */
     const says = document.getElementById(tips.getAttribute('aria-describedby')!)!.textContent!;
-    expect(says).toMatch(/Off hides every tip and card note\./u);
-    expect(says).toMatch(/On shows the ones you have not read yet\./u);
-    expect(says).toMatch(/Show tips again also brings back the ones you have read/u);
-    expect(says).toMatch(/Replay the HUD tour shows the tour again and turns tips on/u);
+    expect(says.trim()).toBe('The HUD tour, and the small notes that explain the board as you meet it. Off hides them all.');
   });
 
   test('the switch off skips the tips, on resumes them without forgetting, and the screen says it saved', async () => {
@@ -722,7 +718,7 @@ describe('Settings › Notifications', () => {
       if (on) expect(kindSwitch(name)).toBeChecked(); else expect(kindSwitch(name)).not.toBeChecked();
       expect(kindSwitch(name)).toHaveAccessibleDescription(expect.stringContaining(on ? 'Toasts by default.' : 'Quiet by default.'));
     }
-    expect(screen.getByText(/Every alert still counts and waits in Alerts/)).toBeInTheDocument();
+    expect(screen.getByText('Which alerts also pop up while you read. Every alert waits in Alerts either way.')).toBeInTheDocument();
     expect(screen.getByText('You have not chosen, so the defaults hold.')).toBeInTheDocument();
   });
 
@@ -1003,7 +999,7 @@ describe('Settings is drawn from its route\'s document', () => {
     const w = world();
     await w.fake.createInvite();
     const boot = await w.fake.boot();
-    const doc = { invites: await w.fake.invites(), address: await w.fake.signInAddress() };
+    const doc = { invites: await w.fake.invites(), address: await w.fake.signInAddress(), connections: [] };
     const read = holdReads(w.fake, ['session']);
     renderIn(w.fake, <SettingsScreen doc={doc} />, { path: '/settings?section=account', boot });
     expect(screen.getByRole('heading', { level: 2, name: 'Account' })).toBeInTheDocument();

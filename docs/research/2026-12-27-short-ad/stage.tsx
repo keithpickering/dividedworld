@@ -5,7 +5,7 @@
  * a renamed board and a ban.
  *
  * It is a story, but no part of the app: `build.mjs` links it beside the instance's own stories for the length of one end-to-end build in the
- * scratch folder, and takes the link away. The address dresses it: `view=thread | staff | move | characters | new | season | settled | profile:<name> | card:<n>`,
+ * scratch folder, and takes the link away. The address dresses it: `view=thread | staff | move | characters | new | season | settled | profile:<name> | card:<n> | run:<n>` (a post of `run.mjs`),
  * `as=<a character's name>` (whose player is signed in, and the mask the HUD plays), `look=` and `mode=` as the deck's, `banned=<name>[,<name>]`.
  *
  * Every name here is invented for the site's own pages. The thread, its words and its cast are the front door's. What the Staff say is their own, from
@@ -32,6 +32,10 @@ import { takeHouseOff } from '../../../instances/divided-world/ui/deck/house-off
 import { frontDoor } from '../../../instances/divided-world/ui/front-door.ts';
 import { installForecast } from '../../../instances/divided-world/ui/hype/forecast.ts';
 import LINES from '../../../instances/divided-world/ui/hype/staff-lines.json';
+import coolguyPortrait from '../../../instances/divided-world/ui/avatars/coolguy-portrait.webp?url';
+import coolguySquare from '../../../instances/divided-world/ui/avatars/coolguy-square.webp?url';
+import ontopicPortrait from '../../../instances/divided-world/ui/avatars/ontopic-portrait.webp?url';
+import ontopicSquare from '../../../instances/divided-world/ui/avatars/ontopic-square.webp?url';
 import qcPortrait from '../../../instances/divided-world/ui/avatars/quality-control-portrait.webp?url';
 import qcSquare from '../../../instances/divided-world/ui/avatars/quality-control-square.webp?url';
 import fangamePortrait from '../../../instances/divided-world/ui/avatars/fangame-portrait.webp?url';
@@ -41,7 +45,9 @@ import spriteySquare from '../../../instances/divided-world/ui/avatars/spritey-s
 import '../../../instances/divided-world/ui/deck/label.css';
 import '../../../instances/divided-world/ui/deck/end.css';
 import { allowSoftware } from '../../../instances/divided-world/ui/steel-chair/solid.ts';
+import { STENCILS, type StencilKey } from '../../../instances/divided-world/cards/graffiti/stencils.ts';
 import { CARDS } from './cards.mjs';
+import { RUN } from './run.mjs';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, CROWD = 24;
 const ASKED = new URLSearchParams(globalThis.location?.search ?? '');
@@ -73,8 +79,23 @@ declare global { interface Window { __adStage?: Ad } }
 
 let made: Omit<Ad, 'fake' | 'show' | 'look' | 'react' | 'play' | 'warn' | 'ban'> | null = null;
 let rested: Promise<void> | null = null;
+/** The run's walls, drawn once the page is up: each by a player who is signed in for it. */
+let walls: readonly { readonly play: string; readonly by: string; readonly marks: readonly Mark[] }[] = [];
+/** The run's plays that are made as a player makes them, once the page is up. */
+let hidden: readonly { readonly by: string; readonly act: string; readonly card: string }[] = [];
 let file: Ad['warn'] = () => { throw new Error('the stage is not set yet'); };
 let bar: Ad['ban'] = () => { throw new Error('the stage is not set yet'); };
+
+/** A stencil on a wall: which, its paint, how far across and down the post its middle is, and how many ems wide. */
+type Mark = readonly [StencilKey, string, number, number, number];
+const WALL = { w: 60, h: 16 };
+const drawnOn = (marks: readonly Mark[]) => ({
+  box: WALL,
+  groups: marks.map(([key, can, x, y, size]) => ({
+    at: [x, y], anchor: { kind: 'box' }, unit: 'em',
+    strokes: STENCILS[key].strokes.map((s) => ({ can, cap: s.cap, points: s.points.map(([u, v]) => [(u - 0.5) * size, (v - 0.5) * size].map((n) => Math.round(n * 100) / 100)) })),
+  })),
+});
 
 const world: World = (fake, instance) => {
   const { seed } = fake;
@@ -138,6 +159,33 @@ const world: World = (fake, instance) => {
   const named = (text: string) => text.replaceAll('D-Guy', 'Reply Guy');
   seed.staffPost(fangame, staff.thread, named(LINES.memo.text), { at: now - 28 * HOUR });
   seed.staffPost(qc, staff.thread, named(LINES.declined.text), { at: now - 27 * HOUR });
+  /* The run: each post a thread of its own, with its cards on it since yesterday, so that nothing is landing as the film cuts to it. */
+  const runs: Record<string, string> = {};
+  if (VIEW.startsWith('run')) {
+    const ontopic = seed.staff('ontopic', 'ONTOPIC 5.0', 'mod', { at: now - 60 * DAY }), coolguy = seed.staff('coolguy', 'coolguy2003', 'mod', { at: now - 60 * DAY });
+    seed.avatar(ontopic, { square: ontopicSquare, portrait: ontopicPortrait });
+    seed.avatar(coolguy, { square: coolguySquare, portrait: coolguyPortrait });
+    const staffed: Record<string, string> = { FanGaME: fangame, 'QC-1000': qc, 'ONTOPIC 5.0': ontopic, coolguy2003: coolguy };
+    for (const s of Object.values(staffed)) seed.staffPost(s, earlier, 'Hi.', { at: now - 12 * DAY });
+    const casters = ['Human Josh', 'Pipewrench', 'Mrs. Hooligan', 'Thwompson'];
+    let nth = 0;
+    walls = RUN.flatMap((p, n) => {
+      const at = now - 2 * DAY + n * 60_000, opened = seed.thread('general', staffed[p.by] ?? cast[p.by]!.character, 'Divided we stand', p.words, { at });
+      runs[`run:${n}`] = opened.thread;
+      /* Reactions: its own crowd of them, or a few. */
+      const kinds = ['laughing', 'fire', 'x-1f480', 'heart', 'hundred-points', 'thumbs-down', 'facepalm', 'light-bulb'];
+      seed.tally(opened.act, p.crowd ?? Object.fromEntries(Array.from({ length: 3 }, (_, k) => [kinds[(n * 3 + k) % 8]!, 1 + ((n + k * 5) % 7)])));
+      const layers: Record<string, number> = {};
+      return p.cards.flatMap(([card, config = {}, marks, kept], k) => {
+        const by = casters[(n + k) % casters.length]!, layer = (layers[card] = (layers[card] ?? 0) + 1), id = `00000000-0000-4000-8ad0-${String(++nth).padStart(12, '0')}`;
+        /* A card that hides who posted does it as it is played, which a seeded play is not. */
+        if (card === 'whodunnit') { hidden = [...hidden, { by, act: opened.act, card }]; seed.cards(cast[by]!.account, { [card]: 1 }); return []; }
+        const play = seed.card(cast[by]!.character, opened.act, card, { id, layer, config: { ...config, ...(card === 'whoops' ? { seed: 100 + nth } : {}) }, message: '', at: at + (k + 1) * HOUR });
+        if (kept) try { globalThis.localStorage?.setItem(`kb-reader:${id}`, JSON.stringify(kept)); } catch { /* the card starts afresh */ }
+        return marks ? [{ play, by, marks: marks as readonly Mark[] }] : [];
+      });
+    });
+  }
   /* FanGaME's move, landed as the film opens on its band. */
   if (VIEW === 'move') {
     seed.move('fangame', { board: 'general', name: 'World -1', premise: 'Everything that is not a Mario fangame.', description: 'Everything that is not a Mario fangame.', body: LINES.created.text, at: now - 2 * HOUR,
@@ -164,7 +212,7 @@ const world: World = (fake, instance) => {
   for (const name of BANNED?.split(',') ?? []) bar(name);
   const seat = cast[AS];
   if (!seat) throw new Error(`the ad's stage has no character named "${AS}": it has ${Object.keys(cast).join(', ')}`);
-  made = { cast, threads: { thread, staff: staff.thread }, posts, as: AS };
+  made = { cast, threads: { thread, staff: staff.thread, ...runs }, posts, as: AS };
   fake.signInAs(seat.account);
   /* The page hears of its own player's session and no other's: a part that signs in as another for one call would otherwise draw that player's screens. */
   const heard = fake.onSession.bind(fake);
@@ -260,6 +308,17 @@ function Staged() {
     const fake = api as Fake;
     void storyWork((async () => {
       await rested;
+      for (const { by, act, card } of hidden) {
+        fake.signInAs(made!.cast[by]!.account);
+        const played = await fake.playCard(card, made!.cast[by]!.character, act, {}, '', 'post');
+        if (!played.ok) throw new Error(`${by}'s ${card} on the run was refused: ${played.error}`);
+      }
+      for (const { play, by, marks } of walls) {
+        fake.signInAs(made!.cast[by]!.account);
+        const drawn = await fake.draw(play, made!.cast[by]!.character, drawnOn(marks));
+        if (!drawn.ok) throw new Error(`${by}'s drawing on the run was refused: ${drawn.error}`);
+      }
+      if (walls.length > 0) fake.signInAs(made!.cast[made!.as]!.account);
       await dress(fake, LOOK, MODE);
       for (const card of instance.cards) await api.closeCue(card.key);
       setReady(true);
@@ -305,7 +364,7 @@ function Staged() {
       <HazeLoop />
       {glass ? <Page key={shown.epoch} surface={view === 'season' ? 'rankings' : view === 'settled' ? 'settlement' : 'characters'} menu={view !== 'settled'}>{glass}</Page> : (
         <Frame key={shown.epoch}>
-          {view === 'move' ? <MoveThread /> : view === 'profile' ? <LoadedProfile id={made.cast[of]?.character ?? ''} /> : <LoadedThread thread={made.threads[view] ?? made.threads['thread']!} />}
+          {view === 'move' ? <MoveThread /> : view === 'profile' ? <LoadedProfile id={made.cast[of]?.character ?? ''} /> : <LoadedThread thread={made.threads[shown.view] ?? made.threads['thread']!} />}
         </Frame>
       )}
     </div>

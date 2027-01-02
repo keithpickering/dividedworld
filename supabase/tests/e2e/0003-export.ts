@@ -23,7 +23,7 @@ const { MIGRATION_DATA, NOT_CARRIED } = (await import(files)) as { MIGRATION_DAT
 const root = path.resolve(import.meta.dirname, '../../..');
 
 /** The tables that hold a row in the fixture, before the round trip and again after the import (an empty table would round-trip as well, and prove nothing). */
-const HELD = ['wallet_events', 'card_ledger', 'gear_ledger', 'conduct_decisions', 'landed_check', 'edit_states', 'rewind_pictures', 'rewind_layers', 'staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'staff_overtime', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'staff_pitches', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'summons_settled', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'duel_sides', 'duel_results', 'play_post', 'post_kinds', 'landed', 'post_quotes', 'persona_tags', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days', 'trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open', 'character_owners', 'pound_stays', 'pound_leaves', 'pound_stays_open', 'adoption_files', 'adoption_files_open', 'adoption_letters', 'adoption_rulings', 'letter_refunds', 'pound_reclaims', 'pound_reclaim_ends', 'known_links', 'link_flags', 'link_flag_closes', 'sign_in_networks', 'register_attempts', 'address_allowances', 'address_allowance_uses', 'applications'];
+const HELD = ['wallet_events', 'card_ledger', 'gear_ledger', 'conduct_decisions', 'landed_check', 'edit_states', 'rewind_pictures', 'rewind_layers', 'staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'staff_overtime', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'staff_pitches', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'summons_settled', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'duel_sides', 'duel_results', 'play_post', 'post_kinds', 'landed', 'post_quotes', 'persona_tags', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days', 'trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open', 'character_owners', 'pound_stays', 'pound_leaves', 'pound_stays_open', 'adoption_files', 'adoption_files_open', 'adoption_letters', 'adoption_rulings', 'letter_refunds', 'pound_reclaims', 'pound_reclaim_ends', 'known_links', 'link_flags', 'link_flag_closes', 'sign_in_networks', 'register_attempts', 'address_allowances', 'address_allowance_uses', 'applications', 'picture_asks', 'pictures', 'connections'];
 
 /** The polls the fixture wrote, as poll_counts reads them ("question:counts:voters:closed"), and the ballots each player reads in my_ballots ("question:character:picks", oldest first). */
 const POLL_COUNTS = 'Exported closed poll?:{0,1,1}:1:true,Exported replaced poll?:{0,0}:0:false,Exported secret poll?:{1,1}:2:false';
@@ -127,6 +127,12 @@ test('an instance exported and imported into a fresh database is the same instan
         values ('-infinity', 'play', 'a', '2000-01-01T03:04:05Z', '2000-01-02T03:04:05Z', 41, 12, '2000-01-04T03:04:05Z', false, '2000-01-03T03:04:05Z', 3, 2, '2000-01-04T03:04:05Z', '2000-01-02T03:04:05Z', 7, 8, 1, 2, 2, array['play'], array['a']);
       insert into job_runs (job, first_seen, last_ok_at) values ('kayfabb-settle', '2000-01-02T03:04:05Z', '2000-01-03T03:04:05Z')
         on conflict (job) do update set first_seen = excluded.first_seen, last_ok_at = excluded.last_ok_at;  -- a seed already began the row (0450)
+      -- Pictures (0985): a post still in the queue, a picture described, and one a run that died left claimed, each carried across as it was.
+      insert into picture_asks (post) values (p);
+      insert into pictures (address, asked_by, asked_at, tried_at, hash, frames, description, motion, words, described_at)
+        values ('https://pictures.test.invalid/hat.gif', a, '2000-01-02T03:04:05Z', '2000-01-02T03:04:05Z', 'exp-hash', 4, 'A hat, carried across.', 'It spins.', 'GO', '2000-01-02T03:05:05Z');
+      insert into pictures (address, asked_by, asked_at, due_at, claimed_until, tried_at, tries, why)
+        values ('https://pictures.test.invalid/stale.png', b, '2000-01-02T03:04:05Z', '2000-01-02T03:04:05Z', '2000-01-02T03:14:05Z', '2000-01-02T03:04:05Z', 1, 'network');
       insert into gear_ledger (account, gear, kind, event) values (ann, 'expgear', 'found', '00000000-0000-4000-8000-0000000000e2');
       insert into card_ledger (account, card, kind, price, event) values (ann, 'splat', 'found', 0, '00000000-0000-4000-8000-0000000000e3');
       insert into gear_ledger (account, gear, kind) values (ann, 'expgear', 'granted');
@@ -396,6 +402,9 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into character_profiles (character, title, signature, avatar_square, avatar_portrait, square_frame, portrait_frame, pronouns)
       values (a, 'Exported', '[b]sig[/b]', 'exp-sq.webp', 'exp-pt.webp', '{"x": 0, "y": 0, "w": 1, "h": 0.5}', '{"x": 0, "y": 0, "w": 0.5, "h": 1}',
         '{"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false, "also": [{"subject": "they", "object": "them", "determiner": "their", "possessive": "theirs", "reflexive": "themself", "plural": true}]}');
+      -- And one that moves: its stills are named, and the files that move stand beside them, named by no column.
+      insert into character_profiles (character, avatar_square, avatar_portrait, square_frame, portrait_frame)
+      values (b, 'exp-mv-sq.moves.webp', 'exp-mv-pt.moves.webp', '{"x": 0, "y": 0, "w": 1, "h": 0.5}', '{"x": 0, "y": 0, "w": 0.5, "h": 1}');
       -- An original 0025 handed to the sweep: a row the export carries, naming a file it does not.
       insert into avatar_orphans (key) values ('exp-src.webp');
       insert into admins (account) values (ann);
@@ -545,6 +554,11 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into link_flags (a, signal) values ('00000000-0000-4000-8000-0000000000d1', 'door');
       insert into sign_in_networks (account, key) select id, 'exported-network' from accounts order by id limit 1;
       insert into register_attempts (key) values ('address:exported');
+      -- A connection (1000), which the export carries, and an attempt, a claim and a parting, which it does not (NOT_CARRIED), held below.
+      insert into connections (account, provider, subject, fingerprint) select id, 'discord', 'exported-subject', 'exported-fingerprint' from accounts order by id limit 1;
+      insert into connection_attempts (state_key, hold_key, provider, purpose, expires_at) values ('exported-state', 'exported-hold', 'discord', 'sign-in', now() + interval '10 minutes');
+      insert into connection_claims (claim_key, provider, subject, fingerprint, expires_at) values ('exported-claim', 'discord', 'exported-other', 'exported-other-fingerprint', now() + interval '1 hour');
+      insert into connection_partings (fingerprint, provider, account) select 'exported-parted', 'discord', id from accounts order by id limit 1;
       -- Applications (0930): one waiting for a newcomer who never signed in, so it has no login and no account and only the table carries it, and one marked with the
       -- first account, whose character was refused.
       perform save_application('{"address": "exported.newcomer@example.org", "name": "Exported Newcomer", "class": "alpha", "conduct": 1, "invite": "exported-application", "pronouns": {"subject": "they", "object": "them", "determiner": "their", "possessive": "theirs", "reflexive": "themself", "plural": true}}');
@@ -957,10 +971,12 @@ test('an instance exported and imported into a fresh database is the same instan
   // The fresh instance: a clone of the runner's snapshot of the shim and every migration, nothing seeded.
   const home = migratedDatabase('imported');
   const fresh = new URL(home.url);
-  // The old project's Storage holds the avatar's two files; the new project's starts empty.
+  // The old project's Storage holds the avatars' files, both of each pair that moves; the new project's starts empty.
   const oldStore = await fakeStorage();
   const newStore = await fakeStorage();
-  const avatar = { 'avatars/exp-sq.webp': Buffer.from('RIFF-sq'), 'avatars/exp-pt.webp': Buffer.from('RIFF-pt') };
+  const avatar = { 'avatars/exp-sq.webp': Buffer.from('RIFF-sq'), 'avatars/exp-pt.webp': Buffer.from('RIFF-pt'),
+    'avatars/exp-mv-sq.moves.webp': Buffer.from('RIFF-mv-sq'), 'avatars/exp-mv-sq.moving.webp': Buffer.from('RIFF-mv-sq-moving'),
+    'avatars/exp-mv-pt.moves.webp': Buffer.from('RIFF-mv-pt'), 'avatars/exp-mv-pt.moving.webp': Buffer.from('RIFF-mv-pt-moving') };
   // And the trophy art an admin stored, in the bucket of its own: the files a row of any bucket names are the export's.
   const files = { ...avatar, 'trophies/exp-trophy.webp': Buffer.from('RIFF-trophy') };
   for (const [k, v] of Object.entries(files)) oldStore.objects.set(k, v);
@@ -1049,6 +1065,11 @@ test('an instance exported and imported into a fresh database is the same instan
     // The export is as private as the database: no file in it is readable by anyone else.
     assert.equal(psqlOn(from, 'select count(*) from public.requests'), '1', 'the instance holds an answer kept for a press');
     assert.ok(!fs.existsSync(path.join(dir, 'public.requests.jsonl')), 'the export carries no press\'s answer');
+    // Nor a trip to a provider, a waiting connection or a parting (1000).
+    for (const t of ['connection_attempts', 'connection_claims', 'connection_partings']) {
+      assert.equal(psqlOn(from, `select count(*) from public.${t}`), '1', `the instance holds a row of ${t}`);
+      assert.ok(!fs.existsSync(path.join(dir, `public.${t}.jsonl`)), `the export carries no ${t}`);
+    }
     for (const f of fs.readdirSync(dir, { recursive: true }) as string[]) assert.equal(fs.statSync(path.join(dir, f)).mode & 0o077, 0, `${f} is readable by others`);
 
     // A short file is refused, naming the table, and leaves the database as it was.

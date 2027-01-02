@@ -13,6 +13,8 @@
  * is also hidden from a screen reader (`aria-hidden`, `data-kb-unread`), and its words are judged for a selection by their own judge (`at`, the second argument): wholly covered by it they are out of a selection and a quote (`data-kb-covered`,
  * `data-kb-quotable="hidden"`), otherwise they are selectable and `data-kb-quotable="shown"`, as a tagged piece's open words are. `reselect` judges that side again at a press or a selection's start. What a card lifted over its own cover (`[data-kb-over-ink]`) is never touched.
  *
+ * `coverPictures` hides a covered posted picture from a screen reader the same way a covered word is, and `reachable` judges a link around one by the picture.
+ *
  * `heldStretch`, `keepHeld` and `selectionTouches` are what lets a judgment be drawn while a selection lies on some of the words (Effects.tsx): the stretch of pieces the selection lies on, the ranges drawn with that stretch kept as
  * it was, and whether the selection lies on a link.
  *
@@ -259,15 +261,19 @@ function reachDrawn(root: HTMLElement, isCovered: CoveredAt | null, selecting: C
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
     if (el.closest('[data-kb-over-ink]')) continue;
     const words = isCovered === null ? null : textCovered(el, root, isCovered, 'data-kb-unread');
+    /* A link around a posted picture is judged by the picture, not by its own line box: by its words where it has any, which only the link can hide, and else it goes only when every picture in it is covered. */
+    const pictures = isCovered === null ? [] : Array.from(el.querySelectorAll<HTMLImageElement>(PICTURE));
     let cut = words?.covered ?? false;
-    if (words === null && isCovered !== null) {
+    if (pictures.length > 0 && isCovered !== null) {
+      cut = words?.covered ?? pictures.every((img) => pictureCovered(img, isCovered));
+    } else if (words === null && isCovered !== null) {
       const rect = el.getBoundingClientRect();
       cut = rect.width > 0 && rect.height > 0 && isCovered(rect.left + rect.width / 2, rect.top + rect.height / 2);
     }
     let rec = found.get(el);
     if (cut) {
-      // Words the renderer did not tag (a link's) have no span to hide them, so the focusable that holds them is hidden whole.
-      const hide = words?.untagged === true;
+      // Words the renderer did not tag (a link's) have no span to hide them, so the focusable that holds them is hidden whole; so is one that holds only covered pictures, which would be a link with no name.
+      const hide = words?.untagged === true || (words === null && pictures.length > 0);
       /* One the page already took out of the Tab order keeps that as it is; its untagged words are still hidden, since they are unread all the same. */
       const out = el.getAttribute('tabindex') === OUT;
       if (!rec) {
@@ -279,7 +285,8 @@ function reachDrawn(root: HTMLElement, isCovered: CoveredAt | null, selecting: C
       if (hide) {
         write(el, rec, 'aria-hidden', 'true');
         write(el, rec, 'data-kb-unread', '');
-        if (!holdSelection(el)) writeSelection(el, rec, selecting !== null && (selecting === isCovered ? true : textCovered(el, root, selecting, 'data-kb-covered')?.covered === true));
+        /* A link with no words has none to keep out of a selection or a quote, and a quote still reads its picture as the gap it is. */
+        if (!holdSelection(el)) writeSelection(el, rec, words !== null && selecting !== null && (selecting === isCovered ? true : textCovered(el, root, selecting, 'data-kb-covered')?.covered === true));
       }
     } else if (rec) {
       found.delete(el);
@@ -355,4 +362,47 @@ export function heldStretch(root: HTMLElement, sel: Selection | null, caret: boo
 /** Whether the selection `sel` lies on `el`, wholly or partly (a caret counts only when `caret` says so, as in `heldStretch`): a link whose words the selection lies on keeps its selection side while it does (Effects.tsx). */
 export function selectionTouches(el: Node, sel: Selection | null, caret: boolean): boolean {
   return rangesOf(sel, caret).some((r) => r.intersectsNode(el));
+}
+
+/** The posted pictures a renderer draws (`img.kb-bb-img`), which `coverPictures` judges; an instance's or a secret emoji's pictures are not among them. */
+export const PICTURE = 'img.kb-bb-img';
+/** The rows a picture's box is sampled in: a word is a line high and one row judges it, a picture is not. */
+const ROWS = 9;
+
+/**
+ * Whether a picture is covered: half or more of its box, sampled in `ROWS` rows (each the way a word is, `shareOf`). Covered too while it has not loaded or has no box (`unsized`: its box is not yet the picture's; one
+ * that failed is complete and is judged by the box its alternative text takes), and where nothing can be measured, as `unitCovered`.
+ */
+function pictureCovered(img: HTMLImageElement, isCovered: CoveredAt): boolean {
+  if (!measures() || !img.complete) return true;
+  const range = document.createRange();
+  range.selectNode(img);
+  const rows: DOMRect[] = [];
+  for (const r of Array.from(range.getClientRects())) {
+    if (r.width <= 0 || r.height <= 0) continue;
+    for (let i = 0; i < ROWS; i++) rows.push({ left: r.left, width: r.width, top: r.top + (r.height * i) / ROWS, height: r.height / ROWS } as DOMRect);
+  }
+  const s = shareOf(rows, isCovered);
+  return s === null || s >= HALF;
+}
+
+/** The pictures `coverPictures` has hidden, so it gives back only what it wrote. */
+const hiddenPictures = new WeakSet<Element>();
+
+/**
+ * Hides each covered picture under `root` from a screen reader (`aria-hidden`), its alternative text being the words a cover would hide ("An obstacle blocks only what it sits on"), and gives back each one that is open
+ * again, all of them with no cover (`null`). `isCovered` is what a screen reader follows (`Obscured.reading`, or `at`). An `aria-hidden` the page drew is never touched. A post with no picture is not measured.
+ */
+export function coverPictures(root: HTMLElement, isCovered: CoveredAt | null): void {
+  const images = Array.from(root.querySelectorAll<HTMLImageElement>(PICTURE));
+  if (images.length === 0) return;
+  const judged = (): boolean[] => images.map((img) => isCovered !== null && pictureCovered(img, isCovered));
+  const covered = isCovered === null ? judged() : unturned(root, judged);
+  images.forEach((img, i) => {
+    if (covered[i]) {
+      if (!hiddenPictures.has(img) && img.hasAttribute('aria-hidden')) return;
+      hiddenPictures.add(img);
+      img.setAttribute('aria-hidden', 'true');
+    } else if (hiddenPictures.delete(img)) img.removeAttribute('aria-hidden');
+  });
 }

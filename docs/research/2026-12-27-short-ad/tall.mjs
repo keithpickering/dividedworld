@@ -8,8 +8,8 @@
 import { glide } from '../../../tools/hype/pointer.mjs';
 import { wallOf } from '../../../tools/deck/segments/22-graffiti.mjs';
 import {
-  BAR, BEAT, BUY, FLOOD, GONE, HIT, LANDING, SLOT, TURN, Q, along, button, foiled, grown, play, post, pressAt, runOf, said, thrown,
-  SHOTS,
+  BAR, BEAT, BUY, FLOOD, GONE, HIT, LANDING, SLOT, TURN, Q, along, button, foiled, grown, play, post, pressAt, runOf, said, thrown, warned,
+  SHOTS, onScreen,
 } from './shots.mjs';
 
 /** The window: a phone 360 px wide, drawn at three times its size, and a wider one for the shots that need the room. */
@@ -66,12 +66,14 @@ const chair = (n) => ({
     await page.roll((t) => { const u = 1 - (1 - t / (2 * BEAT)) ** 2; return { x, y: a.y - 20 * (1 - n / 2), zoom: a.zoom + (b.zoom - a.zoom) * u }; });
   },
 });
-/** The run of posts: every third a face alone, and the rest a post's head over its words. */
-const storm = (name) => runOf(name, async ({ cam, box }, seq, n, count) => {
+/** The run of posts: a post's head over its words, or a face alone. */
+const storm = (name) => runOf(name, async ({ box }, seq, p) => {
+  const { near } = p;
+  if (near === 'screen') { return onScreen({ box }, seq, p, PHONE.width, PHONE.height, 1.5); }
   const who = await box(face(seq));
-  if (count > 4 && n % 3 === 2) return { x: who.x, y: who.y, zoom: 4.2 };
-  const what = await lines(cam, seq);
-  return fit([who, { left: who.left, right: who.left + 210, top: who.top, bottom: who.bottom }, { ...what, bottom: Math.min(what.bottom, what.top + 190) }], { max: 1.7 });
+  if (near === 'face') return { x: who.x + 26, y: who.y + 40, zoom: 3 };
+  const all = await box(post(seq));
+  return { x: all.left - 4 + PHONE.width / 2.5, y: Math.max(all.top + 252, PHONE.height / 2 / 1.14), zoom: 1.14 };
 });
 
 const END = `
@@ -345,20 +347,7 @@ export const TALL = {
 
   warnings: {
     css: WIDE_PHONE,
-    async run({ cam, scrollTo, roll, pathOf, box, wait }) {
-      await away(cam);
-      const TOP = 300;
-      await scrollTo(10, TOP);
-      const bar = await box(`${post(10)}.querySelector('.kb-postbit-warn')`), who = await box(`document.querySelector('.kb-hud-avatar')`), name = await box(`document.querySelector('.kb-hud-select')`);
-      const filed = { 9: 4, 20: 6, 31: 8, 43: 10 }, BAN = 81, at = { x: bar.x + 4, y: bar.y - 8 }, hud = { x: (who.left + name.right) / 2, y: who.y };
-      await roll(pathOf([[0, { ...at, zoom: 2.4 }], [0.72, { ...at, zoom: 3 }, 'drift'], [1, { ...at, zoom: 3.1 }, 'drift'], [1.42, { ...hud, zoom: 1.75 }, 'glide'], [3, { ...hud, zoom: 2.1 }, 'push']]), async (_t, i) => {
-        if (i === BAN) await cam.evaluate(`window.__adStage.ban('Snuckles')`);
-        if (!filed[i]) return;
-        await cam.evaluate(`(() => { window.__adStage.warn('Snuckles', 2); window.__adStage.show('thread'); })()`);
-        await wait(`(() => { const e = ${post(10)}?.querySelector('.kb-postbit-warn'); return e !== null && e !== undefined && e.getAttribute('aria-label') === 'Warnings: ${filed[i]}/10'; })()`, 'the bar fuller');
-        await scrollTo(10, TOP);
-      });
-    },
+    run: (page) => warned(page, 636, (bar) => [[0, { x: bar.x + 2, y: bar.y - 10, zoom: 2.4 }], [0.9, { x: bar.x + 2, y: bar.y - 10, zoom: 2.7 }, 'drift'], [1.4, { x: 126, y: 555, zoom: 1.8 }, 'glide'], [3, { x: 127, y: 565, zoom: 1.9 }, 'push']]),
   },
 
   rankings: {

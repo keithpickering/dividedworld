@@ -103,9 +103,10 @@ describe('the loaders', () => {
 
   test('Settings reads the invites in Account alone; every other section is its chunk alone', async () => {
     const invites = vi.fn(() => Promise.resolve([]));
-    const env = { api: apiOf({ invites, signInAddress: () => Promise.resolve('a@b.c') }), signedIn: signed(true) };
+    const myConnections = vi.fn(() => Promise.resolve([{ provider: 'discord' as const, at: '2026-10-29T12:00:00.000Z' }]));
+    const env = { api: apiOf({ invites, signInAddress: () => Promise.resolve('a@b.c'), myConnections }), signedIn: signed(true) };
     const preload = vi.fn(() => Promise.resolve());
-    expect(await loadSettings(env, q('section=account'), preload)).toEqual({ invites: [], address: 'a@b.c' });
+    expect(await loadSettings(env, q('section=account'), preload)).toEqual({ invites: [], address: 'a@b.c', connections: [{ provider: 'discord', at: '2026-10-29T12:00:00.000Z' }] });
     expect(invites).toHaveBeenCalledTimes(1);
     expect(await loadSettings(env, q(''), preload)).toBeUndefined();
     expect(await loadSettings(env, q('section=notifications'), preload)).toBeUndefined();
@@ -113,9 +114,9 @@ describe('the loaders', () => {
     expect(preload).toHaveBeenCalledTimes(3);
   });
 
-  test('an address that cannot be read does not fail Account: the row says so', async () => {
-    const env = { api: apiOf({ invites: () => Promise.resolve([]), signInAddress: () => Promise.reject(new Error('no')) }), signedIn: signed(true) };
-    expect(await loadSettings(env, q('section=account'), () => Promise.resolve())).toEqual({ invites: [], address: null });
+  test('an address or connections that cannot be read do not fail Account: the row says so', async () => {
+    const env = { api: apiOf({ invites: () => Promise.resolve([]), signInAddress: () => Promise.reject(new Error('no')), myConnections: () => Promise.reject(new Error('no')) }), signedIn: signed(true) };
+    expect(await loadSettings(env, q('section=account'), () => Promise.resolve())).toEqual({ invites: [], address: null, connections: null });
   });
 
   test('a screen with no document loads its chunk and answers nothing', async () => {

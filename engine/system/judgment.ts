@@ -45,6 +45,7 @@ import { noteMost, type Memory } from './memory.ts';
 import { BANDS, MOVE_KINDS, moveKind, moveParamsProblems, readBlankOptionals } from './moves.ts';
 import { withBoards, withCharacter, type ShownBoard, type ShownPost } from './shown.ts';
 import { capLength, cutAtWholeWord, type Rule, type Trim } from './validate.ts';
+import { pictureNotes } from './pictures.ts';
 import { extraLines, originBlock, READ_WORDS, readLines, shownOrigin, type ReadOptions, type ReadPost, type ThreadReadResult } from './read.ts';
 import { coveredBody } from './cover.ts';
 import type { PostExtras, ReadOrigin } from './extras.ts';
@@ -1189,8 +1190,8 @@ export interface PatrolInput extends ModPromptInput {
 /** A sample post as the reader's renderers take it. */
 const extrasOf = (p: PatrolSamplePost) => ({ poll: p.poll ?? null, plays: p.plays ?? [], reactions: p.reactions ?? {}, rewoundTo: p.rewoundTo ?? null });
 
-/** A sample post's words as the prompt shows them: under its cards' covers. */
-const patrolBody = (p: PatrolSamplePost, reading: Omit<ReadOptions, 'origin'>): string => (reading?.covers === undefined ? p.body : coveredBody(p.body, p.plays ?? [], reading.covers, reading.coveredMost ?? 0));
+/** A sample post's words as the prompt shows them: under its cards' covers, its pictures noted. */
+const patrolBody = (p: PatrolSamplePost, reading: Omit<ReadOptions, 'origin'>): string => pictureNotes(reading?.covers === undefined ? p.body : coveredBody(p.body, p.plays ?? [], reading.covers, reading.coveredMost ?? 0));
 
 /**
  * What a patrol showed with a name on it (`ModMoveContext.posts`), given each sample post's writer by its Act: the sample itself holds names alone. A post whose writer is not given (a moderator hid it, so its thread no longer shows

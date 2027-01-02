@@ -19,7 +19,9 @@
  *    and every uncommon, rare and legendary card hidden, which draws no slot. That is ten slots in the board's ten places, so each slot is held by its place with no shift, and what stands in a place is the
  *    build's (`buildName`) where the board draws other cards: the board's A2 (Whoops!, pulled) is the build's Autocorrect, and the build's Whoops! stands in E1 (pulled, as the story seeds it), Stick Around, the one
  *    marked up (the board's mark was on E1), in D1, and You Were Saying? in the board's sealed E2. The moves' words are the build's (Whoops! pulled, Stick Around marked up).
- *  - A slot's price is "orbs" and the board's "orb" (the glass's names say "1.00 orb" and "3.00 orbs", as board 07 holds them).
+ *    Stick Around's marked-up plate ("D1 · 0.50 0.75") is too wide to share its shelf with the info button, so the shelf wraps and its row grows (the engine's vending.css); the rows share the
+ *    height, so each row under the first stands about 38px lower than the row above it does (36, 74, 113 and 151px at rows B to E).
+ *  - A slot's price is "orbs" and the board's "orb" (the glass's names say "0.50 orbs" and "2.50 orbs", as board 07 holds them).
  *  - The wallet's name says "buying Booster", where the board draws "buying the Booster": a card's reads "buying Whoops!" and a pack is named as one.
  *  - The machine's sign is a marquee the instance picks at random, and the machine's drawing is the instance's art (`data-kb-art`): not compared.
  *  - The "1 slot empty" line under the Boss's moves is the machine's own and no board draws it (E2 is the board's sealed slot): not compared.
@@ -28,7 +30,7 @@ import type { BoardManifest, Landmark } from '../../board-match.ts';
 import { withMoves, type Moves, themedBack } from '../../board-moves.ts';
 import { PRESSES } from './02-reveal.ts';
 
-const PACK = 'Buy Booster, 3.00 orbs, a pack of 5 postcards';
+const PACK = 'Buy Booster, 2.50 orbs, a pack of 5 postcards';
 
 const manifest: BoardManifest = {
   board: '2026-11-07-booster-packs/01-machine',
@@ -56,26 +58,26 @@ const manifest: BoardManifest = {
     { id: 'eyebrow', role: 'text', name: 'Spend Aura', type: false, buildShift: { y: -4 } },
     { id: 'title', role: 'heading', name: 'Vending Machine', type: false, buildShift: { y: -4, height: 7.97 } },
     { id: 'wallet', role: 'region', name: 'Your wallet', box: 'across', type: false },
-    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 5.62 of 6.00; buying the Booster leaves 2.62', buildName: 'Wallet: 5.62 of 6.00; buying Booster leaves 2.62', within: 'wallet', box: 'across', type: false, buildShift: { x: 4 } },
-    { id: 'wallet-after', role: 'text', name: '2.62', within: 'wallet', box: 'position', type: false, buildShift: { x: 4, y: 5.97 } },
+    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 5.62 of 6.00; buying the Booster leaves 2.62', buildName: 'Wallet: 5.62 of 6.00; buying Booster leaves 3.12', within: 'wallet', box: 'across', type: false, buildShift: { x: 4 } },
+    { id: 'wallet-after', role: 'text', name: '2.62', buildName: '3.12', within: 'wallet', box: 'position', type: false, buildShift: { x: 4, y: 5.97 } },
     { id: 'hand', role: 'link', name: 'Your hand 2 → 7', box: 'none', type: false },
 
     /* The slots: each by its button, in the admin's order. */
     { id: 'slot-a1', role: 'button', name: 'Buy Booster, 3.00 orb, a pack of 5 postcards, selected', buildName: `${PACK}, selected`, type: false, box: 'position', buildShift: { x: -2, y: -2 } },
-    { id: 'slot-a2', role: 'button', name: 'Whoops!, sold out: pulled by the Boss until Nov 9', buildName: 'Buy Autocorrect, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -3, y: -2 } },
-    { id: 'slot-b1', role: 'button', name: 'Buy Stick Around, 1.00 orb, common Cast', buildName: 'Buy Below the Fold, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -2 } },
-    { id: 'slot-b2', role: 'button', name: 'Buy Autocorrect, 1.00 orb, common Cast', buildName: "Buy Feelin' Fab, 0.20 orbs, common Move", type: false, box: 'position', buildShift: { x: -3 } },
-    { id: 'slot-c1', role: 'button', name: 'Buy Bluff, 0.25 orb, common Set', buildName: 'Buy Hype-Up, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -2, y: 2 } },
-    { id: 'slot-c2', role: 'button', name: "Buy Feelin' Fab, 0.20 orb, common Cast", buildName: 'Buy Overreaction, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -3, y: 2 } },
-    { id: 'slot-d1', role: 'button', name: 'Buy Trap Card, 1.50 orb, uncommon Set', buildName: 'Buy Stick Around, 1.50 orbs, marked up from 1.00, common Move', type: false, box: 'position', buildShift: { x: -2, y: 4 } },
-    { id: 'slot-d2', role: 'button', name: 'Buy Force Field, 1.50 orb, uncommon Use', buildName: 'Buy THIS, 0.20 orbs, common Move', type: false, box: 'position', buildShift: { x: -3, y: 4 } },
-    { id: 'slot-e1', role: 'button', name: 'Buy Glitter Bomb, 2.25 orb, marked up from 1.50, uncommon Cast', buildName: 'Whoops!, sold out: pulled by the Boss until Nov 9', type: false, box: 'position', buildShift: { x: -2, y: 6 } },
-    { id: 'slot-e2', role: 'img', name: 'Empty slot E2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy You Were Saying?, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -3, y: 6 } },
+    { id: 'slot-a2', role: 'button', name: 'Whoops!, sold out: pulled by the Boss until Nov 9', buildName: 'Buy Autocorrect, 0.50 orbs, common Move', type: false, box: 'position', buildShift: { x: -3, y: -2 } },
+    { id: 'slot-b1', role: 'button', name: 'Buy Stick Around, 1.00 orb, common Cast', buildName: 'Buy Below the Fold, 0.50 orbs, common Move', type: false, box: 'position', buildShift: { x: -2, y: 36 } },
+    { id: 'slot-b2', role: 'button', name: 'Buy Autocorrect, 1.00 orb, common Cast', buildName: "Buy Feelin' Fab, 0.20 orbs, common Move", type: false, box: 'position', buildShift: { x: -3, y: 36 } },
+    { id: 'slot-c1', role: 'button', name: 'Buy Bluff, 0.25 orb, common Set', buildName: 'Buy Hype-Up, 0.50 orbs, common Move', type: false, box: 'position', buildShift: { x: -2, y: 76 } },
+    { id: 'slot-c2', role: 'button', name: "Buy Feelin' Fab, 0.20 orb, common Cast", buildName: 'Buy Overreaction, 0.50 orbs, common Move', type: false, box: 'position', buildShift: { x: -3, y: 76 } },
+    { id: 'slot-d1', role: 'button', name: 'Buy Trap Card, 1.50 orb, uncommon Set', buildName: 'Buy Stick Around, 0.75 orbs, marked up from 0.50, common Move', type: false, box: 'position', buildShift: { x: -2, y: 117 } },
+    { id: 'slot-d2', role: 'button', name: 'Buy Force Field, 1.50 orb, uncommon Use', buildName: 'Buy THIS, 0.20 orbs, common Move', type: false, box: 'position', buildShift: { x: -3, y: 117 } },
+    { id: 'slot-e1', role: 'button', name: 'Buy Glitter Bomb, 2.25 orb, marked up from 1.50, uncommon Cast', buildName: 'Whoops!, sold out: pulled by the Boss until Nov 9', type: false, box: 'position', buildShift: { x: -2, y: 157 } },
+    { id: 'slot-e2', role: 'img', name: 'Empty slot E2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy You Were Saying?, 0.50 orbs, common Move', type: false, box: 'position', buildShift: { x: -3, y: 157 } },
 
     /* Beside the slots: the pick, what is in the pack, and Buy. */
-    { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'across', buildShift: { x: -4 } },
+    { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 2.50', type: false, box: 'across', buildShift: { x: -4 } },
     { id: 'in-pack', role: 'region', name: 'In this pack', type: false, box: 'across', buildShift: { x: -4 } },
-    { id: 'buy', role: 'button', name: 'Buy Booster · 3.00', box: 'across', type: false, buildShift: { x: -4 } },
+    { id: 'buy', role: 'button', name: 'Buy Booster · 3.00', buildName: 'Buy Booster · 2.50', box: 'across', type: false, buildShift: { x: -4 } },
 
     /* The column to the right: the pack's odds, and the Boss's moves in force. */
     { id: 'about', role: 'complementary', name: 'About the Booster', box: 'across', type: false, buildShift: { x: -8 } },
@@ -175,10 +177,10 @@ const phoneDrawn: BoardManifest = withMoves({
      */
     at('strip-vending', 'link', 'VENDING MACHINE', 'menu', {}, { buildName: 'Vending Machine', within: 'menu', originEdge: 'bottom', box: 'height' }),
     at('strip-trading', 'link', 'TRADING POST', 'menu', {}, { buildName: 'Trading Post', within: 'menu', originEdge: 'bottom', box: 'height' }),
-    { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'none' },
+    { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 2.50', type: false, box: 'none' },
     /* The panel's gap is the spacing scale's `m` step, 16px where it was 18, so each part stands 2px nearer the one above it (docs/plans/2026-12-03-glass-language-design.md section 10). */
     at('in-pack', 'region', 'In this pack', 'selected', { y: -2 }, { originEdge: 'bottom' }),
-    at('buy', 'button', 'Buy Booster · 3.00', 'in-pack', { y: -2 }, { originEdge: 'bottom' }),
+    at('buy', 'button', 'Buy Booster · 3.00', 'in-pack', { y: -2 }, { buildName: 'Buy Booster · 2.50', originEdge: 'bottom' }),
     at('about', 'complementary', 'About the Booster', 'buy', { x: -12, y: 102 }, { originEdge: 'bottom' }),
     at('odds', 'table', 'Booster odds', 'about'),
   ],

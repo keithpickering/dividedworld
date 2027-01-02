@@ -13,7 +13,7 @@
  * The camera is `tools/hype/camera.mjs`: the page's time moves a frame at a time, and `look` draws the part of the page a shot is on at the picture's own
  * size, so a tape 20 px tall is as sharp filling the frame as it is on the page.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { openCamera, openFilm } from '../../../tools/hype/camera.mjs';
 import { settle } from '../../../tools/hype/stage.mjs';
@@ -88,10 +88,23 @@ const FINGER = `(() => {
   window.__adFinger = (on) => { d.style.opacity = on ? '1' : '0'; };
 })()`;
 
+/** The page's sound with the stretches nobody filmed taken out, each filmed stretch left to ring a moment over the next. */
+function splice(long, spans, length, to) {
+  const RING = 0.2, starts = spans[0].film === 0 ? spans : [{ film: 0, ahead: 0 }, ...spans];
+  const parts = starts.map(({ film, ahead }, i) => ({ at: film / FPS, from: (film + ahead) / FPS, lasts: (starts[i + 1]?.film ?? length * FPS) / FPS - film / FPS }));
+  const chains = parts.map((p, i) => `[0:a]atrim=${p.from}:${p.from + p.lasts + RING},asetpts=PTS-STARTPTS,afade=t=out:st=${p.lasts}:d=${RING},adelay=${Math.round(p.at * 1000)}:all=1[p${i}]`);
+  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', long, '-filter_complex', `${chains.join(';')};${parts.map((_, i) => `[p${i}]`).join('')}amix=inputs=${parts.length}:normalize=0:duration=longest,apad,atrim=0:${length}[a]`, '-map', '[a]', to], { stdio: 'inherit' });
+  if (r.status !== 0) throw new Error(`the sound of ${to} could not be spliced`);
+  rmSync(long);
+}
+
 async function shoot(id) {
   const shot = { ...SHOTS[id], ...(tall ? TALL[id] : {}) }, css = tall ? shot.css ?? PHONE : { width: 1440, height: 810 }, lens = { css, scale: SIZE.width / css.width }, began = Date.now();
   const cam = shot.deck ? await openDeck({ ...shot.deck, seed: shot.deck.seed ?? id, ...lens, port: PORT }) : shot.story ? await openStory(id, lens, shot.story) : await openAd(id, lens, shot.stage);
   let film = null, frames = 0;
+  /* The page's frames since the film began, filmed or not, and each place the page ran on with nothing filmed: the film's frame, and how far ahead of it the page then was. */
+  let paged = 0;
+  const spans = [];
   const pictures = [], total = Math.round(shot.length * FPS);
   try {
     await cam.evaluate(`(() => {
@@ -112,7 +125,7 @@ async function shoot(id) {
     await settle(cam, 40);
     await cam.freeze();
     /** The page's time moved on with nothing filmed. */
-    const tick = async (n = 1) => { for (let i = 0; i < n; i++) await cam.frame(false); };
+    const tick = async (n = 1) => { for (let i = 0; i < n; i++) { await cam.frame(false); paged++; } };
     /** Ticks until `expr` holds in the page, and returns it. */
     const wait = async (expr, label, max = 6) => {
       for (let i = 0; ; i++) {
@@ -150,12 +163,15 @@ async function shoot(id) {
     const roll = async (view, each) => {
       film = sheet ? null : openFilm({ path: `${OUT}/${id}.mp4`, fps: FPS, out: SIZE, preset: 'veryfast' });
       await cam.markScore();
+      paged = 0;
       const at = new Set(Array.from({ length: STILLS }, (_, i) => Math.round((i * (total - 1)) / (STILLS - 1))));
       for (let i = 0; i < total; i++) {
         if (each) await each(i / FPS, i);
+        if (paged !== i + (spans.at(-1)?.ahead ?? 0)) spans.push({ film: i, ahead: paged - i });
         const wanted = !sheet || at.has(i);
         if (wanted) await cam.look(view(i / FPS));
         const jpeg = await cam.frame(wanted);
+        paged++;
         if (sheet) { if (wanted) pictures.push(jpeg); } else await film.write(jpeg);
         frames++;
       }
@@ -169,7 +185,9 @@ async function shoot(id) {
       spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/${id}-%d.jpg`, '-vf', `scale=${tall ? 270 : 640}:-1,tile=5x${Math.ceil(STILLS / 5)}`, '-frames:v', '1', `${OUT}/${id}.jpg`], { stdio: 'inherit' });
     } else {
       await cam.look(null);
-      await renderScore(await cam.score(), { length: shot.length, out: `${OUT}/${id}.wav`, serve: SERVE });
+      const long = spans.length > 0 ? `${OUT}/${id}-long.wav` : null;
+      await renderScore(await cam.score(), { length: long ? paged / FPS : shot.length, out: long ?? `${OUT}/${id}.wav`, serve: SERVE });
+      if (long) splice(long, spans, shot.length, `${OUT}/${id}.wav`);
     }
     console.log(`${id}: ${frames} frames in ${((Date.now() - began) / 1000).toFixed(0)} s${cam.errors.length > 0 ? `, page errors: ${cam.errors.slice(0, 2).join(' | ').slice(0, 300)}` : ''}`);
   } finally {

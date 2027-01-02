@@ -20,6 +20,16 @@
   },
   {
     "files": [
+      "ui/postbit/story-avatar.moves.webp",
+      "ui/postbit/story-avatar.moving.webp"
+    ],
+    "maker": "KayfaBB",
+    "terms": "layer",
+    "work": "Story avatar",
+    "note": "A drawn figure that waves, and its first frame, for the moving avatar's board story, a test picture in the engine and not an instance's art (docs/plans/2027-01-01-moving-avatars-plan.md, Task 3)."
+  },
+  {
+    "files": [
       "ui/postbit/bar-face.otf"
     ],
     "maker": "KayfaBB",
@@ -65,5 +75,31 @@
     "work": "Disposable email domains list",
     "source": "https://github.com/disposable-email-domains/disposable-email-domains",
     "note": "Fetched, folded and sorted by tools/refresh-throwaway.mjs from disposable_email_blocklist.conf; read by engine/rules/throwaway.ts (docs/plans/2026-12-18-one-account-plan.md, Task 4)."
+  },
+  {
+    "files": [
+        "ui/account/providers/bluesky-butterfly-white.svg"
+      ],
+    "maker": "Bluesky Social, PBC",
+    "terms": {
+      "name": "Bluesky Social, PBC's mark, not offered under this project's terms",
+      "url": "https://bsky.social/about/support/icons"
+    },
+    "work": "Bluesky butterfly",
+    "source": "https://bsky.social/about/support/icons",
+    "note": "On the Bluesky / atproto button, unmodified."
+  },
+  {
+    "files": [
+        "ui/account/providers/discord-symbol-white.svg"
+      ],
+    "maker": "Discord Inc.",
+    "terms": {
+      "name": "Discord Inc.'s mark, not offered under this project's terms",
+      "url": "https://discord.com/branding"
+    },
+    "work": "Discord symbol",
+    "source": "https://discord.com/branding",
+    "note": "On the Discord button, unmodified."
   }
 ]

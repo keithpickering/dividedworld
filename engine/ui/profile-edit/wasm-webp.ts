@@ -1,7 +1,7 @@
 /**
  * The WebAssembly WebP encoder (@jsquash/webp, libwebp compiled), for browsers whose canvas cannot
  * write WebP (Safari, and so every iPhone browser: `toBlob` gives a PNG there). It is loaded only
- * when needed, so it is not in the main bundle, and it encodes from the canvas's pixels alone.
+ * when needed, so it is not in the main bundle, and it encodes from pixels alone.
  */
 import type { Size } from './frames.ts';
 
@@ -29,11 +29,14 @@ function load(): Promise<Encode> {
 /** Lossy at a quality (0 to 1), or lossless with exact set so even a clear pixel keeps its color. */
 export type WebpMode = { readonly quality: number } | { readonly lossless: true };
 
-export async function encodeWebpWasm(canvas: HTMLCanvasElement, out: Size, mode: WebpMode): Promise<Blob> {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('no 2d context');
-  const pixels = ctx.getImageData(0, 0, out.width, out.height);
+export async function encodeWebpPixels(pixels: ImageData, mode: WebpMode): Promise<Blob> {
   const encode = await load();
   const buffer = await encode(pixels, 'lossless' in mode ? { lossless: 1, exact: 1 } : { quality: Math.round(mode.quality * 100) });
   return new Blob([buffer], { type: 'image/webp' });
+}
+
+export async function encodeWebpWasm(canvas: HTMLCanvasElement, out: Size, mode: WebpMode): Promise<Blob> {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no 2d context');
+  return encodeWebpPixels(ctx.getImageData(0, 0, out.width, out.height), mode);
 }

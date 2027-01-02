@@ -483,9 +483,29 @@ test('a bad img gives up only its own opener, and what follows still parses', ()
   assert.deepEqual(parse('[img]data:x[/img] [b]k[/b]'), [text('[img]data:x[/img] '), { type: 'bold', children: [text('k')] }]);
 });
 
-test('a code or img tag with an attribute is text and parsing resumes after it', () => {
+test('an img takes a value, its words, and an empty or size-only one leaves no words key', () => {
+  assert.deepStrictEqual(parse('[img=my son]https://a.b/c.png[/img]'), [{ type: 'img', src: 'https://a.b/c.png', words: 'my son' }]);
+  for (const value of ['', '""', '" "', '\u200b', '"\u200b \u3164"', ' "200" ', '200', '200x100', '" 200 X 100 "', '200px', '50%', '200px×100px']) {
+    assert.deepStrictEqual(parse(`[img=${value}]https://a.b/c.png[/img]`), [{ type: 'img', src: 'https://a.b/c.png' }], value);
+  }
+  assert.deepStrictEqual(parse('[img= "my son" ]https://a.b/c.png[/img]'), [{ type: 'img', src: 'https://a.b/c.png', words: 'my son' }]);
+  for (const value of ['200.', 'x100', '200 cats', '12:30']) assert.deepStrictEqual(parse(`[img=${value}]https://a.b/c.png[/img]`), [{ type: 'img', src: 'https://a.b/c.png', words: value }], value);
+});
+
+test('a picture inside a quote of a post has no words: it is another player\'s, and the words would be read as theirs', () => {
+  const act = '00000000-0000-4000-8000-000000000001';
+  const inside = '[b][img=I said this]https://a.b/c.png[/img][/b]';
+  const plain = [{ type: 'bold', children: [{ type: 'img', src: 'https://a.b/c.png' }] }];
+  assert.deepStrictEqual(parse(`[quote=${act}]${inside}[/quote]`), [{ type: 'quote', act, children: plain }]);
+  assert.deepStrictEqual(parse(`[quote=${act}]${inside}[/quote]`, undefined, new Set([act])), [{ type: 'counterfeit', name: null, user: null, act, children: plain }]);
+  assert.deepStrictEqual(parse(`[quote=${act}][list][*]${inside}[/list][/quote]`), [{ type: 'quote', act, children: [{ type: 'list', ordered: false, items: [plain] }] }]);
+  const own = [{ type: 'bold', children: [{ type: 'img', src: 'https://a.b/c.png', words: 'I said this' }] }];
+  assert.deepStrictEqual(parse(`[quote=Ann]${inside}[/quote]${inside}`), [{ type: 'counterfeit', name: 'Ann', user: null, act: null, children: own }, ...own]);
+  assert.deepStrictEqual(parse(`[quote=${act}]a[/quote]${inside}`).at(-1), own[0]);
+});
+
+test('a code tag with an attribute is text and parsing resumes after it', () => {
   assert.deepEqual(parse('[code=x]a[/code]'), [text('[code=x]a[/code]')]);
-  assert.deepEqual(unlinked('[img=x]https://a.b/c.png[/img]'), [text('[img=x]https://a.b/c.png[/img]')]);
   assert.deepEqual(parse('[code=x][b]a[/b][/code]'), [text('[code=x]'), { type: 'bold', children: [text('a')] }, text('[/code]')]);
 });
 
@@ -547,8 +567,8 @@ test('a quote id must be a whole UUID, with nothing around it', () => {
   assert.deepEqual(parse(`[quote=zz${ACT}]x[/quote]`), [fake(`zz${ACT}`, null, text('x'))]);
 });
 
-test('a code or img tag with an attribute never reads its contents raw', () => {
-  assertLiteral(['[img=x]a[/img]', '[code=x]a[/code]']);
+test('a code tag with an attribute, or an img with words and no address in it, never reads its contents raw', () => {
+  assertLiteral(['[img=x]a[/img]', '[code=x]a[/code]', '[img=x]javascript:y[/img]']);
 });
 
 function rng(seed: number): () => number {
@@ -586,6 +606,11 @@ test('across generated malformed input, every word a player wrote survives in or
     assert.equal(at, want.length, `words lost or reordered in ${JSON.stringify(input)}`);
     assert.ok(depthOf(tree) <= MAX_DEPTH);
   }
+});
+
+test('many img openers with words before one bad closer parse as text', () => {
+  const tree = parse('[img=w]x'.repeat(100_000) + '[/img]');
+  assert.equal(tree.some((n) => n.type === 'img'), false);
 });
 
 test('many bad img openers before one closer parse in bounded time', () => {
@@ -869,7 +894,7 @@ test('the visible text of a post with an address is what it was before auto-link
 });
 
 test('a literal tag closer after an address stays text after the link', () => {
-  assert.deepEqual(parse('[img=x]https://a.b/c.png[/img]'), [text('[img=x]'), { type: 'autolink', href: 'https://a.b/c.png', text: 'https://a.b/c.png' }, text('[/img]')]);
+  assert.deepEqual(parse('[b=x]https://a.b/c.png[/b]'), [text('[b=x]'), { type: 'autolink', href: 'https://a.b/c.png', text: 'https://a.b/c.png' }, text('[/b]')]);
   assert.deepEqual(links('https://a.b/x[/b]'), ['https://a.b/x']);
   assert.deepEqual(links('https://a.b/x[b]y'), ['https://a.b/x']);
   assert.deepEqual(links('https://a.b/x[color=red'), ['https://a.b/x']);
@@ -1273,4 +1298,23 @@ test('100,000 @[ pairs parse in bounded time', () => {
   const started2 = performance.now();
   parseInput(`@[${'x'.repeat(40)}](${MID.slice(0, 35)}`.repeat(50_000));
   assert.ok(performance.now() - started2 < 3000);
+});
+
+test('parse reports where each picture of the tree lies, from its opener to past its closer', () => {
+  const input = 'a [img]https://a.example/1.png[/img] [url][IMG] https://a.example/2.png [/IMG][/url] [code][img]https://a.example/3.png[/img][/code]';
+  const spans = new Map<BbNode, TextSpan>();
+  const tree = parseInput(input, undefined, undefined, undefined, undefined, spans);
+  assert.deepEqual([...spans.values()].map((s) => input.slice(s.from, s.to)).sort(), ['[IMG] https://a.example/2.png [/IMG]', '[img]https://a.example/1.png[/img]']);
+  assert.ok([...spans.keys()].every((n) => n.type === 'img'));
+  assert.deepEqual(tree, parseInput(input), 'the tree is unchanged');
+  const deep = `${'[quote=00000000-0000-4000-8000-000000000001]'.repeat(MAX_DEPTH + 1)}[img]https://a.example/1.png[/img]`;
+  const cut = new Map<BbNode, TextSpan>();
+  parseInput(deep, undefined, undefined, undefined, undefined, cut);
+  assert.equal(cut.size, 0, 'a picture past the cap is not in the tree');
+});
+
+test('unclosed: a bare link the end of the input leaves as text is not among the tags it closed', () => {
+  const unclosed = (body: string) => { const names: string[] = []; parse(body, undefined, undefined, undefined, names); return names; };
+  assert.deepEqual(unclosed('[b][url]https://a.example/x and [i]more'), ['i', 'b']);
+  assert.deepEqual(unclosed('[url=https://a.example/x]more'), ['url']);
 });

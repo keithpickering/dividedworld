@@ -62,7 +62,7 @@ import { Link, useLocation, useNavigate, useNavigation } from '../router.tsx';
 import { returnOf, type ThreadReturn } from '../glass/back.ts';
 import { emptyFeed, endsVeil, feedReducer, isVeilPlay, newer, nextVeilEnd, ordered, shownEnd, veilCards, VEIL_READ_GRACE_MS, waitingPosts, type Feed, type FeedAction } from './feed.ts';
 import { ActIndex, actLoader, type Located } from './locate.tsx';
-import { pageEndsThread, pageOf, pageRange, seqOfHash, threadHref } from './pages.ts';
+import { asksLastPost, pageEndsThread, pageOf, pageRange, seqOfHash, threadHref } from './pages.ts';
 import { FollowControl } from './Follow.tsx';
 import { ActArticle, BoardCardLine, quoteStopped, ThreadHead } from './Post.tsx';
 import { SelectionQuote } from './SelectionQuote.tsx';
@@ -748,7 +748,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const selfNav = useRef<string | null>(null);
   const goal = useRef<{ page: number | null; seq: number | null }>({
     page: Number.parseInt(loc.query.get('page') ?? '', 10) || null,
-    seq: seqOfHash(loc.hash),
+    seq: seqOfHash(loc.hash) ?? (asksLastPost(loc.query) ? doc.thread.lastSeq : null),
   });
   const [loadKey, setLoadKey] = useState(0);
   /* The cards whose cue this account closed or followed (cards/cues.ts), as boot brought them. */
@@ -898,6 +898,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const key = keyOf(loc);
     if (selfNav.current === key) { selfNav.current = null; return; }
     const seq = seqOfHash(loc.hash);
+    /* The thread's last post, asked for while the thread is open: its own address is written in place of the one asked, and is then shown as any post's is. */
+    if (seq === null && asksLastPost(loc.query)) { navigate(threadHref(thread, pageOf(f.knownLast, P), f.knownLast), { replace: true }); return; }
     const page = seq !== null ? pageOf(seq, P) : Number.parseInt(loc.query.get('page') ?? '', 10) || 1;
     /* A reply drawn under a post that is on screen is on screen, wherever its number falls. */
     const under = seq === null ? undefined : [...nested.current].find(([, n]) => n.act.seq === seq);

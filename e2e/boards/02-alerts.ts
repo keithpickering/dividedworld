@@ -54,10 +54,9 @@ const manifest: BoardManifest = {
     { id: 'filter-spritey', role: 'link', name: 'Spritey', buildRole: 'button', within: 'filters', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
 
     /*
-     * The lead. The board also draws two buttons beside it, "Threads you follow · 6" and "Alert settings", which neither the design nor the plan
+     * The board draws a lead here, which the build dropped (the wordiness pass, 2027-01-01), and two buttons beside it, "Threads you follow · 6" and "Alert settings", which neither the design nor the plan
      * decided and the build does not have; they are left out here until the part that builds them (the report of this task names the gap).
      */
-    { id: 'lead', role: 'text', name: 'What happened to your characters, and what\'s new in the game. Every alert is true, and each one is also in your log or on the board. A thread drops off this list once you\'ve read it.', buildShift: { y: 15 } },
 
     /*
      * The rows. The hint's line and the update's line are the same words in the story and on the board; the lines sit in the row's own grid (the build's
@@ -104,8 +103,12 @@ const LOCKUP: Moves = {
   'filter-pipewrench': { y: -4 },
   'filter-hooligan': { y: -4 },
   'filter-spritey': { y: -4 },
-  lead: { y: -8 },
   'divider-new': { y: -8 },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
+/** The wordiness pass (2027-01-01, the owner): the page lost a lead or a sentence that said what the screen already shows, so what follows it stands where it was measured without it. */
+const WORDS: Moves = {
+  'divider-new': { y: -95 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), WORDS);

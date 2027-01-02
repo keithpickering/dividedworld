@@ -1266,6 +1266,8 @@ describe('As it landed', () => {
     vi.spyOn(w.fake, 'playMoment').mockImplementationOnce((id) => new Promise((resolve) => { release = () => resolve(real(id)); }));
     await userEvent.click(landedButton(k1b));
     expect(landedButton(k1b)).toHaveAttribute('aria-busy', 'true');
+    expect(landedButton(k1b)).not.toHaveAttribute('data-kb-waiting');
+    await waitFor(() => expect(landedButton(k1b)).toHaveAttribute('data-kb-waiting', ''));
     expect(landedButton(k1b)).toHaveAccessibleName('As it landed');
     expect(within(await article(2)).queryByRole('group', { name: /^As it landed/u })).toBeNull();
     expect(screen.queryByText('Loading the moment…')).toBeNull();
@@ -1276,6 +1278,7 @@ describe('As it landed', () => {
     expect(plate.querySelector('[aria-busy="true"]')).toBeNull();
     expect(within(box).queryByText(/Loading/u)).toBeNull();
     expect(landedButton(k1b)).not.toHaveAttribute('aria-busy');
+    expect(landedButton(k1b)).not.toHaveAttribute('data-kb-waiting');
   });
 
   test('As it landed holds its label and its loader in one stack, at rest and busy alike, with no text beside the loader', async () => {
@@ -1801,6 +1804,8 @@ describe('taking a back back', () => {
     expect(take).not.toHaveAttribute('aria-busy');
     await userEvent.click(take);
     expect(take).toHaveAttribute('aria-busy', 'true');
+    expect(take).not.toHaveAttribute('data-kb-waiting');
+    await waitFor(() => expect(take).toHaveAttribute('data-kb-waiting', ''));
     await act(async () => { release(); });
   });
 

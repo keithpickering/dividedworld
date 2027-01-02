@@ -11,14 +11,14 @@ import { cards } from './index.ts';
 import { defaults as settings } from '../settings.ts';
 import { post } from './test-kit.ts';
 
-test('Kick Me is a Pepperoni common used on a post, for three days, paying on negative reactions and handing back three Salty casts, and sold at 1.00', async () => {
+test('Kick Me is a Pepperoni common used on a post, for three days, paying on negative reactions and handing back three Salty casts, and sold at 0.50', async () => {
   const { kickMe, price } = await import('./kick-me.ts');
   assert.deepEqual([kickMe.key, kickMe.name, kickMe.alignment, kickMe.rarity, kickMe.play], ['kick-me', 'Kick Me', 'pepperoni', 'common', 'use']);
   assert.deepEqual(kickMe.gimmick, { kind: 'earn', quadrants: ['excitedNegative', 'boredNegative'], flat: 1 });
   assert.deepEqual(kickMe.refunds, { flavors: ['salty'], count: 3 });
   assert.deepEqual(kickMe.lasts, { unit: 'day', count: 3 });
-  assert.equal(price, 100);
-  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'kick-me')?.price, 100);
+  assert.equal(price, 50);
+  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'kick-me')?.price, 50);
 });
 
 test('Kick Me lands on a post through decideUse at no price, is refused by decidePlay, and is refused on a character', async () => {

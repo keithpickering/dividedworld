@@ -550,7 +550,7 @@ interface Quoting {
  * failure too, which anywhere else stops the run: if the database is really gone the write that follows stops it) the post is written with no quote, as it is where the second repair would lose words of the persona's.
  */
 export async function repairQuoting(q: Quoting): Promise<ReturnType<typeof repairAnswer>> {
-  const quotableOf = (p: ReadPost): QuotablePost => ({ act: p.act, seq: p.seq, own: p.own, body: p.body });
+  const quotableOf = (p: ReadPost): QuotablePost => ({ act: p.act, seq: p.seq, own: p.own, body: p.body, ...(p.unnoted === undefined ? {} : { unnoted: p.unnoted }) });
   const first = q.repair(q.shown.map(quotableOf));
   if (!first.ok) return first;
   if (first.quoted.length === 0) return first;

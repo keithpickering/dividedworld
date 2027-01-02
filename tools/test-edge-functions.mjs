@@ -222,6 +222,47 @@ quiet('a job named by an insert into job_runs needs no note', { ...change(MAIL_J
 red('an engine job that no migration schedules', BASE, /E7.*kayfabb-phantom.*schedule/, withJob('kayfabb-phantom'));
 red('an engine job whose schedule was removed', { ...BASE, [LATER]: `select cron.unschedule('kayfabb-conceal');\n` }, /E7.*kayfabb-conceal.*schedule/);
 
+/* ---- E8: a bare import is in the function's import map, at package.json's exact version ---- */
+{
+  /* A planted function folder, so these cases ask nothing of the real folders that have a map. */
+  const DIR = 'supabase/functions/planted';
+  const PKG = 'package.json';
+  const version = JSON.parse(REAL[PKG] ?? '{"dependencies":{}}').dependencies['@atproto/oauth-client'];
+  const NAME = '@atproto/oauth-client';
+  const USE = `import { OAuthClient } from '${NAME}';\n`;
+  const map = (imports) => JSON.stringify({ imports });
+  const MAP = map({ [NAME]: `npm:${NAME}@${version}` });
+  const REST = Object.fromEntries(Object.entries(BASE).filter(([p]) => !p.startsWith('supabase/functions/connect/')));
+  const planted = (ts = USE, json = MAP, more = {}) => ({ ...REST, [`${DIR}/a.ts`]: ts, ...(json === null ? {} : { [`${DIR}/deno.json`]: json }), ...more });
+
+  quiet('a mapped bare import is whole', planted());
+  red('a bare import with no map', planted(USE, null), /E8.*@atproto\/oauth-client.*no deno\.json/);
+  red('a bare import the map does not name', planted(USE, map({})), /E8.*does not name/);
+  red('a function with an index.ts is held too', change('supabase/functions/mail/handler.ts', (t) => `${USE}${t}`), /mail\/handler\.ts: E8.*no deno\.json/);
+  for (const [what, ts] of [
+    ['a type-only import', `import type { X } from 'zod';\n`],
+    ['an export from', `export * from 'zod';\n`],
+    ['a side-effect import', `import 'zod';\n`],
+    ['a dynamic import', `const z = await import('zod');\n`],
+  ]) red(`${what} is read`, planted(`${USE}${ts}`), /E8.*zod.*does not name/);
+  red('a range in the map', planted(USE, map({ [NAME]: `npm:${NAME}@^${version}` })), /E8.*must be "npm:@atproto\/oauth-client@/);
+  red('a version that differs from package.json', planted(USE, map({ [NAME]: `npm:${NAME}@0.0.1` })), /E8.*must be "npm:@atproto\/oauth-client@/);
+  red('an entry that names another package', planted(USE, map({ [NAME]: `npm:zod@${version}` })), /E8.*must be "npm:@atproto\/oauth-client@/);
+  red('package.json gives a range', planted(USE, MAP, { [PKG]: REAL[PKG]?.replace(`"${NAME}": "${version}"`, `"${NAME}": "^${version}"`) }), /E8.*package\.json gives .*not an exact version/);
+  red('a package that is not in package.json\'s dependencies', planted(USE, MAP, { [PKG]: '{"devDependencies":{}}' }), /E8.*not in package\.json's dependencies/);
+  quiet('a subpath keeps its package\'s version', planted(`import x from '${NAME}/sub/path';\n`, map({ [`${NAME}/sub/path`]: `npm:${NAME}@${version}/sub/path` })));
+  red('an entry nothing imports', planted('export {};\n'), /planted\/deno\.json: E8 nothing imports/);
+  for (const direct of [`npm:${NAME}@${version}`, 'jsr:@std/path', 'https://esm.sh/zod']) {
+    red(`a direct ${direct.split(':')[0]}: specifier`, planted(`${USE}import y from '${direct}';\n`), /E8.*goes round the import map/);
+  }
+  red('a bare import in _shared', { ...REST, 'supabase/functions/_shared/planted.ts': USE }, /_shared\/planted\.ts: E8.*_shared has no import map/);
+  red('a deno.json that is not JSON', planted(USE, '{ "imports": '), /planted\/deno\.json: E8 this file is not JSON/);
+  quiet('relative and node: imports need no entry', planted(`${USE}import a from './b.ts';\nimport c from '../_shared/d.ts';\nimport fs from 'node:fs';\n`));
+  quiet('an import in a comment or a string is none', planted(`${USE}// import z from 'zod';\n/* import('zod') */\nconst a = "import z from 'zod'";\nconst b = \`\nexport * from 'zod';\n\`;\nconst c = db.from('zod');\n`));
+  quiet('an import in a test file or a test kit is not held', planted(USE, MAP, { [`${DIR}/a.test.ts`]: `import z from 'zod';\n`, [`${DIR}/a-test-kit.ts`]: `import z from 'zod';\n` }));
+  red('an entry only a test uses is unused', planted('export {};\n', MAP, { [`${DIR}/a.test.ts`]: USE }), /E8.*nothing imports/);
+}
+
 /* ---- the real files hold the shape ---- */
 const real = problems(REAL);
 if (real.length === 0) console.log('ok    the real files hold the shape');

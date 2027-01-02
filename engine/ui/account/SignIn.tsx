@@ -29,6 +29,7 @@ import { addressOf, useLocation, useNavigate } from '../router.tsx';
 import { Honeypot } from './Honeypot.tsx';
 import { CodeStep, NO_ANSWER, sentence, Stuck, waitForDoor, type Bar, type Sent } from './CodeStep.tsx';
 import { useLanding } from './landing.ts';
+import { useMoveOn } from './move-on.ts';
 import { LinkPanel } from './LinkPanel.tsx';
 import { useLinkHand } from './LinkHand.tsx';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
@@ -83,7 +84,7 @@ export function SignInScreen({ mode, onLinkLeft }: {
   const pressedBack = useRef(false);
   /* The ask under way, by number: going back to the form gives it up, and its answer is then nobody's. */
   const asking = useRef(0);
-  /* The door's two quiet tells: when the form first rendered (set once), and what the hidden website field holds. A person never fills that field; the account function reads both. */
+  /* The door's two quiet tells: when the form first rendered (set once), and what the hidden website field holds. A person never fills that field, but their browser may, so the live client sends the time alone (#3104). */
   const shownAt = useRef<number | null>(null);
   shownAt.current ??= Date.now();
   const [website, setWebsite] = useState('');
@@ -129,7 +130,8 @@ export function SignInScreen({ mode, onLinkLeft }: {
     navigate(toOther('/sign-in'), { replace: true });
   }, [left, session, refusal]); // eslint-disable-line react-hooks/exhaustive-deps -- the link's end and who is signed in decide it
   /* While a link is held the screen stays: the link's panel says who is signed in, and its Continue is what moves on. */
-  useEffect(() => { if (session?.account && link === null && !held) navigate(next, { replace: true }); }, [session?.account, link, held, navigate, next]);
+  const goingOn = link === null && !held ? session?.account ?? null : null;
+  useMoveOn(goingOn, next);
   /* The session's first answer draws the form, so the address is only there to focus once it has come. */
   const waiting = session === null;
   useEffect(() => {
@@ -139,6 +141,8 @@ export function SignInScreen({ mode, onLinkLeft }: {
 
   const title = <PageHead title={registering ? 'Register' : 'Sign in'} />;
   if (session === null) return <div className="kb-acct" aria-busy="true" />;
+  /* Signed in and on the way out: no form is drawn, as Register draws none. */
+  if (goingOn !== null) return <div className="kb-acct" aria-busy="true">{title}</div>;
   if (link === null && session.signedIn && !session.account) return <div className="kb-acct">{title}<CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
 
   const back = () => { pressedBack.current = true; toForm(); };

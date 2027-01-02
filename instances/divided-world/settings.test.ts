@@ -42,7 +42,7 @@ test('the defaults are the design\'s section 10 table, in hundredths of an orb',
   assert.equal(defaults.pollOptionMax, 100);
   assert.deepEqual(defaults.pollLastsMin, { unit: 'hour', count: 1 });
   assert.deepEqual(defaults.pollLastsMax, { unit: 'day', count: 14 });
-  assert.equal(defaults.crowdPayEach, 2);
+  assert.equal(defaults.crowdPayEach, 4);
   assert.equal(defaults.crowdFloor, 2);
   assert.equal(defaults.crowdPayMost, 10);
   assert.equal(defaults.warmConnections, 2);
@@ -76,9 +76,9 @@ test('the classes\' and cards\' numbers are the table\'s, as settings', () => {
     'face.cardOutdraws': -20,
     'jabroni.saltyLanded': 20, 'jabroni.groanVotes': 2,
     'technician.evergreen': 5, 'technician.evergreenDays': 3,
-    'whoops.perLength': 25, 'whoops.lengthStep': 500, 'whoops.mostAdded': 200,
+    'whoops.perLength': 25, 'whoops.lengthStep': 1000, 'whoops.mostAdded': 100,
     'consoleSlog.perLength': 25, 'consoleSlog.lengthStep': 500, 'consoleSlog.mostAdded': 200,
-    'autocorrect.perVolume': 25, 'autocorrect.volumeStep': 50, 'autocorrect.mostAdded': 200, 'autocorrect.holdHours': 24, 'hotBox.holdHours': 24,
+    'autocorrect.perVolume': 25, 'autocorrect.volumeStep': 100, 'autocorrect.mostAdded': 100, 'autocorrect.holdHours': 24, 'hotBox.holdHours': 24,
     'laughTrack.perPlace': 5, 'laughTrack.freePlaces': 5, 'laughTrack.mostAdded': 100,
     'youWereSaying.baseTokens': 50, 'youWereSaying.stepTokens': 50, 'youWereSaying.stepPrice': 25, 'youWereSaying.mostTokens': 300,
     'itsCurtains.secondAdd': 100, 'itsCurtains.thirdAdd': 200,
@@ -221,8 +221,8 @@ test('hints: the words claim no more than the threshold proves (a lead is "most"
   }
 });
 
-test('a Random Event finds a piece of gear or a card now and then: each about one in twenty-five', () => {
-  assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 3, card: 3 });
+test('a Random Event finds a piece of gear or a card now and then: gear about one event in twenty-six, a card about one in sixteen', () => {
+  assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 3, card: 5 });
 });
 
 test('a Random Event\'s rarity is rolled among the rarities that hold its outcome: common 80, uncommon 15, rare 4, legendary 1', () => {
