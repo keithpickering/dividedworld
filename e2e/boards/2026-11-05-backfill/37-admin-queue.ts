@@ -139,10 +139,10 @@ const on = (id: string, role: string, name: string, more: Partial<Landmark> = {}
 
 /*
  * What the phone board draws that the build does not follow, by decision: the board's screens are cut from the middle of each page (the queue from its
- * Waiting group, Write an update from its head), where the build draws the whole page: the title and lead and To do above the queue, and Updates' title, lede
+ * Waiting group, Write an update from its head), where the build draws the whole page: the title and lead and To do above the queue, and Updates' title
  * and the Write an update button above the form, which also has its note under the head. So a screen's first part stands lower than the board's, by the shift
  * measured (the 601.4 is 42.3px more than the first run's: the admin pages' strip wraps to a second row at 390px, Trophies standing alone on it, since main's trophies admin page, cosmetics Task 11, added its button after our Reports one, conduct plan Task 7), and each part under it is held from that first part, at the shift the build's fuller words and spacing make. Write an update's
- * head stands 266.5px lower: the page's title and lede are above the form. Its presses end with `scroll: 'top'`, since a fill scrolls the page
+ * head stood 266.5px lower when the page had a title and lede above the form (the lede is gone: PHONE_WORDS_WRITE_AN_UPDATE). Its presses end with `scroll: 'top'`, since a fill scrolls the page
  * by how the hint under What changed wraps, and the sticky bar then stands over a page that has moved with it (CI's narrower text moved it
  * 26px). The phone's menu is a Back row with the tabs in a row of their own under it, which the board draws as Back alone, so the bar is not compared by its size. No type on this board is compared (the build sets a phone in
  * the glass's phone tokens), and a button's measure is the glass's own.
@@ -234,4 +234,17 @@ const PHONE_LOCKUP_WRITE_AN_UPDATE: Moves = {
   head: { y: 8 },
 };
 
-export const phone: BoardManifest = withMoves(withMoves(phoneDrawn, PHONE_LOCKUP, {'Write an update': PHONE_LOCKUP_WRITE_AN_UPDATE}), PHONE_TABS);
+/** The wordiness pass (2027-01-01, the owner): Updates has no lede above the form, so its head stands higher, and the form's note is a line shorter, so what follows it does too. */
+const PHONE_WORDS_WRITE_AN_UPDATE: Moves = {
+  head: { y: -41.5 },
+  'title-label': { y: -25.5 },
+  'words-label': { y: -25.5 },
+  count: { y: -25.5 },
+  'changed-label': { y: -25.5 },
+};
+
+export const phone: BoardManifest = withMoves(
+  withMoves(withMoves(phoneDrawn, PHONE_LOCKUP, { 'Write an update': PHONE_LOCKUP_WRITE_AN_UPDATE }), PHONE_TABS),
+  {},
+  { 'Write an update': PHONE_WORDS_WRITE_AN_UPDATE },
+);

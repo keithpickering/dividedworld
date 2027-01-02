@@ -3,8 +3,8 @@
  * instance's developer persona. A title, the words, and the plain "What changed" list as rows of a bold label (it may be empty) and a text.
  *
  * Plain, out-of-character text throughout: the persona's voice is the admin's to write in the words box, and the form around it is the
- * glass speaking plainly ("The fiction may lie; the log never does"). It says who it posts as, that every player is told, and that no model
- * writes it, which is what keeps the page true. Nothing is sent twice: a button held while the post is out, and a lost answer is shown in its
+ * glass speaking plainly ("The fiction may lie; the log never does"). It says who it posts as and that every player is told.
+ * An admin writes it and no model does, which is what keeps the page true. Nothing is sent twice: a button held while the post is out, and a lost answer is shown in its
  * words ("look before you post it again") with what was written kept, never resent by itself.
  *
  * The server repairs what an admin typed where it can (the space around words, a row with neither label nor text) and refuses, naming the
@@ -113,7 +113,7 @@ export function WriteUpdate({ onWritten, initial }: WriteUpdateProps) {
         <div className="kb-write-update-intro">
           <h2 id={`${id}-head`} className="kb-write-update-head kb-glass-display">Write an update</h2>
           <p className="kb-write-update-note">
-            This posts as {persona}. Every player gets it as an alert. No model writes it, and the page says it is always true, so check the facts.
+            This posts as {persona}, and every player gets it as an alert. Check the facts before you post it.
           </p>
         </div>
         <div className="kb-write-update-field">

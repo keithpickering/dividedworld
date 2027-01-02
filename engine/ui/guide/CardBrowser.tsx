@@ -373,7 +373,7 @@ export function CardBrowser() {
 
   return (
     <div className="kb-cb">
-      <PageHead title="Cards" lead="Every card in the game, on sale or not, with what each one does. Press a card to read it whole." />
+      <PageHead title="Cards" />
       <Pane as="section" className="kb-cb-finder" aria-label="Find a card">
         <label className="kb-glass-field kb-cb-search">
           <span>Search the cards</span>

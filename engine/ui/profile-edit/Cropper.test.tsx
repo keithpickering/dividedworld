@@ -56,7 +56,6 @@ describe('the avatar cropper', () => {
     const w = world();
     const { api } = io();
     await mount(w, api);
-    expect(screen.getByText(/only the two crops are sent/u)).toBeInTheDocument();
     await pick();
     expect(portrait().style.cssText).toMatch(/left: 0%/u);
     expect(portrait().style.height).toBe('40%');

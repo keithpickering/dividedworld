@@ -19,6 +19,9 @@ either way. Such a clause is true, and it raises a question whose answer is bori
 - Goes: how an effect looks or sounds ("with a ta-da and confetti"), how fast a control works ("a coat at a pass"),
   what nobody would notice ("even where it covers another tag"), and a rare interaction the log or the Lens names
   when it happens ("a card your post's ward turns away never reaches it").
+- Goes: a lead under a page's title that describes the page ("Each line names the Act that did it"), vouches for it
+  ("Everything on this page is true") or says what is not on it ("It never says who reacted"). The owner, 2027-01-01: the
+  screen already shows it. A page needs no lead.
 - Stays: how a state ends ("which lasts until they leave the page"), what is private ("Anyone who read it before
   remembers"), what a player plans around ("It never stops a card set face down"), and the accessible path's
   existence where a player needs it to choose a setting ("shown as a caption").

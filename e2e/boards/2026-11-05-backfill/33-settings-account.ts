@@ -49,11 +49,10 @@ const manifest: BoardManifest = {
     { id: 'reach', role: 'link', name: 'Reach a person', origin: 'sections', box: 'position', buildShift: { y: 96 } },
 
     { id: 'account', role: 'heading', name: 'ACCOUNT', box: 'across' },
-    { id: 'lead', role: 'text', name: 'Out of character: what you sign in with, and who you bring in.', origin: 'account' },
 
     { id: 'address-label', role: 'heading', name: 'SIGN-IN ADDRESS', origin: 'account', box: 'position' },
     { id: 'address', role: 'text', name: 'demo-player@example.test', origin: 'account', box: 'position', buildSize: 24 },
-    { id: 'address-note', role: 'text', name: 'The address the code and the link come to. It is not shown to anyone else.', origin: 'account', box: 'position' },
+    { id: 'address-note', role: 'text', name: 'The address the code and the link come to. It is not shown to anyone else.', buildName: 'The address the code and the link come to.', origin: 'account', box: 'position' },
 
     { id: 'invites-label', role: 'heading', name: 'INVITES', origin: 'account', box: 'position' },
     {
@@ -67,7 +66,7 @@ const manifest: BoardManifest = {
 
     { id: 'sign-out-label', role: 'heading', name: 'SIGN OUT', origin: 'invites-count', originEdge: 'bottom', box: 'position' },
     { id: 'sign-out', role: 'button', name: 'SIGN OUT', origin: 'invites-count', originEdge: 'bottom', box: 'height', buildShift: BUTTON },
-    { id: 'sign-out-note', role: 'text', name: 'Ends this session on this device. Your characters and settings stay with your account.', origin: 'invites-count', originEdge: 'bottom', box: 'position' },
+    { id: 'sign-out-note', role: 'text', name: 'Ends this session on this device. Your characters and settings stay with your account.', buildName: 'Signs out this device.', origin: 'invites-count', originEdge: 'bottom', box: 'position' },
   ],
 };
 
@@ -124,16 +123,23 @@ const GLASS: Moves = {
   account: { x: 40, width: -64 },
 };
 
+/** The wordiness pass (2027-01-01, the owner): the page lost a lead or a sentence that said what the screen already shows, so what follows it stands where it was measured without it. */
+const WORDS: Moves = {
+  'address-label': { y: -53.5 },
+  address: { y: -51.5 },
+  'address-note': { y: -48.7 },
+};
+
 /**
  * Connected accounts (docs/plans/2027-01-01-connected-accounts-plan.md, Task 6): the row stands between the Sign-in address and the Invites, and this board draws no such
  * row, so the Invites and everything held from them stand lower by its height, as the run measured. With nothing connected it holds two buttons with the companies' marks.
  */
 const CONNECTED: Moves = {
-  'invites-label': { y: 251 },
-  'invites-count': { y: 248.5 },
+  'invites-label': { y: 195.3 },
+  'invites-count': { y: 192.9 },
 };
 
-export default withMoves(withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), GLASS), CONNECTED);
+export default withMoves(withMoves(withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), GLASS), WORDS), CONNECTED);
 
 /*
  * Board 36's first screen, Account on a phone (docs/research/2026-11-05-backfill/36-account-phone.html): three phone screens at 390 by 844 side by side on one
@@ -172,7 +178,7 @@ export const phone: BoardManifest = {
     /* The page's heading and rail stand above the section in the build and the board draws neither: the section is held from its own heading, whose place is not. */
     at('account', 'heading', 'ACCOUNT', {}, { box: 'none' }),
     /* What the Invites row stands under is the board's heading and, in the build, the last paragraph before it (the Sign-in address's sentence, which wraps in two lines on one machine and three on another, as the lead above it does), so the row is held from that paragraph's bottom edge. */
-    at('above', 'text', 'ACCOUNT', {}, { buildName: 'The address the code and the link come to. It is not shown to anyone else.', box: 'none' }),
+    at('above', 'text', 'ACCOUNT', {}, { buildName: 'The address the code and the link come to.', box: 'none' }),
     /* Connected accounts stands between the address and the Invites, which this board does not draw: its height is in the two shifts below. */
     at('invites-label', 'text', 'INVITES', { y: 246 }, { buildName: 'Invites', origin: 'above', originEdge: 'bottom' }),
     {

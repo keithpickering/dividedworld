@@ -370,7 +370,7 @@ describe('a full roster and a waiting profile', () => {
     open(w);
     await panel();
     expect(norm(document.body.textContent)).toContain(`${MOST} frees a slot at once, so you can make another.`);
-    expect(said()).toContain('2 characters at most. Giving one up frees its slot; every Act it made stays on the board.');
+    expect(said()).toContain('Giving one up frees its slot; every Act it made stays on the board.');
     cleanup();
     renderIn(w.fake, <NewCharacter />, { path: '/characters/new', settings: w.settings });
     await waitFor(() => expect(norm(document.body.textContent)).toContain(`${MOST} on My characters frees a slot at once, so you can make another.`));

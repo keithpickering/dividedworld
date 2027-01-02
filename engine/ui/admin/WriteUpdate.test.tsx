@@ -28,11 +28,11 @@ const fill = async (title: string, words: string) => {
 };
 
 describe('Write an update', () => {
-  test('names who it posts as, that every player is told, and that no model writes it', () => {
+  test('names who it posts as and that every player is told, and asks for the facts to be checked', () => {
     renderIn(world(), <WriteUpdate />, { instance });
     expect(within(form()).getByText(/posts as Gabe/u)).toBeInTheDocument();
-    expect(within(form()).getByText(/Every player gets it as an alert/u)).toBeInTheDocument();
-    expect(within(form()).getByText(/No model writes it/u)).toBeInTheDocument();
+    expect(within(form()).getByText(/every player gets it as an alert/u)).toBeInTheDocument();
+    expect(within(form()).getByText(/Check the facts/u)).toBeInTheDocument();
     expect(within(form()).getByRole('textbox', { name: 'Change 1 label' })).toBeInTheDocument();
     expect(within(form()).getByRole('textbox', { name: 'Change 1 text' })).toBeInTheDocument();
   });

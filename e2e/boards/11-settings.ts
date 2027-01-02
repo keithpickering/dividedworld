@@ -91,18 +91,17 @@ const manifest: BoardManifest = {
     { id: 'section-accessibility', role: 'link', name: 'Accessibility', within: 'sections', origin: 'sections' },
 
     { id: 'accessibility', role: 'heading', name: 'Accessibility', box: 'across' },
-    { id: 'lead', role: 'text', origin: 'accessibility', name: 'These change how the board and the glass look, read and move. They never change how hard a card is to get through.' },
 
     ...row('motion', 'Motion', 'Motion', ['Follow my device', 'Off', 'Smooth', 'Snappy'],
       'Off stops every animation. A card\'s effect still happens: Stick Around still snaps you back, only instantly. Smooth and Snappy are two speeds of the same animations.'),
     ...row('smoke', 'Smoke', 'Smoke', ['Full', 'Low', 'Off'], 'How much cloud sits behind the glass. Off leaves plain black. Text is readable at every setting.',
-      undefined, 'How much cloud sits behind the glass. Text is readable at every setting.'),
+      undefined, 'How much cloud sits behind the glass.'),
     ...row('contrast', 'Contrast', 'Contrast', ['Standard', 'High'],
       'High puts solid black behind every line of text on the glass and lifts it all to at least 7:1. The smoke stays at the edges of the screen.',
       undefined, 'High puts solid black behind every line of text on the glass and lifts it all to at least 7:1.', SENTENCE_LINE),
     ...row('text-size', 'Text size', 'Text size', ['100%', '125%', '150%', '200%'],
       'Applies to the board and the glass together. Past 150% the glass folds into one column, and nothing is cut off.',
-      undefined, 'Applies to the board and the glass together, and nothing is cut off at any size.', 2 * SENTENCE_LINE),
+      undefined, 'Applies to the board and the glass together.', 2 * SENTENCE_LINE),
     /* The board's Board colors row is not here: the board look made it Settings › The board, a section of its own (the board look design's section 9), held by board 19 of that folder. */
 
     /* The build's Accessibility sections carry a row the board does not (Tips: its switch, Show tips again and Replay the HUD tour, the onboarding plan's Task 9), so this line stands lower than the board's: held by its words and type alone. */
@@ -178,4 +177,29 @@ const GLASS: Moves = {
   'text-size-sentence': { y: 41 },
 };
 
-export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), GLASS);
+/** The wordiness pass (2027-01-01, the owner): the page lost a lead or a sentence that said what the screen already shows, so what follows it stands where it was measured without it. */
+const WORDS: Moves = {
+  'motion-label': { y: -85 },
+  'motion-follow-my-device': { y: -86 },
+  'motion-off': { y: -86 },
+  'motion-smooth': { y: -86 },
+  'motion-snappy': { y: -86 },
+  'motion-sentence': { y: -91 },
+  'smoke-label': { y: -87 },
+  'smoke-full': { y: -87 },
+  'smoke-low': { y: -87 },
+  'smoke-off': { y: -87 },
+  'smoke-sentence': { y: -87 },
+  'contrast-label': { y: -87 },
+  'contrast-standard': { y: -87 },
+  'contrast-high': { y: -87 },
+  'contrast-sentence': { y: -87 },
+  'text-size-label': { y: -87 },
+  'text-size-100-': { y: -87 },
+  'text-size-125-': { y: -87 },
+  'text-size-150-': { y: -87 },
+  'text-size-200-': { y: -87 },
+  'text-size-sentence': { y: -87 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), GLASS), WORDS);

@@ -53,7 +53,6 @@ const manifest: BoardManifest = {
     { id: 'aside', role: 'complementary', name: 'WHAT EVERYONE WILL SEE', type: false, box: 'across' },
     at('preview-head', 'text', 'WHAT EVERYONE WILL SEE', { within: 'aside', type: false, box: 'none' }),
     at('preview-name', 'text', 'Mrs. Hooligan', { within: 'aside', type: false, box: 'none' }),
-    at('preview-note', 'text', 'The preview follows what you type. Nothing changes on the board until you save.', { within: 'aside', type: false, box: 'none' }),
   ],
 };
 
