@@ -79,7 +79,7 @@ describe.each(['.kb-hud-menu', '.kb-hud-alerts'])('%s', (control) => {
     expect(el(control)).not.toHaveAttribute('data-kb-waiting');
     expect(meter(control)).toBeNull();
     await tick(1);
-    expect(el(control)).toHaveAttribute('data-kb-waiting');
+    expect(el(control)).toHaveAttribute('data-kb-waiting', 'own');
     expect(el(control).querySelectorAll('.kb-hud-wait > .kb-spinner')).toHaveLength(1);
     expect(el(control).querySelector('.kb-wait-line')).toBeNull();
     await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
@@ -92,7 +92,7 @@ describe.each(['.kb-hud-menu', '.kb-hud-alerts'])('%s', (control) => {
     where.value = 'deployed';
     await board();
     await press(el(control));
-    expect(el(control)).toHaveAttribute('data-kb-waiting');
+    expect(el(control)).toHaveAttribute('data-kb-waiting', 'own');
     expect(meter(control)).not.toBeNull();
   });
 });
