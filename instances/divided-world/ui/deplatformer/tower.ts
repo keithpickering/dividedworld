@@ -113,11 +113,11 @@ const FIRST_AT: Record<Kind, number> = { slab: 0, belt: 0.12, lift: 0.12, bridge
 const ORBIT = 6.4;
 const WIDE: Partial<Record<Kind, number>> = { spin: 4.6, belt: 4, bridge: 5.4, roll: 5.2, tick: 3.4 };
 const DEEP: Partial<Record<Kind, number>> = { spin: 1.9, bridge: 2.3 };
-const DEPTH = 2.7, THICK = 0.7;
+export const DEPTH = 2.7, THICK = 0.7;
 /** A turning bar is narrow end on, so it is placed as if it were this wide, and its ends may sweep its neighbors. */
-const SPIN_PLACED_AS = 2.9;
+export const SPIN_PLACED_AS = 2.9;
 
-function shuffled<T>(items: readonly T[], next: () => number): T[] {
+export function shuffled<T>(items: readonly T[], next: () => number): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(next() * (i + 1));
@@ -616,7 +616,9 @@ function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: num
       const end = (Math.sign(tx) * me.w) / 2;
       if (Math.abs(mx - end) > 0.5) {
         const at = outOf(here, end, 0);
-        const n = Math.sqrt((at[0] - b.x) ** 2 + (at[1] - b.z) ** 2) || 1;
+        const ax = at[0] - b.x;
+        const az = at[1] - b.z;
+        const n = Math.sqrt(ax * ax + az * az) || 1;
         const middle = outOf(here, mx, 0);
         x = (at[0] - b.x) / n + (middle[0] - b.x) * 2;
         z = (at[1] - b.z) / n + (middle[1] - b.z) * 2;
@@ -638,7 +640,18 @@ function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: num
   return { x, z, leap };
 }
 
-export function climbs(w: Tower, most = 120): number | null {
+/** How many of the bot's steps it takes between the places where a run of it may be left. Steps and never the clock, so that every reader's is the same run. */
+export const SLICE = 240;
+
+/** Takes every slice, one after another, and gives the answer. */
+export function toEnd<T>(run: Generator<void, T>): T {
+  let at = run.next();
+  while (!at.done) at = run.next();
+  return at.value;
+}
+
+/** `climbs` a slice at a time. */
+export function* climbing(w: Tower, most = 120): Generator<void, number | null> {
   /* Its own copy, since a sink sags and a bridge gives way under it. */
   const own: Tower = { ...w, platforms: w.platforms.map((p) => ({ ...p, ...(p.blocks ? { blocks: p.blocks.map((block) => ({ ...block })) } : {}) })) };
   /* No run of three and no flip comes to the bot by chance. */
@@ -646,6 +659,7 @@ export function climbs(w: Tower, most = 120): number | null {
   let aim = 0;
   let hold = 0;
   for (let n = 0; n * STEP < most; n++) {
+    if (n > 0 && n % SLICE === 0) yield;
     const t = n * STEP;
     if (typeof b.on === 'number') aim = b.on + 1;
     else if (b.on === 'floor') aim = 0;
@@ -656,4 +670,8 @@ export function climbs(w: Tower, most = 120): number | null {
     step(own, b, t, { x, z, jump: hold > 0 });
   }
   return null;
+}
+
+export function climbs(w: Tower, most = 120): number | null {
+  return toEnd(climbing(w, most));
 }

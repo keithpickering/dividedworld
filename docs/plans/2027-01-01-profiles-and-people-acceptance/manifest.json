@@ -1,0 +1,212 @@
+{
+  "plan": "docs/plans/2027-01-01-profiles-and-people-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/1020_threads_started.sql",
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "2": [
+      "supabase/migrations/1025_members.sql",
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "3": [
+      "supabase/migrations/1030_profile_reports.sql",
+      "engine/mail/conduct.ts",
+      "engine/mail/types.ts"
+    ],
+    "4": [
+      "supabase/migrations/1035_profile_report_grants.sql",
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "5": [
+      "supabase/migrations/1040_profile_lines.sql",
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "engine/rules/instance.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "6": [
+      "engine/system/profile-lines.ts",
+      "engine/system/chatter.ts",
+      "engine/system/judgment.ts",
+      "engine/system/concession.ts"
+    ],
+    "7": [
+      "supabase/migrations/1045_buddies.sql",
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "engine/rules/alerts.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "8": [
+      "supabase/migrations/1050_buddies_online.sql",
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "instances/divided-world/index.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/tests/1020-threads-started.acceptance.sql",
+      "target": "supabase/tests/1020-threads-started.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/App.threads-started.acceptance.test.tsx",
+      "target": "web/src/App.threads-started.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1025_members.sql",
+      "target": "supabase/migrations/1025_members.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/1025-members.acceptance.sql",
+      "target": "supabase/tests/1025-members.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/App.members.acceptance.test.tsx",
+      "target": "web/src/App.members.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1030_profile_reports.sql",
+      "target": "supabase/migrations/1030_profile_reports.sql",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/1030-profile-reports.acceptance.sql",
+      "target": "supabase/tests/1030-profile-reports.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/mail/profile-mail.acceptance.test.ts",
+      "target": "engine/mail/profile-mail.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1035_profile_report_grants.sql",
+      "target": "supabase/migrations/1035_profile_report_grants.sql",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/1035-profile-report-grants.acceptance.sql",
+      "target": "supabase/tests/1035-profile-report-grants.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/App.profile-report.acceptance.test.tsx",
+      "target": "web/src/App.profile-report.acceptance.test.tsx",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1040_profile_lines.sql",
+      "target": "supabase/migrations/1040_profile_lines.sql",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/1040-profile-lines.acceptance.sql",
+      "target": "supabase/tests/1040-profile-lines.acceptance.sql",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/profile-fields.acceptance.test.ts",
+      "target": "engine/rules/profile-fields.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/App.profile-lines.acceptance.test.tsx",
+      "target": "web/src/App.profile-lines.acceptance.test.tsx",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/profile-lines.ts",
+      "target": "engine/system/profile-lines.ts",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/profile-lines.acceptance.test.ts",
+      "target": "engine/system/profile-lines.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1045_buddies.sql",
+      "target": "supabase/migrations/1045_buddies.sql",
+      "task": "7",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/1045-buddies.acceptance.sql",
+      "target": "supabase/tests/1045-buddies.acceptance.sql",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/App.buddies.acceptance.test.tsx",
+      "target": "web/src/App.buddies.acceptance.test.tsx",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1050_buddies_online.sql",
+      "target": "supabase/migrations/1050_buddies_online.sql",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/1050-buddies-online.acceptance.sql",
+      "target": "supabase/tests/1050-buddies-online.acceptance.sql",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/App.buddies-online.acceptance.test.tsx",
+      "target": "web/src/App.buddies-online.acceptance.test.tsx",
+      "task": "8",
+      "kind": "test"
+    }
+  ]
+}

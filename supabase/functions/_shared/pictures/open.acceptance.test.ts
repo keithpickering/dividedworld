@@ -149,11 +149,29 @@ function clock(t: TestContext) {
     setTimeout(() => c.abort(new DOMException('timed out', 'TimeoutError')), ms);
     return c.signal;
   });
+  /* A digest is worked out off the main thread, so no number of turns waits for it: on a busy machine the time moved by hand would run out first. */
+  const digests = new Set<Promise<ArrayBuffer>>();
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  t.mock.method(crypto.subtle, 'digest', (...args: Parameters<typeof digest>) => {
+    const made = digest(...args);
+    digests.add(made);
+    return made;
+  });
   /** The answer after at most `ms` of that time, or a plain word where none has come. */
   return async (answer: Promise<Opened>, ms: number): Promise<Opened | 'no answer yet'> => {
     let got: Opened | undefined;
     void answer.then((o) => { got = o; });
-    const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+    const turns = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+    /** Everything under way at this moment of the time, done: the turns, then any digest they began, and the turns after it. */
+    const settle = async () => {
+      await turns();
+      while (digests.size > 0) {
+        const begun = [...digests];
+        digests.clear();
+        await Promise.allSettled(begun);
+        await turns();
+      }
+    };
     await settle();
     for (let passed = 0; passed < ms && got === undefined; passed += 500) {
       t.mock.timers.tick(500);

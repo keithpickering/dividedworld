@@ -1,0 +1,2 @@
+-- Reporting a profile, on the screens (docs/plans/2027-01-01-profiles-and-people-plan.md, Task 4). The acceptance pack's stub: it grants
+-- nothing and writes no Alert. The build replaces the whole file.
