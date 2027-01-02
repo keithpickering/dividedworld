@@ -94,6 +94,7 @@ const settings: Settings = {
   warnBar: { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] },
   apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
   owedLines: { graceMinutes: 15, perDay: 60, perRun: 20 },
+  pictures: { dollarsPerDay: 1, perCharacterPerDay: 40 },
   conduct: { openReportsMost: 3, adminAddress: null },
   staffRequests: { daysMost: 3, meetingMost: 10 },
   boardNameMaxLength: 60,
