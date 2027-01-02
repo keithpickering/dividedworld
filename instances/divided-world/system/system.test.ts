@@ -200,6 +200,14 @@ test('The Pound may name public figures, and says the board looks like it is fro
   assert.ok(!prompt.includes('Never name a real person'));
 });
 
+test('the never-amplify list, in every office\'s prompt, keeps public figures\' names out of what it forbids (#3184)', () => {
+  const line = '- the real names of anyone but public figures, and the accounts, workplaces or addresses of any person';
+  for (const office of ['boss', 'mod', 'member'] as const) {
+    const lines = personaPrompt(system, ontopic, office).split('\n');
+    assert.deepEqual(lines.filter((l) => l.startsWith('- the real names')), [line], office);
+  }
+});
+
 // "Mask" is the design's word for a character. Nobody on the board says it, so a core that reads it in its prompt can say it in a post.
 test('no text a core is given says "mask" (#2193)', () => {
   const texts = [...staffTexts(), ...(['boss', 'mod', 'member'] as const).map((o): [string, string] => [`${beefCoach.key}:${o}`, personaPrompt(system, beefCoach, o)])];
