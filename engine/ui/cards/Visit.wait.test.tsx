@@ -25,12 +25,13 @@ const DEAD_CUE = /^dead/u;
 /* Shut of its own accord, a try spent: dimmed, never `held`. */
 const SHUT = { busy: null, dim: 'true', held: null, disabled: false };
 
-async function visit(challenge: typeof QUIZ | { kind: 'bribe'; price: number } = QUIZ) {
+async function visit(challenge: typeof QUIZ | { kind: 'bribe'; price: number } = QUIZ, wrongBefore = false) {
   width(false);
   const w = world();
   const clerk = w.fake.seed.staff('clerk', 'The Clerk', 'mod', { pronouns: PRONOUN_PRESETS.they });
   w.fake.seed.wallet(w.me, 500);
-  w.fake.seed.visit(clerk, w.second, { at: w.fake.clock.now(), endsInMs: 3_600_000, line: 'Inspection.', challenge });
+  const began = w.fake.seed.visit(clerk, w.second, { at: w.fake.clock.now(), endsInMs: 3_600_000, line: 'Inspection.', challenge });
+  if (wrongBefore) expect(await w.fake.intercept(w.pipe, began, 'A')).toMatchObject({ ok: true, value: { succeeded: false } });
   setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
   renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards, copy: { modRole: 'A Moderator' }, ...CUE_WORLD });
   await userEvent.click(await within(await article(2)).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
@@ -95,6 +96,15 @@ describe('lit', () => {
     await userEvent.click(button('A'));
     expect(heard().some((k) => DEAD_CUE.test(k))).toBe(true);
     expect(tries.spy).toHaveBeenCalledTimes(1);
+  });
+
+  test('a quiz this character got wrong before the Lens opened is shut, not held, and tries nothing', async () => {
+    const { lens, button, tries } = await visit(QUIZ, true);
+    expect(within(lens).getByText('Pipewrench tried this visit and was wrong.')).toBeInTheDocument();
+    for (const name of ['A', 'B']) expect(attrs(button(name))).toEqual(SHUT);
+    expect(button('A')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(button('B'));
+    expect(tries.spy).not.toHaveBeenCalled();
   });
 
   test('a bribe\'s one button is busy from the press', async () => {
