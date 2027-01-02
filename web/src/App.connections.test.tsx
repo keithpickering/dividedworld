@@ -133,6 +133,18 @@ test('/connect with nothing sent back is a glass page that says so', async () =>
   await waitFor(() => expect(document.body.textContent).toContain('That did not finish. Start again.'), WAIT);
 });
 
+test('a trip that is over is not told again by a later visit to /connect', async () => {
+  const { fake } = world();
+  open(fake);
+  await press('Connect Discord');
+  await said('status', 'Discord is connected.');
+  await settle();
+  act(() => { window.history.pushState(null, '', '/connect'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await said('status', 'That did not finish. Start again.');
+  await settle();
+  expect(window.location.pathname).toBe('/connect');
+});
+
 test('a start that is never answered says so where it was pressed', async () => {
   const { fake } = world();
   vi.spyOn(fake, 'beginProvider').mockRejectedValue(new Error('lost'));
