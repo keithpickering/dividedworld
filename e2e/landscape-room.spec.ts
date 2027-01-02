@@ -19,6 +19,8 @@ test('pages with no thread are marked too, sideways and upright', async ({ page 
 });
 
 test('at 667 by 375 the room is narrow: a post\'s date is the narrow one and no screen scrolls sideways', async ({ page }) => {
+  /* A narrow date drops the year only within that year, and the post is from October 2026. */
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
   await page.setViewportSize({ width: 667, height: 375 });
   await page.goto('/?fixture=boards&moment=03-react');
   await expect(page.locator(':root')).toHaveAttribute('data-kb-room', 'narrow');
