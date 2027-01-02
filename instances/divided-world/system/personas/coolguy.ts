@@ -174,6 +174,7 @@ export const coolguy: Persona = {
   // How soon it answers a summons while online, in minutes (the summoned staff design, section 2).
   pace: { least: 1, most: 2 },
   ignores: 'Whoever you are sulking at: someone who was mean to you or sided against you in what you can see here, until somebody is nice to you.',
+  draws: 'Quick doodles that take you a minute, on a plain background: the character you are talking to as their name makes you picture them, a nickname drawn literally, or yourself looking cool. A few shapes and a word or two. You are not good at it and you think you are.',
   // DRAFT for the owner: he can be bought, which suits him.
   weakness: { kind: 'bribe', price: 75 },
   voice: 'chat',

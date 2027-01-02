@@ -8,14 +8,13 @@
  * visit per canvas pixel whatever its numbers say. Pure: no DOM, no vendor, no clock.
  */
 import { GLYPHS } from './canvas-font.ts';
+import { clean, colorOf, isKey, listOf, nameOf, objectOf, quoted, type ReadySprite, type Sprite } from './sprites.ts';
+
+export { spriteProblems, type ReadySprite, type Sprite } from './sprites.ts';
 
 export const CANVAS: { readonly width: 256; readonly height: 224 } = Object.freeze({ width: 256, height: 224 });
 const { width: W, height: H } = CANVAS;
 
-/** A picture in letters: each row a string, each letter a color of `colors` (`#rrggbb`), anything else see-through. */
-export interface Sprite { readonly name: string; readonly colors: Readonly<Record<string, string>>; readonly rows: readonly string[] }
-/** One the instance supplies. `about` tells the artist what it is; `credit` is the line its maker is owed. */
-export interface ReadySprite extends Sprite { readonly about: string; readonly credit?: string }
 export interface Sprites { readonly ready: readonly ReadySprite[]; readonly own: readonly Sprite[] }
 export interface Skipped { readonly line: number; readonly text: string; readonly why: string }
 export interface Painted {
@@ -38,11 +37,9 @@ const MAX_GIVEN = 256;
 const MAX_NUMBER = 1_000_000;
 const WHITE = 0xffffff;
 
-// Words, numbers, colors and names: one list of checks, for the parser and for `spriteProblems`.
+// Words, lines and numbers. What a color, a name and a key are is `sprites.ts`'s, one list of checks for the parser and for `spriteProblems`.
 
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
-const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-const NAME = /^[a-z0-9-]{1,24}$/;
 
 const wordsOf = (line: string): string[] => line.match(/[^ \t]+/g) ?? [];
 const isBlank = (line: string): boolean => !/[^ \t]/.test(line);
@@ -52,39 +49,7 @@ function numberOf(word: string): number | null {
   if (!NUMBER.test(word)) return null;
   return Math.min(MAX_NUMBER, Math.max(-MAX_NUMBER, Math.round(Number(word))));
 }
-function colorOf(word: unknown): number | null {
-  if (typeof word !== 'string' || !COLOR.test(word)) return null;
-  const hex = word.length === 4 ? [...word.slice(1)].map((c) => c + c).join('') : word.slice(1);
-  return parseInt(hex, 16);
-}
 const hexOf = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
-function nameOf(word: unknown): string | null {
-  if (typeof word !== 'string') return null;
-  const name = word.toLowerCase();
-  return NAME.test(name) ? name : null;
-}
-const isControl = (code: number): boolean => code < 32 || (code >= 127 && code < 160);
-const isSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdfff;
-/** A sprite's key: one character that can be seen and stored, and is not the see-through dot. */
-function isKey(key: string): boolean {
-  const code = key.codePointAt(0);
-  if (code === undefined || key !== String.fromCodePoint(code)) return false;
-  return key !== '.' && key !== ' ' && !isControl(code) && !isSurrogate(code);
-}
-
-/** A stranger's words made safe to keep (a database refuses NUL and half pairs) and short. */
-function clean(text: string, most: number): string {
-  let out = '';
-  for (const c of text) {
-    const code = c.codePointAt(0)!;
-    const safe = c === '\t' ? ' ' : isControl(code) ? '?' : isSurrogate(code) ? '\ufffd' : c;
-    if (out.length + safe.length > most) break;
-    out += safe;
-  }
-  return out;
-}
-const quoted = (word: string): string => `"${clean(word, 24)}"`;
-
 /** The first `most` characters, by code point, without reading the rest of a long string. */
 function characters(text: string, most: number): string[] {
   const out: string[] = [];
@@ -100,10 +65,6 @@ function characters(text: string, most: number): string[] {
 /** A sprite ready to paint: its pixels row by row, -1 see-through. */
 interface Stamp { readonly width: number; readonly height: number; readonly cells: Int32Array }
 interface Found { readonly stamp: Stamp; readonly sprite: Sprite; readonly ready: boolean }
-
-const objectOf = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
-const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
 /** A given sprite as pixels, or null when it has no usable rows. A bad color is see-through. */
 function compile(sprite: unknown): Stamp | null {
@@ -570,36 +531,4 @@ export function canvasGuide(sprites: Sprites): string {
     ...section('Sprites of your own, drawn before, that you may put or tile again (width by height):', given.own, false),
     `A line that cannot be read is skipped. At most ${MAX_LINES} lines, rows of sprites included.`,
   ].join('\n');
-}
-
-// What is wrong with a sprite
-
-export function spriteProblems(sprite: Sprite, most: number): string[] {
-  const { name, colors, rows } = objectOf(sprite);
-  const problems = new Set<string>();
-  if (nameOf(name) === null) problems.add('the name must be 1 to 24 of a to z, 0 to 9 and -');
-  const table = objectOf(colors);
-  for (const [key, color] of Object.entries(table)) {
-    if (!isKey(key)) problems.add(`the key ${quoted(key)} is not one character other than "." or a blank`);
-    if (colorOf(color) === null) problems.add(`${typeof color === 'string' ? quoted(color) : 'a value'} is not a color, which is #rrggbb`);
-  }
-  const list = listOf(rows);
-  if (list.length === 0) problems.add('it has no rows');
-  if (list.length > most) problems.add(`it is taller than ${most} rows`);
-  const widths = new Set<number>();
-  for (const row of list) {
-    if (typeof row !== 'string') {
-      problems.add('a row is not a string');
-      continue;
-    }
-    const letters = [...row];
-    widths.add(letters.length);
-    if (letters.length > most) problems.add(`a row is longer than ${most}`);
-    for (const c of letters) {
-      if (c !== '.' && c !== ' ' && c !== '\t' && !Object.hasOwn(table, c)) problems.add(`the letter ${quoted(c)} has no color`);
-    }
-  }
-  if (widths.size === 1 && widths.has(0)) problems.add('its rows are empty');
-  if (widths.size > 1) problems.add('its rows are of different lengths');
-  return [...problems];
 }

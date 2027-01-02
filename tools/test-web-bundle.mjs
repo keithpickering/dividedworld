@@ -129,6 +129,22 @@ try {
     const c = run(dir, inst);
     check('a bundle without the calendar is clean', r.calendar.length === 0 && c.status === 0, c.stderr);
   }
+
+  /* ---- the staff's ready-made sprites stay on the server (instances/<name>/system/*-sprites.json) ---- */
+  {
+    const inst = path.join(root, 'inst-sprites');
+    for (const name of ['alpha', 'beta']) fs.mkdirSync(path.join(inst, name, 'system'), { recursive: true });
+    fs.writeFileSync(path.join(inst, 'alpha', 'system', 'cup-sprites.json'), JSON.stringify([{ name: 'cup', rows: ['aaaaaa', '.abcd.', 'aabbaa'] }, { name: 'dot', rows: ['a'] }]));
+    fs.writeFileSync(path.join(inst, 'alpha', 'system', 'none-sprites.json'), '[]');
+    const held = dist('with-sprites', { 'assets/index.js': 'var s=[{rows:[`aaaaaa`,`.abcd.`]}];', 'assets/other.js': 'x="aaaaaa"' });
+    const r = bundleFaults(held, inst);
+    check('a bundle holding an instance\'s sprites is named, with their file', JSON.stringify(r.sprites) === JSON.stringify([{ file: 'assets/index.js', source: 'alpha/system/cup-sprites.json' }]), JSON.stringify(r));
+    const c = run(held, inst);
+    check('and the command exits 1 and says so', c.status === 1 && c.stderr.includes('assets/index.js') && c.stderr.includes('instances/alpha/system/cup-sprites.json'), `${c.status} ${c.stderr}`);
+    const clean = dist('without-sprites', { 'assets/index.js': 'var s="aaaaaa";' });
+    const ok = run(clean, inst);
+    check('a bundle without them is clean, a row of one letter being no proof', bundleFaults(clean, inst).sprites?.length === 0 && ok.status === 0, ok.stderr);
+  }
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }

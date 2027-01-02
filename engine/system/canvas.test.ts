@@ -441,38 +441,6 @@ test('the guide says the bounds, and speaks of sprites only when there are some'
   assert.doesNotMatch(canvasGuide({ ready: [], own: [{ name: 'gone', colors: {}, rows: [] }] }), /gone|Sprites of your own/);
 });
 
-const fine: Sprite = { name: 'ok', colors: { a: '#000', '💥': '#fff' }, rows: ['a💥.', ' a\t'] };
-
-test('problems are counted by code point and at their exact edges', () => {
-  assert.deepEqual(spriteProblems(fine, 3), []);
-  assert.equal(spriteProblems(fine, 2).length, 1, 'a row one too long');
-  assert.deepEqual(spriteProblems({ ...fine, rows: ['a', 'a', 'a'] }, 3), []);
-  assert.equal(spriteProblems({ ...fine, rows: ['a', 'a', 'a', 'a'] }, 3).length, 1);
-  assert.deepEqual(spriteProblems({ ...fine, name: 'Big' }, 3), []);
-});
-
-test('each problem is said once, in its own words', () => {
-  const one = (sprite: unknown) => spriteProblems(sprite as Sprite, 3);
-  assert.deepEqual(one({ ...fine, name: 'a b' }), ['the name must be 1 to 24 of a to z, 0 to 9 and -']);
-  assert.deepEqual(one({ ...fine, rows: [] }), ['it has no rows']);
-  assert.deepEqual(one({ ...fine, rows: ['aaaa', 'aaaa'] }), ['a row is longer than 3']);
-  assert.deepEqual(one({ ...fine, rows: ['a', 'a', 'a', 'a'] }), ['it is taller than 3 rows']);
-  assert.deepEqual(one({ ...fine, rows: ['aa', 'a'] }), ['its rows are of different lengths']);
-  assert.deepEqual(one({ ...fine, rows: ['', ''] }), ['its rows are empty']);
-  assert.deepEqual(one({ ...fine, rows: ['a', 'a', 'a', 'z'] }), ['it is taller than 3 rows', 'the letter "z" has no color']);
-  assert.deepEqual(one({ ...fine, rows: ['aaaaz', 'aaaaaa'] }),
-    ['a row is longer than 3', 'the letter "z" has no color', 'its rows are of different lengths']);
-  assert.deepEqual(one({ ...fine, rows: ['zz'] }), ['the letter "z" has no color']);
-  assert.deepEqual(one({ ...fine, colors: { a: '#000', b: 'x', c: 'x' }, rows: ['a'] }), ['"x" is not a color, which is #rrggbb']);
-  for (const key of ['cd', '.', ' ', '', '\u0001', '\ud800']) {
-    assert.deepEqual(one({ ...fine, colors: { a: '#000', [key]: '#000' }, rows: ['a'] }).length, 1, JSON.stringify(key));
-  }
-  for (const broken of [null, {}, { name: 'a', rows: 'a', colors: null }, { name: 'a', rows: [1], colors: {} },
-    { name: 'a', rows: ['a'], colors: { a: { toString: 1, valueOf: 1 } } }]) {
-    assert.ok(one(broken).length > 0, JSON.stringify(broken));
-  }
-});
-
 // Hostile input and the worst cases
 
 const quick = (what: string, source: string, sprites: Sprites = NONE, most = 1000) => {
