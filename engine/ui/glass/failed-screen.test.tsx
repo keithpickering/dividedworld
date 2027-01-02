@@ -98,6 +98,17 @@ describe('what counts as a new screen', () => {
     expect(scrolled.mock.calls).toEqual([[0, 0]]);
   });
 
+  test('a Try again that finds nothing is a turn from the one error screen to the other, since the button pressed goes', async () => {
+    const { settle } = await open('/settings');
+    await settle('fail');
+    await userEvent.click(again());
+    await settle('nothing');
+    await screen.findByRole('heading', { name: 'There\'s nothing here' });
+    expect(entered()).toBe(2);
+    expect(main()).toHaveFocus();
+    expect(scrolled.mock.calls).toEqual([[0, 0]]);
+  });
+
   test('the first page failing is that page landing: no second screen, no scroll and no focus; the page Try again brings has all three', async () => {
     const { settle } = await open('/settings');
     await settle('fail');

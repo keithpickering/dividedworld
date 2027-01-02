@@ -86,12 +86,13 @@ export function Page({ surface, menu = true, children }: PageProps) {
   /*
    * A count of screens, bumped by the render that changes the path to one whose key is new. A change of key within one path is not a new
    * screen: the screen stays mounted and its body swaps (ScreenBody.tsx), and the key settling as the first page lands (the path's, then the
-   * route's) is such a change. A load that fails is a new screen on any path, and so is the page that follows a failed one (#438), since what was
-   * pressed went with the screen before: `turns` counts those, and one move never counts twice. The first page's own failure is that page
+   * route's) is such a change. A load that fails is a new screen on any path, and so is the page that follows a failed one, or the other error screen (#438),
+   * since what was pressed went with the screen before: `turns` counts those, and one move never counts twice. The first page's own failure is that page
    * landing, no turn. A page taken off the screen while it is read for another account (`ready` false) is neither, so what it was stands.
    */
-  const failed = shown.ready ? shown.failure !== null : null;
-  const [now, setNow] = useState({ key: resolved, path, ready: shown.ready, failed, turns: 0, n: 0 });
+  /* Which error screen stands in the page's place, if one does; null where nothing has landed. */
+  const failed = !shown.ready ? null : shown.failure === null ? 'none' : shown.failure === 'find' ? 'find' : 'display';
+  const [now, setNow] = useState<{ key: string; path: string; ready: boolean; failed: typeof failed; turns: number; n: number }>({ key: resolved, path, ready: shown.ready, failed, turns: 0, n: 0 });
   if (now.key !== resolved || now.path !== path || now.ready !== shown.ready || (failed !== null && now.failed !== failed)) {
     const turned = failed !== null && now.failed !== null && now.failed !== failed;
     const moved = now.path !== path && now.key !== resolved;
