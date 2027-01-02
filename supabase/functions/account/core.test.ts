@@ -447,7 +447,7 @@ test('a variant and a stranger answer alike (status, body, floor); only the late
 });
 
 /** A world for the door's own emails: `counted` is what `door_email_counted` answers (an Error is thrown instead), and `found` what `door_check` says. */
-function doorEmails(found: 'none' | 'variant', counted: unknown) {
+function doorEmails(found: 'none' | 'variant', counted: unknown, senders = true) {
   const sent: string[] = [];
   const service: Db = {
     rpc: async <T>(fn: string) => {
@@ -462,7 +462,7 @@ function doorEmails(found: 'none' | 'variant', counted: unknown) {
   };
   const send = async (a: string) => { sent.push(a); };
   const later = async () => {
-    const out = await runAccount({ auth: noAuth, service, player: () => service, clock: { now: () => 0, sleep: async () => {} }, site: SITE, sendVariant: send, sendNoAccount: send }, { action: 'requestCode', email: UNKNOWN, shownFor: 5_000 });
+    const out = await runAccount({ auth: noAuth, service, player: () => service, clock: { now: () => 0, sleep: async () => {} }, site: SITE, ...(senders ? { sendVariant: send, sendNoAccount: send } : {}) }, { action: 'requestCode', email: UNKNOWN, shownFor: 5_000 });
     const written: string[] = [];
     const real = { log: console.log, warn: console.warn, error: console.error };
     for (const method of ['log', 'warn', 'error'] as const) console[method] = (...a: unknown[]) => { written.push(a.join(' ')); };
@@ -491,6 +491,10 @@ test('a count that answers neither true nor false sends', async () => {
     await w.later();
     assert.deepEqual(w.sent, [UNKNOWN], which);
   }
+});
+
+test('with no sender handed in, nothing is sent and nothing is logged as a failure', async () => {
+  for (const [found, which] of DOOR_EMAILS) assert.deepEqual(await doorEmails(found, true, false).later(), [], which);
 });
 
 test('a count that throws sends nothing, and is logged with the address it quotes replaced', async () => {
