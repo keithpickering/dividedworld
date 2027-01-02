@@ -84,7 +84,7 @@ for (const size of [100, 200]) {
     await page.locator('.kb-hud-hand').press('Enter');
     await expect(page.locator('.kb-hand-drawer')).toBeVisible();
     const z = await page.evaluate(() => ['.kb-hand-drawer', '.kb-toasts', '.kb-float'].map((s) => Number(getComputedStyle(document.querySelector(s)!).zIndex) || 0));
-    expect(z[0]!).toBeGreaterThan(z[1]!);
+    expect(z[0]!).toBeGreaterThan(Math.max(z[1]!, z[2]!));
   });
 }
 
@@ -242,3 +242,56 @@ for (const [window, size] of [[B, 100], [B, 200], [A, 200]] as const) {
   });
 }
 
+
+/** Draws an empty piece of the class at the end of the body, tall enough to have a box. */
+const probe = (page: Page, id: string, classes: string) => page.evaluate(([i, c]) => {
+  const e = document.createElement('div');
+  e.id = i!;
+  e.className = c!;
+  e.innerHTML = '<div style="width: 60px; height: 20px"></div>';
+  document.body.appendChild(e);
+}, [id, classes]);
+
+/** What a keyboard 150 tall and a Lens 200 wide publish on the root. */
+async function keyboardAndLens(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--kb-room-foot', '150px');
+    document.documentElement.style.setProperty('--kb-float-right', '200px');
+  });
+  await settle(page);
+}
+
+test('the toasts and captions stand on a low strip, and on a keyboard; the dock stands on the keyboard and ends at a Lens', async ({ page }) => {
+  await toastsWithLens(page, A, 200);
+  await probe(page, 'caption', 'kb-captions');
+  await page.locator('.kb-float').getByRole('button', { name: 'As it landed' }).first().press('Enter');
+  await expect(root(page)).toHaveAttribute('data-kb-float', 'low');
+  await settle(page);
+  const strip = (await box(page, '.kb-float')).top;
+  expect(Math.abs((await box(page, '.kb-toasts')).bottom - (strip - 8))).toBeLessThanOrEqual(1);
+  expect(Math.abs((await box(page, '#caption')).bottom - (strip - 10))).toBeLessThanOrEqual(1);
+
+  await open(page, A, TOASTS, '.kb-toast');
+  await probe(page, 'caption', 'kb-captions');
+  await keyboardAndLens(page);
+  expect(Math.abs((await box(page, '.kb-toasts')).bottom - (A.height - 158))).toBeLessThanOrEqual(1);
+  expect(Math.abs((await box(page, '#caption')).bottom - (A.height - 160))).toBeLessThanOrEqual(1);
+  await open(page, A, DRAWING, '.kb-graffiti-dock');
+  await keyboardAndLens(page);
+  const dock = await box(page, '.kb-graffiti-dock');
+  expect([dock.bottom, dock.right].map(Math.round)).toEqual([A.height - 150, A.width - 200]);
+});
+
+test('a refused tip setting\'s line starts past the rail', async ({ page }) => {
+  await open(page, A, TOASTS, '.kb-toast');
+  await probe(page, 'refusal', 'kb-glass-pane kb-tips-refusal');
+  expect((await box(page, '#refusal')).left).toBeGreaterThanOrEqual((await box(page, '.kb-hud')).right + 8);
+});
+
+test('the focus ring of "+N more" is whole inside the column', async ({ page }) => {
+  await open(page, A, TOASTS, '.kb-toasts-more');
+  await page.locator('.kb-toasts').evaluate((e) => { e.scrollTop = -e.scrollHeight; });
+  const [more, column] = [await box(page, '.kb-toasts-more'), await box(page, '.kb-toasts')];
+  expect(more.top - column.top).toBeGreaterThanOrEqual(5);
+  expect(column.right - more.right).toBeGreaterThanOrEqual(4);
+});

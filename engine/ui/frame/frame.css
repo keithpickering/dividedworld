@@ -3675,7 +3675,7 @@ button.kb-hud-secret:hover {
   }
 }
 
-/* The hand fills the room, so it opens over a Lens that stands in it (40), and over the toasts on that (41); the Lens is there again once it closes. */
+/* The hand fills the room, so it opens over a Lens that stands in it (40) and the captions on that (41); the Lens is there again once it closes. */
 :root[data-kb-hud='side'][data-kb-float] .kb-hand-drawer.kb-glass-pane {
   z-index: 42;
 }
