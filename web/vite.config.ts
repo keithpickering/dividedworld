@@ -8,7 +8,7 @@
  * /apple-touch-icon.png (docs/plans/2026-11-02-favicon-design.md §5). The icons' sources sit beside
  * it in `ui/icon/`, which is not served.
  */
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, normalizePath, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { themePreviewPlugin } from '../tools/theme-preview.mjs';
 import { pixelArtPlugin } from '../tools/pixel-art.mjs';
@@ -39,7 +39,7 @@ export function buildOptions() {
  * (src/App.tsx), which would send them to every visitor. So the app is given the instance with no `system.drawing`, which an instance
  * may leave out. tools/check-web-bundle.mjs fails a build that holds them, so this cannot stop working in silence.
  */
-const DRAWING = fileURLToPath(new URL('../instances/divided-world/system/drawing.ts', import.meta.url));
+const DRAWING = normalizePath(fileURLToPath(new URL('../instances/divided-world/system/drawing.ts', import.meta.url)));
 function serverOnlyDrawing(): Plugin {
   return { name: 'server-only-drawing', enforce: 'pre', load: (id) => (id === DRAWING ? 'export const drawing = undefined;' : undefined) };
 }

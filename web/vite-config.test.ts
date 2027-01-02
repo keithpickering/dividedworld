@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
+import { normalizePath } from 'vite';
 import config, { buildOptions } from './vite.config.ts';
 
 type Limit = (file: string) => boolean | undefined;
@@ -66,7 +67,7 @@ describe('a moving avatar and its still', () => {
 
 describe('what the browser is not sent', () => {
   type Loads = { readonly name?: string; readonly load?: (id: string) => string | undefined };
-  const drawing = fileURLToPath(new URL('../instances/divided-world/system/drawing.ts', import.meta.url));
+  const drawing = normalizePath(fileURLToPath(new URL('../instances/divided-world/system/drawing.ts', import.meta.url)));
   const plugin = () => (config.plugins as readonly Loads[]).find((p) => p.name === 'server-only-drawing');
   test('the staff\'s ready-made sprites are an empty module in the web app', () => {
     expect(plugin()?.load?.(drawing)).toBe('export const drawing = undefined;');
