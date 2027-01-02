@@ -204,7 +204,7 @@ export function SignInScreen({ mode, onLinkLeft }: {
         {title}
         <div className="kb-door">
           <CalmRegion className="kb-door-form">
-            {!(registering && settings.registrationMode === 'closed') && <Waiting until="sign-in" />}
+            <Waiting until="sign-in" />
             <LinkPanel tokenHash={link} signedIn={start.pressed} registering={registering} onAside={leaveLink} onRefused={(text) => { setHeld(session.account !== null); setRefusal({ text, field: null }); leaveLink(); }} onBarred={(bar) => { setLink(null); setBarred(bar); }} />
           </CalmRegion>
           {aside}

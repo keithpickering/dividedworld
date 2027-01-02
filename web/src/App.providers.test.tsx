@@ -29,7 +29,7 @@ const shows = (part: string) => waitFor(() => expect(words(document.body)).toCon
 const alerted = (part: string) => waitFor(() => expect(screen.queryAllByRole('alert').map(words).join('|')).toContain(part), WAIT);
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }, WAIT));
 
-async function world(mode: 'open' | 'invite' = 'open'): Promise<{ fake: Fake; demo: Demo }> {
+async function world(mode: 'open' | 'invite' | 'closed' = 'open'): Promise<{ fake: Fake; demo: Demo }> {
   const fake = createFake({ instance, settings: { ...fallbackSettings, registrationMode: mode } });
   const demo = seedDemo(fake);
   await fake.signOut();
@@ -283,3 +283,49 @@ for (const accepted of [true, false]) {
     await waitFor(() => expect(fake.connectionsOf(demo.me)).toHaveLength(1), WAIT);
   }, LIMIT);
 }
+
+test('a link pressed by hand, whose panel the code of conduct takes away, connects what waited', async () => {
+  const { fake, demo } = await world();
+  open(fake);
+  await press(DISCORD);
+  await unknown();
+  await fake.requestCode('demo-player@example.test', null, null);
+  cleanup();
+  fake.seed.unaccepted(demo.me);
+  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+  await shows('Your Discord account will be connected once you sign in.');
+  await press('Sign in');
+  await waitFor(() => expect(fake.connectionsOf(demo.me)).toHaveLength(1), WAIT);
+}, LIMIT);
+
+test('a link that answers after its panel is set aside connects what waited where its address is the one asked for', async () => {
+  for (const [address, held] of [['demo-player@example.test', 1], ['someone-else@example.test', 0]] as const) {
+    const { fake, demo } = await world();
+    open(fake);
+    await press(DISCORD);
+    await unknown();
+    await fake.requestCode('demo-player@example.test', null, null);
+    localStorage.setItem('kb-asked', JSON.stringify({ address, at: fake.now(), on: 'sign-in' }));
+    cleanup();
+    let answer: () => void = () => {};
+    const real = fake.verifyLink.bind(fake);
+    const used = vi.spyOn(fake, 'verifyLink').mockImplementation(async (h) => { await new Promise<void>((done) => { answer = done; }); return real(h); });
+    open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+    await waitFor(() => expect(used).toHaveBeenCalled(), WAIT);
+    act(() => { window.history.pushState(null, '', '/contact'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await settle();
+    await act(async () => { answer(); });
+    await settle(1_000);
+    expect(fake.connectionsOf(demo.me), address).toHaveLength(held);
+    cleanup();
+    clearUnchecked();
+    localStorage.clear();
+  }
+}, LIMIT);
+
+test('the line stands over a link on a closed Register too, since the link still signs in', async () => {
+  const { fake } = await world('closed');
+  writeWaiting(fake, 'c1', 'discord');
+  open(fake, `/register#token_hash=${TEST_LINK}`);
+  await shows('Your Discord account will be connected once you sign in.');
+}, LIMIT);

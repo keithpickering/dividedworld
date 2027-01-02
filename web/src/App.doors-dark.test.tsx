@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 /* @ts-ignore -- the package's types do not resolve through its "exports". */
 import { computeAccessibleName } from 'dom-accessibility-api';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createFake, TEST_CODE, type Fake } from '../../engine/ui/data/fake.ts';
+import { createFake, TEST_CODE, TEST_LINK, type Fake } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { App } from './App.tsx';
 import { fallbackSettings } from './data/settings.ts';
@@ -189,6 +189,29 @@ for (const marked of [false, true]) {
       untouched(keys);
     }, LIMIT);
   }
+}
+
+for (const path of ['/sign-in', '/register']) {
+  test(`The emailed link on ${path}: shown and sent as today`, async () => {
+    const fake = world('open');
+    await fake.signOut();
+    await fake.requestCode(DEMO, null, null);
+    const used = vi.spyOn(fake, 'verifyLink');
+    const spies = providerSpies(fake);
+    const keys = plant(false, fake.now());
+    await open(fake, `${path}#token_hash=${TEST_LINK}`, 'Use a code instead');
+    const says = path === '/register' ? 'This link signs you in, and finishes signing you up if you are new. It works once.' : 'This link signs you in. It works once.';
+    expect(text(main().querySelector('.kb-door-form')!)).toBe(`${says}Sign inUse a code instead`);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByRole('button', { name: 'Continue' }, WAIT);
+    expect(text(main().querySelector('.kb-door-form')!)).toBe(`You are signed in as ${DEMO}.ContinueNot you? Sign out`);
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/'), WAIT);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(used.mock.calls).toEqual([[TEST_LINK]]);
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    untouched(keys);
+  }, LIMIT);
 }
 
 /* The body that leaves the browser: sign-up broke for a real player over one field of it (#3103, #3104). */

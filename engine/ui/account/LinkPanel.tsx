@@ -56,7 +56,9 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   const latest = useRef(session);
   latest.current = session;
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  /* Signed in by a press made here while signed out, under the line that says what waits: leaving the notice, as the code of conduct makes it, goes on as Continue does. */
+  const byHand = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; if (byHand.current) markClaim(api); }; }, [api]);
   const [address, setAddress] = useState<string | null>(null);
   /* The address could not be read: the states then say their sentence without it. */
   const [unread, setUnread] = useState(false);
@@ -124,11 +126,13 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       /* The player took the way out, or the screen started afresh: what is here now is not this press's to change. */
       if (!mounted.current) {
         if (r.ok && !r.value.barred && asked.current !== null) answeredLate(asked.current, await addressSignedIn(api));
+        else if (r.ok && r.value.account && !r.value.barred && !wasSignedIn) markClaim(api);
         return;
       }
       if (!r.ok) { free(); markPressed(false); onRefused(r.error); return; }
       if (r.value.barred) { free(); markPressed(false); onBarred(r.value.barred); return; }
       if (!r.value.account) { free(); markPressed(false); onAside(); return; }
+      byHand.current = asked.current === null && !wasSignedIn;
       let read: string | null = null;
       if (asked.current !== null) {
         read = await addressSignedIn(api);
@@ -179,6 +183,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     return () => { clearTimeout(tick); document.removeEventListener('visibilitychange', start); };
   }, [api, phase]);
   const signOut = async () => {
+    byHand.current = false;
     /* The hand is cleared first: signing out changes the account, the screen may start afresh before this call answers, and it must not start in the signed-in phase of a link whose session is gone. The screen's own link is set aside after, so its move on to `next` does not run while the account is still there. */
     hand?.hold(null, '');
     setStillIn(false);
