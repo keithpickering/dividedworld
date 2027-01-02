@@ -182,6 +182,15 @@ describe('Wear it, from a Random Event', () => {
     expect(selected().getAttribute('aria-label')).toBe('Tall Hat, selected');
   });
 
+  test('the found gear is not put on another mask chosen afterward', async () => {
+    const { fake, bones } = seeded({ held: { band: 2, tall: 2 } });
+    renderIn(fake, <Wardrobe />, { instance: shop, path: '/wardrobe', state: { character: bones, wear: 'tall' } });
+    await waitFor(() => expect(worn()).toHaveLength(1));
+    choose('Pipewrench');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Character' })).toHaveDisplayValue('Pipewrench'));
+    expect(worn()).toHaveLength(0);
+  });
+
   test('a gear with no free copy is not placed, and the page says why', async () => {
     const { fake, pipe, bones } = seeded({ held: { tall: 1 } });
     await fake.setOutfit(bones, [{ gear: 'tall', x: 0.5, y: 0.5, w: 0.5, turn: 0, layer: 0, view: null }]);

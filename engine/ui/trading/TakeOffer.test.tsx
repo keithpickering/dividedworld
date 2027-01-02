@@ -195,6 +195,16 @@ describe('what is missing', () => {
   });
 });
 
+test('picks that are right are told to choose no fewer', async () => {
+  const p = players({ ana: { whoops: 1, stick: 4 }, bo: { whoops: 12 } });
+  const offer = await offered(p, [wantAny('sweet', 2)]);
+  take(p, offer);
+  const d = await dialog();
+  const line = await lineOf(d, 'Line 1: Any 2 Sweet cards');
+  await waitFor(() => expect(line.getByText('2 of 2 picked')).toBeInTheDocument());
+  expect(line.queryByText(/Choose .* fewer\./u)).toBeNull();
+});
+
 describe('a sealed pack asked for by its kind', () => {
   test('is picked from the packs held of that kind, prefilled', async () => {
     const p = players({ bo: { whoops: 12 } });

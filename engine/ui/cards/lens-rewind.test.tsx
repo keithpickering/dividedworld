@@ -352,6 +352,15 @@ describe('RewindPoints on its own', () => {
     await waitFor(() => expect(document.activeElement).toHaveClass('kb-reading'));
   });
 
+  test('Try again waits as a busy button, the sentence gone, while the moments are read', async () => {
+    const { w, held, read } = await stubbed();
+    read.mockRejectedValueOnce(new Error('down')).mockReturnValue(new Promise(() => {}));
+    await host(w, held);
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
   test('a re-read that fails says so and lets the choice go', async () => {
     const { w, held, read } = await stubbed();
     await host(w, held);

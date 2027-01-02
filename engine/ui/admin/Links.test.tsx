@@ -267,6 +267,15 @@ describe('more states', () => {
   });
 });
 
+test('before the first read answers, nothing says the reader is an admin', async () => {
+  const fake = buildWorld();
+  vi.spyOn(fake, 'linksPage').mockReturnValue(new Promise(() => {}));
+  renderIn(fake, <LinksScreen />, { path: '/admin/links' });
+  expect(await screen.findByText('Loading the account links.')).toBeInTheDocument();
+  expect(screen.queryByText('Logins that may belong to one player.', { exact: false })).toBeNull();
+  expect(screen.queryByRole('navigation', { name: 'Admin pages' })).toBeNull();
+});
+
 describe('known links', () => {
   test('with none, the section says so and holds no list', async () => {
     open(page());

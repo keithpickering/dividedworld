@@ -64,6 +64,26 @@ describe.each([
   });
 });
 
+test('the Take dialog: a hand that fails twice is read again on the second Try again, and lands', async () => {
+  const p = players({ ana: { whoops: 1 }, bo: { whoops: 12 } });
+  let down = true;
+  let read!: ReturnType<typeof vi.spyOn>;
+  await taking(p, () => {
+    const real = p.fake.wardrobe.bind(p.fake);
+    read = vi.spyOn(p.fake, 'wardrobe').mockImplementation(() => (down ? Promise.reject(new Error('down')) : real()));
+  });
+  const d = await screen.findByRole('dialog', { name: 'Take this offer' });
+  const first = await within(d).findByRole('button', { name: 'Try again' });
+  const before = read.mock.calls.length;
+  fireEvent.click(first);
+  await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(before));
+  await within(d).findByText('What you hold could not be read.', { selector: '[role="alert"]' });
+  down = false;
+  fireEvent.click(within(d).getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(within(d).queryByRole('button', { name: 'Try again' })).toBeNull());
+  expect(within(d).queryByRole('alert')).toBeNull();
+});
+
 test('the Take dialog says what each line asks while the hand is read and after it failed, with one meter and one Try again', async () => {
   const p = players({ ana: { whoops: 1 }, bo: { whoops: 12 } });
   await post(p, 'bo', [{ item: 'card', card: 'whoops', n: 1 }], [{ exact: { item: 'gear', gear: 'band' }, n: 1 }, { group: { item: 'card', alignment: 'sweet' }, n: 2 }]);

@@ -1575,7 +1575,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         {/* refusal-line: the screen's own sentence, never server text */}
         {!onForm && visitP.data === null && visitP.failed && <p role="alert" className="kb-lens-line">{PREPARED_FAILED}</p>}
         {onForm && (
-          <Reading what={form.kind === REPORT_KIND ? 'the report form' : 'the appeal'} busy={formP!.busy && formP!.data === null} failed={formP!.data === null && formP!.failed ? FORM_FAILED : null} onRetry={() => void formP!.open()} lines={16}>
+          <Reading what={form.kind === REPORT_KIND ? 'the report form' : 'the appeal'} busy={formP!.busy && formP!.data === null} failed={formP!.failed ? FORM_FAILED : null} onRetry={() => void formP!.open()} lines={16}>
             {form.kind === REPORT_KIND && reportP.data && <ReportForm post={form.post} seq={form.seq} ready={reportP.data} {...spinAnswer} />}
             {form.kind === APPEAL_KIND && appealP.data && <AppealForm infraction={form.infraction} visit={form.visit} nameOf={nameOf} modPronouns={modPronouns} facts={appealP.data} {...spinAnswer} />}
           </Reading>
