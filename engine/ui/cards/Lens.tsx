@@ -133,9 +133,10 @@ export interface LensStore {
   kept(play: Id): PlayMoment | null | undefined;
   /**
    * Read a play's moment for the page with `load`, once: a read already on its way is not sent again, and its answer is kept even if
-   * the moment was hidden meanwhile. A failed read keeps nothing, and the promise rejects, so it can be asked again.
+   * the moment was hidden meanwhile. A failed read keeps nothing, and the promise rejects, so it can be asked again. Once `signal` says
+   * the asker gave up, the next ask sends its own and does not join one that may never answer.
    */
-  readMoment(play: Id, load: () => Promise<PlayMoment | null>): Promise<void>;
+  readMoment(play: Id, load: () => Promise<PlayMoment | null>, signal?: AbortSignal): Promise<void>;
   /**
    * Keep a moment the page already carried (the ORIGIN box's, `PageOrigin.moment`) as `readMoment` would keep one it read, so `useMomentRead` finds it kept and reads nothing. It never replaces a moment
    * already kept, and it wakes no one: it is called before the readers of the key are drawn, so none has seen the key unkept.
@@ -203,12 +204,12 @@ function createLensStore(): LensStore {
     seedMoment(key, moment) { if (!moments.has(key)) moments.set(key, moment); },
     run: (key) => runs.get(key) ?? 0,
     reset(key) { runs.set(key, (runs.get(key) ?? 0) + 1); wake(); },
-    readMoment(play, load) {
+    readMoment(play, load, signal) {
       if (moments.has(play)) return Promise.resolve();
-      const was = reading.get(play);
-      if (was) return was;
-      const read = load().then((m) => { moments.set(play, m); wake(); }).finally(() => reading.delete(play));
+      const forget = () => { if (reading.get(play) === read) reading.delete(play); };
+      const read: Promise<void> = reading.get(play) ?? load().then((m) => { moments.set(play, m); wake(); }).finally(forget);
       reading.set(play, read);
+      signal?.addEventListener('abort', forget, { once: true });
       return read;
     },
   };
@@ -575,7 +576,7 @@ function AsItLanded({ play }: { readonly play: Id }) {
   const store = useLensStore();
   const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
   /* The moment is read before it shows (the glass-load design, section 4): the button is busy over `playMoment`, and the post's body changes once it is in. */
-  const read = usePrepared<true>(async () => { await store.readMoment(play, () => api.playMoment(play)); return true; }, () => play);
+  const read = usePrepared<true>(async (signal) => { await store.readMoment(play, () => api.playMoment(play), signal); return true; }, () => play);
   const rest = useRest(() => (!pressed && store.kept(play) === undefined ? read.early() : undefined));
   const cue = useCue();
   const press = () => {

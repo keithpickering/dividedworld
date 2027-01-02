@@ -53,6 +53,8 @@ export interface ComboView<O extends ComboOption = ComboOption> {
   readonly liveText: string;
   /** True from a source's rejection until the next reply lands: a skin draws `SUGGESTIONS_FAILED` in its list where it would draw an empty one. */
   readonly failed: boolean;
+  /** True from a query's asking until it answers, rejects or is dropped; a newer keystroke keeps it up until the newer query's answer. */
+  readonly reading: boolean;
   readonly inputProps: {
     readonly role: 'combobox';
     readonly value: string;
@@ -94,6 +96,7 @@ export interface ComboboxCore<O extends ComboOption = ComboOption> {
   readonly open: boolean;
   readonly liveText: string;
   readonly failed: boolean;
+  readonly reading: boolean;
   readonly active: number;
   /** How many rows can be chosen now (none while a reply is awaited). */
   readonly count: number;
@@ -131,6 +134,7 @@ export function useComboboxCore<O extends ComboOption = ComboOption>(options: Co
   const [dismissed, setDismissed] = useState(false);
   const [liveText, setLiveText] = useState('');
   const [failed, setFailed] = useState(false);
+  const [reading, setReading] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flight = useRef<{ seq: number; abort: AbortController | null }>({ seq: 0, abort: null });
   // The caller's source and trailing change identity on every render; the latest is read at the moment it is used.
@@ -139,7 +143,7 @@ export function useComboboxCore<O extends ComboOption = ComboOption>(options: Co
 
   const eligible = useCallback((q: string) => q.trim().length >= minChars || (allowEmpty && q.trim() === ''), [minChars, allowEmpty]);
 
-  const cancel = useCallback(() => {
+  const halt = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     flight.current.seq += 1;
@@ -147,11 +151,17 @@ export function useComboboxCore<O extends ComboOption = ComboOption>(options: Co
     flight.current.abort = null;
   }, []);
 
+  const cancel = useCallback(() => {
+    halt();
+    setReading(false);
+  }, [halt]);
+
   const ask = useCallback((q: string) => {
     const mine = ++flight.current.seq;
     flight.current.abort?.abort();
     const abort = new AbortController();
     flight.current.abort = abort;
+    setReading(true);
     let pending: Promise<readonly ComboGroup<O>[]>;
     try { pending = latest.current.source(q.trim(), abort.signal); } catch (err) { pending = Promise.reject(err); }
     pending.then(
@@ -161,6 +171,7 @@ export function useComboboxCore<O extends ComboOption = ComboOption>(options: Co
         setGroups(kept);
         setFailed(false);
         setStale(false);
+        setReading(false);
         setActive(-1);
         setLiveText(suggestionCount(kept.reduce((n, g) => n + g.options.length, 0)));
       },
@@ -169,6 +180,7 @@ export function useComboboxCore<O extends ComboOption = ComboOption>(options: Co
         setGroups([]);
         setFailed(true);
         setStale(false);
+        setReading(false);
         setActive(-1);
         setLiveText(SUGGESTIONS_FAILED);
       },
@@ -185,11 +197,12 @@ export function useComboboxCore<O extends ComboOption = ComboOption>(options: Co
   }, [cancel]);
 
   const schedule = useCallback((q: string, wait: number) => {
-    cancel();
+    /* Not `cancel`: one query's wait goes on into the next one's. */
+    halt();
     if (!eligible(q)) { reset(); return; }
     if (wait <= 0) { ask(q); return; }
     timer.current = setTimeout(() => { timer.current = null; ask(q); }, wait);
-  }, [cancel, eligible, ask, reset]);
+  }, [halt, eligible, ask, reset]);
 
   const typed = useCallback((q: string) => {
     setStale(true);
@@ -199,7 +212,7 @@ export function useComboboxCore<O extends ComboOption = ComboOption>(options: Co
     schedule(q, latest.current.debounceMs);
   }, [schedule]);
 
-  useEffect(() => cancel, [cancel]);
+  useEffect(() => halt, [halt]);
 
   const trailingOption = useMemo(() => {
     if (!trailingFor || !eligible(query) || query.trim() === '') return null;
@@ -266,7 +279,7 @@ export function useComboboxCore<O extends ComboOption = ComboOption>(options: Co
   const trailingRow = trailingOption && groups !== null ? mkRow(trailingOption, n) : null;
 
   return {
-    open, liveText, failed, active, count: flat.length, stale, answered: groups !== null, listId,
+    open, liveText, failed, reading, active, count: flat.length, stale, answered: groups !== null, listId,
     groups: viewGroups, trailing: trailingRow, trailingOption,
     typed, schedule, reset, cancel, setActive, setDismissed, choose, chooseTrailing, rowId,
   };
@@ -345,6 +358,7 @@ export function useSearchCombobox<O extends ComboOption = ComboOption>(options: 
     open,
     liveText: core.liveText,
     failed: core.failed,
+    reading: core.reading,
     inputProps: {
       role: 'combobox',
       value: query,

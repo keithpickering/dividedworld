@@ -21,6 +21,7 @@ import { UPDATES_PAGE, type Id, type Update, type UpdatesPage } from '../data/ap
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { ENTERING, useEnterAdded } from '../glass/enter.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { PREPARED_FAILED } from '../glass/prepared.ts';
 import { ScreenBody } from '../glass/ScreenBody.tsx';
 import { UpdateArticle } from './UpdateArticle.tsx';
 import { utcDay } from './time.ts';
@@ -52,6 +53,8 @@ export interface UpdatesProps {
   readonly onMore: () => void;
   /** True while the earlier page is out: the button is busy. */
   readonly paging?: boolean;
+  /** The last press for an earlier page was refused. */
+  readonly pageFailed: boolean;
   /** The element the archive's rows are found in for their entrance, and which are the ones a press added (`useEnterAdded`). */
   readonly scope?: RefObject<HTMLElement | null>;
   readonly entering?: (key: string) => true | undefined;
@@ -120,7 +123,7 @@ function Post({ update, seed }: { readonly update: Update; readonly seed: Seed |
   );
 }
 
-export function Updates({ updates, open, more, onMore, paging = false, scope, entering, admin, onWritten, initial, handoverGone, handoverProblem, seed = null }: UpdatesProps) {
+export function Updates({ updates, open, more, onMore, paging = false, pageFailed, scope, entering, admin, onWritten, initial, handoverGone, handoverProblem, seed = null }: UpdatesProps) {
   const current = updates.find((u) => u.act === open) ?? updates[0];
   const [writing, setWriting] = useState(initial !== undefined || handoverGone !== undefined || handoverProblem !== undefined);
   useEffect(() => { if (initial !== undefined || handoverGone !== undefined || handoverProblem !== undefined) setWriting(true); }, [initial, handoverGone, handoverProblem]);
@@ -141,7 +144,13 @@ export function Updates({ updates, open, more, onMore, paging = false, scope, en
                   </li>
                 ))}
               </ul>
-              {more && <ButtonRow><GlassButton className="kb-updates-more" busy={paging} onClick={onMore}>Show earlier updates</GlassButton></ButtonRow>}
+              {more && (
+                <ButtonRow>
+                  <GlassButton busy={paging} onClick={onMore}>Show earlier updates</GlassButton>
+                  {/* refusal-line: the screen's own sentence, never server text */}
+                  {pageFailed && <span className="kb-updates-more-failed" role="alert">{PREPARED_FAILED}</span>}
+                </ButtonRow>
+              )}
             </CalmRegion>
           </aside>
         )}
@@ -179,6 +188,7 @@ function UpdatesView({ page }: { readonly page: UpdatesPage }) {
   /* The newest page is the document's. What the player added to it (an earlier page, an update just written) is held beside it. */
   const [added, setAdded] = useState<{ readonly older: readonly Update[]; readonly written: readonly Update[]; readonly more: boolean | null }>({ older: [], written: [], more: null });
   const [paging, setPaging] = useState(false);
+  const [pageFailed, setPageFailed] = useState(false);
   const scope = useRef<HTMLElement>(null);
   const enter = useEnterAdded(scope, paging);
   const { track } = useNavigation();
@@ -202,10 +212,11 @@ function UpdatesView({ page }: { readonly page: UpdatesPage }) {
     const last = updates.at(-1);
     if (!last || paging) return;
     setPaging(true);
+    setPageFailed(false);
     enter.arm(updates.map((u) => u.act));
     track(api.updates(last.at)).then(
       (older) => setAdded((was) => ({ ...was, older: [...was.older, ...older], more: older.length >= UPDATES_PAGE })),
-      () => { /* the button stays, to try again */ },
+      () => setPageFailed(true),
     ).finally(() => setPaging(false));
   };
   const written = (update: Update) => {
@@ -214,7 +225,7 @@ function UpdatesView({ page }: { readonly page: UpdatesPage }) {
   };
   return (
     <Updates
-      updates={updates} open={asked.update} more={more} onMore={onMore} paging={paging} scope={scope} entering={enter.entering} admin={admin} onWritten={written} initial={admin && todo !== undefined ? todoDraft(todo, roleWord) : undefined}
+      updates={updates} open={asked.update} more={more} onMore={onMore} paging={paging} pageFailed={pageFailed} scope={scope} entering={enter.entering} admin={admin} onWritten={written} initial={admin && todo !== undefined ? todoDraft(todo, roleWord) : undefined}
       handoverGone={admin && asked.handover !== null && todo === undefined ? asked.handover : undefined} handoverProblem={admin ? problem : undefined} seed={seed}
     />
   );
