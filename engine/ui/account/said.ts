@@ -20,6 +20,9 @@ export async function addressSignedIn(api: KayfaApi): Promise<string | null> {
   try { return await Promise.race([api.signInAddress(), late]); } catch { return null; } finally { clearTimeout(limit); }
 }
 
+/** Said of a claim that could not be sent, which is then dropped. */
+export const NOT_FINISHED = 'That did not finish. Connect it from Settings.';
+
 /** The waits before a session read that failed is tried again. */
 const READ_AGAIN_MS = [500, 1_500];
 
@@ -52,7 +55,7 @@ export async function goOnNamed(api: KayfaApi, named: string | null | undefined)
     const still = waitingKept(api);
     if (changed || still?.claim !== kept.claim || still.marked) return;
     forgetWaiting(api, kept.claim);
-    tellClaim(api, undefined, kept.claim, 'That did not finish. Connect it from Settings.', 'didNot');
+    tellClaim(api, undefined, kept.claim, NOT_FINISHED, 'didNot');
     return;
   }
   if (!session.signedIn) return;

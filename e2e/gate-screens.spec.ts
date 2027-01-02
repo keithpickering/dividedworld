@@ -168,3 +168,20 @@ for (const { name, at, before, open, stops } of SCREENS) {
     }
   }
 }
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`the form for a sign-in with no account keeps a button's gap between its two rows of buttons, ${viewport.width} wide`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await page.waitForFunction(() => (globalThis as unknown as Partial<Exposed>).__kbDemo !== undefined);
+    await landLink(page, NEWCOMER, '/settings');
+    /** The room between the two rows, and the gap a row's own buttons have. The buttons' slant leans over that gap, so it is read from the style. */
+    const room = async (): Promise<readonly [number, number] | null> => {
+      const [open, out] = await Promise.all(['Open the account', 'Sign out'].map((name) => page.getByRole('button', { name, exact: true }).boundingBox()));
+      const gap = await page.locator('.kb-open-account > .kb-button-row').first().evaluate((el) => parseFloat(getComputedStyle(el).columnGap));
+      return open && out ? [Math.round(out.y - (open.y + open.height)), gap] : null;
+    };
+    await expect.poll(async () => { const r = await room(); return r !== null && r[1] > 0 && r[0] === r[1] ? 'the gap' : r; }).toBe('the gap');
+  });
+}

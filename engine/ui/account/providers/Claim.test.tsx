@@ -426,3 +426,39 @@ test('one failed read of the session as it goes is read again, and it is sent', 
   await screen.findByText(CONNECTED, {}, { timeout: 3_000 });
   expect(sent).toHaveBeenCalledTimes(1);
 });
+
+test('the session unreadable three times as it goes: nothing is sent, and it says so', async () => {
+  const { fake, me, sent } = world();
+  await signedIn(fake, me);
+  const real = fake.session.bind(fake);
+  draw(fake);
+  const reads = vi.spyOn(fake, 'session').mockRejectedValue(new Error('x'));
+  expect(await screen.findByRole('listitem', {}, { timeout: 4_000 })).toHaveTextContent('That did not finish. Connect it from Settings.');
+  expect(reads).toHaveBeenCalledTimes(3);
+  expect(waitingKept(fake)).toBeNull();
+  expect(sent).not.toHaveBeenCalled();
+  reads.mockImplementation(real);
+});
+
+test('one sent before, with the session unreadable: nothing is said, since it may have connected, and it goes again after a change', async () => {
+  const { fake, me, other, sent } = world();
+  await signedIn(fake, me);
+  const real = fake.session.bind(fake);
+  sent.mockResolvedValueOnce(LOST);
+  const first = draw(fake);
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  await settle();
+  first.unmount();
+  draw(fake);
+  const reads = vi.spyOn(fake, 'session').mockRejectedValue(new Error('x'));
+  await waitFor(() => expect(reads).toHaveBeenCalledTimes(3), { timeout: 4_000 });
+  await settle();
+  expect(screen.queryByRole('listitem')).toBeNull();
+  expect(waitingKept(fake)).not.toBeNull();
+  reads.mockImplementation(real);
+  act(() => { fake.signInAs(other); });
+  await settle();
+  act(() => { fake.signInAs(me); });
+  await screen.findByText(CONNECTED);
+  expect(sent).toHaveBeenCalledTimes(2);
+});

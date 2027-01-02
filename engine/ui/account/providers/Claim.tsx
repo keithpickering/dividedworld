@@ -16,7 +16,7 @@ import { sentence } from '../../glass/sentence.ts';
 import { useRefusalNames } from '../../glass/RefusalLine.tsx';
 import { usePlayer } from '../../player.tsx';
 import { useLocation, useRouterInternals } from '../../router.tsx';
-import { sessionRead } from '../said.ts';
+import { NOT_FINISHED, sessionRead } from '../said.ts';
 import { useUnchecked } from '../session.ts';
 import { retell, tellClaim } from './notices.ts';
 import { forgetWaiting, markedHere, returnClaim, sendingClaim, subscribeWaiting, unmarkClaim, waitingKept, type Waiting } from './waiting.ts';
@@ -105,7 +105,13 @@ export function Claim(): null {
       /* Read before the session is asked, so that stays nearest the send. */
       const before = resend ? kept.before : await connectedAt(api, kept.provider);
       const { session: now } = await sessionRead(api);
-      if (now === null) return;
+      if (now === null) {
+        /* Said rather than left waiting unsaid; unless it may have been sent, by this page before or by another since, or the page is another's by now. */
+        const still = waitingKept(api);
+        if (still?.claim !== kept.claim || still.sent || latest.current.account !== account) again();
+        else tell(NOT_FINISHED, 'didNot');
+        return;
+      }
       /* Not its own, or no longer, or another page's send: it may go when that account is back, or marks it again. */
       if (now.account !== account || !sendingClaim(api, kept.claim, account, resend, before)) { again(); return; }
       const r = await api.claimProvider(kept.claim, account);
