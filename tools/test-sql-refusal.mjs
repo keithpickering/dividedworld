@@ -511,21 +511,21 @@ const full = boundedSuite(runs.full);
   check('and clones one for each', shardRun.records.map(createdClone).filter(Boolean).length === want.length, `${shardRun.records.map(createdClone).filter(Boolean).length} clones`);
   check('a shard does not compare coverage or files: it says `skipped`', /sql: coverage\n\s+skipped/.test(shardRun.out) && !/(PASS|FAIL)  (coverage|files)/.test(shardRun.out));
 
-  /* The pool. An empty end-to-end directory keeps the stand-in away from the suite's real end-to-end files, and 000 takes the assertion files 0000 to 0009. */
+  /* The pool. An empty end-to-end directory keeps the stand-in away from the suite's real end-to-end files, and 000 takes every assertion file with 000 in its name: 0000 to 0009, and 1000's. */
   const mostAtOnce = (spans) => Math.max(0, ...spans.flatMap(([from]) => [spans.filter(([a, b]) => a <= from && from < b).length]));
   const wide = boundedSuite(runs.wide);
   const wideSpans = wide.spans;
   check('with KAYFABB_SQL_WORKERS=3 and a psql that sleeps, three files are in flight at once', wideSpans.length >= 6 && mostAtOnce(wideSpans) === 3, `${wideSpans.length} files, ${mostAtOnce(wideSpans)} at once`);
   check('and never a fourth, over the whole run', mostAtOnce(wideSpans) <= 3);
-  check('and every one of them ran and passed', wideSpans.length === (wide.out.match(/^ {2}PASS  000\d-/gm) ?? []).length && wide.status === 0, `status ${wide.status}`);
+  check('and every one of them ran and passed', wideSpans.length === (wide.out.match(/^ {2}PASS  \d{4}-/gm) ?? []).length && wide.status === 0, `status ${wide.status}`);
   const alone = boundedSuite(runs.alone);
   check('with one worker, one at a time', mostAtOnce(alone.spans) === 1 && alone.status === 0, `${mostAtOnce(alone.spans)} at once`);
   /* A failing file does not stop the others; each file's output is one block; the failed count is the number of failed files. */
   const failing = boundedSuite(runs.failing);
-  const total = (failing.out.match(/^ {2}(?:PASS|FAIL)  000\d-/gm) ?? []).length;
-  check('a failing file does not stop the others: the rest still run and pass', failing.status === 1 && total >= 6 && (failing.out.match(/^ {2}PASS  000\d-/gm) ?? []).length === total - 2, `${total} files`);
+  const total = (failing.out.match(/^ {2}(?:PASS|FAIL)  \d{4}-/gm) ?? []).length;
+  check('a failing file does not stop the others: the rest still run and pass', failing.status === 1 && total >= 6 && (failing.out.match(/^ {2}PASS  \d{4}-/gm) ?? []).length === total - 2, `${total} files`);
   check('the failed count is the number of failed files', new RegExp(`; 2 failed`).test(failing.out), failing.out.split('\n').filter((l) => /failed/.test(l)).join(' | '));
-  const blocks = [...failing.out.matchAll(/^ {2}FAIL  (000\d-\S+)  [\d.]+s\n {8}ERROR:  planted failure\n {8}DETAIL:  a second line$/gm)];
+  const blocks = [...failing.out.matchAll(/^ {2}FAIL  (\d{4}-\S+)  [\d.]+s\n {8}ERROR:  planted failure\n {8}DETAIL:  a second line$/gm)];
   check('each file\'s output is one block: a failure\'s two lines follow its line, with no other file\'s between', blocks.length === 2, `${blocks.length} whole blocks`);
 
   /* The report, and the gathering. */
