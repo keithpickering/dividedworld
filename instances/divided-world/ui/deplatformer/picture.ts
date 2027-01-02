@@ -10,7 +10,7 @@
  * - the fonts the row is set in and the pictures it shows as `data:` URLs, fetched only where the site's policy lets (`allowed`), and what cannot be read left as an empty box of its size;
  * - what a clone loses: a canvas's drawing, a video's frame, a picture's chosen source, what a form holds, where a box is scrolled, and where an animation stands.
  *
- * Nothing here writes to the row. A copy is made in a document of its own, so that making one loads nothing. Nothing carries an id: a reference by `#` to one has nothing to find, so what a `<use>` points at is put in
+ * Nothing here changes the row (a fold's turn is taken off while it is measured, and put back: `unturned`). A copy is made in a document of its own, so that making one loads nothing. Nothing carries an id: a reference by `#` to one has nothing to find, so what a `<use>` points at is put in
  * its place and a paint, filter, mask or clip that points at one is dropped. A face the page added with the FontFace API has no rule to read: the glass's are asked for by name (`glassFacesOf`).
  */
 import { unturned } from '../../../../engine/ui/cards/body.ts';
@@ -75,9 +75,10 @@ function dataOf(url: string): Promise<string | null> {
   const made = read(at).then((data) => {
     held += data.length;
     sizes.set(at, data.length);
-    for (const old of files.keys()) {
-      if (files.size <= MOST_FILES && held <= MOST_CHARS) break;
-      held -= sizes.get(old) ?? 0;
+    /* The oldest of those that are in go first. One still on its way is not counted yet, so it is not let go: it would be counted when it came and never taken off. */
+    for (const [old, size] of sizes) {
+      if (sizes.size <= MOST_FILES && held <= MOST_CHARS) break;
+      held -= size;
       sizes.delete(old);
       files.delete(old);
     }
@@ -112,7 +113,7 @@ function inPx(css: string): string {
 async function inlined(css: string): Promise<string> {
   const urls = [...new Set([...css.matchAll(URLS)].map(urlIn))];
   const data = new Map(await Promise.all(urls.map(async (url) => [url, url.startsWith('#') || url === '' ? null : await dataOf(url)] as const)));
-  return css.replace(URLS, (...m) => { const d = data.get(urlIn(m as unknown as RegExpMatchArray)); return d ? `url("${d}")` : NOTHING; });
+  return css.replace(URLS, (...m) => { const d = data.get(urlIn(m as unknown as RegExpMatchArray)); return d ? `url("${d.replace(/["\\]/g, '\\$&')}")` : NOTHING; });
 }
 
 /* The page's rules. */

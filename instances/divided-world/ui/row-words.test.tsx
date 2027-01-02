@@ -28,6 +28,11 @@ describe('wordsIn', () => {
     expect(texts(row)).toEqual(['shown']);
   });
 
+  test('leaves out a word in a box of a pixel that hides what runs past it, though its middle is in the box', () => {
+    const row = rowWith('<p data-css="overflow-x: hidden" data-box="0 0 1 1"><span data-box="-5 -10 20 20">a</span></p>' + line('b', 0, 40));
+    expect(texts(row)).toEqual(['b']);
+  });
+
   test('says of a word whether any of it is covered, and reads none of it from half', () => {
     const row = rowWith(`<div data-kb-words-box>${line('abcdefgh')}${line('<b data-box="0 20 20 20">ij</b><i data-kb-unread data-box="20 20 580 20">k</i>', 0, 20)}${line('<span data-kb-unread data-box="0 40 600 20">lm</span>', 0, 40)}</div>`);
     const covers = createCovers();

@@ -111,6 +111,25 @@ describe('the sheets the copy carries', () => {
     assert.ok(css.includes('@keyframes slide') && !css.includes('unused') && css.includes('@property --p'));
   });
 
+  test('ask about a rule by more than its plain classes: a class it says is not there, one written with an escape, and a selector this page cannot read', async () => {
+    sheets = [sheet([style('p:not(.gone)', 'color: red'), style('.w-1\\/2', 'color: blue'), style('p:unheard-of(x)', 'color: green'), style('p.gone', 'color: gray')])];
+    const css = await cssOf(rowOf('<p class="w-1/2">words</p>'));
+    assert.deepEqual(['red', 'blue', 'green', 'gray'].map((color) => css.includes(`color: ${color}`)), [true, true, true, false]);
+  });
+
+  test('keep an imported sheet’s layer, a scope’s rules unasked, and read a url against the sheet it is in', async () => {
+    answers = { '/css/bg.png': 'BG' };
+    sheets = [sheet([
+      { cssText: '@import url("a.css") layer(base);', media: { mediaText: '' }, layerName: 'base', styleSheet: sheet([style('p', 'color: red')]) },
+      group('@scope (.kb-thread)', [style(':scope > .far', 'color: blue')]),
+      style('p', 'background-image: url("bg.png")'),
+    ], { href: 'https://forum.test/css/main.css' })];
+    const css = await cssOf(rowOf('<p>words</p>'));
+    assert.match(css, /@layer base \{\s*p \{ color: red/);
+    assert.match(css, /@scope \(.kb-thread\) \{\s*:scope > .far/);
+    assert.ok(css.includes(`base64,${b64('BG')}`), css);
+  });
+
   test('stand in shells with the class and data of html, body and the ancestors, with :root rewritten to the html shell', async () => {
     document.documentElement.setAttribute('data-kb-mode', 'dark');
     document.body.className = 'kb-body';
@@ -133,6 +152,25 @@ describe('the sheets the copy carries', () => {
     const doc = parsed(await markupOf(row));
     assert.match(doc.getElementsByTagName('html')[0]!.getAttribute('style')!, /--kb-ink: #123456/);
     assert.match(doc.querySelector('.kb-thread')!.getAttribute('style')!, /color: rgb\(1, 2, 3\)/);
+  });
+
+  test('give a shell its language, its direction and that it is open, and a container its width to be asked about', async () => {
+    const row = rowOf('<p>words</p>', { place: 'class="kb-thread" lang="ja" dir="rtl" open="" style="container-type: inline-size; container-name: thread"' });
+    Object.defineProperty(row.parentElement, 'offsetWidth', { value: 640 });
+    const real = window.getComputedStyle;
+    Object.defineProperty(globalThis, 'getComputedStyle', { configurable: true, value: (el: Element, pseudo?: string) => {
+      const read = real.call(window, el, pseudo);
+      const of: Record<string, string> = el === row.parentElement ? { 'container-type': 'inline-size', 'container-name': 'thread', 'line-height': '24px', 'font-size': '16px', color: 'red', '-webkit-text-fill-color': 'blue', '-webkit-text-stroke-width': '2px', '-webkit-text-stroke': '2px blue' } : {};
+      return new Proxy(read, { get: (it, name) => (name === 'getPropertyValue' ? (n: string) => of[n] ?? it.getPropertyValue(n) : Reflect.get(it, name, it)) });
+    } });
+    try {
+      const shell = parsed(await markupOf(row)).querySelector('.kb-thread')!;
+      assert.deepEqual(['lang', 'dir', 'open'].map((name) => shell.getAttribute(name)), ['ja', 'rtl', '']);
+      const own = shell.getAttribute('style')!;
+      assert.match(own, /display: block !important; width: 640px !important/);
+      assert.match(own, /line-height: 1.5 !important/);
+      assert.match(own, /-webkit-text-fill-color: blue !important/);
+    } finally { Object.defineProperty(globalThis, 'getComputedStyle', { configurable: true, value: real.bind(window) }); }
   });
 
   test('give a post row that is no thread’s grid the ground its frame gave it', async () => {
@@ -199,6 +237,55 @@ describe('what it points at', () => {
     const doc = parsed(await markupOf(rowOf('<img src="data:image/png;base64,QQ==" alt="a"><svg style="display: none"><symbol id="star"><path class="ray" d="M0 0h1"></path></symbol></svg><svg class="one"><use xlink:href="#star"></use></svg>')));
     assert.equal(doc.getElementsByTagName('img')[0]?.getAttribute('src'), 'data:image/png;base64,QQ==');
     assert.equal(doc.querySelectorAll('.one .ray').length, 1);
+  });
+
+  test('keeps the last 64 files and no more, and counts those still on their way as none of them', async () => {
+    const many = (name: string, n: number) => rowOf(Array.from({ length: n }, (_, i) => `<img src="/${name}-${i}.png" alt="">`).join(''));
+    for (let i = 0; i < 130; i++) answers[`/few-${i}.png`] = 'x';
+    await markupOf(many('few', 70));
+    asked.length = 0;
+    await markupOf(rowOf('<img src="/few-69.png" alt=""><img src="/few-0.png" alt="">'));
+    assert.deepEqual(asked.map((u) => new URL(u).pathname), ['/few-0.png']);
+    /* More at once than are kept, and more in all than is kept: once they are in, a small file is still kept. */
+    for (let i = 0; i < 130; i++) answers[`/big-${i}.png`] = 'x'.repeat(300_000);
+    await markupOf(many('big', 130));
+    answers['/small.png'] = 's';
+    asked.length = 0;
+    await markupOf(rowOf('<img src="/small.png" alt="">'));
+    await markupOf(rowOf('<img src="/small.png" alt="">'));
+    assert.equal(asked.length, 1);
+  });
+
+  test('takes no answer that is an error for the file', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (() => Promise.resolve(new Response('not found', { status: 404 }))) as typeof fetch;
+    try { assert.equal(parsed(await markupOf(rowOf('<img src="/missing.png" alt="a">'))).getElementsByTagName('img').length, 0); } finally { globalThis.fetch = real; }
+  });
+
+  test('gives up on a file whose bytes never come', async (t) => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (() => Promise.resolve({ ok: true, headers: new Headers(), arrayBuffer: () => new Promise(() => {}) })) as unknown as typeof fetch;
+    try {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const made = markupOf(rowOf('<img src="/stalls.png" alt="a">'));
+      await new Promise((r) => setImmediate(r));
+      t.mock.timers.tick(TIMEOUT + 1);
+      assert.equal(parsed(await made).getElementsByTagName('img').length, 0);
+    } finally { globalThis.fetch = real; }
+  });
+
+  test('keeps a data: URL that holds quotes as one', async () => {
+    const written = 'url("data:image/svg+xml;utf8,<svg xmlns=\\"x\\"/>")';
+    sheets = [sheet([style('p', `background-image: ${written}`)])];
+    const css = await cssOf(rowOf('<p>words</p>'));
+    assert.ok(css.includes(written), css);
+  });
+
+  test('fetches for a custom property only where something asks for it', async () => {
+    answers = { '/asked.png': 'A', '/unasked.png': 'U', '/own-unasked.png': 'O' };
+    sheets = [sheet([style('.kb-thread', '--asked: url("/asked.png"); --unasked: url("/unasked.png");'), style('p', 'background: var(--asked)')])];
+    await markupOf(rowOf('<p style="--own: url(/own-unasked.png)">words</p>'));
+    assert.deepEqual(asked.map((u) => new URL(u).pathname), ['/asked.png']);
   });
 
   test('gives up on a fetch that never answers', async (t) => {
@@ -334,6 +421,24 @@ describe('state a clone loses', () => {
     assert.equal(doc.getElementsByTagName('textarea')[0]!.textContent, 'written');
     assert.deepEqual([...doc.getElementsByTagName('option')].map((o) => o.hasAttribute('selected')), [false, true]);
     assert.match(doc.querySelector('.scrolled > span')!.getAttribute('style')!, /top: -20px/);
+  });
+
+  test('a picture of a canvas is at most twice the size it stands at, and a box scrolled across is', async () => {
+    const row = rowOf('<canvas width="400" height="200"></canvas><div class="across"><span>in</span></div><iframe class="none" src="/f"></iframe><p inert="">still words</p>');
+    const canvas = row.querySelector('canvas')!;
+    Object.defineProperties(canvas, { offsetWidth: { value: 50 }, offsetHeight: { value: 25 } });
+    Object.defineProperty(row.querySelector('.across'), 'scrollLeft', { value: 15 });
+    const drawn: number[][] = [];
+    const proto = window.HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
+    const { getContext, toDataURL } = proto;
+    Object.assign(proto, { getContext: () => ({ drawImage: (...a: unknown[]) => drawn.push(a.slice(3) as number[]) }), toDataURL: () => 'data:image/png;base64,AA' });
+    try {
+      const doc = parsed(await markupOf(row));
+      assert.deepEqual(drawn, [[100, 50]]);
+      assert.match(doc.querySelector('.across > span')!.getAttribute('style')!, /left: -15px/);
+      assert.match(doc.querySelector('.none')!.getAttribute('style')!, /display: none/);
+      assert.equal(doc.querySelectorAll('[inert]').length, 0);
+    } finally { Object.assign(proto, { getContext, toDataURL }); }
   });
 
   test('a running animation is stilled at its value now', async () => {
