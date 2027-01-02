@@ -205,3 +205,18 @@ test('a create of an id that exists, and a set buffer of an id never created or 
   assert.throws(() => plan(0, [...buf9(4), { t: 0, op: 'set', node: 2, args: ['buffer', 2] }]), /event 3 \(set\)/);
   assert.doesNotThrow(() => plan(0, [...buf9(4), { t: 0, op: 'set', node: 2, args: ['buffer', null] }]));
 });
+
+test('an event up to 1 ms past the length is taken at its own time, since the page\'s clock is rounded; one further past is refused', () => {
+  const at = (t: number): Ev[] => [{ t, op: 'create', node: 1, args: ['gain'] }];
+  const taken = plan(2, at(3.0001), 1);
+  assert.equal(taken.length, 1);
+  near(taken[0]!.at, 1.0001, 'one clock step past the end, kept where it was stamped');
+  assert.doesNotThrow(() => plan(0, at(1.001), 1), 'the whole millisecond');
+  assert.throws(() => plan(2, at(3.0011), 1), /event 0 \(create\): .*past the length 1$/);
+});
+
+test('a take whose clock ran ahead, as the camera\'s did when a page loaded things, is refused', () => {
+  const frames = 60, ahead = 1.1193; // the page's time after 60 frames under virtual time's 'advance' policy
+  const events: Ev[] = Array.from({ length: frames }, (_, i) => ({ t: 2 + ((i + 1) / frames) * ahead, op: 'create', node: i, args: ['gain'] }));
+  assert.throws(() => plan(2, events, frames / 60), /event 53 \(create\): .*past the length 1$/);
+});
