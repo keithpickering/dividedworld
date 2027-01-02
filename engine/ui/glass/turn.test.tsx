@@ -209,6 +209,29 @@ describe('the place', () => {
     expect(top()).toBe(110);
   });
 
+  test('a page whose height changed under the reader with no scroll is measured again, and no more once nothing watches', () => {
+    const watched: Element[] = [];
+    const end = vi.fn();
+    let grown = (): void => {};
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(on: () => void) { grown = on; }
+      observe(el: Element): void { watched.push(el); }
+      disconnect = end;
+    });
+    reading();
+    /* Something above the post closes, and the browser moves nothing by itself. */
+    posts['post-42']!.top = 545;
+    grown();
+    frame();
+    posts['post-42']!.top = 900;
+    turn();
+    expect(top()).toBe(45);
+    expect(watched).toEqual([document.body]);
+    expect(end).not.toHaveBeenCalled();
+    stops.splice(0, 1)[0]!();
+    expect(end).toHaveBeenCalledTimes(1);
+  });
+
   test('a place kept on another page is not put back', () => {
     reading();
     window.history.pushState(null, '', '/t/2');

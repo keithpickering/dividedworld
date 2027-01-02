@@ -1,8 +1,9 @@
 /**
  * Turning the phone keeps the reader's place (docs/plans/2026-12-30-landscape-phone-plan.md, Task 9). By the time a `resize` is heard the
- * page is already laid out at the new width, so the place is kept beforehand: on scroll, at most once a frame, and only while the window
- * has held one size for SETTLE_MS. The place is the post in view (back.ts's rule) and how far its top stands below the bars, or, where its
- * top is above them, the share of its height that is; on a page with no post, the scroll as a share of the document's height.
+ * page is already laid out at the new width, so the place is kept beforehand: as the page scrolls or changes height, at most once a frame,
+ * and only while the window has held one size for SETTLE_MS. The place is the post in view (back.ts's rule) and how far its top stands below
+ * the bars, or, where its top is above them, the share of its height that is; on a page with no post, the scroll as a share of the
+ * document's height.
  *
  * useBoard.ts calls `turned` once the root's side mark has changed. It jumps at once, so the turned page is never painted elsewhere, then
  * holds the place for the next frames, since the room's mark, React's narrow layout and a float's room land after. Who wins over the hold:
@@ -36,6 +37,7 @@ let kept: Place | null = null;
 /* Where the last turn left the page. */
 let left: { readonly path: string; readonly y: number } | null = null;
 let frame: number | null = null;
+let grown: ResizeObserver | null = null;
 let waiting: ReturnType<typeof setTimeout> | null = null;
 let letGo: (() => void) | null = null;
 
@@ -51,7 +53,9 @@ function here(): Place {
   return { path: window.location.pathname, width: window.innerWidth, height: window.innerHeight, at };
 }
 
-const resized = (place: Place): boolean => window.innerWidth !== place.width || window.innerHeight !== place.height;
+function resized(place: Place): boolean {
+  return window.innerWidth !== place.width || window.innerHeight !== place.height;
+}
 
 function record(): void {
   if (left && kept && left.path === window.location.pathname && left.y === window.scrollY) {
@@ -75,14 +79,17 @@ function measure(): void {
   else record();
 }
 
-const onScroll = (): void => { frame ??= window.requestAnimationFrame(measure); };
+const soon = (): void => { frame ??= window.requestAnimationFrame(measure); };
 
 /** Keeps the reader's place while any caller asks, where the feature is lit; the returned function stops. */
 export function watchPlace(): () => void {
   if (!landscapeLit()) return () => {};
   if (watching === 0) {
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', soon, { passive: true });
     window.addEventListener('resize', wait);
+    /* Something above the post that opens or closes moves it with no scroll, where the browser does not anchor the page. */
+    grown = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
+    grown?.observe(document.body);
     record();
   }
   watching += 1;
@@ -92,12 +99,13 @@ export function watchPlace(): () => void {
     mine = false;
     watching -= 1;
     if (watching > 0) return;
-    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('scroll', soon);
     window.removeEventListener('resize', wait);
+    grown?.disconnect();
     if (frame !== null) window.cancelAnimationFrame(frame);
     if (waiting !== null) clearTimeout(waiting);
     letGo?.();
-    frame = waiting = kept = left = null;
+    frame = waiting = kept = left = grown = null;
   };
 }
 
