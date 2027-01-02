@@ -12,6 +12,7 @@ import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts'
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import { placeholderMonitor } from '../../../instances/divided-world/system/fixtures/placeholder-monitor.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
+import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
 
 const dividedWorld: Instance = placeholderWorld(realInstance);
 const SLOT = '2026-11-07T10:00:00.000Z';
@@ -295,4 +296,12 @@ test('never-amplify, the quiz question: the persona asked is told the never-ampl
   const m = fakeModels();
   await run(d, m, realStaff());
   assertNeverAmplify(m.chats);
+});
+
+test('the inspected post tells a description', async () => {
+  const d = fakeDb();
+  const m = fakeModels();
+  await run({ ...d, db: withPictures(d.db) }, m);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('pool_read')), said);
 });

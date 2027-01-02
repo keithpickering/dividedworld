@@ -6,7 +6,7 @@
  * else is a fact about the one picture, which is recorded, and the run goes on. No address and no description is ever logged.
  */
 import { Buffer } from 'node:buffer';
-import { parse, type BbNode, type TextSpan } from '../../../engine/bbcode/parse.ts';
+import { pictureAddresses } from '../../../engine/system/pictures.ts';
 import { describedOf, describeRequest } from '../../../engine/system/describe.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import type { Settings } from '../../../engine/rules/types.ts';
@@ -43,21 +43,13 @@ export interface PicturesOutcome {
 
 interface Ask { readonly n: number; readonly post: string; readonly by: string | null; readonly body: string | null }
 
-/** The https pictures a body shows, each once, in order: the parser's own answer, so a picture in a quote is one and a tag in code is not. */
-function picturesOf(body: string): string[] {
-  const spans = new Map<BbNode, TextSpan>();
-  parse(body, undefined, undefined, undefined, undefined, spans);
-  const addresses = [...spans].sort((a, b) => a[1].from - b[1].from).flatMap(([node]) => (node.type === 'img' && node.src.startsWith('https://') ? [node.src] : []));
-  return [...new Set(addresses)];
-}
-
 export async function runPictures(deps: PicturesDeps): Promise<PicturesOutcome> {
   const { db, models, now } = deps;
   if (!deps.settings.systemEnabled) return { status: 'off', read: 0, described: 0, same: 0, failed: 0 };
   const started = now();
   const asks = await db.rpc<Ask[]>('pictures_asked', { most: RUN.asks });
   for (const ask of asks) {
-    await db.rpc('pictures_read', { n: ask.n, post: ask.post, by_character: ask.by, addresses: ask.body === null ? [] : picturesOf(ask.body) });
+    await db.rpc('pictures_read', { n: ask.n, post: ask.post, by_character: ask.by, addresses: ask.body === null ? [] : pictureAddresses(ask.body) });
   }
 
   let claimed = 0;

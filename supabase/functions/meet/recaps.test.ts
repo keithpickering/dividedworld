@@ -13,6 +13,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 import { RECAP_RULE, type DayRecord, type DiaryDay } from '../../../engine/system/recap.ts';
 import { repair } from '../../../engine/system/validate.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
+import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
 
 const world: Instance = placeholderWorld(realInstance);
 const H = 3_600_000;
@@ -669,4 +670,13 @@ test('one shown in the persona\'s own last entries can be named, by a post or by
   const unnamed = await recapOf({ records: { [MOD!]: busy() }, diaries: quiet }, () => ({ changes: { opinions: [opinion('Dot')] } }));
   assert.doesNotMatch(unnamed.prompt, /Dot/);
   assert.deepEqual(unnamed.memory?.opinions, []);
+});
+
+test('a recap\'s record and diary tell descriptions', async () => {
+  const d = fakeDb({ records: { [MOD!]: busy() } });
+  const m = fakeModels(() => written());
+  await runRecaps(withPictures(d.db), m.models, world, args({ offices: { [MOD!]: 'mod' } }), []);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('staff_day_record')), said);
+  assert.ok(said.includes(toldOf('staff_diary')), said);
 });

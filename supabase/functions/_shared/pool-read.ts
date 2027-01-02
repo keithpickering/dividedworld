@@ -5,6 +5,7 @@
  */
 import { pronounsOr, type PronounSet } from '../../../engine/rules/pronouns.ts';
 import type { CardRules } from '../../../engine/rules/cards.ts';
+import type { PictureWords } from '../../../engine/system/pictures.ts';
 import type { ReadOrigin, ReadOriginPost, ReadPlay, ReadPoll, Reactions } from '../../../engine/system/extras.ts';
 import { readThread, type ReadCandidate, type ReadOptions, type ThreadReadResult } from '../../../engine/system/read.ts';
 
@@ -32,10 +33,18 @@ export interface ReadContext {
   /** The instance's post length limit (`settings.postMaxLength`): the most a covered body may be read at. */
   readonly postMaxLength: number;
   readonly groupName?: (key: string) => string | undefined;
+  /** What a machine said of each picture the read shows (`picturesOf`, of `poolBodies`). Required, so that a read that leaves it out does not type-check. */
+  readonly pictures: (address: string) => PictureWords | null;
 }
 
+/** A context before the read's pictures are asked for: what an instance and the time give. */
+export type ReadBase = Omit<ReadContext, 'pictures'>;
+
+/** Every post's words a read of `pool_read`'s answer can show. */
+export const poolBodies = (pr: PoolRead): string[] => [...pr.posts.map((p) => p.body), ...(pr.origin?.post ? [pr.origin.post.body] : [])];
+
 /** The context of a read from an instance (anything with its `cards`, `reactions` and `settings.postMaxLength`) and the time. */
-export const readContext = (instance: { readonly cards: ReadContext['cards']; readonly reactions: ReadContext['reactions']; readonly settings: { readonly postMaxLength: number } }, now: number): ReadContext => ({ now, cards: instance.cards, reactions: instance.reactions, postMaxLength: instance.settings.postMaxLength });
+export const readContext = (instance: { readonly cards: ReadContext['cards']; readonly reactions: ReadContext['reactions']; readonly settings: { readonly postMaxLength: number } }, now: number): ReadBase => ({ now, cards: instance.cards, reactions: instance.reactions, postMaxLength: instance.settings.postMaxLength });
 
 /**
  * The reader's choice from what `pool_read` returned. A character with no profile row reads null pronouns, and takes `fallback` (the instance's default, else the engine's it-set) as the prompts have always written it.
@@ -64,5 +73,6 @@ export function readingOf(readMost: number, ctx: ReadContext): Omit<ReadOptions,
     cardName: (key) => byKey.get(key)?.name,
     groupName: ctx.groupName,
     reactionName: (kind) => emoji.get(kind) ?? kind,
+    pictures: ctx.pictures,
   };
 }

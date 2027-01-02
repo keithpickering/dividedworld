@@ -12,6 +12,7 @@ import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
+import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
 
 const base: Instance = placeholderWorld(realInstance);
 const SLOT = '2026-11-07T10:00:00.000Z';
@@ -394,4 +395,13 @@ test('never-amplify, the ban entry: the persona asked is told the never-amplify 
   const m = fakeModels();
   await run(d, m, realStaff());
   assertNeverAmplify(m.chats);
+});
+
+test('a ban entry\'s read and its Mod\'s diary tell descriptions', async () => {
+  const d = fakeDb();
+  const m = fakeModels();
+  await run({ ...d, db: withPictures(d.db) }, m);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('pool_read')), said);
+  assert.ok(said.includes(toldOf('staff_diary')), said);
 });

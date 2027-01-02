@@ -121,7 +121,8 @@ import { DatabaseError, TransportError, said, type Db } from '../_shared/rpc.ts'
 import type { Broadcast } from '../_shared/broadcast.ts';
 import { sprungLive } from '../_shared/live.ts';
 import type { QuotablePost } from '../../../engine/system/quotes.ts';
-import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
+import { poolBodies, readContext, readOf, type PoolRead, type ReadContext } from '../_shared/pool-read.ts';
+import { picturesOf } from '../_shared/pictures/words.ts';
 import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, roomForACallIn } from '../_shared/models/index.ts';
@@ -540,6 +541,8 @@ interface Quoting {
   readonly staff: string;
   readonly instanceSet: PronounSet;
   readonly shown: readonly ReadPost[];
+  /** What `shown` was read with, so that the second read's bodies differ only where the posts do. */
+  readonly pictures: ReadContext['pictures'];
   readonly clock: () => number;
   readonly repair: (quotable: readonly QuotablePost[]) => ReturnType<typeof repairAnswer>;
 }
@@ -560,7 +563,7 @@ export async function repairQuoting(q: Quoting): Promise<ReturnType<typeof repai
   try {
     const pooled = await q.db.rpc<PoolRead>('pool_read', { in_thread: q.thread, staff_key: q.staff, named: quoted.map((p) => p.act), window: READ_WINDOW });
     // Read under no ceiling, so that no post is left out for its size: this read is never sent to a model.
-    now = readOf(pooled, q.instanceSet, [], Number.MAX_SAFE_INTEGER, readContext(q.tuned, q.clock())).posts;
+    now = readOf(pooled, q.instanceSet, [], Number.MAX_SAFE_INTEGER, { ...readContext(q.tuned, q.clock()), pictures: q.pictures }).posts;
   } catch (e) {
     console.warn(`the quoted posts of ${q.thread} could not be read again: ${said(e)}`);
     return unquoted('quoteRead');
@@ -603,7 +606,7 @@ export async function personaReads(db: Db, settings: Instance['settings'], staff
   const known = memory ? [...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)] : [];
   for (const id of [...diaryCharacters(reads.diary), ...also]) if (id && !known.includes(id)) known.push(id);
   const faces = known.length ? await db.rpc<Record<string, { name: string; pronouns: PronounSet | null }>>('character_faces', { ids: known }) : {};
-  return { career, memory, notes, faces, diary: reads.diary, looseEnds: reads.looseEnds };
+  return { career, memory, notes, faces, diary: reads.diary, looseEnds: reads.looseEnds, pictures: reads.pictures };
 }
 
 /** A persona's talking point as the database answers it: the line and the slot of the meeting that wrote it; null when none, or when it has lapsed. */
@@ -685,7 +688,8 @@ async function onePick(r: PickRun): Promise<PickRecord> {
       ? await db.rpc<PoolRead>('pool_read', { in_thread: p.thread, staff_key: p.staff, named: quotes === null ? [] : [quotes], window: READ_WINDOW })
       : null;
     // A spin start reads the origin's thread as no one in it: the persona's own posts and what answers them are not part of what it reads (no marks, no tiers by relation to it); only the origin is named.
-    const read = pooled === null ? null : readOf(spins ? { ...pooled, self: null } : pooled, instanceSet, quotes === null ? [] : [quotes], settings.pool.readMost, readContext(tuned, now));
+    const pictures = await picturesOf(db, pooled === null ? [] : poolBodies(pooled));
+    const read = pooled === null ? null : readOf(spins ? { ...pooled, self: null } : pooled, instanceSet, quotes === null ? [] : [quotes], settings.pool.readMost, { ...readContext(tuned, now), pictures });
     const quotedPost = read && quotes ? (read.posts.find((x) => x.act === quotes) ?? null) : null;
 
     // The cards on offer: a Cast needs a post to land on (the post it replies to, which it was shown), a Set lands on its own new post. Only
@@ -703,7 +707,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         ...wallsOf(c, wallsRead) }))
       : [];
 
-    const { career, memory, notes, faces, diary, looseEnds } = await personaReads(db, settings, p.staff, now, [p.subject]);
+    const { career, memory, notes, faces, diary, looseEnds, pictures: diaryPictures } = await personaReads(db, settings, p.staff, now, [p.subject]);
     // The public record and the persona's talking point, as a turn is given them (the old voice writes its words from the thread alone).
     const extra = read && persona.voice === 'chat' ? await recordReads(db, persona, tuned.system.roster, p.thread!, new Date(now).toISOString(), r.boss) : null;
     // The old voice carries the plot so far as one line and nothing else of the record.
@@ -727,7 +731,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         raw = { words: out.value };
       } else {
         const frame = chatterPrompt({
-          premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title, read,
+          premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: { ...seeOf(tuned, now), pictures: diaryPictures }, title, read,
           record: extra?.record ?? null, points, now,
           trigger: p.trigger, reaimed: p.reaimed, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}),
         });
@@ -746,7 +750,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
 
     const repair = (quotable?: readonly QuotablePost[]) => repairAnswer(raw, settings, startsThread, offered, undefined, persona.length?.most, quotable);
     // Only a chat voice's reply is offered a quote.
-    const repaired = startsThread || persona.voice !== 'chat' || read === null ? repair() : await repairQuoting({ db, tuned, thread: p.thread!, staff: p.staff, instanceSet, shown: read.posts, clock: r.clock, repair });
+    const repaired = startsThread || persona.voice !== 'chat' || read === null ? repair() : await repairQuoting({ db, tuned, thread: p.thread!, staff: p.staff, instanceSet, shown: read.posts, pictures, clock: r.clock, repair });
     if (!repaired.ok) return fail('rejected', repaired.why, repaired.trims);
     const { answer, trims } = repaired;
 
@@ -944,7 +948,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
 
   try {
     const now = r.clock();
-    const { career, memory, notes, faces, diary, looseEnds } = await personaReads(db, settings, pitch.staff, now);
+    const { career, memory, notes, faces, diary, looseEnds, pictures } = await personaReads(db, settings, pitch.staff, now);
     const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
     const boss = bossName(tuned, context.boss);
     const standing = await db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: pitch.staff, at: new Date(now).toISOString() });
@@ -963,7 +967,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     const office = (context.offices[pitch.staff] ?? 'member') as PostingOffice;
     const frame = chatterPrompt({
       premise: POOL_PREMISE, persona, callerKey: persona.key, office: isPosting(office) ? office : 'member', offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds,
-      takesACard: persona.takesACard, see: seeOf(tuned, now), title: null, read: null, record: null, points, now, trigger: 'named', subject: null, offeredCards: [], startThread: true, limits,
+      takesACard: persona.takesACard, see: { ...seeOf(tuned, now), pictures }, title: null, read: null, record: null, points, now, trigger: 'named', subject: null, offeredCards: [], startThread: true, limits,
       names: namesOf(faces, instanceSet), pitch: facts, ...(persona.length ? { length: persona.length } : {}),
     });
     let raw: unknown;

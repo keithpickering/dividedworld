@@ -10,6 +10,7 @@ import type { CompletionRequest, Models } from '../../../engine/system/model.ts'
 import { instance as shipped } from '../../../instances/divided-world/index.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 import { dividedWorld, SLOT, CLERK, HYPE, BOSS_NAME, SIGH, GENERAL, T1, T2, T3, fakeDb, result, fakeModels, normal, min, at, R1, reply, turnModels, SIGH_NOW, SIGH_LATER, sizeOf, POLL, PLAY, ORIGIN, CLERK_NOW, ruling, SIZE, clerkSized, LONG, U_REPLY, U_OPENING, longWords, mineOf, WROTE, quoting, PICK_QUOTE, dropped, GONE, refusing, deadlock, SPRINGS, heard, type World } from '../_shared/pool-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
 
 const handle = ran(deployed);
 
@@ -1484,4 +1485,13 @@ test('an earlier turn of a persona leaving is still told where it is its thread\
   const m = turnModels();
   await run(leaving({ pool: { turns: { waitHours: 48, perThread: 1, perSession: 10 } } }), m);
   assert.deepEqual(m.chats.map((c) => [c.system.includes(VISIT_LAST), c.system.includes(THREAD_LAST)]), [[false, true], [true, false], [true, false]]);
+});
+
+test('a turn\'s read and its persona\'s diary tell descriptions', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1, '15:00')] }] });
+  const m = turnModels();
+  await run({ ...d, db: withPictures(d.db) }, m);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('pool_read')), said);
+  assert.ok(said.includes(toldOf('staff_diary')), said);
 });

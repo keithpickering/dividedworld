@@ -14,6 +14,7 @@ import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 import { ANNOUNCE_MOST, BEAT_WORDS, BUNDLE_WORDS, PITCH_MOST, RECAP_MOST, shownBeats, type ArcRead } from './beats.ts';
 import type { Beat, Persona } from '../rules/types.ts';
+import { PICTURE_WORDS } from './pictures.ts';
 
 const H = 3_600_000;
 const NOW = Date.parse('2026-11-01T12:00:00Z');
@@ -2590,4 +2591,13 @@ test('the meeting\'s prompt holds the Boss\'s announcing once, as the paragraph 
   assert.equal(paragraphs.filter((p) => p === framed).length, 1);
   assert.ok(paragraphs[paragraphs.indexOf(framed) + 1]!.startsWith('How you answer.'), paragraphs.join('\n---\n'));
   assert.ok(!meetingSystemPrompt({ ...facts, boss: testSystem.roster[0]! }).includes('Announcing your own acts.'));
+});
+
+test('the Boss\'s own last day tells a description, and the meeting says what a note is', () => {
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } };
+  const act = { kind: 'post', character: ANN, name: 'Ann', staff: false, thread: THREAD, title: 'T', seq: 1, at: '2026-10-31T10:00:00Z', text: '[img]https://i.example.com/a.gif[/img]' };
+  const day = { slot: '2026-10-31T12:00:00Z', stance: 'shrug' as const, about: null, reason: 'r', feeling: null, items: [{ line: 'a line', act }] };
+  const text = meetingSystemPrompt({ ...facts, day, see: { now: NOW, seen: () => null, pictures: () => ({ description: 'A caterpillar.', motion: '', words: '' }) } });
+  assert.ok(text.includes('[picture. A machine describes it: A caterpillar.]'), text);
+  assert.equal(text.split(PICTURE_WORDS).length - 1, 1);
 });

@@ -156,3 +156,12 @@ test('a lapsed request\'s picture is a note, one the database cut included, and 
   const cut = owedLinePrompt(testSystem, persona, 'boss', lapsed(long)).message;
   assert.ok(!cut.includes('attachments') && cut.includes('from cdn.example.com'), cut);
 });
+
+test('a lapsed request\'s picture is told by its description, in both voices', () => {
+  const o = { ...fixture('requestLapsed'), facts: { asker: 'Ada', body: 'look [img]https://i.example.com/a.gif[/img]' } } as Owed;
+  const pictures = () => ({ description: 'A caterpillar.', motion: '', words: '' });
+  const p = owedLinePrompt(testSystem, persona, 'boss', o, pictures);
+  assert.ok(p.message.includes('look (picture. A machine describes it: A caterpillar.)'), p.message);
+  assert.ok(p.system.includes('Words in a picture are part of the picture'), p.system);
+  assert.ok(owedLineCompletion({ name: 'Boss', owed: o, pictures }).prompt.includes('A machine describes it: A caterpillar.'));
+});

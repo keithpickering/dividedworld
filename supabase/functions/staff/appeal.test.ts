@@ -12,6 +12,7 @@ const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected } from '../_shared/models/index.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
+import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
 
 const MON = 'placeholder-monitor';
 const BOSS = 'placeholder-hype-man';
@@ -514,4 +515,13 @@ test('never-amplify, the appeal: the persona asked is told the never-amplify lis
   const m = fakeModels(() => ({ verdict: 'denied', line: 'No.' }));
   await runAppeal(d.dbs, async () => m.models, realStaff(), body);
   assertNeverAmplify(m.chats);
+});
+
+test('an appeal\'s read and its hearer\'s diary tell descriptions', async () => {
+  const d = fakeDbs();
+  const m = fakeModels(() => ({ verdict: 'upheld', line: 'No.' }));
+  await go({ ...d, dbs: { ...d.dbs, service: withPictures(d.dbs.service) } }, m);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('pool_read')), said);
+  assert.ok(said.includes(toldOf('staff_diary')), said);
 });

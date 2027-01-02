@@ -78,7 +78,8 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { act, sprungLive } from '../_shared/live.ts';
 import type { QuotablePost } from '../../../engine/system/quotes.ts';
-import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
+import { poolBodies, readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
+import { picturesOf } from '../_shared/pictures/words.ts';
 import { readModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
@@ -414,7 +415,8 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     ]);
     // A turn answers the replies the reader took, newest first while they fit `readMost` (the newest is always taken); a reply it did not take is not named, and stays waiting. A reply that cannot be read is not answered either
     // (the database would find it no longer waiting).
-    const read = readOf(pooled, instanceSet, planned.answers, settings.pool.readMost, readContext(tuned, now));
+    const pictures = await picturesOf(db, poolBodies(pooled));
+    const read = readOf(pooled, instanceSet, planned.answers, settings.pool.readMost, { ...readContext(tuned, now), pictures });
     const answers = read.answered;
     if (answers.length === 0) return skip('none of the waiting replies can be read');
     answering = answers;
@@ -438,7 +440,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
         raw = { words: out.value };
       } else {
         const frame = chatterPrompt({
-          premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
+          premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: { ...seeOf(tuned, now), pictures: reads.pictures }, title: pooled.title, read,
           trigger: 'answered', record: extra.record, points: extra.points, now,
           // A turn offers no card: the ceiling counts characters and nothing else.
           offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}), ...(ruling ? { ruling: ruling.words } : {}), ...(r.last ? { last: r.last } : {}), ...(passOffered ? { ignores: persona.ignores } : {}),
@@ -495,7 +497,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
 
     const repair = (quotable?: readonly QuotablePost[]) => repairAnswer(raw, settings, false, [], ruling?.facts, persona.length?.most, quotable);
     // The old voice is shown no number to quote by.
-    const repaired = persona.voice === 'oldVoice' ? repair() : await repairQuoting({ db, tuned, thread: planned.thread, staff: planned.staff, instanceSet, shown: read.posts, clock: r.clock, repair });
+    const repaired = persona.voice === 'oldVoice' ? repair() : await repairQuoting({ db, tuned, thread: planned.thread, staff: planned.staff, instanceSet, shown: read.posts, pictures, clock: r.clock, repair });
     if (!repaired.ok) return fail('rejected', true, repaired.why, answers, repaired.trims);
     const { answer, trims } = repaired;
 

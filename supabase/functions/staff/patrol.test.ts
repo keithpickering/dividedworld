@@ -15,6 +15,7 @@ const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
+import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
 
 const NOW = Date.parse('2026-11-07T10:00:00.000Z');
 const MON = 'placeholder-monitor';
@@ -479,4 +480,13 @@ test('never-amplify, the patrol: the persona asked is told the never-amplify lis
   const m = fakeModels(() => ({ findings: [] }));
   await run(d, m, realStaff());
   assertNeverAmplify(m.chats);
+});
+
+test('a patrol\'s sample and its Mod\'s diary tell descriptions', async () => {
+  const d = fakeDb();
+  const m = fakeModels(() => ({ findings: [] }));
+  await run({ ...d, db: withPictures(d.db) }, m);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('patrol_sample')), said);
+  assert.ok(said.includes(toldOf('staff_diary')), said);
 });

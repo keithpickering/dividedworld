@@ -12,6 +12,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
+import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
 
 const MON = 'placeholder-monitor';
 const BOSS = dividedWorld.system.firstBoss;
@@ -197,4 +198,12 @@ test('never-amplify, the apology: the persona asked is told the never-amplify li
   const m = fakeModels(() => ({ verdict: 'accepted', ruling: 'Fine. Go.' }));
   await runApologies(d.db, m.models, realStaff());
   assertNeverAmplify(m.chats);
+});
+
+test('an apology tells its picture\'s description', async () => {
+  const d = fakeDb([row(7)]);
+  const m = fakeModels(() => ({ verdict: 'accepted', ruling: 'Fine.' }));
+  await runApologies(withPictures(d.db), m.models, dividedWorld);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('pending_apologies')), said);
 });

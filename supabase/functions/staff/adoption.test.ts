@@ -15,6 +15,7 @@ import { assertNeverAmplify } from '../_shared/test-never-amplify.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import { neverAmplify, personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';
+import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
 
 mock.method(console, 'warn', () => {});
 mock.method(console, 'error', () => {});
@@ -45,6 +46,8 @@ interface World {
   unlettered?: string;
   /** What a call of this name throws, for the first file it is made for (or at all, where it names none). */
   fails?: Record<string, Error>;
+  /** What stands between the database and the run. */
+  wrap?: (db: Db) => Db;
 }
 
 function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placement: '2', line: 'Stamped.' })) {
@@ -75,7 +78,7 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
         case 'adoption_judge': return (w.judge === undefined ? AGENCY.key : w.judge) as T;
         case 'current_boss': return (w.boss === undefined ? BOSS.key : w.boss) as T;
         case 'file_letters': return (args['of_file'] === w.unlettered ? [] : LETTERS) as T;
-        case 'adoption_character': return { name: 'Stray', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true }, tagline: '', signature: '', standing: 1234, revealed: [], posts: [] } as T;
+        case 'adoption_character': return { name: 'Stray', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true }, tagline: '', signature: '', standing: 1234, revealed: [], posts: ['A post.'] } as T;
         case 'adoption_names': return [] as T;
         case 'record_staff_call': return { recorded: true } as T;
         case 'close_file': return { closed: true } as T;
@@ -97,7 +100,7 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
     calls,
     chats,
     files,
-    run: (asked: Models = models) => runAdoptions(db, asked, tuned, SLOT),
+    run: (asked: Models = models) => runAdoptions(w.wrap?.(db) ?? db, asked, tuned, SLOT),
     /** The run on a clock of the test's, begun at 0. */
     timed: (clock: () => number) => runAdoptions(db, models, tuned, SLOT, clock, 0),
     after: () => runAdoptionsAfterFilings(db, models, tuned, SLOT),
@@ -350,4 +353,11 @@ test('never-amplify, an adoption judged by the agency: it is told the never-ampl
   await d.run();
   assertNeverAmplify(d.chats);
   assert.ok(d.chats[0]!.system.startsWith([AGENCY.selfPrompt, ...neverAmplify(instance.system.realWorld)].join('\n\n') + '\n\n'));
+});
+
+test('the waiting character\'s posts tell descriptions', async () => {
+  const m = setup({ wrap: withPictures });
+  await m.run();
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('adoption_character')), said);
 });
