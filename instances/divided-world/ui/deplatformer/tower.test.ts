@@ -565,3 +565,60 @@ describe('the bot off a turning platform', () => {
     for (const [seed, seconds] of [[1, 36.37], [5, 34.38]] as const) assert.ok(Math.abs(climbs(tower(seed, 36))! - seconds) < 0.1, `seed ${seed}: ${climbs(tower(seed, 36))}`);
   });
 });
+
+describe('a body is never moved across faster than a small bound', () => {
+  const PEGGED = 0.6;
+  /** A body put anywhere about the platforms of 40 towers, at any speed a run or a throw gives, and driven at random. */
+  function driven(each: (w: Tower, b: Body, t: number, n: number, moved: number, pegged: boolean) => void, still: number): void {
+    for (let seed = 1; seed <= 40; seed++) {
+      const w = tower(seed, 36);
+      const next = chance(seed);
+      const b = body();
+      let want = STILL;
+      for (let n = 0; n < 60 * 120; n++) {
+        const t = n * STEP;
+        const since = n % 240;
+        if (since === 0) {
+          const p = w.platforms[Math.floor(next() * w.platforms.length)]!;
+          const q = pose(p, t);
+          place(b, q.x + (next() - 0.5) * 5, q.y - 1.6 + 3.2 * next(), q.z + (next() - 0.5) * 5);
+          /* Not into the column, which puts it out at once. */
+          const clear = Math.max(1, (COLUMN + R) / out(b));
+          Object.assign(b, { x: b.x * clear, z: b.z * clear });
+          Object.assign(b, { vx: (next() - 0.5) * 12, vy: (next() - 0.5) * 16, vz: (next() - 0.5) * 12 });
+        }
+        if (since % 40 === 0) want = since < still ? STILL : { x: next() * 2 - 1, z: next() * 2 - 1, jump: next() < 0.5 };
+        const { x, z, on } = b;
+        step(w, b, t, want);
+        /* One standing on a roller is shoved by its pegs at once, as far as a peg and a body are thick (PEGGED). */
+        const pegged = typeof on === 'number' && w.platforms[on]!.kind === 'roll';
+        each(w, b, t, since, Math.sqrt((b.x - x) ** 2 + (b.z - z) ** 2) - speed(b) * STEP, pegged);
+      }
+    }
+  }
+
+  test('by a roller, a turning block, a bridge or any other platform, in the air or on it', () => {
+    let most = 0;
+    let over = 0;
+    driven((_w, _b, _t, _n, beyond, pegged) => {
+      const bound = pegged ? PEGGED : 0.1;
+      most = Math.max(most, beyond - bound);
+      if (beyond > bound) over++;
+    }, 0);
+    /* 0.075 out of what it is in, and up to 3 a second that a platform carries it. */
+    assert.ok(over === 0, `${over} steps over the bound, the worst ${most.toFixed(2)} over it`);
+  });
+
+  test('and is not left inside one: a second and a half on, it is out', () => {
+    const inside: string[] = [];
+    driven((w, b, t, n) => {
+      if (n !== 179) return;
+      for (const p of w.platforms) {
+        const [lx, lz] = into(pose(p, t + STEP), b.x, b.z);
+        const top = topAt(p, lx, lz, t + STEP);
+        if (top !== null && b.y < top - 0.35 && b.y + TALL > top - p.h + 0.35) inside.push(`${p.kind} at ${t.toFixed(2)}, ${(top - b.y).toFixed(2)} under its top`);
+      }
+    }, 180);
+    assert.deepEqual(inside, []);
+  });
+});

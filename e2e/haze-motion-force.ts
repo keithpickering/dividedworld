@@ -46,7 +46,7 @@ export async function forceLoopOn(page: Page, options: { readonly keepPixels?: b
       if (!proto) continue;
       const getExtension = proto.getExtension;
       proto.getExtension = function (this: WebGLRenderingContext, name: string) {
-        const ext = getExtension.call(this, name) as { loseContext?: () => void } | null;
+        const ext = (getExtension as (this: WebGLRenderingContext, name: string) => unknown).call(this, name) as { loseContext?: () => void } | null;
         if (name === 'WEBGL_lose_context' && ext && !wrapped.has(ext)) {
           wrapped.add(ext);
           const lose = ext.loseContext!.bind(ext);
