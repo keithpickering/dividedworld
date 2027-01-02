@@ -29,6 +29,7 @@ import type { CrowdCounts, Stance } from '../../system/recap.ts';
 import type { RecordKind } from '../profile/record.ts';
 import type { JobRow } from '../../rules/jobs.ts';
 import type { CaptionLevel } from '../audio/captions.ts';
+import type { PictureWords } from '../../system/pictures.ts';
 
 export type Id = string;
 
@@ -207,6 +208,9 @@ export interface Suggestions {
 }
 
 /* ---------------------------------------------------------------- the instance ---- */
+
+/** A picture's description, by the address a post shows it at. */
+export interface PictureDescription extends PictureWords { readonly address: string }
 
 /** The instance settings a screen reads (the screen_settings view): none of them a private fact. */
 export interface ScreenSettings {
@@ -3354,6 +3358,11 @@ export interface KayfaApi {
   now(): number;
   /* Signing in: passwordless, through the account function only, in the same words for every address. */
   session(): Promise<Session>;
+  /**
+   * What a machine says of the pictures at these addresses (`picture_words`, 0985): the described ones only, the same for every signed-in caller, and nothing for a caller who is signed out. Never part of a
+   * post's words, a quote or a search.
+   */
+  pictureWords(addresses: readonly string[]): Promise<readonly PictureDescription[]>;
   onSession(listener: (s: Session) => void): () => void;
   /** `next` is the path the player came from, which the emailed link carries back; the server drops one that is not a path on the site. `conduct` is the version of the code of conduct the register form's box agreed to; it rides with the login and the account records it when it opens. `application` is the character the form asks for; its answers never leave the page. Only a request with one makes a login. */
   requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null, door?: { readonly shownFor: number; readonly website: string }, application?: { readonly name: string; readonly class: string; readonly pronouns: PronounSet }): Promise<Answer<{ readonly message: string }>>;

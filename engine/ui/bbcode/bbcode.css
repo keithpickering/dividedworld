@@ -151,6 +151,8 @@
 .kb-bb-img {
   max-width: 100%;
   height: auto;
+  /* A picture that fails draws its alt in its place, which may be a long description. */
+  overflow-wrap: anywhere;
 }
 
 .kb-bb-code {
