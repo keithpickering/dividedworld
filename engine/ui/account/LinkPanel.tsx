@@ -82,6 +82,8 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     /* Read before the release: a session taken already (a switch from a signed-in account) moves on as it always did. */
     const taken = latest.current !== null && latest.current.account !== null;
     clearUnchecked();
+    /* Only now is the sign-in known to be this player's: a page left or loaded again at the notice connects nothing. */
+    markClaim(api);
     free();
     if (taken) { onAside(); return; }
     landed.current();
@@ -117,7 +119,6 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       const r = await api.verifyLink(tokenHash);
       clearTimeout(limit);
       if (r.ok && !r.value.barred) forgetAsked(deviceStorage());
-      if (r.ok && !r.value.barred && r.value.account) markClaim(api);
       if (!r.ok || r.value.barred) clearUnchecked();
       else if (!r.value.account) setWhy(r.value.why ?? null);
       /* The player took the way out, or the screen started afresh: what is here now is not this press's to change. */

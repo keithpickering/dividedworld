@@ -86,7 +86,7 @@ function Unknown({ provider, next }: { readonly provider: ProviderKey; readonly 
   const name = PROVIDERS[provider].name;
   return (
     <>
-      <h2 ref={heading} tabIndex={-1} className="kb-acct-section-title kb-glass-display">No account here uses this {name} account yet</h2>
+      <h2 ref={heading} tabIndex={-1} className="kb-acct-section-title kb-glass-display kb-unknown">No account here uses this {name} account yet</h2>
       <p className="kb-acct-lead">
         {closed ? 'Registration is closed right now. If you have an account, sign in with your email.' : 'Register, or sign in with your email.'} {name} is connected once you enter the code.
       </p>

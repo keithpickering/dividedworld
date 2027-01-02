@@ -13,6 +13,7 @@ import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayerIfAny } from '../player.tsx';
 import { sameAddress } from './asked.ts';
+import { markClaim } from './providers/waiting.ts';
 import { clearUnchecked, goOnAs } from './session.ts';
 import './account.css';
 
@@ -34,15 +35,19 @@ export function WhoseSignIn({ asked }: { readonly asked: string }) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const lead = useRef<HTMLParagraphElement>(null);
+  /* A claim waiting in this browser is this sign-in's only once its address is checked. A login with no account marks it as it opens one. */
+  const account = useRef<string | null>(null);
+  account.current = player?.session.account ?? null;
+  const mark = () => { if (account.current !== null) markClaim(api); };
   useEffect(() => {
     let live = true;
     void addressSignedIn(api).then((read) => {
       if (!live) return;
-      if (read !== null && sameAddress(read, asked)) clearUnchecked();
+      if (read !== null && sameAddress(read, asked)) { mark(); clearUnchecked(); }
       else setAddress(read);
     });
     return () => { live = false; };
-  }, [api, asked]);
+  }, [api, asked]); // eslint-disable-line react-hooks/exhaustive-deps -- `mark` reads a ref
   useEffect(() => { lead.current?.focus(); }, [address]);
   /* A sign-out is told a moment after it answers: the notice stands until the gate takes it away, so nothing past it shows meanwhile. */
   const out = useRef(false);
@@ -71,7 +76,7 @@ export function WhoseSignIn({ asked }: { readonly asked: string }) {
         {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
         {address !== undefined && (
           <ButtonRow>
-            <GlassButton kind="primary" onClick={() => goOnAs(address)}>Continue</GlassButton>
+            <GlassButton kind="primary" onClick={() => { mark(); goOnAs(address); }}>Continue</GlassButton>
             <GlassButton busy={busy} onClick={() => void leave()}>Not you? Sign out</GlassButton>
           </ButtonRow>
         )}

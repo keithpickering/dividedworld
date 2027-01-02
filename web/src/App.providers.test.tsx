@@ -5,8 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LOAD_LIMIT_MS } from '../../engine/ui/ahead.ts';
 import { forgetWaiting, waitingKept, writeWaiting } from '../../engine/ui/account/providers/waiting.ts';
+import { clearUnchecked } from '../../engine/ui/account/session.ts';
 import { LOST_ANSWER } from '../../engine/ui/data/api.ts';
-import { createFake, TEST_CODE, type Fake } from '../../engine/ui/data/fake.ts';
+import { createFake, TEST_CODE, TEST_LINK, type Fake } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { App } from './App.tsx';
 import { fallbackSettings } from './data/settings.ts';
@@ -243,3 +244,42 @@ test('what a trip came to is said at the code too, where Sign in opens there', a
   await alerted(NOT_FINISHED);
   expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
 }, LIMIT);
+
+/** A claim waits here, and the emailed link of an address this browser did not ask for is opened in it. */
+async function strangersLink({ fake, demo }: { fake: Fake; demo: Demo }, accepted = true): Promise<void> {
+  open(fake);
+  await press(DISCORD);
+  await unknown();
+  await fake.requestCode('demo-player@example.test', null, null);
+  localStorage.setItem('kb-asked', JSON.stringify({ address: 'someone-else@example.test', at: fake.now(), on: 'sign-in' }));
+  cleanup();
+  if (!accepted) fake.seed.unaccepted(demo.me);
+  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+  await shows('You are signed in as demo-player@example.test.');
+}
+
+for (const accepted of [true, false]) {
+  const where = accepted ? "the link's own notice" : "the gate's notice";
+  test(`a page loaded again at ${where} that says whose sign-in it is connects nothing`, async () => {
+    const { fake, demo } = await world();
+    await strangersLink({ fake, demo }, accepted);
+    const sent = vi.spyOn(fake, 'claimProvider');
+    cleanup();
+    /* What a page keeps in memory goes with it. */
+    clearUnchecked();
+    open(fake, '/');
+    await settle(1_000);
+    expect((await fake.session()).account).toBe(demo.me);
+    expect(sent).not.toHaveBeenCalled();
+    expect(fake.connectionsOf(demo.me)).toEqual([]);
+  }, LIMIT);
+
+  test(`Continue on ${where} connects what waited`, async () => {
+    const { fake, demo } = await world();
+    await strangersLink({ fake, demo }, accepted);
+    await settle();
+    expect(fake.connectionsOf(demo.me)).toEqual([]);
+    await press('Continue');
+    await waitFor(() => expect(fake.connectionsOf(demo.me)).toHaveLength(1), WAIT);
+  }, LIMIT);
+}

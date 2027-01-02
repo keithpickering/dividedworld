@@ -1192,6 +1192,11 @@
   border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
+/* No word of it stands alone on a last line. */
+.kb-unknown {
+  text-wrap: balance;
+}
+
 /* Over the application: what waits, or the providers, stands clear of the sheet. */
 .kb-app-ways {
   margin-bottom: var(--kb-glass-space-xl);
