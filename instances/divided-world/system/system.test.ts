@@ -185,6 +185,21 @@ test('the other offices and the answer rules say who plays a character, in the b
   for (const rules of [BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES]) assert.ok(rules.includes('Never reveal or guess who is playing a character. '));
 });
 
+test('every office\'s answer rules let the staff name public figures and nobody else outside the board (#3177)', () => {
+  for (const [office, { answerRules }] of Object.entries(offices)) {
+    assert.ok(answerRules.endsWith(' You may name public figures, and joke about them for what they are known for. Never name anybody else outside the board, and leave the never-amplify subjects alone.'), office);
+    assert.ok(!answerRules.includes('Never name a real person'), office);
+  }
+});
+
+test('The Pound may name public figures, and says the board looks like it is from 2003, not that it is set then (#3177)', () => {
+  const prompt = system.agency!.selfPrompt;
+  assert.ok(prompt.includes('Divided World, Gabe\'s message board game, which looks like it\'s from 2003. The staff work here'), prompt);
+  assert.ok(!prompt.includes('set in 2003'));
+  assert.ok(prompt.endsWith(' You may name public figures, and joke about them for what they are known for. Never name anybody else outside the board, and leave politics and real tragedies alone.'), prompt);
+  assert.ok(!prompt.includes('Never name a real person'));
+});
+
 // "Mask" is the design's word for a character. Nobody on the board says it, so a core that reads it in its prompt can say it in a post.
 test('no text a core is given says "mask" (#2193)', () => {
   const texts = [...staffTexts(), ...(['boss', 'mod', 'member'] as const).map((o): [string, string] => [`${beefCoach.key}:${o}`, personaPrompt(system, beefCoach, o)])];
