@@ -46,6 +46,12 @@ describe('lit: Withdraw it', () => {
     expect(screen.getByRole('group', { name: 'Withdraw this offer?' })).toBeInTheDocument();
     if (how === 'refused') await held.answer({ ok: false, error: 'Not that one.' }); else await held.fail();
     await waitFor(() => expect(attrs(keep)).toEqual(REST));
+    if (how === 'thrown') return;
+    expect(screen.getByText('Not that one.')).toBeInTheDocument();
+    await userEvent.click(keep);
+    await userEvent.click(screen.getByRole('button', { name: /^Withdraw:/u }));
+    expect(screen.getByRole('group', { name: 'Withdraw this offer?' })).toBeInTheDocument();
+    expect(screen.queryByText('Not that one.')).toBeNull();
   });
 });
 

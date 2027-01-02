@@ -30,7 +30,7 @@ const GHOSTS = {
     const served: Instance = { ...instance, cards: [...instance.cards, badge] };
     const w = world(served);
     w.fake.seed.cards(w.me, { whoops: 2, 'stick-around': 1, badge: 1 });
-    await open(w, [...cards, { key: 'badge', art: { ...cards[1]!.art }, summary: 'x', lasts: () => 'Until it ends', effect: () => 'A badge.' }], served, 4);
+    await open(w, [...cards, { key: 'badge', art: { ...cards[1]!.art, mark: '/badge-mark.svg' }, summary: 'x', lasts: () => 'Until it ends', effect: () => 'A badge.' }], served, 4);
     const user = userEvent.setup();
     await user.click(handButton());
     await user.click(within(drawer()).getByRole('button', { name: /^Badge, /u }));
@@ -65,6 +65,11 @@ describe.each(['post', 'reach'] as const)('the %s ghost mark', (which) => {
     await user.click(ghost());
     expect(attrs(ghost())).toEqual(BUSY);
     expect([...ghost().children].map((c) => c.classList[0])).toEqual(['kb-meta-tile-in']);
+  });
+
+  test('its icon is no picture to drag away', async () => {
+    const { ghost } = await GHOSTS[which]();
+    expect(ghost().querySelector('.kb-ghost-icon')).toHaveAttribute('draggable', 'false');
   });
 });
 

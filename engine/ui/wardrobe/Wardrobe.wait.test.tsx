@@ -63,8 +63,12 @@ describe('lit: a save', () => {
   test('Put it on, with a copy free, is held too, and is at rest after', async () => {
     const { held } = await open({ copies: 2 });
     expect(attrs(button('Put it on Pipewrench'))).toEqual(HELD);
+    await userEvent.click(button('Put it on Pipewrench'));
+    expect(screen.queryByText(/put on, layer 3 of 3 worn/u)).toBeNull();
     await held.answer({ ok: false, error: 'No.' });
     expect(attrs(button('Put it on Pipewrench'))).toEqual({ ...REST, dim: 'false' });
+    await userEvent.click(button('Put it on Pipewrench'));
+    expect(await screen.findByText(/put on, layer 3 of 3 worn/u)).toBeInTheDocument();
   });
 
   test('the held Facing radios keep focus, and neither an arrow nor a press turns the piece', async () => {
