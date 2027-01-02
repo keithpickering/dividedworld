@@ -14,7 +14,7 @@
  * give. Everything else is trimmed and the trim named: words over `postMaxLength` cut at the last sentence that fits (at a word where
  * no sentence ends), a note over `noteMost` cut, a title cut, a title nobody asked for dropped, and a card that was not offered, whose
  * play does not fit where it says, or whose shape is wrong, dropped, and the options of every card but the one chosen dropped. A picture
- * nobody offered, or that says nothing of what it shows, is dropped and its two fields cut (`readPicture`). The card is
+ * nobody offered, or that does not say what it shows, is dropped; a kept one's two fields are cut (`readPicture`). The card is
  * the one place the model could reach for an effect, so the offer is checked here and again by the database (`staff_play_card`,
  * `staff_set_card`): the model picks from a fixed list and a target from two choices, and a card's options (the ink, the phrase) are the
  * model's words held to that card's own validator and canApply, in the Edge Function, with a fallback when they fail. A key outside the
