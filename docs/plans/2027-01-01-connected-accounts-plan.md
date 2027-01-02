@@ -401,7 +401,7 @@ gives this one it). A button is named by the provider's `label`, and a sentence 
 6. **Held by another.** The subject seeded to another account: back at Settings, an alert "That Discord account is already
    connected to another account here.", and nothing connected. Red on main.
 7. **Canceled, down.** With `'canceled'`, Settings with the alert "Discord was not connected, because it was canceled there.".
-   With `'down'`, the press's own alert "Discord did not answer. Try again, or use your email.", on the page it was pressed
+   With `'down'`, the press's own alert "Discord did not answer. Try again.", on the page it was pressed
    on. Red on main.
 8. **A trip this browser did not begin.** `/connect?state=x&code=y`: "That did not finish. Start again.", a link to Settings in
    the page, and `finishProvider` is not called. Signed out, the same words and a link to Sign in. Red on main.

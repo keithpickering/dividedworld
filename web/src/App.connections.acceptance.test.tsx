@@ -180,7 +180,7 @@ test('7. canceled there comes back to Settings with why, and a provider that is 
   const finished = vi.spyOn(fake, 'finishProvider');
   open(fake);
   await press('Connect Discord');
-  await said('alert', 'Discord did not answer. Try again, or use your email.');
+  await said('alert', 'Discord did not answer. Try again.');
   await settle();
   atAccountSection();
   expect(finished).not.toHaveBeenCalled();

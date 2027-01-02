@@ -56,7 +56,12 @@ describe('a trip', () => {
     const s = await trip(fake, 'discord', 'sign-in');
     expect(said(await fake.finishProvider(s.hold, s.params))).toBe('Signing in with Discord was canceled.');
     fake.seed.provider('atproto', 'down');
-    expect(said(await fake.beginProvider('atproto', { purpose: 'connect' }))).toBe('Bluesky did not answer. Try again, or use your email.');
+    expect(said(await fake.beginProvider('atproto', { purpose: 'connect' }))).toBe('Bluesky did not answer. Try again.');
+    expect(said(await fake.beginProvider('atproto', { purpose: 'sign-in' }))).toBe('Bluesky did not answer. Try again, or use your email.');
+    fake.seed.provider('discord', { subject: 'an-id' });
+    a = await trip(fake);
+    fake.seed.provider('discord', 'down');
+    expect(said(await fake.finishProvider(a.hold, a.params))).toBe('Discord did not answer. Try again.');
     expect(await fake.beginProvider('atproto', { purpose: 'connect', handle: 'name' })).toEqual({ ok: false, field: 'handle', error: 'Type your whole handle, such as name.bsky.social.' });
     await fake.signOut();
     expect((await fake.beginProvider('discord', { purpose: 'connect' })).ok).toBe(false);
