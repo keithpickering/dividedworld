@@ -3,16 +3,19 @@
  * post's row, the climb in the row on a desk and filling the window on a phone, a stick and a Jump button under the thumbs, the
  * count, and the end. Only the stories import it. Task 8's cover is the real one, and shares nothing with it.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useOwnFaces } from '../../../../engine/ui/own-faces.ts';
+import { usePlayer } from '../../../../engine/ui/player.tsx';
 import { instance } from '../../index.ts';
 import { adsOn, dealt, itemsOn } from './deal.ts';
+import { headOf } from './faces.ts';
 import { hands as newHands, type Hands } from './hands.ts';
 import { listenKeys } from './keys.ts';
 import { pictureOf, type Picture } from './picture.ts';
 import { piecesOf, type Piece } from './pieces.ts';
 import { run as newRun, type Run, type RunEvent } from './run.ts';
-import { reached, sceneOf, type Scene, type Wearing } from './scene.ts';
+import { reached, sceneOf, type Scene } from './scene.ts';
 import { titleOf } from './title.ts';
 import type { Kind, Tower } from './tower.ts';
 import './Tower.board.css';
@@ -32,8 +35,8 @@ export interface StageProps {
   readonly chance: () => number;
   /** The story's own controls, laid over the stage where the forum's bars do not cover them. */
   readonly over?: React.ReactNode;
-  readonly wearing: Wearing;
-  readonly mode: 'light' | 'dark';
+  /** The still on the column. The head's is the character the HUD has now. */
+  readonly author: string | null;
   /** A tower made by hand, in place of the one the seed deals. */
   readonly make?: () => Tower;
 }
@@ -85,7 +88,7 @@ const coarse = () => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
 interface Climb { scene: Scene; run: Run; hands: Hands; timers: number[] }
 
-function Stage({ seed, chairs = 0, ads = false, by, chance, wearing, mode, make, over, made }: StageProps & { readonly made: Made }) {
+function Stage({ seed, chairs = 0, ads = false, by, chance, author, make, over, made }: StageProps & { readonly made: Made }) {
   const stage = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const titled = useRef<HTMLCanvasElement>(null);
@@ -94,8 +97,14 @@ function Stage({ seed, chairs = 0, ads = false, by, chance, wearing, mode, make,
   const [counted, setCounted] = useState('');
   const [stick, setStick] = useState<Hands['stick']>(null);
   const [full, setFull] = useState(false);
+  const { hudCharacter, actingCharacters, setHudCharacter } = usePlayer();
+  const faceOf = useOwnFaces(actingCharacters.map((c) => c.id));
+  const head = headOf(hudCharacter ? faceOf(hudCharacter.id) : null);
+  const wearing = useMemo(() => ({ author, climber: head }), [author, head]);
   const wore = useRef(wearing);
   wore.current = wearing;
+  /* Draws the title again; set below, and read by a title whose avatar came late. */
+  const again = useRef<() => void>(() => {});
 
   /* A fresh tower each climb, since a climb leaves its sinks and bridges moved. */
   const fresh = useCallback((): { tower: Tower; run: Run } => {
@@ -107,9 +116,10 @@ function Stage({ seed, chairs = 0, ads = false, by, chance, wearing, mode, make,
     const el = holder.current, into = titled.current;
     if (!draws() || !el || !into) return;
     const { tower, run } = fresh();
-    const got = await titleOf({ host: el, tower, run, picture: made.picture, pieces: made.pieces, emoji, wearing: wore.current, chance, by, into });
+    const got = await titleOf({ host: el, tower, run, picture: made.picture, pieces: made.pieces, emoji, wearing: wore.current, chance, by, into, late: () => again.current() });
     setPhase((p) => (p === 'loading' ? (got ? 'title' : 'none') : p));
   }, [fresh, made, by, chance]);
+  again.current = () => void retitle();
 
   const end = useCallback(() => {
     const c = climbing.current;
@@ -124,10 +134,18 @@ function Stage({ seed, chairs = 0, ads = false, by, chance, wearing, mode, make,
 
   /* The title is drawn again for a new size, theme or head; a climb takes the theme and head as it goes. */
   useEffect(() => {
-    climbing.current?.scene.skin();
     climbing.current?.scene.wear(wearing);
     void retitle();
-  }, [mode, wearing, retitle]);
+  }, [wearing, retitle]);
+  useEffect(() => {
+    /* The root is marked once the theme's sheet is in. */
+    const watch = new MutationObserver(() => {
+      climbing.current?.scene.skin();
+      void retitle();
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-theme', 'data-kb-mode'] });
+    return () => watch.disconnect();
+  }, [retitle]);
   useEffect(() => {
     if (!holder.current || typeof ResizeObserver === 'undefined') return;
     let size = '';
@@ -263,7 +281,17 @@ function Stage({ seed, chairs = 0, ads = false, by, chance, wearing, mode, make,
     <div ref={stage} role="group" aria-label="The tower" tabIndex={0} className={`tower-stage${full ? ' tower-full' : ''}${phase === 'climb' ? ' tower-on' : ''}`}>
       <div className="tower-view" ref={holder} onPointerDown={canvasDown} onPointerMove={canvasMove} onPointerUp={lift} onPointerCancel={lift} />
       <canvas ref={titled} className="tower-title" aria-hidden="true" hidden={climbNow || phase === 'none'} />
-      {over && <div className="tower-over">{over}</div>}
+      {(over || (full && hudCharacter)) && (
+        <div className="tower-over">
+          {over}
+          {/* The window is filled and the HUD's own switch is under it. */}
+          {full && hudCharacter && (
+            <button type="button" className="tower-button" onClick={() => setHudCharacter(actingCharacters[(actingCharacters.findIndex((c) => c.id === hudCharacter.id) + 1) % actingCharacters.length]!.id)}>
+              {hudCharacter.name} (swap)
+            </button>
+          )}
+        </div>
+      )}
       {phase === 'none' && <p className="tower-card">This device can&apos;t draw the tower.</p>}
       {phase === 'title' && (
         <div className="tower-press">

@@ -28,10 +28,10 @@ export interface Things {
   held(item: number): Vector3 | null;
   chair: Chair3d | null;
   setChair(chair: Chair3d): void;
-  /** The chair is thrown: where the hand was. */
-  thrown(): void;
-  /** It has landed on `at`: it bounces off outward. */
-  clang(at: Spot): void;
+  /** The chair is thrown from the hand at `mark`. */
+  thrown(mark: Spot | null): void;
+  /** It has landed: it bounces off outward from its mark, which is the answer, or null where none was thrown. */
+  clang(): Spot | null;
   /** An ad slid off or shut, which its window shows. */
   gone(ad: number, how: 'off' | 'shut'): void;
   shoved(ad: number): void;
@@ -127,6 +127,8 @@ export function things(scene: ThreeScene, tower: Tower, o: { emoji: (kind: strin
   /* Which shoulder: drawn each time it is called. */
   let shoulder = 1, was: string | null = null, age = 0;
   const held: number[] = [];
+  /* Where the chair in the air is to land, kept past the landing, when the run has no chair any more. */
+  let mark: Spot | null = null;
 
   /** Over one of the reader's shoulders, at the lower corner of the view, nearer the middle on a narrow screen. */
   function shoulderAt(camera: PerspectiveCamera): Vector3 {
@@ -151,15 +153,18 @@ export function things(scene: ThreeScene, tower: Tower, o: { emoji: (kind: strin
       return;
     }
     if (c?.is === 'raised') {
+      /* The hand is where it is whether or not the chair's art is in. */
+      const at = shoulderAt(camera);
       if (o3) {
         o3.visible = true;
-        o3.position.copy(shoulderAt(camera));
+        o3.position.copy(at);
         o3.quaternion.copy(camera.quaternion);
         o3.rotateZ(0.2);
         o3.rotateX(Math.sin(age * 16) * 0.25 - 0.3);
       }
     } else if (c?.is === 'thrown') {
       const u = Math.min(1, c.through);
+      mark = c.mark;
       if (o3) {
         o3.visible = true;
         o3.position.set(from.x + (c.mark.x - from.x) * u, from.y + (c.mark.y + 0.45 - from.y) * u + 6 * u * (1 - u), from.z + (c.mark.z - from.z) * u);
@@ -188,15 +193,19 @@ export function things(scene: ThreeScene, tower: Tower, o: { emoji: (kind: strin
       chair.object.visible = false;
       scene.add(chair.object);
     },
-    thrown() {
+    thrown(at) {
       from.copy(hand);
+      mark = at;
     },
-    clang(at) {
+    clang() {
+      const at = mark;
+      if (!at) return null;
       const out = Math.hypot(at.x, at.z) || 1;
       off.on = true;
       off.age = 0;
       off.at.set(at.x, at.y + 0.45, at.z);
       off.v.set((at.x / out) * OFF.out, OFF.up, (at.z / out) * OFF.out);
+      return at;
     },
     gone(i, how) {
       const w = windows[i];

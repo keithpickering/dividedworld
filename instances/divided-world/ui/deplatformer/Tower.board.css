@@ -19,6 +19,8 @@
 .tower-top { position: absolute; inset-block-start: 6px; inset-inline-end: 8px; display: flex; gap: 6px; }
 .tower-over { position: absolute; inset-block-start: 58px; inset-inline-start: 8px; z-index: 1; }
 .tower-over .tower-button[aria-pressed='true'] { background: #ffd86b; }
+.tower-over:has(.tower-themes) { inset-block: auto 6px; inset-inline-end: 8px; }
+.tower-themes { display: flex; flex-wrap: wrap; gap: 4px; margin-block-end: 4px; }
 .tower-jump { position: absolute; inset-inline-end: 22px; inset-block-end: 34px; inline-size: 88px; block-size: 88px; border-radius: 50%; touch-action: none; }
 .tower-stick { position: absolute; inline-size: 92px; block-size: 92px; margin: -46px 0 0 -46px; border: 3px solid rgb(255 255 255 / 0.7); border-radius: 50%; pointer-events: none; }
 .tower-nub { position: absolute; inline-size: 40px; block-size: 40px; inset-block-start: 23px; inset-inline-start: 23px; border-radius: 50%; background: rgb(255 255 255 / 0.85); }

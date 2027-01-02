@@ -14,3 +14,9 @@ export const loadImage: Load = (url) => new Promise((done) => {
   image.onerror = () => done(null);
   image.src = url;
 });
+
+/**
+ * The still the climber's head wears: a character's face as `useOwnFaces` (engine/ui/own-faces.ts) has it for the HUD's
+ * character, its square avatar and never the portrait, and null (a plain head) where there is no character or it has none.
+ */
+export const headOf = (face: { readonly avatarSquare?: string | null; readonly avatarPortrait?: string | null } | null | undefined): string | null => face?.avatarSquare ?? null;

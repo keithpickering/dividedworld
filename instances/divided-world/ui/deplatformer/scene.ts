@@ -290,13 +290,11 @@ export function sceneOf(o: SceneOptions, env: SceneEnv = browser): Scene | null 
           if (dusty) extra.dust(at, { x: b.vx * 0.3, y: 1.6, z: b.vz * 0.3 }, 2, 8);
           break;
         case 'thrown':
-          extra.thrown();
+          extra.thrown(run.chair?.is === 'thrown' ? run.chair.mark : null);
           break;
         case 'clang': {
-          const c = extra.chair?.object.position;
-          const mark = c ? { x: c.x, y: c.y - 0.45, z: c.z } : at;
-          extra.clang(mark);
-          if (dusty) extra.dust({ ...mark, y: mark.y + 0.1 }, { x: 0, y: 2.5, z: 0 }, 6, 10);
+          const mark = extra.clang();
+          if (mark && dusty) extra.dust({ ...mark, y: mark.y + 0.1 }, { x: 0, y: 2.5, z: 0 }, 6, 10);
           break;
         }
         case 'shove':

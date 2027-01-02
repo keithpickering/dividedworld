@@ -6,11 +6,13 @@
  *
  * - `OneLine`, `Full`, `Long`: a post of one line, a full one and one of 3,000 characters; each also `…Dark`.
  * - `EveryPlatform`: the nine kinds low down, in order: still, belt, lift, slider, sinking, spinning, bridge, roller, turning block.
- * - `Chairs`: three chairs' worth. `Ads`: AdFlock's windows. `SwitchHead`: buttons that change the character, on the title and in a climb.
+ * - `Chairs`: three chairs' worth. `Ads`: AdFlock's windows. `SwitchHead`: the HUD's Swap mask changes the head, on the title and mid-climb.
+ * - `Phone`, `PhoneDark`: at a phone's width. `Themes`: every theme of the board, light and dark, changed on the spot.
  * - `Twenty`: twenty title pictures on one page, for the memory they hold.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useRef, useState } from 'react';
+import { applyAppearance } from '../../../../engine/ui/appearance.ts';
 import { KayfaProvider } from '../../../../engine/ui/context.tsx';
 import { createFake } from '../../../../engine/ui/data/fake.ts';
 import { seededChance } from '../../../../engine/ui/chance.ts';
@@ -38,63 +40,63 @@ interface Args {
   readonly chairs?: 0 | 1 | 2 | 3;
   readonly ads?: boolean;
   readonly every?: boolean;
-  readonly switches?: boolean;
+  /** Buttons on the stage for the board's theme and its light or dark. */
+  readonly themes?: boolean;
 }
-
-const FACES = [['Pipewrench', STORY_FACES.red], ['Toadsworth', STORY_FACES.teal], ['Nobody yet', null]] as const;
 
 function worldOf({ words }: Args) {
   const fake = createFake({ instance, settings });
   const [first] = instance.classes;
   const player = fake.seed.account('story-player', { seasoned: true });
-  fake.seed.character(player, 'Pipewrench', first!.key);
+  /* Two with faces and one with none, for the HUD's switch to change the head. */
+  for (const [name, face] of [['Pipewrench', STORY_FACES.red], ['Toadsworth', STORY_FACES.teal], ['Zed Blank', null]] as const) {
+    const id = fake.seed.character(player, name, first!.key);
+    if (face) fake.seed.avatar(id, { square: face });
+  }
   fake.clock.advance(Date.now() - fake.clock.now());
   const kooper = fake.seed.character(fake.seed.account('kooper'), 'Kooper Trooper', first!.key);
+  fake.seed.avatar(kooper, { square: STORY_FACES.gold });
   const made = fake.seed.thread(instance.boards.find((b) => !b.system)!.slug, kooper, 'The castle level', { one: ONE, full: FULL, long: LONG }[words]);
   fake.signInAs(player);
   return { api: onPageClock(fake), thread: made.thread };
 }
 
-function Row({ args, seed, head, over }: { args: Args; seed: number; head: string | null; over?: React.ReactNode }) {
+function Tower(args: Args) {
   const holder = useRef<HTMLDivElement>(null);
   const [{ api, thread }] = useState(() => worldOf(args));
   const [chance] = useState(() => seededChance('deplatformer'));
-  const [wearing, setWearing] = useState({ author: STORY_FACES.gold as string | null, climber: head });
-  useEffect(() => setWearing((w) => (w.climber === head ? w : { ...w, climber: head })), [head]);
+  const [theme, setTheme] = useState('house');
+  const [mode, setMode] = useState(args.mode ?? 'light');
+  useEffect(() => {
+    applyAppearance(document, { theme, mode, motion: 'system' }, instanceUi.themes, undefined, { remember: false });
+  }, [theme, mode]);
+  useEffect(() => () => void applyAppearance(document, { theme: 'default', motion: 'system' }, instanceUi.themes, undefined, { remember: false }), []);
+  const over = args.themes && (
+    <div role="group" aria-label="Theme" className="tower-themes">
+      {instanceUi.themes.map((t) => (
+        <button key={t.key} type="button" className="tower-button" aria-pressed={theme === t.key} onClick={() => setTheme(t.key)}>{t.name}</button>
+      ))}
+      {(['light', 'dark'] as const).map((m) => (
+        <button key={m} type="button" className="tower-button" aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'light' ? 'Light' : 'Dark'}</button>
+      ))}
+    </div>
+  );
   return (
     <div ref={holder}>
       <RouterProvider>
         <KayfaProvider value={{ api, instance, ui: instanceUi, settings, chance }}>
           <PlayerProvider api={api}>
             <Frame><LoadedThread thread={thread} /></Frame>
+            <TowerStage
+              holder={holder} seed={20270101} by="Kooper Trooper" author={STORY_FACES.gold} chance={chance.random} over={over}
+              {...(args.chairs ? { chairs: args.chairs } : {})} {...(args.ads ? { ads: true } : {})}
+              {...(args.every ? { make: () => everyPlatform(towerOf(20270101, 12)) } : {})}
+            />
           </PlayerProvider>
         </KayfaProvider>
       </RouterProvider>
-      <TowerStage
-        holder={holder} seed={seed} by="Kooper Trooper" chance={chance.random} over={over} mode={args.mode ?? 'light'} wearing={wearing}
-        {...(args.chairs ? { chairs: args.chairs } : {})} {...(args.ads ? { ads: true } : {})}
-        {...(args.every ? { make: () => everyPlatform(towerOf(seed, 12)) } : {})}
-      />
     </div>
   );
-}
-
-function Tower(args: Args) {
-  const { mode = 'light', switches = false } = args;
-  const [head, setHead] = useState<string | null>(STORY_FACES.red);
-  useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute('data-kb-mode', mode);
-    return () => root.removeAttribute('data-kb-mode');
-  }, [mode]);
-  const over = switches && (
-    <div role="group" aria-label="Character">
-      {FACES.map(([name, url]) => (
-        <button key={name} type="button" className="tower-button" aria-pressed={head === url} onClick={() => setHead(url)}>{name}</button>
-      ))}
-    </div>
-  );
-  return <Row args={args} seed={20270101} head={head} over={over} />;
 }
 
 const meta: Meta<typeof Tower> = {
@@ -115,5 +117,10 @@ export const LongDark: Story = { args: { words: 'long', mode: 'dark' } };
 export const EveryPlatform: Story = { args: { every: true } };
 export const Chairs: Story = { args: { chairs: 3 } };
 export const Ads: Story = { args: { ads: true } };
-export const SwitchHead: Story = { args: { switches: true } };
+/** The HUD's own switch changes the head; where the window is filled, a button on the stage does. */
+export const SwitchHead: Story = {};
+const phone = { viewport: { value: 'glassPhone390', isRotated: false } };
+export const Phone: Story = { globals: phone };
+export const PhoneDark: Story = { args: { mode: 'dark' }, globals: phone };
+export const Themes: Story = { args: { themes: true } };
 export const Twenty: Story = { render: () => <TwentyTitles chance={seededChance('deplatformer').random} /> };

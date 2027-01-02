@@ -12,10 +12,14 @@ export interface TitleOptions extends Omit<SceneOptions, 'unseen' | 'hands' | 'h
   readonly by: string;
   /** The picture's size in CSS px: by default the host's. */
   readonly size?: { readonly width: number; readonly height: number };
+  /** An avatar that did not come in time has come in now: draw it again. */
+  readonly late?: () => void;
   /** A canvas to draw into, instead of a new one. */
   readonly into?: HTMLCanvasElement;
 }
 
+/** An avatar is waited for this long, then the title is drawn with a plain head: one that never answers holds nothing up. */
+const WAIT = 4000;
 const NAME = 'DEPLATFORMER';
 const LETTERS = ['#ff4b3e', '#ffb400', '#38c172', '#3d8bff'];
 const INK = '#140a2c';
@@ -83,7 +87,10 @@ async function draw(o: TitleOptions, env?: SceneEnv): Promise<HTMLCanvasElement 
   const scene = sceneOf({ ...o, size, unseen: true, lost: () => { lost = true; } }, env);
   if (!scene) return null;
   try {
-    await scene.ready;
+    let timer = 0;
+    const inTime = await Promise.race([scene.ready.then(() => true), new Promise<boolean>((done) => { timer = window.setTimeout(() => done(false), WAIT); })]);
+    window.clearTimeout(timer);
+    if (!inTime) void scene.ready.then(() => o.late?.());
     if (lost || document.hidden) return null;
     const out = o.into ?? canvas(1, 1);
     const ratio = Math.min(2, window.devicePixelRatio || 1);

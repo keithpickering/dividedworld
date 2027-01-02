@@ -1,5 +1,8 @@
 /** Deplatformer's scene, the builder's tests (docs/plans/2027-01-01-deplatformer-plan.md, Task 7), with a renderer stood in for the one jsdom cannot make. */
-import { type Mesh, type MeshPhongMaterial, type Scene as ThreeScene, Vector3 } from 'three';
+import { readFileSync } from 'node:fs';
+import { type Mesh, type MeshLambertMaterial, type MeshPhongMaterial, type Object3D, type PerspectiveCamera, type Points, type Scene as ThreeScene, ShaderMaterial, type Texture, Vector3 } from 'three';
+import { readMeshes } from '../steel-chair/mesh.ts';
+import type { ChairArt } from './chair3d.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { adsOn, dealt } from './deal.ts';
 import { hands } from './hands.ts';
@@ -211,4 +214,153 @@ test('a pause and a hidden page let go of what the reader holds', () => {
   held.down({ code: 'ArrowRight', ctrlKey: false, altKey: false, metaKey: false });
   hide(true);
   expect(held.lean.x).toBe(0);
+});
+
+const art = (): ChairArt => {
+  const dir = 'instances/divided-world/ui/steel-chair/art';
+  const bytes = readFileSync(`${dir}/meshes.bin`);
+  return { meshes: readMeshes(JSON.parse(readFileSync(`${dir}/meshes.json`, 'utf8')), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)), caps: document.createElement('img') };
+};
+
+/** A climb whose chair and events are the test's to say. */
+function staged(over: Partial<SceneOptions> = {}) {
+  const env = fake();
+  const o = options({ reduced: () => false, ...over });
+  const said: { chair: unknown; events: unknown[] } = { chair: null, events: [] };
+  const run = Object.create(o.run, { chair: { get: () => said.chair }, tick: { value: () => said.events.splice(0) } }) as typeof o.run;
+  const cameras: PerspectiveCamera[] = [];
+  const make = env.renderer.bind(env);
+  env.renderer = () => {
+    const r = make()!;
+    const draw = r.render.bind(r);
+    r.render = (scene, camera) => {
+      draw(scene, camera);
+      cameras.push(camera.clone() as PerspectiveCamera);
+    };
+    return r;
+  };
+  return { env, o: { ...o, run }, said, cameras };
+}
+
+const all = (scene: ThreeScene) => {
+  const out: Object3D[] = [];
+  scene.traverse((x) => out.push(x));
+  return out;
+};
+const drawn = (env: Fake) => env.renderers[0]!.seen.at(-1)!;
+const dust = (env: Fake) => {
+  const at = (all(drawn(env)).find((x) => (x as Points).isPoints) as Points).geometry.getAttribute('position');
+  return Array.from({ length: at.count }, (_, i) => new Vector3(at.getX(i), at.getY(i), at.getZ(i))).filter((v) => v.y > -900);
+};
+const MARK_AT = { x: 3, y: 4, z: -2 };
+
+test('a clang raises its dust at the run\'s mark though the chair\'s art never came', () => {
+  const { env, o, said } = staged();
+  const s = sceneOf(o, env)!;
+  made.push(s);
+  s.start();
+  step();
+  said.chair = { is: 'thrown', on: 0, mark: MARK_AT, through: 0 };
+  said.events.push({ is: 'thrown' });
+  step();
+  said.chair = null;
+  said.events.push({ is: 'clang' });
+  step();
+  expect(dust(env).length).toBeGreaterThan(0);
+  for (const v of dust(env)) expect(v.distanceTo(new Vector3(MARK_AT.x, MARK_AT.y, MARK_AT.z))).toBeLessThan(1);
+});
+
+test('art that comes between the raise and the throw flies from the shoulder, not the world\'s middle', async () => {
+  const { env, o, said, cameras } = staged();
+  let come!: (a: ChairArt) => void;
+  env.chair = () => new Promise((done) => { come = done; });
+  const s = sceneOf(o, env)!;
+  made.push(s);
+  s.start();
+  said.chair = { is: 'raised' };
+  step();
+  step();
+  come(art());
+  await Promise.resolve();
+  said.chair = { is: 'thrown', on: 0, mark: MARK_AT, through: 0 };
+  said.events.push({ is: 'thrown' });
+  step();
+  const mesh = all(drawn(env)).find((x) => (x as Mesh).material instanceof ShaderMaterial)!;
+  const at = mesh.parent!.parent!.position;
+  expect(at.length()).toBeGreaterThan(1);
+  expect(at.distanceTo(cameras.at(-1)!.position)).toBeLessThan(8);
+});
+
+test('a theme read again repaints', () => {
+  const { env, o } = staged();
+  const s = sceneOf(o, env)!;
+  made.push(s);
+  s.draw();
+  const reds = () => all(drawn(env)).flatMap((x) => [(x as Mesh).material].flat()).filter((m) => (m as MeshLambertMaterial | undefined)?.color?.getHexString() === 'ff0000').length;
+  expect(reds()).toBe(0);
+  o.host.style.setProperty('--kb-frame', '#ff0000');
+  s.skin();
+  expect(reds()).toBeGreaterThan(0);
+});
+
+describe('reduced motion', () => {
+  const turns = (env: Fake) => all(drawn(env)).filter((x) => (x as Mesh).geometry?.type === 'ExtrudeGeometry').map((x) => x.quaternion.toArray());
+  const climbed = (still: boolean) => {
+    const { env, o, said, cameras } = staged({ reduced: () => still });
+    const s = sceneOf(o, env)!;
+    made.push(s);
+    return { env, s, said, cameras };
+  };
+
+  for (const still of [false, true]) {
+    test(`${still ? 'stills' : 'moves (the control)'} the gears, the star, the dust and the swoop`, () => {
+      const { env, s, said, cameras } = climbed(still);
+      s.title();
+      s.start();
+      step();
+      const first = turns(env);
+      const from = cameras.at(-1)!.position.clone();
+      expect(first.length).toBeGreaterThan(1);
+      said.events.push({ is: 'jump', how: 'kick' }, { is: 'skid' });
+      for (let i = 0; i < 20; i++) step(50);
+      expect(JSON.stringify(turns(env)) === JSON.stringify(first)).toBe(still);
+      said.events.push({ is: 'skid' });
+      step();
+      expect(dust(env).length === 0).toBe(still);
+      expect(from.distanceTo(cameras.at(-1)!.position) < 0.05).toBe(still);
+    });
+  }
+});
+
+test('let go, everything it made is disposed of, a second head and the chair with it', async () => {
+  const { env, o, said } = staged({ wearing: { author: 'a', climber: 'b' } });
+  const tower = o.tower;
+  const items = [{ kind: 'like', platform: 1, lx: 0, lz: 0 }];
+  const run = Object.create(climb({ tower, ads: adsOn(tower), items: items as never }), { chair: { get: () => said.chair }, tick: { value: () => said.events.splice(0) } }) as typeof o.run;
+  env.chair = () => Promise.resolve(art());
+  const s = sceneOf({ ...o, run }, env)!;
+  s.start();
+  await Promise.resolve();
+  step();
+  s.wear({ author: 'a', climber: 'c' });
+  env.arrive.get('c')!(document.createElement('img'));
+  said.chair = { is: 'raised' };
+  step();
+  const held = new Map<{ addEventListener(type: 'dispose', f: () => void): void }, string>();
+  for (const x of all(drawn(env))) {
+    const mesh = x as Mesh;
+    /* Three shares one geometry among all sprites and keeps it. */
+    if (mesh.geometry && !(x as { isSprite?: boolean }).isSprite) held.set(mesh.geometry as never, `${x.type} geometry`);
+    for (const m of [mesh.material].flat()) {
+      if (!m) continue;
+      held.set(m as never, `${x.type} material`);
+      const t = m as unknown as { map?: Texture; emissiveMap?: Texture; uniforms?: { caps?: { value: Texture } } };
+      for (const map of [t.map, t.emissiveMap, t.uniforms?.caps?.value]) if (map) held.set(map as never, `${x.type} texture`);
+    }
+  }
+  const left = new Set(held.keys());
+  for (const thing of left) thing.addEventListener('dispose', () => left.delete(thing));
+  expect(held.size).toBeGreaterThan(50);
+  s.letGo();
+  expect([...left].map((t) => held.get(t))).toEqual([]);
 });

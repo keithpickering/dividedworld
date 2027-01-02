@@ -73,6 +73,41 @@ export function joined(parts: readonly BufferGeometry[], of: (part: number, grou
   return out;
 }
 
+/**
+ * A bridge's blocks as one geometry: each part is a shape of the block it names, painted `of(its own group)`, and the parts are
+ * given a block at a time, so that a block is a run of vertices that can be moved alone (`upTo` is where each block's run ends).
+ * Drawn in one call to a paint.
+ */
+export function blocks(parts: readonly { g: BufferGeometry; block: number; of: (group: number) => number }[]): { geometry: BufferGeometry; upTo: readonly number[] } {
+  const geometry = new BufferGeometry();
+  const all: Record<'position' | 'normal' | 'uv', number[]> = { position: [], normal: [], uv: [] };
+  const painted: number[][] = [];
+  const upTo: number[] = [];
+  let from = 0;
+  for (const { g, block, of } of parts) {
+    for (const k of ['position', 'normal', 'uv'] as const) all[k].push(...g.getAttribute(k).array);
+    const index = g.index!.array;
+    for (const q of g.groups.length ? g.groups : [{ start: 0, count: index.length, materialIndex: 0 }]) {
+      const into = (painted[of(q.materialIndex ?? 0)] ??= []);
+      for (let i = q.start; i < q.start + q.count; i++) into.push(index[i]! + from);
+    }
+    from += g.getAttribute('position').count;
+    upTo[block] = from;
+    g.dispose();
+  }
+  const index: number[] = [];
+  painted.forEach((of, paint) => {
+    geometry.addGroup(index.length, of.length, paint);
+    index.push(...of);
+  });
+  geometry.setAttribute('position', new Float32BufferAttribute(all.position, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(all.normal, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(all.uv, 2));
+  geometry.setIndex(index);
+  geometry.computeBoundingSphere();
+  return { geometry, upTo };
+}
+
 /** A turner's body: `n` sides about its length, `apothem` from the axle, `length` long and `side` wide a side, with its two ends. */
 export function prism(n: number, apothem: number, length: number, side: number): BufferGeometry {
   const c = apothem / Math.cos(Math.PI / n);

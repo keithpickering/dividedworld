@@ -49,6 +49,8 @@ export function skinOf(read: (name: string) => string): Skin {
   /* A frame too near black to be seen on the night sky gives way to the board's bar, and one too pale for the day sky is deepened. */
   let trim = framed;
   if (lightness(trim) < 0.12) trim = first('--kb-bar-bg', '--kb-head-bg', '--kb-link') ?? trim;
+  /* On a night sky, a near-black bar is lifted until the platforms' sides and the column can be told from it. */
+  if (dark && lightness(trim) < 0.22) trim = mix(trim, WHITE, (0.22 - lightness(trim)) / (1 - lightness(trim)) + 0.005);
   if (!dark && lightness(trim) > 0.62) trim = mix(trim, BLACK, 0.35);
   const banner = first('--kb-banner-bg', '--kb-head-bg') ?? trim;
   const top = dark ? mix(BLACK, trim, 0.06) : mix(lightness(banner) > 0.75 ? trim : banner, WHITE, 0.15);

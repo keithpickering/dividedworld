@@ -8,7 +8,7 @@ import { BoxGeometry, type BufferAttribute, type BufferGeometry, CanvasTexture, 
 import type { Picture } from './picture.ts';
 import type { Piece } from './pieces.ts';
 import type { Skin } from './skin.ts';
-import { faceFit, joined, prism, setRegion, sliceFit, wordsPlane, type Fit } from './meshes.ts';
+import { blocks as oneGeometry, faceFit, prism, setRegion, sliceFit, wordsPlane, type Fit } from './meshes.ts';
 import { pose, turned, warns, type Platform, type Tower } from './tower.ts';
 import { apothemOf } from './turning.ts';
 
@@ -88,7 +88,7 @@ export function platforms(tower: Tower, picture: Picture | null, pieces: readonl
     group.add(holder);
     const edge = p.kind === 'sink' ? warn : trim;
     let belt: { mesh: Mesh[]; fit: Fit; p: Platform } | null = null;
-    let blocks: Group[] = [];
+    let blocks: { mesh: Mesh; base: Float32Array; upTo: readonly number[] } | null = null;
 
     if (p.kind === 'roll' || p.kind === 'tick') {
       const n = p.kind === 'roll' ? 6 : 4, a = apothemOf(p.kind), wide = 2 * a * Math.tan(Math.PI / n), c = a / Math.cos(Math.PI / n);
@@ -114,18 +114,22 @@ export function platforms(tower: Tower, picture: Picture | null, pieces: readonl
     } else if (p.blocks) {
       const each = p.w / p.blocks.length;
       const top = faceFit(piece, p.w, p.d, 'top'), front = faceFit(piece, p.w, p.h, 'flat');
-      blocks = p.blocks.map((_, j) => {
-        const b = new Group();
-        holder.add(b);
+      const parts = p.blocks.flatMap((_, j) => {
         const middle = (j + 0.5) * each - p.w / 2;
-        const box = mesh(b, new BoxGeometry(each - 0.05, p.h, p.d), [trim, trim, paper, low, paper, trim]);
-        box.position.x = middle;
-        const t = top && sliceFit(top, middle - each / 2 + 0.025, middle + each / 2 - 0.025);
-        if (top && t) onTop(b, top, p.h / 2 + 0.002, p.d, t.x0, t.x1, t.region);
-        const f = front && sliceFit(front, middle - each / 2 + 0.025, middle + each / 2 - 0.025);
-        if (front && f) onFront(b, front, p.h, p.d / 2 + 0.002, f.x0, f.x1, f.region);
-        return b;
+        /* Paints: 0 trim, 1 paper, 2 low, 3 words. */
+        const out = [{ g: new BoxGeometry(each - 0.05, p.h, p.d).translate(middle, 0, 0) as BufferGeometry, block: j, of: (side: number) => [0, 0, 1, 2, 1, 0][side]! }];
+        if (!words || !picture) return out;
+        const span = (fit: Fit | null) => fit && sliceFit(fit, middle - each / 2 + 0.025, middle + each / 2 - 0.025);
+        const t = span(top), f = span(front);
+        if (top && t) out.push({ g: wordsPlane(t.x0, t.x1, top.h, t.region, picture.w, picture.h).rotateX(-Math.PI / 2).translate(0, p.h / 2 + 0.002, -(p.d - top.h) / 2), block: j, of: () => 3 });
+        if (front && f) out.push({ g: wordsPlane(f.x0, f.x1, front.h, f.region, picture.w, picture.h).translate(0, (p.h - front.h) / 2, p.d / 2 + 0.002), block: j, of: () => 3 });
+        return out;
       });
+      const { geometry, upTo } = oneGeometry(parts);
+      const built = mesh(holder, geometry, [trim, paper, low, ...(words ? [words] : [])]);
+      /* Its blocks fall out of any bounds taken now. */
+      built.frustumCulled = false;
+      blocks = { mesh: built, base: Float32Array.from(geometry.getAttribute('position').array), upTo };
     } else {
       mesh(holder, new BoxGeometry(p.w, p.h, p.d), [edge, edge, paper, low, paper, edge]);
       for (const s of [-1, 1]) {
@@ -161,17 +165,25 @@ export function platforms(tower: Tower, picture: Picture | null, pieces: readonl
     }
   }
 
+  /** Each block as far down as it has fallen, trembling from when it is stood on, and out of sight once far down. */
+  function sink({ mesh: { geometry }, base, upTo }: { mesh: Mesh; base: Float32Array; upTo: readonly number[] }, p: Platform, t: number): void {
+    const at = geometry.getAttribute('position') as BufferAttribute;
+    let v = 0;
+    upTo.forEach((end, j) => {
+      const k = p.blocks![j]!;
+      const down = k.drop < 9 ? -k.drop + (k.load > 0 && !k.drop ? Math.sin(t * 65 + j) * 0.045 : 0) : -999;
+      for (; v < end; v++) at.setY(v, base[v * 3 + 1]! + down);
+    });
+    at.needsUpdate = true;
+  }
+
   function update(t: number): void {
     for (const { p, holder, belt, blocks } of movers) {
       const q = pose(p, t);
       const shake = p.kind === 'sink' && p.load > 0 ? Math.sin(t * 60) * 0.035 : 0;
       holder.position.set(q.x + shake, q.y - p.h / 2, q.z);
       holder.rotation.set(p.kind === 'roll' || p.kind === 'tick' ? turned(p, t) + (warns(p, t) ? Math.sin(t * 70) * 0.035 : 0) : 0, q.yaw, 0);
-      blocks.forEach((b, j) => {
-        const k = p.blocks![j]!;
-        b.visible = k.drop < 9;
-        b.position.y = -k.drop + (k.load > 0 && !k.drop ? Math.sin(t * 65 + j) * 0.045 : 0);
-      });
+      if (blocks) sink(blocks, p, t);
       if (belt) scroll(belt, t);
     }
   }
