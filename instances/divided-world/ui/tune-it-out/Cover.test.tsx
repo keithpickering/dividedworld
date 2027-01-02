@@ -1280,7 +1280,7 @@ describe('a Tune It Out set in a full moment', () => {
   function MomentRow() {
     const { instance: inst, ui } = useKayfa();
     const article = useRef<HTMLElement>(null);
-    const { fold, cover, fill } = usePostRow({ plays: momentStore(m, inst.cards, ui.cards), actId: m.version.id, eligible: true, now: momentTime(m), cards: ui.cards, order: ui.rowOrder, article, release: async () => ({ ok: false, error: 'nothing in a moment is saved' }), moment: true });
+    const { fold, cover, fill } = usePostRow({ plays: momentStore(m, inst.cards, ui.cards), actId: m.version.id, act: null, eligible: true, now: momentTime(m), cards: ui.cards, order: ui.rowOrder, article, release: async () => ({ ok: false, error: 'nothing in a moment is saved' }), moment: true });
     return (
       <article ref={article}>
         <FoldedRow fold={fold} cover={cover} fill={fill} id="row" className="kb-origin-row" bar={{ person: undefined, name: 'Someone', spoken: 'someone', seq: 1, marks: null }}>

@@ -85,7 +85,7 @@ async function draw(before: readonly string[], after: readonly string[] = [], { 
     const article = useRef<HTMLElement>(null);
     const args = { plays, actId: post, eligible: true, now: fake.clock.now(), cards };
     const fold = useRowFolding({ ...args, article });
-    const cover = useRowCovering({ ...args, grid: fold.grid, post, order, release: useReleaseEffect(plays) });
+    const cover = useRowCovering({ ...args, act: null, grid: fold.grid, post, order, release: useReleaseEffect(plays) });
     const fill = useRowFilling({ ...args, order, covering: cover });
     return (
       <article ref={article} aria-label="The post">

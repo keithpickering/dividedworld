@@ -296,7 +296,7 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   /* The box's row (thread/row.tsx): the post's own where the box shows it live, the moment's where it shows a moment (none while that is unread), and no row state for anything else. */
   const inMoment = useMomentRow(momentKey === null ? keptHere ?? null : kept ?? null, momentKey === null ? runHere : run, momentKey ?? (momentHere ? shownMoment : undefined));
   const { fold, cover, fill } = usePostRow({
-    plays, actId: originId, eligible: momentKey === null && inMoment === null ? act !== null && isPostLike(act.kind) : inMoment !== null, now: api.now(), cards: ui.cards, order: ui.rowOrder, article: box, ...inMoment,
+    plays, actId: originId, act: act !== null && isPostLike(act.kind) ? act : null, eligible: momentKey === null && inMoment === null ? act !== null && isPostLike(act.kind) : inMoment !== null, now: api.now(), cards: ui.cards, order: ui.rowOrder, article: box, ...inMoment,
   });
   const postKey = kept === undefined || kept === null ? null : kept.version.id;
   /*

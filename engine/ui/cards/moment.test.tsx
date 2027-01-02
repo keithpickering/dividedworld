@@ -766,7 +766,7 @@ describe('a moment binds the row it stands in (CardUi.foldsRow, coversRow, fills
     const { instance: inst, ui: kui } = useKayfa();
     const article = useRef<HTMLElement>(null);
     const store = momentStore(m, inst.cards, kui.cards);
-    const { fold, cover, fill } = usePostRow({ plays: store, actId: m.version.id, eligible: true, now: momentTime(m), cards: kui.cards, order: undefined, article, release: async () => ({ ok: false, error: 'nothing in a moment is saved' }) });
+    const { fold, cover, fill } = usePostRow({ plays: store, actId: m.version.id, act: null, eligible: true, now: momentTime(m), cards: kui.cards, order: undefined, article, release: async () => ({ ok: false, error: 'nothing in a moment is saved' }) });
     return (
       <article ref={article}>
         <FoldedRow fold={fold} cover={cover} fill={fill} id="row" bar={{ person: undefined, name: 'Someone', spoken: 'someone', seq: 1, marks: null }}>

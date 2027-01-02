@@ -393,6 +393,16 @@ const deckOf = ({ chips, own, pending, canReact, press, undo, refusal, landed, p
   ({ chips, own, pending, canReact, press, undo, refusal, landed, picker: { isOpen: picker.isOpen, open: picker.open, close: picker.close } });
 
 /**
+ * The deck of `post`'s row, for a card's `Cover`, which is given it whether or not a card draws the reactions: read from the row's context, and answered only where that context is this post's own. A cover in an ORIGIN box stands
+ * inside the row of the post that was spun, which is not the post it covers.
+ */
+export function useRowDeck(post: Id): ReactionDeck | undefined {
+  const held = useContext(RowCtx);
+  const row = held !== null && held.on && held.act === post ? held.row : null;
+  return useMemo(() => (row === null ? undefined : deckOf(row)), [row]);
+}
+
+/**
  * One reaction row for a post, held above the post's words and its row so that both the row's tiles and a card's effect draw from the same one (a second would have
  * a `busy` and refusals of its own). `loose` is whether a card that draws the reactions is live on the post: the row then draws its bar with one line, and the picker is drawn here, where no tile opens it.
  * The children stand in one place in the tree whether `on` or not: the row's hook runs in a sibling that draws nothing and reports the row up, so a scope turning on or off never remounts the words.

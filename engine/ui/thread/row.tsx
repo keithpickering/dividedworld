@@ -10,7 +10,7 @@ import { momentStore, momentTime } from '../cards/Effects.tsx';
 import { useReleaseEffect } from '../cards/release.ts';
 import type { CardUi, EffectProps } from '../cards/types.ts';
 import { useKayfa } from '../context.tsx';
-import type { PlayMoment } from '../data/api.ts';
+import type { Act, Id, PlayMoment } from '../data/api.ts';
 import { useRowCovering, type RowCovering } from './cover.tsx';
 import { useRowFilling, type RowFilling } from './fill.tsx';
 import { useRowFolding, type RowFolding } from './fold.tsx';
@@ -23,12 +23,12 @@ export interface PostRow {
 }
 
 /**
- * The row's three states for the Act `actId`, whose plays are in `plays`. `eligible` is whether the Act is a post at all, `now` the instant the plays are live at, `order` the instance's
+ * The row's three states for the Act `actId`, whose plays are in `plays`. `act` is that Act where the place draws effects on it (`PostEffects`), null where it does not, and `board` the board `PostEffects` is given there. `eligible` is whether the Act is a post at all, `now` the instant the plays are live at, `order` the instance's
  * `rowOrder` and `article` the post's element, which the fold's motion marks. `release` is the release a cover's `Cover` is handed (`CoverProps.release`); it is `useReleaseEffect(plays)`
  * unless the caller has one of its own (a moment's refuses).
  */
-export function usePostRow({ plays, actId, eligible, now, cards, order, article, release, stateKey, moment }: {
-  readonly plays: Plays; readonly actId: string; readonly eligible: boolean; readonly now: number; readonly cards: readonly CardUi[];
+export function usePostRow({ plays, actId, act, board, eligible, now, cards, order, article, release, stateKey, moment }: {
+  readonly plays: Plays; readonly actId: string; readonly act: Act | null; readonly board?: Id | null; readonly eligible: boolean; readonly now: number; readonly cards: readonly CardUi[];
   readonly order: readonly string[] | undefined; readonly article: RefObject<HTMLElement | null>;
   readonly release?: EffectProps['release'];
   /** Whose state the fold and the covers keep (`useMomentRow`); the live row's when absent (a rewind's own, under a rewind with a picture), so a row swapped between live and a moment keeps each its own. */
@@ -39,7 +39,7 @@ export function usePostRow({ plays, actId, eligible, now, cards, order, article,
   const released = useReleaseEffect(plays);
   const keyed = stateKey === undefined ? {} : { stateKey };
   const fold = useRowFolding({ plays, actId, eligible, now, cards, article, ...keyed });
-  const cover = useRowCovering({ plays, actId, eligible, now, cards, grid: fold.grid, post: actId, order, release: release ?? released, ...keyed, ...(moment ? { moment } : {}) });
+  const cover = useRowCovering({ plays, actId, act, ...(board === undefined ? {} : { board }), eligible, now, cards, grid: fold.grid, post: actId, order, release: release ?? released, ...keyed, ...(moment ? { moment } : {}) });
   const fill = useRowFilling({ plays, actId, eligible, now, cards, order, covering: cover });
   return { fold, cover, fill };
 }
@@ -51,6 +51,7 @@ const momentRowRelease: EffectProps['release'] = async () => ({ ok: false, error
 export interface MomentRow {
   readonly plays: Plays;
   readonly actId: string;
+  readonly act: Act;
   readonly now: number;
   readonly release: EffectProps['release'];
   readonly stateKey: string;
@@ -65,7 +66,7 @@ export interface MomentRow {
 export function useMomentRow(moment: PlayMoment | null, run: number, key?: string): MomentRow | null {
   const { instance, ui } = useKayfa();
   return useMemo(() => (moment === null ? null : {
-    plays: momentStore(moment, instance.cards, ui.cards), actId: moment.version.id, now: momentTime(moment), release: momentRowRelease,
+    plays: momentStore(moment, instance.cards, ui.cards), actId: moment.version.id, act: moment.version, now: momentTime(moment), release: momentRowRelease,
     stateKey: `moment:${key ?? moment.version.id}:${run}`, moment: true as const,
   }), [moment, run, instance.cards, ui.cards]);
 }

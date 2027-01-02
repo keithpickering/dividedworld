@@ -138,7 +138,7 @@ function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; rea
   const keptMoment = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.kept(shownMoment) : undefined), () => undefined);
   const momentRun = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.run(shownMoment) : 0), () => 0);
   const inMoment = useMomentRow(keptMoment ?? null, momentRun, shownMoment ?? undefined);
-  const { fold, cover, fill } = usePostRow({ plays: stores.plays, actId: act.id, eligible: true, now: Date.parse(STAGED_NOW), cards: ui.cards, order: ui.rowOrder, article: ref, release: stagedRelease, ...inMoment });
+  const { fold, cover, fill } = usePostRow({ plays: stores.plays, actId: act.id, act, eligible: true, now: Date.parse(STAGED_NOW), cards: ui.cards, order: ui.rowOrder, article: ref, release: stagedRelease, ...inMoment });
   return (
     <article
       ref={articleRef} id={`front-door-post-${seq}`} className="kb-act" aria-labelledby={`front-door-post-${seq}-title`} data-kb-seq={seq} data-kb-kind="post" data-kb-postbit="side"
