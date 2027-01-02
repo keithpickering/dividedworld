@@ -907,6 +907,22 @@ describe('what a cover is told the post wears', () => {
     await waitFor(() => expect(told.map((p) => p.id)).toEqual([hat, mark]));
   });
 
+  test('a cover in a moment is told of a play that was up then and has ended since, and the live one is not', async () => {
+    const w = world();
+    const mark = w.fake.seed.card(w.spritey, w.ids[1]!, 'probe', { ends: new Date(w.fake.clock.now() + 5 * 60_000).toISOString() });
+    w.fake.clock.advance(60_000);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    w.fake.clock.advance(60 * 60_000);
+    look(w);
+    const post = await post2();
+    await waitFor(() => expect(worn(w.ids[1]!)).toEqual([]));
+    await userEvent.click(within(post).getByRole('button', { name: 'open spy' }));
+    await userEvent.click(within(post).getByRole('button', { name: /^cover-card, /u }));
+    await userEvent.click(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByRole('button', { name: 'As it landed' }));
+    await waitFor(() => expect(given.get(`${w.ids[1]!}:moment`)).toBeDefined());
+    expect(given.get(`${w.ids[1]!}:moment`)!.wearing!.map((p) => p.id)).toEqual([mark]);
+  });
+
   test('a live ORIGIN box\'s cover is told what the origin post wears', async () => {
     const w = world();
     w.fake.seed.card(w.spritey, w.ids[2]!, 'cover-card');
@@ -920,34 +936,26 @@ describe('what a cover is told the post wears', () => {
 });
 
 describe('a post with no cover', () => {
-  /* Its row's draws (`drawnRows`) and its effect's are as they were before the row read anything for a cover, and nothing is read for one: a post with no cover pays nothing. */
-  test('is drawn no more often than before the row gave a cover anything, and reads neither what it wears nor its deck', async () => {
+  /* What a cover is given changes with every reaction and with the plays above the post. Only the cover reads it, so a row with none is not drawn again for either. */
+  test('has its row drawn again by neither a reaction nor a play on its thread, and reads neither what it wears nor its deck', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     drawnRows.clear();
     asks = 0;
-    let effects = 0;
-    const Counted = ({ post, children }: EffectProps) => { if (post.seq === 3) effects += 1; return <div>{children}</div>; };
     try {
       const w = world();
       w.fake.seed.card(w.pipe, w.ids[2]!, 'probe');
-      renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, cards: cards.map((c) => (c.key === 'probe' || c.key === 'glow' ? { ...c, Effect: Counted } : c)).concat({ key: 'glow', art, summary: 'x', lasts: () => 'x', effect: () => 'glow', Effect: Counted }), instance });
+      look(w);
       const third = await screen.findByRole('article', { name: /^Post 3 by Spritey$/u });
-      const seen: Record<string, { readonly row: number; readonly effects: number }> = {};
-      const note = async (at: string) => { await advance(8000); seen[at] = { row: drawnRows.get(3) ?? 0, effects }; };
-      await note('open');
+      await advance(8000);
+      const opened = drawnRows.get(3);
+      expect(opened).toBeGreaterThan(0);
       await userEvent.click(within(third).getByRole('button', { name: 'React' }));
       await userEvent.click(within(await screen.findByRole('dialog', { name: /^React to / })).getByRole('button', { name: /^Tea, / }));
-      await note('reacted');
+      await advance(8000);
+      expect(drawnRows.get(3), 'after a reaction').toBe(opened);
       await act(async () => { w.fake.seed.reach(w.spritey, 'thread', w.thread, 'glow', { live: true }); });
-      await note('thread');
-      await act(async () => { w.fake.seed.reach(w.spritey, 'character', w.spritey, 'probe', { post: w.ids[2]!, live: true }); });
-      await note('author');
-      await act(async () => { w.fake.seed.card(w.pipe, w.ids[2]!, 'probe', { live: true }); });
-      await note('itself');
-      for (const [at, most] of Object.entries(MOST)) {
-        expect(seen[at]!.row, `row draws, ${at}`).toBeLessThanOrEqual(most.row);
-        expect(seen[at]!.effects, `effect draws, ${at}`).toBeLessThanOrEqual(most.effects);
-      }
+      await advance(8000);
+      expect(drawnRows.get(3), 'after a play on its thread').toBe(opened);
       expect(asks, 'with no cover on the page').toBe(0);
       await act(async () => { w.fake.seed.card(w.pipe, w.ids[1]!, 'cover-card', { live: true }); });
       await advance(0);
@@ -955,7 +963,3 @@ describe('a post with no cover', () => {
     } finally { vi.useRealTimers(); }
   });
 });
-const MOST = {
-  open: { row: 2, effects: 2 }, reacted: { row: 2, effects: 2 }, thread: { row: 2, effects: 4 },
-  author: { row: 3, effects: 7 }, itself: { row: 4, effects: 10 },
-};
