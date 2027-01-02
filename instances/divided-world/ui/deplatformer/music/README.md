@@ -6,7 +6,7 @@ The tune and the star fanfare of `deplatformer.tune` and `deplatformer.fanfare` 
 
 It needs Chromium (Playwright's), `python3` with numpy and `ffmpeg` with libmp3lame, and writes `ui/sounds/music/deplatformer.mp3` and `deplatformer-star.mp3`. Then run `node tools/measure-sounds.mjs`.
 
-- `song.js`: both pieces as notes. The star's tune is original; the background tune is a parody, as its header says: its first six notes are from Nintendo's Bob-omb Battlefield theme (Super Mario 64), which is not licensed here, and after them the melody is its own.
+- `song.js`: both pieces as notes. The star's tune is original; the background tune is a parody, as its header says: the six notes that open each half of the tune's verse are from Nintendo's Bob-omb Battlefield theme (Super Mario 64), which is not licensed here, and the rest of the melody is its own.
 - `music.js`: the band that plays them on one-note samples, through one shared room. It is the bench's file (`docs/research/2026-12-31-deplatformer/`), as are `song.js` and `make-band.py`.
 - `make-band.py`: cuts one note from each take into `band.js`. `make.mjs` runs it in a temporary copy of this folder, so `band.js` is not kept.
 - `takes/`: the one-note takes, and `ids.json`, their ids.

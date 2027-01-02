@@ -87,7 +87,7 @@ describe('Divided World\'s credits', () => {
     const terms = { terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' };
     expect(credits.filter((c) => c.work.startsWith('Music ('))).toEqual([
       { work: 'Music (Cracktro Mayhem, Cracktro Overdrive)', maker: 'Divided World, with ElevenLabs Music', ...terms },
-      { work: 'Music (a platformer tune, a star fanfare)', maker: 'Divided World, with ElevenLabs Sound Effects samples', ...terms, note: 'The tune\'s first six notes are from Nintendo\'s Bob-omb Battlefield theme (Super Mario 64); after them the melody is its own. Nintendo\'s theme is not licensed here.' },
+      { work: 'Music (a platformer tune, a star fanfare)', maker: 'Divided World, with ElevenLabs Sound Effects samples', ...terms, note: 'The six notes that open each half of the tune\'s verse are from Nintendo\'s Bob-omb Battlefield theme (Super Mario 64); the rest of the melody is its own. Nintendo\'s theme is not licensed here.' },
     ]);
     expect(credits.some((c) => c.work === 'music sounds'), 'music/ is no generated folder').toBe(false);
     expect(credits.find((c) => c.work === 'Sound effects')?.maker).toBe('Divided World, with ElevenLabs Sound Effects');
