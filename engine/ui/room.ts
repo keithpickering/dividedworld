@@ -2,7 +2,7 @@
  * The page's room: whether the page is laid out narrow (docs/plans/2026-12-30-landscape-phone-plan.md, Task 3). Every narrow rule
  * of the stylesheets hangs on the root's `data-kb-room`, which `watchRoom` keeps, and `useNarrow` (media.ts) answers from here.
  * With no side HUD it is the window's own answer, the media query's, so a browser's own font size counts in it. Beside the side
- * HUD (side.ts) it is the room the rail leaves, against the same 40em at the player's text size. A page being printed is wide.
+ * HUD (side.ts) it is the room the rail, and a Lens beside the page, leave, against the same 40em at the player's text size. A page being printed is wide.
  */
 import { textSize } from './appearance.ts';
 import { hudSide, onHudInset } from './frame/hud-inset.ts';
@@ -27,6 +27,13 @@ export function watchedNarrow(): boolean | null {
   return answer;
 }
 
+let reread: (() => void) | null = null;
+
+/** Reads the room again at once: for a float that has just said what it takes of the page, and measures the page next. */
+export function readRoom(): void {
+  reread?.();
+}
+
 /** Calls `listener` when what `watchedNarrow` answers changes; the returned function stops. */
 export function onRoom(listener: () => void): () => void {
   listeners.add(listener);
@@ -42,8 +49,8 @@ function start(doc: Document): () => void {
     const narrow = !printing && roomNarrow({
       side: root.getAttribute('data-kb-hud') === 'side',
       window: query?.matches ?? false,
-      /* What the rail leaves of the window. Whatever else comes to stand beside the page comes off here too. */
-      room: globalThis.innerWidth - hudSide(),
+      /* What the rail leaves of the window, less what a Lens beside the page takes (glass/Float.tsx). */
+      room: globalThis.innerWidth - hudSide() - (Number.parseFloat(root.style.getPropertyValue('--kb-float-right')) || 0),
       textSize: textSize(doc),
     });
     if (narrow === answer) return;
@@ -61,8 +68,10 @@ function start(doc: Document): () => void {
   const offRail = onHudInset(read);
   const marks = new MutationObserver(read);
   marks.observe(root, { attributes: true, attributeFilter: ['data-kb-hud', 'data-kb-text-size'] });
+  reread = read;
   read();
   return () => {
+    reread = null;
     query?.removeEventListener('change', read);
     globalThis.removeEventListener('resize', read);
     globalThis.removeEventListener('beforeprint', print);

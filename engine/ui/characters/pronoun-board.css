@@ -59,10 +59,8 @@
 }
 
 /* On a phone the fields stand two across. */
-@media (max-width: 640px) {
-  .kb-pronouns-board .kb-pronoun-field {
-    flex-basis: 8em;
-  }
+:where(:root[data-kb-room='narrow']) .kb-pronouns-board .kb-pronoun-field {
+  flex-basis: 8em;
 }
 
 .kb-pronouns-board .kb-input {
