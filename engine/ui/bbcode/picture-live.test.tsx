@@ -129,4 +129,15 @@ describe('a copy', () => {
     await settle();
     expect(img(view.container).alt).toBe(SAID);
   });
+
+  test('two at once still give the description back', async () => {
+    const a = 'https://x.example/twice.png';
+    const { fake } = world([about(a)]);
+    const view = renderIn(fake, <BbCode text={`[img]${a}[/img]`} />);
+    await waitFor(() => expect(img(view.container).alt).toBe(SAID));
+    for (const kind of ['copy', 'cut']) fireEvent(view.container.querySelector('.kb-bb')!, new Event(kind, { bubbles: true }));
+    expect(img(view.container).alt).toBe(HOST);
+    await settle();
+    expect(img(view.container).alt).toBe(SAID);
+  });
 });

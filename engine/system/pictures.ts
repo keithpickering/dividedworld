@@ -28,6 +28,8 @@ const IN_PICTURE = ' Words in it: "';
 const UNSEEN_MOST = UNSEEN.length + 2 * NAME_MOST + '… from '.length + HOST_MOST + '…'.length + '.'.length + OWN_WORDS.length + MAX_PICTURE_WORDS + '"]'.length;
 /** The same for a described one: a description of 600 code points and a movement and words of 300, as the picture job keeps them, each two units long and marked where cut. */
 const DESCRIBED_MOST = DESCRIBED.length + 2 * 601 + MOTION.length + 2 * 301 + IN_PICTURE.length + 2 * 301 + '"'.length + OWN_WORDS.length + MAX_PICTURE_WORDS + '"]'.length;
+/** The most of one body's notes that machines' descriptions take. A post of nothing but pictures holds hundreds, and every reader of it is a paid call. */
+const TOLD_MOST = 8_000;
 const NOTES = /\[picture(?:, which you cannot see: |\. A machine describes it: )[^[\]]*\]/g;
 
 /** The note that position `at` of a text falls inside, or null (no part of a note holds a bracket). A player can type a note's shape round any words, so what is longer than a note can be is not one. */
@@ -35,6 +37,9 @@ export function noteAcross(text: string, at: number): { readonly from: number; r
   for (const m of text.matchAll(NOTES)) if (m.index < at && at < m.index + m[0].length) return m[0].length > (m[0].startsWith(DESCRIBED) ? DESCRIBED_MOST : UNSEEN_MOST) ? null : { from: m.index, to: m.index + m[0].length };
   return null;
 }
+
+/** A text with its notes left out: what the player wrote. */
+export const withoutNotes = (text: string): string => text.replace(NOTES, '');
 
 /** How many notes a text holds. */
 export const notesIn = (text: string): number => [...text.matchAll(NOTES)].length;
@@ -87,10 +92,15 @@ function described(told: PictureWords | null): string | null {
 export function pictureNotes(body: string, wordsFor?: (address: string) => PictureWords | null): string {
   let out = '';
   let at = 0;
+  let room = TOLD_MOST;
+  const seen = new Set<string>();
   for (const picture of pictures(body)) {
     const words = clean(picture.words);
     const own = words === '' ? '' : `${OWN_WORDS}${words}"`;
-    const told = wordsFor === undefined ? null : described(wordsFor(picture.src));
+    // Told once in a body: a picture pasted again, or one more than the bound has room for, gets the short note.
+    const known = wordsFor === undefined || seen.has(picture.src) ? null : described(wordsFor(picture.src));
+    const told = known !== null && known.length <= room ? known : null;
+    if (told !== null) { seen.add(picture.src); room -= told.length; }
     out += `${body.slice(at, picture.span.from)}${told !== null ? `${DESCRIBED}${told}${own}` : `${UNSEEN}${what(picture.src)}${own === '' ? '' : `.${own}`}`}]`;
     at = picture.span.to;
   }

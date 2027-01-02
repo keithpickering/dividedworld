@@ -68,7 +68,9 @@ function keepFromCopies(): void {
   if (typeof document === 'undefined' || copyKept.has(document)) return;
   copyKept.add(document);
   const plain = () => {
-    const swapped = Array.from(document.querySelectorAll<HTMLImageElement>('img[data-kb-plain-alt]'), (img) => {
+    // One that is plain already was made so by an event just before this, which gives its description back.
+    const told = Array.from(document.querySelectorAll<HTMLImageElement>('img[data-kb-plain-alt]')).filter((img) => img.alt !== img.dataset['kbPlainAlt']);
+    const swapped = told.map((img) => {
       const alt = img.alt;
       img.alt = img.dataset['kbPlainAlt']!;
       return [img, alt] as const;
