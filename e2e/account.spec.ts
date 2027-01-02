@@ -213,3 +213,19 @@ for (const [device, viewport] of [['a desktop', { width: 1280, height: 900 }], [
     expect(connect).toEqual([plain, plain]);
   });
 }
+
+/* The providers' buttons on Sign in stand as tall as Send a code (docs/plans/2027-01-01-connected-accounts-plan.md, Task 7). */
+for (const [device, viewport] of [['a desktop', { width: 1280, height: 900 }], ['a phone', { width: 390, height: 844 }]] as const) {
+  test(`on ${device}, Sign in's provider buttons are as tall as Send a code`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/settings?section=account');
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/$/u);
+    /* A reload would start the demo world over, signed in. */
+    await page.evaluate(() => { window.history.pushState({}, '', '/sign-in'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    const tall = (name: string) => page.getByRole('button', { name }).evaluate((el) => (el as HTMLElement).offsetHeight);
+    const providers = [await tall('Continue with Bluesky / atproto'), await tall('Continue with Discord')];
+    const send = await tall('Send a code');
+    expect(providers).toEqual([send, send]);
+  });
+}
