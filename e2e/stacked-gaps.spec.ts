@@ -22,6 +22,10 @@ async function setTextSize(page: Page, textSize: (typeof TEXT_SIZES)[number]) {
   await page.evaluate(async (t) => { await (globalThis as E2eWindow).__kbFake.setPreferences({ textSize: t }); }, textSize);
 }
 
+/** The size came across the load, so the 200% runs never read the usual size again. */
+const expectTextSize = async (page: Page, size: (typeof TEXT_SIZES)[number]) =>
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-kb-text-size'))).toBe(size === 100 ? null : String(size));
+
 async function makeAnInvite(page: Page) {
   await open(page, PAGES.find((s) => s.name === 'Settings › Account, with the invites')!);
   await page.getByRole('button', { name: 'Make an invite' }).click();
@@ -65,12 +69,14 @@ for (const [label, viewport] of WIDTHS) {
       test('a new invite\'s link and the button that copies it stand apart', async ({ page }) => {
         await setTextSize(page, size);
         await makeAnInvite(page);
+        await expectTextSize(page, size);
         expect(await touching(page, '.kb-invites')).toEqual([]);
       });
 
       test('a row of buttons stands under another, or under a form one ends, by the gap within a row', async ({ page }) => {
         await setTextSize(page, size);
         await open(page, PAGES.find((s) => s.name === 'Settings')!);
+        await expectTextSize(page, size);
         for (const form of [false, true]) {
           const { apart, usual } = await rowsApart(page, form);
           expect(usual).toBeGreaterThan(LEAST);
