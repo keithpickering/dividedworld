@@ -55,7 +55,7 @@ export function Providers({ lead, offer, wrap }: {
   const box = (
     <div className="kb-providers">
       {drawn && <p className="kb-acct-text">{lead}</p>}
-      {drawn && (step && providers.includes('atproto') ? (
+      {drawn && (step ? (
         <HandleStep busy={busy === 'atproto'} refusal={refusal} onHandle={(handle) => void begin('atproto', handle)} onType={clear} onCancel={() => { cancel(); back.current = true; setStep(false); }} />
       ) : (
         <ButtonRow>

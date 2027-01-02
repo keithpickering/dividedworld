@@ -423,3 +423,88 @@ test('Send a code takes away what a trip came to, and gives up a trip still bein
   expect(window.location.pathname).toBe('/sign-in');
   expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
 }, LIMIT);
+
+/** A claim waits here, and a link for the demo player, asked for in another browser, is opened in this one. */
+async function linkByHand(fake: Fake): Promise<void> {
+  writeWaiting(fake, 'c1', 'discord');
+  await fake.requestCode('demo-player@example.test', null, null);
+  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+}
+const leaveTo = (path: string) => act(() => { window.history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); });
+
+test('a hand-pressed link refused, or for a login with no account, after the player left leaves the claim unmarked', async () => {
+  for (const answer of [{ ok: false, error: 'That link is used up.' }, { ok: true, value: { account: null, why: null } }] as const) {
+    const { fake } = await world();
+    let late: () => void = () => {};
+    const used = vi.spyOn(fake, 'verifyLink').mockImplementation(async () => { await new Promise<void>((done) => { late = done; }); return answer as Awaited<ReturnType<Fake['verifyLink']>>; });
+    await linkByHand(fake);
+    await press('Sign in');
+    await waitFor(() => expect(used).toHaveBeenCalled(), WAIT);
+    leaveTo('/contact');
+    await waitFor(() => expect(words(document.body)).not.toContain('This link signs you in'), WAIT);
+    await act(async () => { late(); });
+    await settle();
+    expect(waitingKept(fake)).toMatchObject({ marked: false });
+    cleanup();
+    localStorage.clear();
+  }
+}, LIMIT);
+
+test('"Not you? Sign out" after a hand-pressed link leaves the claim unmarked', async () => {
+  const { fake, demo } = await world();
+  await linkByHand(fake);
+  await press('Sign in');
+  await shows('You are signed in as demo-player@example.test.');
+  await press('Not you? Sign out');
+  await screen.findByLabelText('Email address', {}, WAIT);
+  await settle();
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+  expect(fake.connectionsOf(demo.me)).toEqual([]);
+}, LIMIT);
+
+test('"Not you? Sign out" that fails leaves the claim unmarked, though the player then leaves', async () => {
+  const { fake, demo } = await world();
+  await linkByHand(fake);
+  await press('Sign in');
+  await shows('You are signed in as demo-player@example.test.');
+  vi.spyOn(fake, 'signOut').mockRejectedValue(new Error('lost'));
+  const sent = vi.spyOn(fake, 'claimProvider');
+  await press('Not you? Sign out');
+  await alerted('ign');
+  leaveTo('/contact');
+  await waitFor(() => expect(words(document.body)).not.toContain('You are signed in as'), WAIT);
+  await settle();
+  expect(sent).not.toHaveBeenCalled();
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+  expect(fake.connectionsOf(demo.me)).toEqual([]);
+}, LIMIT);
+
+test("at the gate, a link's address that cannot be read is said so, and nothing is connected without Continue", async () => {
+  const { fake, demo } = await world();
+  fake.seed.unaccepted(demo.me);
+  writeWaiting(fake, 'c1', 'discord');
+  await fake.requestCode('demo-player@example.test', null, null);
+  localStorage.setItem('kb-asked', JSON.stringify({ address: 'demo-player@example.test', at: fake.now(), on: 'sign-in' }));
+  vi.spyOn(fake, 'signInAddress').mockRejectedValue(new Error('lost'));
+  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+  await shows('You are signed in.');
+  await screen.findByRole('button', { name: 'Not you? Sign out' }, WAIT);
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+}, LIMIT);
+
+test('a handle that is refused is said once, by the handle step', async () => {
+  const { fake } = await world();
+  open(fake);
+  await press('Continue with Bluesky / atproto');
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Your handle' }, WAIT), 'name{Enter}');
+  await alerted('Type your whole handle');
+  expect(screen.getAllByRole('alert').filter((a) => words(a).includes('Type your whole handle'))).toHaveLength(1);
+}, LIMIT);
+
+test("Register's code step has no provider buttons", async () => {
+  const { fake } = await world();
+  localStorage.setItem('kb-asked', JSON.stringify({ address: 'fighter@example.test', at: fake.now(), on: 'register' }));
+  open(fake, '/register');
+  await screen.findByLabelText('Code from the email', {}, WAIT);
+  expect(screen.queryByRole('button', { name: DISCORD })).toBeNull();
+}, LIMIT);
