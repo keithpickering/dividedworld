@@ -1,6 +1,7 @@
 /** The builder's own cases for what makes a sprite sound (`sprites.ts`). Its acceptance tests come through the canvas. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { clean, colorOf, isKey, nameOf, quoted, spriteProblems, type Sprite } from './sprites.ts';
 
 const fine: Sprite = { name: 'ok', colors: { a: '#000', '💥': '#fff' }, rows: ['a💥.', ' a\t'] };
@@ -56,4 +57,17 @@ test('words are made safe to keep, and cut between characters', () => {
   assert.equal(clean('ab💥', 3), 'ab');
   assert.equal(clean('ab💥', 4), 'ab💥');
   assert.equal(quoted('x'.repeat(30)), `"${'x'.repeat(24)}"`);
+});
+
+test('the instance\'s rules, which the browser loads, reach these and never the canvas\'s letters', () => {
+  const seen = new Set<string>();
+  const walk = (file: URL): void => {
+    if (seen.has(file.href)) return;
+    seen.add(file.href);
+    for (const [, path] of readFileSync(file, 'utf8').matchAll(/^(?:import|export) (?!type )[^;]*?from '(\.[^']+\.ts)'/gm)) walk(new URL(path!, file));
+  };
+  walk(new URL('../rules/instance.ts', import.meta.url));
+  const reached = (name: string) => [...seen].some((href) => href.endsWith(`/engine/system/${name}`));
+  assert.ok(reached('sprites.ts'), 'the walk works');
+  assert.ok(!reached('canvas-font.ts'));
 });

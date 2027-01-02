@@ -2834,7 +2834,7 @@ test('a sprite\'s about is 1 to 120 characters', () => {
 
 test('a sprite\'s credit may be left out, and is one line of 1 to 80 characters with no bracket', () => {
   for (const credit of [undefined, 'x'.repeat(80)]) assert.equal(withSprite({ credit }), '', JSON.stringify(credit));
-  for (const credit of [null, 5, '', '  ', 'x'.repeat(81), 'one\ntwo', 'one\rtwo', 'one\u2028two', 'a [b', 'a] b']) {
+  for (const credit of [null, 5, '', '  ', 'x'.repeat(81), 'one\ntwo', 'one\rtwo', 'one\u2028two', 'one\u2029two', 'one\u0085two', 'one\vtwo', 'one\ftwo', 'a [b', 'a] b']) {
     assert.equal(withSprite({ credit }), 'system.drawing\'s sprite "cup" has a credit that is not one line of 1 to 80 characters with no [ or ]', JSON.stringify(credit));
   }
 });
