@@ -20,7 +20,7 @@
 -- Locks. The three indexes are built plainly, on characters and the counts, both small (the whole file applied in 0.08 s beside 1,000,000 Acts): writes of them wait for the transaction's end, reads go on.
 --
 -- A busy instance: a page reads 50 rows along an index in its order, and one probe of acts_last_active for each; only the characters a live veil moves are placed by hand. A page far down the posts order reads
--- the entries before it, and a tie group of equal counts is sorted by name as it is reached.
+-- the entries before it (0.8 s for the last of 2,000 pages, over 100,000 members, however many a live veil moves), and a tie group of equal counts is sorted by name as it is reached.
 --
 -- profile_page is copied whole from its latest definition (taken from a replayed database), with only 'last_active' added; it keeps its grants.
 
@@ -106,7 +106,7 @@ begin
     from character_count_moves v
     join characters c on c.id = v."character"
     left join character_post_counts_base b on b."character" = v."character"
-   where (c.debuted_at is not null and (c.staff_kind is null or c.staff_kind not in ('developer', 'anonymous', 'agency')));
+   where v.posts <> 0 and (c.debuted_at is not null and (c.staff_kind is null or c.staff_kind not in ('developer', 'anonymous', 'agency')));
 
   if v_sort = 'name' then
     v_ids := array(select c.id from characters c
@@ -121,6 +121,7 @@ begin
     -- The m moved ones are placed by the number shown. Fetch the unmoved from place s0 = skip - m (held at 0), 50 + m of them, merge the moved in, and take the page at skip - s0. That is exact: the s0 unmoved
     -- left out all sort before every one fetched, so a fetched one stands at s0 plus its place in the merge; at most m moved ones can sit among those left out, and each of them stands before skip, and before
     -- skip - s0 in the merge. Where there are fewer than s0 unmoved at all, the page is past the end and both are empty.
+    -- The moved are left out through a subselect, which is hashed once; `<> all (m_ids)` compares every entry walked with every moved member.
     v_moved := cardinality(m_ids);
     v_from := greatest(v_skip - v_moved, 0);
     v_ask := 50 + v_moved;
@@ -130,21 +131,21 @@ begin
       into a_ids, a_shown, a_names, a_keys
       from (select c.id, b.posts, lower(c.name) as lname, c.name_key
               from character_post_counts_base b join characters c on c.id = b."character"
-             where b.posts > 0 and b."character" <> all (m_ids) and (c.debuted_at is not null and (c.staff_kind is null or c.staff_kind not in ('developer', 'anonymous', 'agency')))
+             where b.posts > 0 and not (b."character" = any (select unnest(m_ids))) and (c.debuted_at is not null and (c.staff_kind is null or c.staff_kind not in ('developer', 'anonymous', 'agency')))
              order by b.posts desc, lower(c.name) collate "C", c.name_key collate "C" offset v_from limit v_ask) x;
 
     if cardinality(a_ids) < v_ask then
       -- The second arm starts where the first ended; only where the first gave nothing does that need its count.
       if cardinality(a_ids) = 0 and v_from > 0 then
         select count(*) into v_posted from character_post_counts_base b join characters c on c.id = b."character"
-         where b.posts > 0 and b."character" <> all (m_ids) and (c.debuted_at is not null and (c.staff_kind is null or c.staff_kind not in ('developer', 'anonymous', 'agency')));
+         where b.posts > 0 and not (b."character" = any (select unnest(m_ids))) and (c.debuted_at is not null and (c.staff_kind is null or c.staff_kind not in ('developer', 'anonymous', 'agency')));
       end if;
       select coalesce(array_agg(x.id order by x.lname collate "C", x.name_key collate "C"), '{}'), coalesce(array_agg(x.lname order by x.lname collate "C", x.name_key collate "C"), '{}'),
              coalesce(array_agg(x.name_key order by x.lname collate "C", x.name_key collate "C"), '{}')
         into b_ids, b_names, b_keys
         from (select c.id, lower(c.name) as lname, c.name_key from characters c
                where (c.debuted_at is not null and (c.staff_kind is null or c.staff_kind not in ('developer', 'anonymous', 'agency')))
-                 and c.id <> all (m_ids)
+                 and not (c.id = any (select unnest(m_ids)))
                  and not exists (select 1 from character_post_counts_base b where b."character" = c.id and b.posts > 0)
                order by lower(c.name) collate "C", c.name_key collate "C"
                offset (case when cardinality(a_ids) = 0 then greatest(v_from - v_posted, 0) else 0 end) limit v_ask - cardinality(a_ids)) x;

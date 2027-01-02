@@ -27,8 +27,8 @@
 }
 
 /* A head's link is in the head's ink. */
-.kb-table th a,
-.kb-table th a:visited {
+.kb-table.kb-members-table th a,
+.kb-table.kb-members-table th a:visited {
   color: inherit;
 }
 
