@@ -39,7 +39,7 @@ function world(options: { mode?: 'open' | 'invite' | 'closed' } = {}) {
   const player = (token: string): Db => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`player(${token}):${fn}:${JSON.stringify(args)}`); return { account: 'u1', opened: true } as T; } });
   const answer = async (request: unknown) => {
     const start = now;
-    // A person has had the form open a while unless the case says otherwise (the door's time check, step 6).
+    // A person has had the form open a while unless the case says otherwise (the door's time check, step 5).
     const asked = typeof request === 'object' && request !== null && (request as { action?: unknown }).action === 'requestCode' && !('shownFor' in request) ? { ...request, shownFor: 5_000 } : request;
     const out = await runAccount({ auth, service, player, clock, site: SITE, classes: ['alpha', 'beta'], sendNoAccount: async (a) => { calls.push(`noAccount:${a}`); } }, asked);
     return { ...out, took: now - start };
@@ -65,7 +65,7 @@ test('asking for a code answers the same, in the same time, for an address with 
 
 test('Sign in answers one sentence in every registration mode, whatever the request carries, with no word of an invite', async () => {
   for (const mode of ['open', 'invite', 'closed'] as const) {
-    for (const extra of [{}, { website: 'http://spam.example' }, { shownFor: 0 }, { invite: INVITE }, { invite: 'not a code' }, { invite: 'x'.repeat(65) }]) {
+    for (const extra of [{}, { shownFor: 0 }, { invite: INVITE }, { invite: 'not a code' }, { invite: 'x'.repeat(65) }]) {
       const out = await world({ mode }).answer({ action: 'requestCode', email: UNKNOWN, ...extra });
       assert.deepEqual([out.status, out.body], [202, { message: SIGN_IN }], `${mode} ${JSON.stringify(extra)}`);
     }

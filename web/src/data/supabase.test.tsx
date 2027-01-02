@@ -1824,13 +1824,13 @@ describe('signing in goes through the account function', () => {
   it.each([
     ['a sign-in', undefined],
     ['an application', { name: 'Gloomba', class: 'heel', pronouns: PRONOUN_PRESETS.he }],
-  ] as const)('%s carries the door\'s shownFor and nothing of what the hidden field holds, which a browser may have filled for a real person (#3104)', async (_what, application) => {
+  ] as const)('%s carries the door\'s shownFor and exactly the keys it should, never a stray one (#3104)', async (_what, application) => {
     const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
-    await h.api.requestCode('a@b.c', null, null, null, { shownFor: 4200, website: 'https://filled.example.test' }, application);
+    await h.api.requestCode('a@b.c', null, null, null, { shownFor: 4200, stray: 'https://filled.example.test' } as { shownFor: number }, application);
     const sent = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, ...(application ? { application: { name: 'Gloomba', class: 'heel' } } : {}) });
-    expect(sent[0]).not.toHaveProperty('website');
+    expect(Object.keys(sent[0]!).sort()).toEqual([...(application ? ['application'] : []), 'action', 'email', 'invite', 'next', 'shownFor'].sort());
     expect(JSON.stringify(sent[0])).not.toContain('filled.example.test');
   });
 

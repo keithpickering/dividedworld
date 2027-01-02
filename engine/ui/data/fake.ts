@@ -508,8 +508,8 @@ export interface Fake extends KayfaApi {
   emailOf(account: Id): string;
   /** The `next` the last code was asked with, null where none was. */
   lastNext(): string | null;
-  /** The `door` (time on the form, and what its hidden website field held) the last code was asked with; undefined until a call carries one. */
-  readonly lastDoor?: { readonly shownFor: number; readonly website: string };
+  /** The `door` (time on the form) the last code was asked with; undefined until a call carries one. */
+  readonly lastDoor?: { readonly shownFor: number };
   /** Sets what `linksPage` answers (null for a caller who is not an admin); `closeLinkFlag`, `removeKnownLink`, `allowDoorAddress` and `removeAllowedAddress` change it as the SQL would. */
   setLinks(page: LinksPage | null): void;
   readonly clock: { now(): number; advance(ms: number): void };
@@ -754,7 +754,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** The address the last code was asked for, which `TEST_LINK` signs in. */
   let lastAsked: string | null = null;
   let lastNextAsked: string | null = null;
-  let lastDoorAsked: { readonly shownFor: number; readonly website: string } | undefined;
+  let lastDoorAsked: { readonly shownFor: number } | undefined;
   const views = new Map<Id, number>();
   /** Presence (0041): one row per character, written only by that character's own polls. */
   const presence = new Map<Id, { kind: PresencePlace['kind']; place: Id | null; board: Id | null; placeSince: number; onlineSince: number; seenAt: number }>();
