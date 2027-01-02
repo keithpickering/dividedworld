@@ -50,7 +50,8 @@
  *      dots, capitals or a +tag) gets the variant email and no code. Otherwise an application asks Auth for a code that may
  *      make a login; Sign in sends the no-account email for 'none', and asks Auth for a code that makes none for anything
  *      else. That check runs after the answer, so what the database knows about the address never reaches the answer or
- *      its timing.
+ *      its timing. Either of the door's own emails is counted before it is sent (`door_email_counted`, three to one
+ *      address in an hour, with an IP key or without): false, or a count that fails, and nothing is sent.
  * A sign-in that has a session notes the network it came from (`note_network(login, key)`, the same key the count used),
  * whether or not its account opened; that is best effort, so its failure is logged and the sign-in answers as it would.
  */
@@ -234,13 +235,19 @@ const tooQuick = (deps: Deps, r: Fields): boolean =>
 /** The work after the answer: a variant address gets the variant email and no code, and anything else goes on with what the database found. */
 const afterDoorCheck = (deps: Deps, address: string, then: (found: string) => Promise<void>) => async (): Promise<void> => {
   const found = await deps.service.rpc<string>('door_check', { address });
-  if (found === 'variant') return mailed('variant', address, deps.sendVariant);
+  if (found === 'variant') return mailed(deps.service, 'variant', address, deps.sendVariant);
   await then(found);
 };
 
-/** Sends one of the door's own emails; a failure is logged, without the address a provider's words may quote, and goes no further. */
-async function mailed(which: string, address: string, send: ((address: string) => Promise<void>) | undefined): Promise<void> {
-  try { await send?.(address); } catch (e) {
+/** Sends one of the door's own emails, where the address has had fewer than three this hour; a failure, of the count or the send, is logged, without the address a provider's words may quote, and goes no further. */
+async function mailed(service: Db, which: string, address: string, send: ((address: string) => Promise<void>) | undefined): Promise<void> {
+  try {
+    if (await service.rpc<boolean>('door_email_counted', { address }) === false) {
+      console.warn(`the ${which} email was not sent: its address has had this hour's three`);
+      return;
+    }
+    await send?.(address);
+  } catch (e) {
     console.error(`the ${which} email failed`, e instanceof Error ? e.message.replace(new RegExp(address.replace(/[^\w@]/g, '\\$&'), 'gi'), '(the address)') : 'unknown');
   }
 }
@@ -287,7 +294,7 @@ async function signIn(deps: Deps, r: Fields, address: string): Promise<AccountAn
     status: 202,
     body: { message: SIGN_IN },
     later: afterDoorCheck(deps, address, (found) => found === 'none'
-      ? mailed('no-account', address, deps.sendNoAccount)
+      ? mailed(deps.service, 'no-account', address, deps.sendNoAccount)
       : deps.auth.requestCode(address, { create: false, invite: null, redirect: redirect(deps.site, false, r.next) })),
   };
 }
