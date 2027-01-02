@@ -153,8 +153,6 @@ function useDrawnPlays({ plays, post, board, canPresent, at }: { readonly plays:
   return { lens, here, notYet, rewound, presenting, picture, drawing, pastPlays, pastIds, now, landed, keeping, layers };
 }
 
-const NONE_WORN: readonly CardPlay[] = Object.freeze([]);
-
 /**
  * The plays a cover of `card` is told its post wears (`CoverProps.wearing`): those drawn on the post (`useDrawnPlays`), the layers above it, then a rewind's picture's, then the post's own, as they nest. Its own card's are left
  * out, and so is a live play that is over (`playOver`), though `PostEffects` still draws some: an opened one that only lingers, one on the post whose end has passed. A picture's are as they stood. The same array while it holds the same plays.
@@ -167,9 +165,9 @@ export function useWearing({ plays, post, board, card, at }: { readonly plays: P
   useUntil(at === undefined ? own : NO_PLAYS);
   const time = at ?? api.now();
   const up = (p: CardPlay): boolean => !playOver(p, time, keeping);
-  const worn = post === null ? NONE_WORN : [...layers.slice(0, -1).flatMap((l) => l.acting).filter(up), ...pastPlays, ...own.filter(up)].filter((p) => p.card !== card);
-  const last = useRef(NONE_WORN);
-  if (worn.length !== last.current.length || worn.some((p, i) => p !== last.current[i])) last.current = worn.length === 0 ? NONE_WORN : worn;
+  const worn = post === null ? [] : [...layers.slice(0, -1).flatMap((l) => l.acting).filter(up), ...pastPlays, ...own.filter(up)].filter((p) => p.card !== card);
+  const last = useRef<readonly CardPlay[]>([]);
+  if (worn.length !== last.current.length || worn.some((p, i) => p !== last.current[i])) last.current = worn;
   return last.current;
 }
 

@@ -874,7 +874,8 @@ describe('what a cover is told the post wears', () => {
     w.fake.seed.cards(kim, { clock: 1 });
     const edit = async (words: string) => { w.fake.signInAs(w.other); expect((await w.fake.edit(w.ids[2]!, w.spritey, words)).ok).toBe(true); return (await w.fake.history(w.ids[2]!)).at(-1)!; };
     w.fake.clock.advance(60_000);
-    const before = w.fake.seed.card(ring, w.ids[2]!, 'probe');
+    /* Up at the point and over by the rewind: in the picture as it stood, where a live play would be out. */
+    const before = w.fake.seed.card(ring, w.ids[2]!, 'probe', { ends: new Date(w.fake.clock.now() + 62.5 * 60_000).toISOString() });
     /* Past the edit grace, so that the edit is a version of its own. */
     w.fake.clock.advance(60 * 60_000);
     w.fake.clock.advance(60_000);
@@ -900,7 +901,7 @@ describe('what a cover is told the post wears', () => {
     const w = world();
     const mark = w.fake.seed.card(w.spritey, w.ids[1]!, 'probe', { ends: new Date(w.fake.clock.now() + 5 * 60_000).toISOString() });
     w.fake.clock.advance(60_000);
-    const hat = w.fake.seed.reach(w.spritey, 'character', w.pipe, 'bare', { post: w.ids[1]! });
+    const hat = w.fake.seed.reach(w.spritey, 'character', w.pipe, 'bare', { post: w.ids[1]!, ends: w.fake.clock.now() + 30 * 60_000 });
     w.fake.clock.advance(60 * 60_000);
     const moment = (await w.fake.playMoment(hat))!;
     const momentCards = cards;
@@ -925,6 +926,11 @@ describe('what a cover is told the post wears', () => {
     await userEvent.click(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByRole('button', { name: 'As it landed' }));
     await waitFor(() => expect(given.get(`${w.ids[1]!}:moment`)).toBeDefined());
     expect(given.get(`${w.ids[1]!}:moment`)!.wearing!.map((p) => p.id)).toEqual([mark]);
+    /* What is open in the moment is the moment's own, so its `encore` shuts the moment's cover. */
+    await userEvent.click(within(post).getByRole('button', { name: 'open spy' }));
+    expect(within(post).queryByTestId('spy')).toBeNull();
+    await act(async () => { given.get(`${w.ids[1]!}:moment`)!.cover.encore(); });
+    expect(within(post).getByTestId('spy')).toBeTruthy();
   });
 
   test('a live ORIGIN box\'s cover is told what the origin post wears', async () => {
