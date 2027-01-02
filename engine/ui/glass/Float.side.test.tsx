@@ -273,6 +273,21 @@ describe('the float in the side layout', () => {
     expect(onClose).toHaveBeenCalledTimes(4);
   });
 
+  test('under the open account menu, Esc is the menu\'s', () => {
+    const pop = document.createElement('div');
+    pop.className = 'kb-account-pop';
+    holder.append(pop);
+    const s = stage();
+    const onClose = vi.fn<() => void>();
+    render(<KayfaProvider value={kayfa}><Float label="Lens" surface="effect" anchor={{ current: s.anchor }} sheet onClose={onClose}>x</Float></KayfaProvider>);
+    const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    esc();
+    expect(onClose).not.toHaveBeenCalled();
+    pop.remove();
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   test('dropped low, or turned beside by the text size, it gives the page back', async () => {
     root.setAttribute('data-kb-text-size', '200');
     const board = page();
