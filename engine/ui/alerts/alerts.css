@@ -53,6 +53,10 @@
   cursor: pointer;
 }
 
+/* With the meter in the word's place (press.tsx): an underline does not reach into the swap's grid, and the meter stays a line tall. */
+.kb-wait-swap > .kb-alerts-word { text-decoration: underline; }
+.kb-alerts-unfollow .kb-spinner { height: 1em; }
+
 /* ---- the dividers ---- */
 
 .kb-alerts-divider {

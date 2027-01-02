@@ -10,6 +10,8 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { usePress } from '../glass/press.tsx';
+import { waitsLit } from '../wait.ts';
 import { useKayfa } from '../context.tsx';
 import type { Id, TradeCursor, TradeOffer } from '../data/api.ts';
 import { tradeWords, utcDay } from '../log/lines.ts';
@@ -56,6 +58,8 @@ export function TradesScreen() {
     }
   }, [api]);
   useEffect(() => { if (admin) void read(null); }, [admin, read]);
+  /* A wait of its own, not a close's: a second press would read the same page twice. */
+  const more = usePress<'more'>();
 
   const close = async (offer: Id) => {
     if (busy !== null) return;
@@ -125,11 +129,11 @@ export function TradesScreen() {
                         {refusal !== null && <RefusalLine className="kb-trades-failure">{refusal}</RefusalLine>}
                         <ButtonRow>
                           <GlassButton id={`trade-confirm-${o.id}`} size="s" kind="primary" aria-label={`Close it: ${named}`} busy={busy === o.id} onClick={() => void close(o.id)}>Close it</GlassButton>
-                          <GlassButton size="s" aria-label={`Keep it open: ${named}`} onClick={() => { setAsking(null); setRefusal(null); setFocus({ to: 'close', offer: o.id }); }}>Keep it open</GlassButton>
+                          <GlassButton size="s" aria-label={`Keep it open: ${named}`} held={waitsLit() && busy !== null} onClick={() => { setAsking(null); setRefusal(null); setFocus({ to: 'close', offer: o.id }); }}>Keep it open</GlassButton>
                         </ButtonRow>
                       </div>
                     ) : (
-                      <GlassButton id={`trade-close-${o.id}`} size="s" aria-label={`Close ${named}`} onClick={() => { setAsking(o.id); setRefusal(null); setSaid(null); setFocus({ to: 'confirm', offer: o.id }); }}>Close</GlassButton>
+                      <GlassButton id={`trade-close-${o.id}`} size="s" aria-label={`Close ${named}`} held={waitsLit() && busy !== null} onClick={() => { setAsking(o.id); setRefusal(null); setSaid(null); setFocus({ to: 'confirm', offer: o.id }); }}>Close</GlassButton>
                     )}
                   </td>
                 </tr>
@@ -137,7 +141,7 @@ export function TradesScreen() {
               })}
             </tbody>
           </table>
-          {next !== null && <ButtonRow><GlassButton size="s" onClick={() => void read(next)}>Show more offers</GlassButton></ButtonRow>}
+          {next !== null && <ButtonRow><GlassButton size="s" busy={waitsLit() && more.out !== null} onClick={() => void more.run('more', () => read(next))}>Show more offers</GlassButton></ButtonRow>}
         </CalmRegion>
       )}
     </div>

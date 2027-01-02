@@ -1525,6 +1525,10 @@ describe('a wait that shows (issue #3042)', () => {
   });
 
   test('a tile whose meter is hidden holds it still', () => {
-    expect(declsOf(sheet('../cards/lens.css'), '.kb-lens-action:not([data-kb-waiting]) > .kb-spinner > i')['animation']).toBe('none');
+    expect(declsOf(sheet('parts.css'), '.kb-wait-swap:not([data-kb-waiting]) > .kb-spinner > i')['animation']).toBe('none');
+  });
+
+  test('the vending machine\'s Buy says it is working with the pointer', () => {
+    expect(declsOf(sheet('../vending/vending.css'), '.kb-vending-buy.kb-glass-button[data-kb-waiting]')['cursor']).toBe('progress');
   });
 });

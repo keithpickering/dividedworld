@@ -21,6 +21,7 @@ import { cutAvatar, type Picture, type PictureIo } from './crops.ts';
 import { composeFrames, defaultPortrait, defaultSquare, dragCorner, framePixels, moveFrame, moveInside, portraitProblem, reshapeSquare, scaleFrame, stepSide, tallness } from './frames.ts';
 import { browserIo } from './picture.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { waitsLit } from '../wait.ts';
 
 type Cutting =
   | { readonly kind: 'new'; readonly picture: Picture; readonly portrait: Frame; readonly square: Frame }
@@ -125,6 +126,8 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
   const loads = useRef(0);
   useEffect(() => () => { loads.current++; current.current?.picture.release(); }, []);
 
+  /* Which button asked for the picture that is loading now. */
+  const [loading, setLoading] = useState<'choose' | 'recrop' | null>(null);
   const replace = (next: Cutting | null) => {
     current.current?.picture.release();
     setCutting(next);
@@ -135,6 +138,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     setProblem(null);
     setSaved('');
     const load = ++loads.current;
+    setLoading('choose');
     try {
       const picture = await io.loadFile(file);
       if (load !== loads.current) { picture.release(); return; }
@@ -142,6 +146,8 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
       replace({ kind: 'new', picture, portrait, square: defaultSquare(framePixels(portrait, picture)) });
     } catch (error) {
       if (load === loads.current) setProblem(words(error));
+    } finally {
+      if (load === loads.current) setLoading(null);
     }
   };
 
@@ -150,12 +156,15 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
     setProblem(null);
     setSaved('');
     const load = ++loads.current;
+    setLoading('recrop');
     try {
       const picture = await io.loadUrl(character.avatarPortrait);
       if (load !== loads.current) { picture.release(); return; }
       replace({ kind: 'recrop', picture, square: character.squareFrame ?? defaultSquare(picture) });
     } catch (error) {
       if (load === loads.current) setProblem(words(error));
+    } finally {
+      if (load === loads.current) setLoading(null);
     }
   };
 
@@ -230,7 +239,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
         <div className="kb-avatar-pick-side">
           {!character.avatarPortrait && !character.avatarSquare && <p className="kb-avatar-none kb-glass-display-face">No picture yet.</p>}
           {/* The button stands for the file input, which only a screen reader hears by name: a secondary glass button, as every action is. */}
-          <GlassButton id={`${helpId}-choose`} onClick={() => fileInput.current?.click()}>Choose a picture</GlassButton>
+          <GlassButton id={`${helpId}-choose`} busy={waitsLit() && loading === 'choose'} onClick={() => fileInput.current?.click()}>Choose a picture</GlassButton>
           <input
             ref={fileInput} className="kb-visually-hidden" type="file" accept="image/*" tabIndex={-1} aria-hidden="true" aria-labelledby={`${helpId}-choose`}
             onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ''; }}
@@ -238,7 +247,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
         </div>
       </div>
       {character.avatarPortrait && (
-        <p><GlassButton size="s" onClick={() => void recrop()}>Recrop the square from my stored portrait</GlassButton></p>
+        <p><GlassButton size="s" busy={waitsLit() && loading === 'recrop'} onClick={() => void recrop()}>Recrop the square from my stored portrait</GlassButton></p>
       )}
 
       {cutting && squarePlace && shown && (
@@ -286,7 +295,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
       {problem && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem}</RefusalLine>}
       {cutting && (
         <p className="kb-dialog-actions">
-          <GlassButton kind="secondary" onClick={() => { loads.current++; replace(null); }}>Cancel</GlassButton>
+          <GlassButton kind="secondary" onClick={() => { loads.current++; setLoading(null); replace(null); }}>Cancel</GlassButton>
           <GlassButton kind="primary" busy={busy} disabled={shapeProblem !== null} onClick={() => void save()}>
             {cutting.kind === 'new' ? 'Save the avatar' : 'Save the new square'}
           </GlassButton>

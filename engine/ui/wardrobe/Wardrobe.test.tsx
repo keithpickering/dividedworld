@@ -150,17 +150,17 @@ describe('the Facing row', () => {
     expect(said().textContent).toBe(before);
   });
 
-  test('while a save is out the radios are disabled, and the arrow keys change nothing', async () => {
+  test('while a save is out the radios are held, and the arrow keys change nothing', async () => {
     const { fake } = await withVisor();
     let finish: (v: { ok: true; value: { worn: number } }) => void = () => undefined;
     vi.spyOn(fake, 'setOutfit').mockReturnValue(new Promise((r) => { finish = r; }));
     fireEvent.click(screen.getByRole('button', { name: 'Save the outfit' }));
-    await waitFor(() => expect(facing().every((o) => (o as HTMLInputElement).matches(':disabled'))).toBe(true));
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Facing' })).toHaveAttribute('data-kb-wait-held'));
     press(screen.getByRole('radio', { name: 'Front' }), 'ArrowRight');
     expect(screen.getByRole('radio', { name: 'Front' })).toBeChecked();
     finish({ ok: true, value: { worn: 1 } });
     await screen.findByText('Outfit saved.');
-    expect(facing().every((o) => !(o as HTMLInputElement).matches(':disabled'))).toBe(true);
+    expect(screen.getByRole('group', { name: 'Facing' })).not.toHaveAttribute('data-kb-wait-held');
   });
 
   test('the pivot stays put: a view change leaves x and y alone', async () => {
@@ -617,11 +617,11 @@ describe('review: the pointer, the drop and the words', () => {
     press(await item('Tall Hat'), 'Enter');
     expect(selected().style.left).toBe('50%');
     expect(worn()).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Move right' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Take it off' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move right' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Take it off' })).toHaveAttribute('aria-disabled', 'true');
     finish({ ok: true, value: { worn: 1 } });
     await screen.findByText('Outfit saved.');
-    expect(screen.getByRole('button', { name: 'Move right' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Move right' })).not.toHaveAttribute('aria-disabled');
   });
 
   test('a move that changes nothing says so, and the same words are announced again', async () => {

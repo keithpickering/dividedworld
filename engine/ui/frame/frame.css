@@ -3156,6 +3156,11 @@ button.kb-hud-secret:hover {
   cursor: pointer;
 }
 
+/* While it is opened the art dims under the meter and does not vanish, in a box the art's own size (parts.css hides what a wait covers). */
+.kb-wait-swap.kb-hand-pack-wait { display: grid; width: max-content; }
+.kb-hand-pack-wait[data-kb-waiting] > .kb-pack { opacity: 0.35; }
+.kb-hand-pack-wait > .kb-spinner { position: relative; height: 40px; color: var(--kb-glass-text-hi); }
+
 /* A refusal is the player's to read on either board: the Main board hides the sheet's line, so a refusal stands in its place, over the cards. */
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-says[data-kb-refusal] {
   display: block;

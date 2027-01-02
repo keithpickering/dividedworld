@@ -51,7 +51,8 @@ import { useHeard, useOnce, useWaiting } from '../useOnce.ts';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
 import type { Mine } from '../reactions/mine.ts';
 import { Link } from '../router.tsx';
-import { useShown, useSwapShown, waitsLit } from '../wait.ts';
+import { useShown, waitsLit } from '../wait.ts';
+import { WaitSwap, waitAttrs } from '../glass/press.tsx';
 import { WaitLine } from '../glass/WaitLine.tsx';
 import { spunCount, useSpunInto } from '../spin/spun.ts';
 import { day, when } from '../thread/lines.tsx';
@@ -576,7 +577,6 @@ function AsItLanded({ play }: { readonly play: Id }) {
   const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
   /* The moment is read before it shows (the glass-load design, section 4): the button is busy over `playMoment`, and the post's body changes once it is in. */
   const read = usePrepared<true>(async (signal) => { await store.readMoment(play, () => api.playMoment(play), signal); return true; }, () => play);
-  const shown = useSwapShown(read.busy);
   const rest = useRest(() => (!pressed && store.kept(play) === undefined ? read.early() : undefined));
   const cue = useCue();
   const press = () => {
@@ -589,8 +589,8 @@ function AsItLanded({ play }: { readonly play: Id }) {
   };
   return (
     <>
-      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} aria-busy={read.busy ? 'true' : undefined} data-kb-waiting={shown ? '' : undefined} onClick={press} {...rest}>
-        <span className="kb-kit-tile-label">As it landed</span><Spinner />
+      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} {...waitAttrs(read.busy)} onClick={press} {...rest}>
+        <WaitSwap on={read.busy}><span className="kb-kit-tile-label">As it landed</span></WaitSwap>
       </button>
       {/* refusal-line: the screen's own sentence, never server text */}
       {read.failed && <p role="alert" className="kb-lens-note">{PREPARED_FAILED}</p>}
@@ -724,7 +724,6 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   const once = useOnce();
   const waiting = useWaiting(TAKE_BACK_KIND, play.id);
   const [busy, setBusy] = useState(false);
-  const shown = useSwapShown(busy);
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = useId();
   const pressing = useRef(false);
@@ -781,8 +780,8 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   const line = refusal ?? (waiting && !busy ? SAFE_AGAIN : null);
   return (
     <>
-      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} aria-busy={busy ? 'true' : undefined} data-kb-waiting={shown ? '' : undefined} onClick={() => void press()}>
-        <span className="kb-kit-tile-label">Take back</span><Spinner />
+      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} {...waitAttrs(busy)} onClick={() => void press()}>
+        <WaitSwap on={busy}><span className="kb-kit-tile-label">Take back</span></WaitSwap>
       </button>
       <p id={said} className="kb-lens-note">Take this card back into your hand. The card back leaves the post.</p>
       {line && <RefusalLine className="kb-lens-note">{line}</RefusalLine>}

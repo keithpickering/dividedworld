@@ -105,6 +105,7 @@ import { motionReduced, useTextSize } from '../appearance.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
 import { useWordNotices } from '../data/once-page.tsx';
+import { readBack } from '../characters/readBack.ts';
 import { GlassWaits, useSwapShown, waitsLit } from '../wait.ts';
 import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
@@ -873,7 +874,7 @@ export function Hud() {
                       </AccountMenu>
                       {!hud && player.charactersFailed ? (
                         <CalmRegion as="p" className="kb-hud-failed" role="status">
-                          Your characters couldn't be loaded. <GlassButton onClick={() => void player.refresh()}>Try again</GlassButton>
+                          Your characters couldn't be loaded. <TryCharacters />
                         </CalmRegion>
                       ) : !hud ? (
                         <Link to="/characters/new" className="kb-hud-make kb-glass-display-face kb-glass-cut-button">Make a character</Link>
@@ -1064,4 +1065,19 @@ export function Hud() {
       )}
     </GlassWaits>
   );
+}
+
+/** The HUD's "Try again" for the player's own rows: busy while that read is out (characters/CharactersFailed.tsx). */
+function TryCharacters() {
+  const { refresh } = usePlayer();
+  const [busy, setBusy] = useState(false);
+  /* The guard is a ref, since a second press in one tick comes before the state is drawn. */
+  const out = useRef(false);
+  const again = () => {
+    if (out.current) return;
+    out.current = true;
+    setBusy(true);
+    void readBack(refresh).finally(() => { out.current = false; setBusy(false); });
+  };
+  return <GlassButton busy={waitsLit() && busy} onClick={again}>Try again</GlassButton>;
 }

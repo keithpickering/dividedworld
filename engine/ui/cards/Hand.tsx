@@ -87,6 +87,8 @@ import { Layers } from '../glass/layer.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { LitSwap, waitAttrs } from '../glass/press.tsx';
+import { waitsLit } from '../wait.ts';
 import { Postcard, cardLabel } from './Postcard.tsx';
 import { refundedFace, unknownFace, type CardFace } from './faces.ts';
 import { useSealedPacks } from './sealed.ts';
@@ -295,6 +297,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   /* A refusal is not kept past the sheet: it goes when the sheet closes. */
   useEffect(() => { if (!open) setRefusal(null); }, [open]);
   const opening$ = useRef(false);
+  /* Which pack that is, set and cleared with the guard: it is drawn busy and the others held. */
+  const [openingPack, setOpeningPack] = useState<string | null>(null);
   /* The Phone board's middle card, by key: the one the row's scroll puts nearest its middle (`pose`). */
   const [middle, setMiddle] = useState<string | null>(opening);
   const list = useRef<HTMLUListElement>(null);
@@ -581,6 +585,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const openIt = async (p: SealedPack, el: HTMLElement) => {
     if (opening$.current) return;
     opening$.current = true;
+    setOpeningPack(p.pack);
     pressed.current = el;
     try {
       const answer = await api.openPack(p.pack);
@@ -596,6 +601,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
       setRefusal('The pack could not be opened. Try again.');
     } finally {
       opening$.current = false;
+      setOpeningPack(null);
     }
   };
   /* The rows read again after an opening: the caller's (the cards, the HUD's packs), and this hand's own packs where it reads them. */
@@ -799,6 +805,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
                   className="kb-hand-pack-button"
                   aria-label={`${name}, sealed: open it`}
                   aria-describedby={says}
+                  {...(waitsLit() ? waitAttrs(openingPack === p.pack, openingPack !== null) : {})}
                   onFocus={main ? undefined : () => center(key)}
                   onPointerDown={main ? undefined : () => { pressedMiddle.current = middleKey ?? null; }}
                   onPointerCancel={main ? undefined : () => { pressedMiddle.current = null; }}
@@ -807,7 +814,9 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
                     void openIt(p, e.currentTarget);
                   }}
                 >
-                  <PackArt name={name} count={rules ? packSize(rules) : 0} {...(look?.art ? { art: look.art } : {})} width={main ? 150 : 104} />
+                  <LitSwap on={openingPack === p.pack} className="kb-hand-pack-wait">
+                    <PackArt name={name} count={rules ? packSize(rules) : 0} {...(look?.art ? { art: look.art } : {})} width={main ? 150 : 104} />
+                  </LitSwap>
                 </button>
                 <span id={says} className="kb-visually-hidden">A sealed {name}. Press it to open it{rules ? `: ${packSize(rules)} cards go into your hand` : ''}.</span>
               </li>
