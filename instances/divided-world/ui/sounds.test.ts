@@ -13,8 +13,9 @@ import { fileURLToPath } from 'node:url';
 import manifest from './sounds/sounds.json' with { type: 'json' };
 
 import './url-loader-stub.ts';
-const { ADFLOCK_LEVEL, CUT_LEVEL, GLASS_LEVEL, GLASS_MENU_LEVEL, gainOf, sounds } = await import('./sounds.ts');
+const { ADFLOCK_LEVEL, CUT_LEVEL, DEPLATFORMER_LEVEL, DEPLATFORMER_MUSIC_LEVEL, GLASS_LEVEL, GLASS_MENU_LEVEL, gainOf, sounds } = await import('./sounds.ts');
 const { GLASS_URLS } = await import('./glass-urls.ts');
+const { slotOf } = await import('./deplatformer/noises.ts');
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 /** The slots that are files: Tune It Out's are made in the page (`bytes`) and have neither a file nor a manifest entry. A file is named in the manifest by its path below sounds/ (the chip crowd's are in chip/). */
@@ -45,6 +46,7 @@ test('every slot\'s gain is the gain of its own file\'s manifest entry, or that 
   for (const s of filed) {
     if (s.key.startsWith('adflock.') && !fileOf(s.src).startsWith('music/')) { assert.equal(s.gain, ADFLOCK_LEVEL, s.key); continue; }
     if (s.key.startsWith('cutToPieces.')) { assert.equal(s.gain, CUT_LEVEL, s.key); continue; }
+    if (s.key.startsWith('deplatformer.')) continue; /* the bench's mix: the Deplatformer test below */
     const file = fileOf(s.src);
     const entry = manifest.find((e) => e.file === file);
     assert.ok(entry, `${s.key} names ${file}, which the manifest lacks`);
@@ -180,7 +182,7 @@ test('the sponge\'s drag is the one slot that rings a plate, and the music the o
   const drag = sounds.slots.find((s) => s.key === 'sponge.drag');
   assert.deepEqual(drag?.resonance, { baseHz: 260, decayS: 0.9, damping: 0.6, aspect: 0.62, wet: 0.3 });
   assert.deepEqual(sounds.slots.filter((s) => s.resonance !== undefined).map((s) => s.key), ['sponge.drag']);
-  assert.deepEqual(sounds.slots.filter((s) => s.loopFrom !== undefined).map((s) => [s.key, s.loopFrom]), [['adflock.mayhem', 13.715692], ['adflock.overdrive', 13.717891]]);
+  assert.deepEqual(sounds.slots.filter((s) => s.loopFrom !== undefined).map((s) => [s.key, s.loopFrom]), [['adflock.mayhem', 13.715692], ['adflock.overdrive', 13.717891], ['deplatformer.tune', 6.903084]]);
 });
 
 /* docs/plans/2026-12-23-graffiti-spray-on-plan.md, Task 1: the owner's can, the file as cut for the card. */
@@ -194,4 +196,34 @@ test('the spray can plays the owner\'s cut as it is, at a level tuned by ear, wi
   assert.ok(near(slot.gain!, gainOf(entry) * 0.6), `the gain is ${slot.gain}`);
   const read = (p: string) => fs.readFileSync(new URL(p, import.meta.url));
   assert.ok(read('./sounds/graffiti-spray.mp3').equals(read('../../../docs/research/2026-12-23-graffiti-spray-on/graffiti-spray.mp3')), 'the file is not the research cut, byte for byte');
+});
+
+/* docs/plans/2027-01-01-deplatformer-plan.md, Task 6: the files hold the bench's mix, so a gain is a level, the knob times the bench's own level for each noise. */
+const BENCH_LEVEL = { jump: 0.42, land: 0.5, step: 0.22, fall: 0.3, flop: 0.7, slip: 0.75, hose: 0.3, get: 0.65, send: 0.65, away: 0.7, bell: 0.4, chair: 0.5, squash: 0.6, shove: 0.35, star: 0.6, rise: 0.5, gears: 0.12 };
+test('Deplatformer: each noise is the knob times the bench\'s level, and the tune and fanfare are the music\'s knob', () => {
+  assert.equal(DEPLATFORMER_LEVEL, 0.7);
+  assert.equal(DEPLATFORMER_MUSIC_LEVEL, 0.7);
+  const slot = (key: string) => sounds.slots.find((s) => s.key === key);
+  for (const [noise, level] of Object.entries(BENCH_LEVEL)) assert.ok(near(slot(`deplatformer.${noise}`)?.gain ?? -1, DEPLATFORMER_LEVEL * level), `${noise}: ${slot(`deplatformer.${noise}`)?.gain}`);
+  for (const name of ['tune', 'fanfare']) assert.equal(slot(`deplatformer.${name}`)?.gain, DEPLATFORMER_MUSIC_LEVEL, name);
+});
+
+test('Deplatformer: the files are the ones the design names, the loops the folder\'s loop names', () => {
+  const file = (key: string) => fileOf(sounds.slots.find((s) => s.key === key)?.src ?? '');
+  for (const noise of Object.keys(BENCH_LEVEL)) assert.equal(file(`deplatformer.${noise}`), `deplatformer-${noise}${noise === 'hose' || noise === 'gears' ? '-loop' : ''}.mp3`, noise);
+  assert.equal(file('deplatformer.tune'), 'music/deplatformer.mp3');
+  assert.equal(file('deplatformer.fanfare'), 'music/deplatformer-star.mp3');
+});
+
+/* What a climb says (deplatformer/noises.ts) is found among the slots: a noise with no slot would throw in development and be silent in production. */
+const NOISES = ['jump', 'land', 'step', 'fall', 'flop', 'slip', 'hose', 'get', 'send', 'away', 'bell', 'chair', 'squash', 'shove', 'star', 'rise', 'gears', 'tune', 'fanfare', 'hit', 'clang', 'peel'] as const satisfies readonly Parameters<typeof slotOf>[0][];
+const ALL_NAMED: Exclude<Parameters<typeof slotOf>[0], (typeof NOISES)[number]> extends never ? true : never = true;
+
+test('every noise of a climb has its slot, and a noise that goes on is a loop', () => {
+  assert.ok(ALL_NAMED);
+  for (const noise of NOISES) {
+    const slot = sounds.slots.find((s) => s.key === slotOf(noise));
+    assert.ok(slot, `${noise}: no slot ${slotOf(noise)}`);
+    if (noise === 'hose' || noise === 'gears' || noise === 'tune' || noise === 'peel') assert.equal(slot.loop, true, noise);
+  }
 });

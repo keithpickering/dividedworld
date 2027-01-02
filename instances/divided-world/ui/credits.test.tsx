@@ -76,17 +76,27 @@ describe('Divided World\'s credits', () => {
     expect(sounds).toEqual([{ work: 'Sound effects', maker: `Divided World, with ${manifest[0]?.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }]);
   });
 
-  /* The music's MP3s are in music/, a subfolder that is not a generated one: made with ElevenLabs Music, they are one credit of their own, apart from the sound effects and from the generated folders. */
-  test('the music is one credit of its own, by Divided World with ElevenLabs Music, and is not a generated folder', () => {
+  /* The music's MP3s are in music/, a subfolder that is not a generated one: AdFlock's two are made with ElevenLabs Music, and Deplatformer's tune and fanfare from ElevenLabs Sound Effects samples, so they are a credit each, apart from the sound effects and from the generated folders. */
+  test('the music is a credit for each maker of it, and music/ is not a generated folder', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { file: string; source: string }[];
     const rows = manifest.filter((r) => r.file.startsWith('music/'));
-    expect(rows.length).toBeGreaterThan(0);
-    expect(new Set(rows.map((r) => r.source))).toEqual(new Set(['ElevenLabs Music']));
-    expect(credits.filter((c) => c.work === 'Music (Cracktro Mayhem, Cracktro Overdrive)')).toEqual([
-      { work: 'Music (Cracktro Mayhem, Cracktro Overdrive)', maker: 'Divided World, with ElevenLabs Music', terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' },
+    const dp = rows.filter((r) => r.file.startsWith('music/deplatformer'));
+    expect(dp.map((r) => r.file).sort()).toEqual(['music/deplatformer-star.mp3', 'music/deplatformer.mp3']);
+    expect(new Set(dp.map((r) => r.source))).toEqual(new Set(['ElevenLabs Sound Effects samples']));
+    expect(new Set(rows.filter((r) => !dp.includes(r)).map((r) => r.source))).toEqual(new Set(['ElevenLabs Music']));
+    const terms = { terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' };
+    expect(credits.filter((c) => c.work.startsWith('Music ('))).toEqual([
+      { work: 'Music (Cracktro Mayhem, Cracktro Overdrive)', maker: 'Divided World, with ElevenLabs Music', ...terms },
+      { work: 'Music (Deplatformer\'s tune and star fanfare)', maker: 'Divided World, with ElevenLabs Sound Effects samples', ...terms },
     ]);
     expect(credits.some((c) => c.work === 'music sounds'), 'music/ is no generated folder').toBe(false);
     expect(credits.find((c) => c.work === 'Sound effects')?.maker).toBe('Divided World, with ElevenLabs Sound Effects');
+  });
+
+  test('the Deplatformer band\'s samples are credited as ElevenLabs\', terms and all', () => {
+    expect(credits.filter((c) => c.work === 'Deplatformer\'s band: one-note samples')).toEqual([
+      { work: 'Deplatformer\'s band: one-note samples', maker: 'Divided World', terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms', source: 'https://elevenlabs.io/sound-effects' },
+    ]);
   });
 
   /* The chip crowd's WAVs are written by sounds/chip/make.mjs: their sounds.json rows (in a subfolder) have a source of their own, so the shipped sounds' one credit, with its ElevenLabs source, cannot name them. They are credited apart, as made for Divided World in this repository. */
