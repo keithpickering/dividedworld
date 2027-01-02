@@ -470,6 +470,26 @@ test('a link pressed by hand for a login with no account says whose it is before
   expect(waitingKept(fake)).toMatchObject({ marked: false });
 }, LIMIT);
 
+test('a link pressed by hand that answers after a code signed in, and signs in another account over it, says whose it is', async () => {
+  const { fake, demo } = await world();
+  let late: () => void = () => {};
+  const used = vi.spyOn(fake, 'verifyLink').mockImplementation(async () => { await new Promise<void>((done) => { late = done; }); fake.signInAs(demo.other); return { ok: true, value: { account: true } } as Awaited<ReturnType<Fake['verifyLink']>>; });
+  await linkByHand(fake);
+  await press('Sign in');
+  await waitFor(() => expect(used).toHaveBeenCalled(), WAIT);
+  await press('Use a code instead');
+  await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), 'demo-player@example.test');
+  await press('Send a code');
+  await userEvent.type(await screen.findByLabelText('Code from the email', {}, WAIT), TEST_CODE);
+  await userEvent.click(screen.getByRole('button', { name: /^Sign in$/u }));
+  await waitFor(() => expect(window.location.pathname).toBe('/'), WAIT);
+  await settle();
+  expect(words(document.body)).not.toContain('You are signed in as');
+  await act(async () => { late(); });
+  await shows('You are signed in as');
+  expect(fake.connectionsOf(demo.other)).toEqual([]);
+}, LIMIT);
+
 test('with nothing waiting, a link pressed by hand goes to the code of conduct as it always did', async () => {
   const { fake, demo } = await world();
   fake.seed.unaccepted(demo.me);
@@ -597,4 +617,16 @@ test('at the gate, a link for the address asked for goes on by itself, and conne
   open(fake, `/sign-in#token_hash=${TEST_LINK}`);
   await waitFor(() => expect(fake.connectionsOf(demo.me)).toHaveLength(1), WAIT);
   expect(screen.queryByRole('button', { name: 'Not you? Sign out' })).toBeNull();
+}, LIMIT);
+
+test('while one provider is asked, the other button is held', async () => {
+  const { fake } = await world();
+  vi.spyOn(fake, 'beginProvider').mockReturnValue(new Promise<never>(() => {}));
+  open(fake);
+  await press(DISCORD);
+  await waitFor(() => expect(screen.getByRole('button', { name: DISCORD })).toHaveAttribute('aria-busy', 'true'), WAIT);
+  const other = screen.getByRole('button', { name: 'Continue with Bluesky / atproto' });
+  await userEvent.click(other);
+  expect(other).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Your handle' })).toBeNull();
 }, LIMIT);
