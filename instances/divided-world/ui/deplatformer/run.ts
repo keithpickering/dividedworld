@@ -60,7 +60,7 @@ const TOUCH = { across: 0.78, up: 1.05 };
 /** A reaction that has come home is not taken again until the body has been this far from it. */
 const CLEAR = 2;
 /** How a loose reaction leaves the body: from this high over its feet, so fast up, and up to half `across` either way. */
-const THROWS = { from: 1, let: { across: 3, up: 6 }, knocked: { across: 6, up: 7 } };
+const THROWS = { over: 1, let: { across: 3, up: 6 }, knocked: { across: 6, up: 7 } };
 /** It flies free for so long under this gravity, then home at a speed that grows, losing this share of its own speed a second. */
 const FLIGHT_HOME = { free: 0.3, gravity: 14, speed: 5, faster: 26, drag: 5 };
 /** A landing this far under where the body last stood is a fall, and one this far from its highest is heard. */
@@ -157,7 +157,7 @@ export function run(o: RunOptions): Run {
     const { across: wide, up } = why === 'hit' || why === 'fall' ? THROWS.knocked : THROWS.let;
     items[i]!.state = 'loose';
     locked.add(i);
-    loose.set(i, { age: 0, x: b.x, y: b.y + THROWS.from, z: b.z, vx: (scatter() - 0.5) * wide, vy: up, vz: (scatter() - 0.5) * wide });
+    loose.set(i, { age: 0, x: b.x, y: b.y + THROWS.over, z: b.z, vx: (scatter() - 0.5) * wide, vy: up, vz: (scatter() - 0.5) * wide });
     return { is: 'loose', item: i, why };
   }
 

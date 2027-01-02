@@ -94,8 +94,9 @@ describe('a reaction', () => {
     const ways: [number, number][] = [];
     for (let n = 0; n < 12; n++) {
       touch(r, 0, p);
-      const from = r.spot(0);
       r.letGo(0);
+      const from = r.spot(0);
+      assert.deepEqual(from, { x: r.body.x, y: r.body.y + 1, z: r.body.z }, 'it leaves from the body');
       ticks(r, 0.25);
       ways.push([r.spot(0).x - from.x, r.spot(0).z - from.z]);
       place(r, 0, 0, 12);
