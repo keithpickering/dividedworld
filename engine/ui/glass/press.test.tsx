@@ -12,7 +12,7 @@ import { renderInWorld } from '../test-world.tsx';
 import { GlassWaits } from '../wait.ts';
 import { GlassButton } from './Button.tsx';
 import { CUE_WORLD, heard } from './cue-recorder.ts';
-import { usePress, WaitSwap } from './press.tsx';
+import { usePress, WaitSwap, waitOf, type OldWait } from './press.tsx';
 
 const where = vi.hoisted(() => ({ value: 'dev' as 'dev' | 'deployed' }));
 vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
@@ -149,4 +149,29 @@ test('a group that has rested runs again, by the same run', async () => {
   await act(async () => { expect(await run('b', work)).toBe(true); });
   expect(work).toHaveBeenCalledTimes(2);
   expect(result.current.run).toBe(run);
+});
+
+describe('what waitOf spreads', () => {
+  const rows: readonly (readonly [OldWait, 'a' | 'b' | null, boolean, readonly [boolean, boolean, boolean]])[] = [
+    /* old, out, off, dark [busy, held, disabled] */
+    ['disabled', null, false, [false, false, false]], ['disabled', null, true, [false, false, true]],
+    ['disabled', 'a', false, [false, false, true]], ['disabled', 'b', false, [false, false, true]],
+    ['others', null, false, [false, false, false]], ['others', 'a', false, [true, false, false]],
+    ['others', 'b', false, [false, false, true]], ['others', 'a', true, [true, false, true]], ['others', null, true, [false, false, true]],
+    ['busy', null, false, [false, false, false]], ['busy', 'a', false, [true, false, false]],
+    ['busy', 'b', false, [true, false, false]], ['busy', null, true, [false, false, true]],
+  ];
+
+  test.each(rows)('dark, %s with %s out, off %s', (old, out, off, [busy, held, disabled]) => {
+    where.value = 'deployed';
+    expect(waitOf<'a' | 'b'>(out, 'a', old, off)).toEqual({ busy, held, disabled });
+  });
+
+  test.each(rows)('lit, %s with %s out, off %s: the one pressed busy, the others held, disabled only by off', (old, out, off) => {
+    expect(waitOf<'a' | 'b'>(out, 'a', old, off)).toEqual({ busy: out === 'a', held: out === 'b', disabled: off });
+  });
+
+  test('off is no by default', () => {
+    expect(waitOf(null, 'a', 'disabled')).toEqual({ busy: false, held: false, disabled: false });
+  });
 });

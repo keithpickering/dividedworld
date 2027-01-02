@@ -1516,3 +1516,15 @@ describe('--kb-stand-in: a surface in motion draws its solid color instead of it
     }
   });
 });
+
+describe('a wait that shows (issue #3042)', () => {
+  test('a glass button fades the meter in as the label fades out', () => {
+    const css = sheet('parts.css');
+    expect(declsOf(css, '.kb-glass-button[data-kb-waiting] .kb-spinner')['opacity']).toBe('1');
+    expect(declsOf(css, '.kb-glass-button[data-kb-waiting] .kb-glass-label')['opacity']).toBe('0');
+  });
+
+  test('a tile whose meter is hidden holds it still', () => {
+    expect(declsOf(sheet('../cards/lens.css'), '.kb-lens-action:not([data-kb-waiting]) > .kb-spinner > i')['animation']).toBe('none');
+  });
+});

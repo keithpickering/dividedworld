@@ -9,6 +9,7 @@ import { CONTACT_PATH } from '../contact/Contact.tsx';
 import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER, SIGN_OUT_FAILED } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { useSession, useUnchecked, useWhy } from './session.ts';
 import { WhoseSignIn } from './WhoseSignIn.tsx';
@@ -25,7 +26,8 @@ export function OpenAccount() {
   const navigate = useNavigate();
   const why = useWhy();
   const [invite, setInvite] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<'open' | 'out' | 'other' | null>(null);
+  const busy = out !== null;
   const [refusal, setRefusal] = useState<string | null>(null);
   /* Opening the account keeps this form until the board is ready; the ways out stay usable. */
   const landing = useLanding();
@@ -35,7 +37,7 @@ export function OpenAccount() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || landing.busy) return;
-    setBusy(true);
+    setOut('open');
     setRefusal(null);
     const landed = landing.press();
     try {
@@ -46,13 +48,13 @@ export function OpenAccount() {
     } catch {
       setRefusal(LOST_ANSWER);
     } finally {
-      setBusy(false);
+      setOut(null);
     }
   };
 
   const leave = async (then?: string) => {
     if (busy) return;
-    setBusy(true);
+    setOut(then ? 'other' : 'out');
     setRefusal(null);
     try {
       await api.signOut();
@@ -62,7 +64,7 @@ export function OpenAccount() {
     } catch {
       setRefusal(SIGN_OUT_FAILED);
     } finally {
-      setBusy(false);
+      setOut(null);
     }
   };
 
@@ -78,13 +80,13 @@ export function OpenAccount() {
             <span className="kb-acct-row-label">Invite</span>
             <input className="kb-acct-input" value={invite} onChange={(e) => setInvite(e.target.value)} autoComplete="off" spellCheck={false} />
           </label>
-          <ButtonRow><GlassButton type="submit" kind="primary" busy={busy || landing.busy}>Open the account</GlassButton></ButtonRow>
+          <ButtonRow><GlassButton type="submit" kind="primary" {...waitOf(landing.busy ? 'open' : out, 'open', 'busy')}>Open the account</GlassButton></ButtonRow>
         </>
       )}
       {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
       <ButtonRow>
-        <GlassButton busy={busy} onClick={() => void leave()}>Sign out</GlassButton>
-        <GlassButton busy={busy} onClick={() => void leave('/sign-in')}>Use another address</GlassButton>
+        <GlassButton {...waitOf(out, 'out', 'busy')} onClick={() => void leave()}>Sign out</GlassButton>
+        <GlassButton {...waitOf(out, 'other', 'busy')} onClick={() => void leave('/sign-in')}>Use another address</GlassButton>
       </ButtonRow>
     </form>
   );

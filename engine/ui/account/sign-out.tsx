@@ -14,6 +14,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useLeaving } from '../glass/Held.tsx';
 import { Layers } from '../glass/layer.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { asksToLeave } from '../release.ts';
 import { useNavigate } from '../router.tsx';
@@ -94,7 +95,7 @@ export function useSignOut({ returnFocusTo }: { readonly returnFocusTo?: () => H
             {refused && <RefusalLine className="kb-acct-refusal">{refused}</RefusalLine>}
             <ButtonRow align="end">
               {/* Stay is first, so focus starts on it: the way that loses nothing. */}
-              <GlassButton kind="primary" disabled={busy} onClick={close}>Stay signed in</GlassButton>
+              <GlassButton kind="primary" {...waitOf(busy ? 'out' : null, 'stay', 'others')} onClick={close}>Stay signed in</GlassButton>
               <GlassButton busy={busy} onClick={() => void signOut()}>Sign out</GlassButton>
             </ButtonRow>
           </div>
