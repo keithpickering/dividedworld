@@ -1,5 +1,5 @@
 /**
- * Divided World's sounds: Fan Site's banner toy's (on the interface bus), the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's), Graffiti's spray can and Whoops!'s ink's, each with its caption and the ink of its dot.
+ * Divided World's sounds: Fan Site's banner toy's (on the interface bus), the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's), Graffiti's spray can, Whoops!'s ink's and Deplatformer's, each with its caption and the ink of its dot.
  * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
  * Each sound says whether its caption is important or incidental (docs/plans/2026-12-11-caption-levels-design.md, section 2): at the Captions setting's Important level, only the important ones are shown.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
@@ -96,6 +96,25 @@ import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
 import bannerToyBounce from './sounds/banner-toy-bounce.mp3?url';
 import mayhem from './sounds/music/mayhem.mp3?url';
 import overdrive from './sounds/music/overdrive.mp3?url';
+import deplatformerJump from './sounds/deplatformer-jump.mp3?url';
+import deplatformerLand from './sounds/deplatformer-land.mp3?url';
+import deplatformerStep from './sounds/deplatformer-step.mp3?url';
+import deplatformerFall from './sounds/deplatformer-fall.mp3?url';
+import deplatformerFlop from './sounds/deplatformer-flop.mp3?url';
+import deplatformerSlip from './sounds/deplatformer-slip.mp3?url';
+import deplatformerHoseLoop from './sounds/deplatformer-hose-loop.mp3?url';
+import deplatformerGet from './sounds/deplatformer-get.mp3?url';
+import deplatformerSend from './sounds/deplatformer-send.mp3?url';
+import deplatformerAway from './sounds/deplatformer-away.mp3?url';
+import deplatformerBell from './sounds/deplatformer-bell.mp3?url';
+import deplatformerChair from './sounds/deplatformer-chair.mp3?url';
+import deplatformerSquash from './sounds/deplatformer-squash.mp3?url';
+import deplatformerShove from './sounds/deplatformer-shove.mp3?url';
+import deplatformerStar from './sounds/deplatformer-star.mp3?url';
+import deplatformerRise from './sounds/deplatformer-rise.mp3?url';
+import deplatformerGearsLoop from './sounds/deplatformer-gears-loop.mp3?url';
+import deplatformerTune from './sounds/music/deplatformer.mp3?url';
+import deplatformerFanfare from './sounds/music/deplatformer-star.mp3?url';
 import { MUSIC_FADE_MS } from './adflock/music.ts';
 import { GLASS_URLS } from './glass-urls.ts';
 import boardNavigate from './sounds/board/board-navigate.wav?url';
@@ -152,6 +171,9 @@ const slot = (key: string, file: string, src: string, caption: string, ink: stri
 /** The gain of a landing throw: the air is played as the file was made, the file holding its own mix under the hit (as GLASS_LEVEL and BOARD_LEVEL are levels and not loudnesses); the manifest's loudness would bring it up to the hit's. */
 export const LANDING_THROW_GAIN = 1;
 const throwSlot = (...a: Parameters<typeof slot>): SoundSlot => Object.freeze({ ...slot(...a), gain: LANDING_THROW_GAIN });
+
+/** One of Deplatformer's: its file is in the manifest, and its gain is the level given and not the manifest's loudness. */
+const leveled = (gain: number, ...a: Parameters<typeof slot>): SoundSlot => Object.freeze({ ...slot(...a), gain });
 
 /*
  * Tune It Out's sounds are made in the page (tune-it-out/audio.ts), so they have no file, no manifest entry and no measured loudness: `level` is the gain they are mixed at, set by ear
@@ -243,6 +265,14 @@ const WHOOPS_SPLAT_LEVEL = 0.6;
  * its gain follows the window's fade over `MUSIC_FADE_MS`: a time constant of a third of it, which brings a gain change to 95% in the fade.
  */
 export const ADFLOCK_MUSIC_LEVEL = 1;
+/**
+ * Deplatformer's noises (docs/plans/2027-01-01-deplatformer-plan.md, Task 6): the files hold the bench's mix (docs/research/2026-12-31-deplatformer/), so a gain is a level and not a measured loudness,
+ * this knob times the bench's own level for each. The bench played the chair's hit as its file was made and the game brings it down by gainOf to 0.68; the same step for all keeps the bench's
+ * balance with the chair. The owner sets it by ear.
+ */
+export const DEPLATFORMER_LEVEL = 0.7;
+/** The level of Deplatformer's tune and star fanfare, a knob of its own: the two files hold the bench's two levels (ui/deplatformer/music/make.mjs). The owner sets it by ear. */
+export const DEPLATFORMER_MUSIC_LEVEL = 0.7;
 /**
  * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 12 to 14): sounds the board itself makes, apart from the game, so they are on the
  * interface bus, captioned only while they sound (the owner, 2026-12-07). The bump and the coin are shorter than the 400 ms loudness gate, so they measure
@@ -351,6 +381,26 @@ export const sounds: SoundsUi = Object.freeze({
     slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', 'incidental', { bus: 'interface', level: 0.8 }),
     slot('adflock.mayhem', 'music/mayhem.mp3', mayhem, 'Cracktro music', 'var(--kb-salty)', 'incidental', { loop: true, level: ADFLOCK_MUSIC_LEVEL, loopFrom: 13.715692, glideMs: MUSIC_FADE_MS / 3 }),
     slot('adflock.overdrive', 'music/overdrive.mp3', overdrive, 'Cracktro music', 'var(--kb-salty)', 'incidental', { loop: true, level: ADFLOCK_MUSIC_LEVEL, loopFrom: 13.717891, glideMs: MUSIC_FADE_MS / 3 }),
+    /* Deplatformer's: a climb's noises, the tune under them (it loops one bar into its first round) and the star's fanfare. */
+    leveled(DEPLATFORMER_LEVEL * 0.42, 'deplatformer.jump', 'deplatformer-jump.mp3', deplatformerJump, 'Jump', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.5, 'deplatformer.land', 'deplatformer-land.mp3', deplatformerLand, 'Landing', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.22, 'deplatformer.step', 'deplatformer-step.mp3', deplatformerStep, 'Footstep', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.3, 'deplatformer.fall', 'deplatformer-fall.mp3', deplatformerFall, 'Falling whistle', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.7, 'deplatformer.flop', 'deplatformer-flop.mp3', deplatformerFlop, 'Splat on the ground', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.75, 'deplatformer.slip', 'deplatformer-slip.mp3', deplatformerSlip, 'Shoes slip', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.3, 'deplatformer.hose', 'deplatformer-hose-loop.mp3', deplatformerHoseLoop, 'Water sprays', 'var(--kb-pepperoni)', 'incidental', { loop: true }),
+    leveled(DEPLATFORMER_LEVEL * 0.65, 'deplatformer.get', 'deplatformer-get.mp3', deplatformerGet, 'Reaction picked up', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.65, 'deplatformer.send', 'deplatformer-send.mp3', deplatformerSend, 'Reaction sent', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.7, 'deplatformer.away', 'deplatformer-away.mp3', deplatformerAway, 'Reaction gets away', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.4, 'deplatformer.bell', 'deplatformer-bell.mp3', deplatformerBell, 'Ring bell: a chair is coming', 'var(--kb-pepperoni)', 'important'),
+    leveled(DEPLATFORMER_LEVEL * 0.5, 'deplatformer.chair', 'deplatformer-chair.mp3', deplatformerChair, 'Chair whooshes', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.6, 'deplatformer.squash', 'deplatformer-squash.mp3', deplatformerSquash, 'Ad pops shut', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.35, 'deplatformer.shove', 'deplatformer-shove.mp3', deplatformerShove, 'Ad scrapes', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.6, 'deplatformer.star', 'deplatformer-star.mp3', deplatformerStar, 'Star chimes', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.5, 'deplatformer.rise', 'deplatformer-rise.mp3', deplatformerRise, 'Whoosh into the sky', 'var(--kb-pepperoni)', 'incidental'),
+    leveled(DEPLATFORMER_LEVEL * 0.12, 'deplatformer.gears', 'deplatformer-gears-loop.mp3', deplatformerGearsLoop, 'Clockwork ticks', 'var(--kb-pepperoni)', 'incidental', { loop: true }),
+    leveled(DEPLATFORMER_MUSIC_LEVEL, 'deplatformer.tune', 'music/deplatformer.mp3', deplatformerTune, 'Bouncy platformer music', 'var(--kb-pepperoni)', 'incidental', { loop: true, loopFrom: 6.903084 }),
+    leveled(DEPLATFORMER_MUSIC_LEVEL, 'deplatformer.fanfare', 'music/deplatformer-star.mp3', deplatformerFanfare, 'Star fanfare', 'var(--kb-pepperoni)', 'incidental'),
     ...glassSlots,
     /* AdFlock's pop-ups, its Wiggler, its keygen and its catch games (the toys play them; ui/adflock/sounds.ts builds the alerts' keys); adflock.click is the board's click file again, at AdFlock's own level. */
     Object.freeze({ key: 'adflock.chord', src: adflockChord, bus: 'game', caption: 'Pop-up chord', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),

@@ -57,7 +57,7 @@ import { mentionIds, parse, type BbNode } from '../../bbcode/parse.ts';
 import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
 import { concealQuotes } from '../../bbcode/conceal.ts';
 import { pageOf } from '../thread/pages.ts';
-import { PROFILE_ROWS, RECORD_PAGE, type RecordKind } from '../profile/record.ts';
+import { PROFILE_ROWS, RECORD_KINDS, RECORD_PAGE, type RecordKind } from '../profile/record.ts';
 import { actsFollowed, actsNamed } from '../log/lines.ts';
 import { micros, newestLines, type LedgerRow, type LogRead, type ShareRow } from './log-page.ts';
 import type { PictureWords } from '../../system/pictures.ts';
@@ -1853,6 +1853,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const names = (v: unknown): TallyName[] => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).map((e) => ({
     character: String(e['character']), name: String(e['name']), class: typeof e['class'] === 'string' ? e['class'] : null, was: typeof e['was'] === 'string' ? e['was'] : null,
     face: faceOf(String(e['character'])) }));
+  /** record_page's and profile_page's `titles`: the title now of each thread an opening post among these Acts started. */
+  const titlesOf = (listed: readonly Act[]): Record<Id, string> => Object.fromEntries(listed.flatMap((a) => (a.kind === 'post' && a.seq === 1 ? [[a.thread, threads.get(a.thread)!.title]] : [])));
   /** A character's past seasons (profile_page, record_page, 0099): its row in each season's results, by when they landed and then number, newest first, at most 50. */
   const seasonsOf = (id: Id): SeasonRecordRow[] => [...results.entries()].sort(([x, a], [y, b]) => b.at - a.at || y - x).flatMap(([season, r]) => {
     const row = r.rows.find((x) => x.character === id);
@@ -6478,11 +6480,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     characters: (ids) => ids.map(charOf).filter((c): c is CharRec => c !== undefined && c.debutedAt !== null).map(publicCharacter),
     characterCounts(id) {
       const c = charOf(id);
-      const counts: { posts: number; spins: number; cards: number } = { posts: 0, spins: 0, cards: 0 };
+      const counts = { posts: 0, threads: 0, spins: 0, cards: 0 };
       if (!c || c.debutedAt === null) return counts;
       for (const a of acts.values()) {
         if (shownAuthor(a) !== id) continue;
-        if (a.kind === 'post') counts.posts++;
+        if (a.kind === 'post') { counts.posts++; if (a.seq === 1) counts.threads++; }
         else if (a.kind === 'spin') counts.spins++;
         else if (a.kind === 'card') counts.cards++;
       }
@@ -6826,28 +6828,31 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return {
         character, counts: core.characterCounts(id), standing: core.standingPlace(id), settledAt: core.lastSettledAt(), season: core.season(), reveals, turns, placements: placementsOf([id]), acts,
         targets: core.actsById([...acts.flatMap((a) => (a.kind === 'card' && a.targetActId !== null ? [a.targetActId] : [])), ...turns.map((t) => t.act)]),
-        seasons: seasonsOf(id), unread: core.alertsUnread(),
+        seasons: seasonsOf(id), titles: titlesOf(acts), unread: core.alertsUnread(),
       };
     },
     recordPage(id, asked, page): RecordPage | null {
       const character = core.characters([id])[0];
       if (!character) return null;
       const RECORD = RECORD_PAGE;
-      const kind: RecordKind = (['all', 'post', 'spin', 'card', 'class', 'seasons'] as const).find((k) => k === asked) ?? 'all';
+      const kind: RecordKind = RECORD_KINDS.find((k) => k === asked) ?? 'all';
       const shown = Math.min(Math.max(page, 1), 10_000);
       const reveals = kind === 'all' || kind === 'class' ? core.classReveals([id]) : [];
       const turns = kind === 'all' || kind === 'class' ? core.turnsAnnounced([id]) : [];
       const seasons = kind === 'all' || kind === 'seasons' ? seasonsOf(id) : [];
-      const kinds: Record<RecordKind, readonly ActKind[]> = { all: ['post', 'spin', 'card'], post: ['post'], spin: ['spin'], card: ['card'], class: [], seasons: [] };
+      const kinds: Record<RecordKind, readonly ActKind[]> = { all: ['post', 'spin', 'card'], post: ['post'], thread: ['post'], spin: ['spin'], card: ['card'], class: [], seasons: [] };
       const from = kind === 'all' ? Math.max(0, (shown - 1) * RECORD - (reveals.length + turns.length + seasons.length)) : (shown - 1) * RECORD;
       const limit = kind === 'all' ? shown * RECORD - from : RECORD;
-      const acts = core.characterActs(id, kinds[kind], { offset: from, limit });
+      /* The Threads view is the posts that opened their thread: filtered before the window is cut. */
+      const acts = kind === 'thread'
+        ? core.characterActs(id, kinds[kind], { offset: 0, limit: Infinity }).filter((a) => a.seq === 1).slice(from, from + limit)
+        : core.characterActs(id, kinds[kind], { offset: from, limit });
       return {
         kind, page: shown, character,
         /* record_page reads no counters for the class and seasons views, and the adapter reads its null as zeros. */
-        counts: kind === 'class' || kind === 'seasons' ? { posts: 0, spins: 0, cards: 0 } : core.characterCounts(id), reveals, turns, placements: placementsOf([id]), seasons, acts, windowFrom: from,
+        counts: kind === 'class' || kind === 'seasons' ? { posts: 0, threads: 0, spins: 0, cards: 0 } : core.characterCounts(id), reveals, turns, placements: placementsOf([id]), seasons, acts, windowFrom: from,
         targets: core.actsById([...acts.flatMap((a) => (a.kind === 'card' && a.targetActId !== null ? [a.targetActId] : [])), ...turns.map((t) => t.act)]),
-        unread: core.alertsUnread(),
+        titles: titlesOf(acts), unread: core.alertsUnread(),
       };
     },
     myCharactersPage(): MyCharactersPage {

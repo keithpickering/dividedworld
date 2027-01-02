@@ -4,12 +4,13 @@
       "ui/front-door/wiggler-sheet.gif",
       "ui/front-door/wiggler-sheet-dropshadow.gif",
       "ui/hype/wiggler-sheet.gif",
-      "ui/adflock/toys/wiggler/wiggler-sprites.png"
+      "ui/adflock/toys/wiggler/wiggler-sprites.png",
+      "system/wiggler-sprites.json"
     ],
     "maker": "Keith Pickering",
     "terms": "layer",
     "work": "Wiggler sprite sheet",
-    "note": "Drawn by Keith Pickering, first published on MFGG on 2005-04-17. The toy's wiggler-sprites.png is the same sheet with its white background made transparent by make-sprites.py. Wiggler is a character and trademark of Nintendo and is not licensed here."
+    "note": "Drawn by Keith Pickering, first published on MFGG on 2005-04-17. The toy's wiggler-sprites.png is the same sheet with its white background made transparent by make-sprites.py. The staff's ready-made sprites in system/wiggler-sprites.json are cut from it by make-wiggler-sprites.py. Wiggler is a character and trademark of Nintendo and is not licensed here."
   },
   {
     "files": [
@@ -1126,5 +1127,34 @@
     "work": "Scene scripts for the card art",
     "source": "https://github.com/keithpickering/dividedworld/tree/main/instances/divided-world/ui",
     "note": "The Blender scenes for the pictures of the cards, the card back and the packs: scripts, and one Blender file, Hot Box's. Not every script is included; instances/divided-world/licenses.json lists those that are. The modules they share and the fonts they load keep their own terms."
+  },
+  {
+    "files": [
+      "ui/deplatformer/music/takes/bass-3.mp3",
+      "ui/deplatformer/music/takes/block-1.mp3",
+      "ui/deplatformer/music/takes/block-3.mp3",
+      "ui/deplatformer/music/takes/crash-4.mp3",
+      "ui/deplatformer/music/takes/doosung-1.mp3",
+      "ui/deplatformer/music/takes/epiano-2.mp3",
+      "ui/deplatformer/music/takes/glock-4.mp3",
+      "ui/deplatformer/music/takes/hatb-3.mp3",
+      "ui/deplatformer/music/takes/kickb-2.mp3",
+      "ui/deplatformer/music/takes/open-3.mp3",
+      "ui/deplatformer/music/takes/ride-3.mp3",
+      "ui/deplatformer/music/takes/snareb-3.mp3",
+      "ui/deplatformer/music/takes/strings-2.mp3",
+      "ui/deplatformer/music/takes/timpani-4.mp3",
+      "ui/deplatformer/music/takes/tom-2.mp3",
+      "ui/deplatformer/music/takes/trombone-2.mp3",
+      "ui/deplatformer/music/takes/trumpet-3.mp3",
+      "ui/deplatformer/music/takes/trumpethi-3.mp3"
+    ],
+    "maker": "Divided World",
+    "terms": {
+      "name": "ElevenLabs' terms; not offered for reuse",
+      "url": "https://elevenlabs.io/service-specific-terms"
+    },
+    "work": "One-note samples of a band",
+    "source": "https://elevenlabs.io/sound-effects"
   }
 ]
