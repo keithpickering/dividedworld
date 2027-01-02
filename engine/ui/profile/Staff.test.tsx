@@ -49,7 +49,9 @@ describe('a staff profile\'s last active', () => {
     await screen.findByRole('rowheader', { name: 'Joined' });
     const labels = screen.getAllByRole('rowheader').map((h) => h.textContent);
     expect(labels[labels.indexOf('Joined') + 1]).toBe('Last active');
-    expect(screen.getByRole('rowheader', { name: 'Last active' }).closest('tr')).toHaveTextContent(/3 hr ago$/u);
+    const row = screen.getByRole('rowheader', { name: 'Last active' }).closest('tr');
+    expect(row).toHaveTextContent(/3 hr ago$/u);
+    expect(row).toHaveAttribute('data-kb-fact', 'last-active');
   });
 });
 

@@ -94,7 +94,7 @@ declare
   v_sort text := case when members_page.in_sort in ('joined', 'posts') then members_page.in_sort else 'name' end;
   v_page integer := least(greatest(coalesce(members_page.in_page, 1), 1), 10000);
   v_skip integer := (least(greatest(coalesce(members_page.in_page, 1), 1), 10000) - 1) * 50;
-  -- The members a live author veil moves a count of, with the posts shown for each.
+  -- The members whose posts a live author veil moves, with the posts shown for each.
   m_ids uuid[]; m_shown integer[]; m_names text[]; m_keys text[];
   -- The unmoved members fetched for the posts order, and the place they start at.
   a_ids uuid[]; a_shown integer[]; a_names text[]; a_keys text[]; b_ids uuid[]; b_names text[]; b_keys text[];

@@ -3887,7 +3887,7 @@ describe('a screen in one call', () => {
     expect(page.sort).toBe('joined');
     expect(page.rows[0]).toStrictEqual({ id: A, name: 'Dev', staff: 'developer', group: '', joined: '2026-09-01', posts: 0, lastActive: null, inPound: false });
     expect((await once('members_page', { total: 0 }).api.membersPage('x', 1))).toStrictEqual({ sort: 'name', page: 1, total: 0, rows: [] });
-    await expect(once('members_page', null).api.membersPage('name', 1)).rejects.toThrow();
+    await expect(once('members_page', null).api.membersPage('name', 1)).rejects.toMatchObject({ name: 'ReadFailure', kind: 'server' });
   });
 
   it('record_page: sends the character, kind and page, and works out where the window starts', async () => {

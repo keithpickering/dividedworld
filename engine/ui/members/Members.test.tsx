@@ -10,6 +10,7 @@ import { axeViolations, describeViolations } from '../a11y.ts';
 import { useKayfa } from '../context.tsx';
 import type { Fake } from '../data/fake.ts';
 import type { MemberRow, MembersPage } from '../data/api.ts';
+import { LoadedMembers } from '../loaded.tsx';
 import { Routes, type Route } from '../routes.tsx';
 import { loadMembers, membersKey, type ScreenDoc } from '../screen-docs.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
@@ -69,6 +70,14 @@ describe('the member list', () => {
     expect(screen.queryByRole('navigation', { name: 'Pages of the members' })).toBeNull();
     const violations = await axeViolations(document.body);
     expect(describeViolations(violations)).toBe('');
+  });
+
+  test('the screen on its own, as a story or the deck draws it, loads the order its address holds', async () => {
+    const { fake } = world();
+    renderIn(fake, <LoadedMembers />, { path: '/members?sort=posts' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Members' })).toBeInTheDocument();
+    expect(head('Posts')).toHaveAttribute('aria-sort', 'descending');
+    expect(names()).toEqual(['Spritey', 'Pipewrench']);
   });
 
   test('one member is "1 member", and a character in the Pound says so', async () => {
