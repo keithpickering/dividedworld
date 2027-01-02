@@ -2,9 +2,11 @@
  * The composer's and the Take dialog's read of the hand (the glass-loading plan, Task 8; its design, section 2.6): the wait is the meter
  * with its words for a screen reader, nothing is claimed of what is held before the read lands, and a failed read offers Try again.
  */
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { TradeOffer } from '../data/api.ts';
+import { usePlayer } from '../player.tsx';
+import { WAIT_SHOW_MS } from '../wait.ts';
 import { renderIn } from '../test-world.tsx';
 import { PostOffer } from './PostOffer.tsx';
 import { TakeOffer } from './TakeOffer.tsx';
@@ -84,4 +86,34 @@ test('the Take dialog says what each line asks while the hand is read and after 
   await within(d).findByRole('button', { name: 'Try again' });
   expect(within(d).getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
   asked();
+});
+
+/* The page's Read again stands for whatever reads the hand's cards again while a dialog is open: the gear and the packs are read with them. */
+function ReadAgain() {
+  const { refresh } = usePlayer();
+  return <button type="button" onClick={() => void refresh()}>Read the cards again</button>;
+}
+test.each(['the composer', 'the Take dialog'] as const)('%s: a live read of the hand never blanks the picks already on show', async (which) => {
+  const p = players({ ana: { whoops: 3 }, bo: { whoops: 12 } });
+  await post(p, 'bo', [{ item: 'card', card: 'stick', n: 1 }], [{ group: { item: 'card', alignment: 'salty' }, n: 1 }]).catch(() => {});
+  p.fake.seed.cards(p.bo, { stick: 1 });
+  await post(p, 'bo', [{ item: 'card', card: 'stick', n: 1 }], [{ group: { item: 'card', alignment: 'salty' }, n: 1 }]);
+  p.as('ana');
+  const offer = (await p.fake.tradingPage('open', null, false, null)).rows[0]! as TradeOffer;
+  const dialog = which === 'the composer'
+    ? <PostOffer open={0} openMost={5} onClose={() => {}} onPosted={() => {}} />
+    : <TakeOffer offer={offer} onClose={() => {}} onTaken={() => {}} onGone={() => {}} />;
+  renderIn(p.fake, <><ReadAgain />{dialog}</>, options(p));
+  const d = await screen.findByRole('dialog');
+  const pick = () => within(d).queryByRole('button', { name: 'One more Whoops!' });
+  await waitFor(() => expect(pick()).not.toBeNull());
+  await waitFor(() => expect(d.querySelector('.kb-reading')).not.toHaveAttribute('data-kb-held'));
+  const read = vi.spyOn(p.fake, 'wardrobe').mockImplementation(never);
+  fireEvent.click(screen.getByText('Read the cards again'));
+  await waitFor(() => expect(read).toHaveBeenCalled());
+  await act(() => new Promise((r) => setTimeout(r, WAIT_SHOW_MS + 50)));
+  expect(pick()).not.toBeNull();
+  expect(d.querySelector('.kb-reading')).not.toHaveAttribute('data-kb-held');
+  expect(d.querySelector('.kb-reading .kb-spinner')).toBeNull();
+  expect(d.textContent).not.toContain('Loading what you hold.');
 });

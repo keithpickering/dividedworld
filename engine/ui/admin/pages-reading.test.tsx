@@ -3,9 +3,11 @@
  * reader, nothing is claimed before the read lands, and a failed read offers Try again, which hands focus to what lands.
  */
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
+import { attrs, BUSY, hold } from '../test-wait.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { JobsScreen } from './Jobs.tsx';
 import { LinksScreen } from './Links.tsx';
@@ -71,4 +73,97 @@ test('the admin check still out says the page is loading', async () => {
     expect(within(document.body).getByRole('heading', { level: 1 })).toBeInTheDocument();
     cleanup();
   }
+});
+
+test('trades: with the admin check and the offers read both down, Try again waits through both reads', async () => {
+  let down = true;
+  let land!: () => void;
+  const fake = open(<TradesScreen />, '/admin/trades', (f) => {
+    const real = f.tradingPage.bind(f);
+    vi.spyOn(f, 'isAdmin').mockRejectedValueOnce(new Error('down'));
+    vi.spyOn(f, 'tradingPage').mockImplementation((...a) => (down ? Promise.reject(new Error('down')) : new Promise((resolve) => { land = () => resolve(real(...a)); })));
+  });
+  const again = await screen.findByRole('button', { name: 'Try again' });
+  const admin = hold(fake, 'isAdmin');
+  down = false;
+  again.focus();
+  fireEvent.click(again);
+  const waiting = () => {
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(attrs(screen.getByRole<HTMLButtonElement>('button', { name: 'Try again' }))).toEqual(BUSY);
+  };
+  waiting();
+  await admin.answer(true);
+  waiting();
+  land();
+  expect(await screen.findByText('No offers are open.')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+describe('a read again that fails over content on show keeps it, with the sentence beside it', () => {
+  const kept = (sentence: string) => {
+    expect(screen.getByRole('alert')).toHaveTextContent(sentence);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  };
+
+  test('the machine, with a price typed while it was read', async () => {
+    const fake = open(<MachineScreen />, '/admin/machine');
+    const prices = await screen.findAllByRole('textbox', { name: /: price$/u });
+    await userEvent.clear(prices[0]!);
+    await userEvent.type(prices[0]!, '7.77');
+    let fail!: () => void;
+    const read = vi.spyOn(fake, 'adminMachine').mockImplementation(() => new Promise((_, no) => { fail = () => no(new Error('down')); }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    const price = screen.getAllByRole('textbox', { name: /: price$/u })[0]!;
+    await userEvent.clear(price);
+    await userEvent.type(price, '8.88');
+    fail();
+    await screen.findAllByRole('alert');
+    expect(price).toBeInTheDocument();
+    expect(price).toHaveValue('8.88');
+    kept('The machine could not be read.');
+  });
+
+  test('trophies, with a name typed', async () => {
+    const fake = open(<TrophiesScreen />, '/admin/trophies');
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    await userEvent.type(name, 'Cup');
+    vi.spyOn(fake, 'adminAwards').mockRejectedValue(new Error('down'));
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'To the character' })[0]!, 'Nobody');
+    /* Make it reads the page again once the kind is made. */
+    vi.spyOn(fake, 'makeTrophy').mockResolvedValue({ ok: true, value: { trophy: 'cup' } } as never);
+    await userEvent.click(screen.getByRole('button', { name: 'Make it' }));
+    await screen.findAllByRole('alert');
+    expect(screen.getByRole('heading', { name: 'Recent awards' })).toBeInTheDocument();
+    expect(screen.getAllByRole('textbox', { name: 'To the character' })[0]).toHaveValue('Nobody');
+    kept('This page could not be read.');
+  });
+
+  test('account links, with an address typed on a door flag', async () => {
+    const door = (id: number, account: string) => ({ id, signal: 'door' as const, at: '2031-03-01T12:00:00Z', evidence: {}, a: { account, characters: [account] }, b: null });
+    const fake = open(<LinksScreen />, '/admin/links');
+    cleanup();
+    fake.setLinks({ flags: [door(1, 'Solo'), door(2, 'Duet')], known: [], more: false });
+    renderIn(fake, <LinksScreen />, { path: '/admin/links' });
+    const fields = await screen.findAllByRole('textbox');
+    await userEvent.type(fields[1]!, 'someone@example.test');
+    vi.spyOn(fake, 'linksPage').mockRejectedValue(new Error('down'));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Dismiss' })[0]!);
+    await screen.findAllByRole('alert');
+    expect(screen.getByRole('heading', { name: 'Open flags' })).toBeInTheDocument();
+    expect(fields[1]).toBeInTheDocument();
+    expect(fields[1]).toHaveValue('someone@example.test');
+    kept('The page could not be read.');
+  });
+});
+
+test('account links: the lead and the admin strip stay on show while Try again reads', async () => {
+  const fake = open(<LinksScreen />, '/admin/links', (f) => { vi.spyOn(f, 'linksPage').mockRejectedValueOnce(new Error('down')); });
+  const again = await screen.findByRole('button', { name: 'Try again' });
+  hold(fake, 'linksPage');
+  fireEvent.click(again);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('navigation', { name: 'Admin pages' })).toBeInTheDocument();
+  expect(screen.getByText(/^Logins that may belong to one player\./u)).toBeInTheDocument();
 });

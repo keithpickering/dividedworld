@@ -865,7 +865,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const Config = cardUi?.ConfigForm;
   /* A card that wraps another is given the player's hand (every card of it the rules know) and the means to choose the gift. */
   const wrap: ConfigFormProps['wrap'] = rules.wraps === true && !setting
-    ? { hand: giftHand(rules, player.cards.flatMap((h) => instance.cards.filter((c) => c.key === h.card).map((card) => ({ card, held: h.held })))), wardrobe, heldGear, gift, onGift: (next) => { setGift(next); setRefusal(null); }, onRetryWardrobe: () => { setWardrobe('reading'); setWardrobeTry((n) => n + 1); } }
+    ? { hand: giftHand(rules, player.cards.flatMap((h) => instance.cards.filter((c) => c.key === h.card).map((card) => ({ card, held: h.held })))), wardrobe, heldGear, gift, onGift: (next) => { setGift(next); setRefusal(null); }, onRetryWardrobe: () => { setWardrobeTry((n) => n + 1); } }
     : undefined;
   /* A card that cuts is given the Gimmicks it may end on its target: the store's live plays there (a post's own, or a character's, which the page reads above its posts), and the engine's `cuttable` says which. */
   /* A card that wraps one that cuts hands the box's form what the gift may end, for the gift's own form (the wrapped card is played at the open, but named here). */

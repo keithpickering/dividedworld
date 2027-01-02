@@ -60,7 +60,8 @@ export function TradesScreen() {
       setFailed(true);
     }
   }, [api]);
-  useEffect(() => { if (admin) void read(null); }, [admin, read]);
+  /* Only once the check has answered yes: a read made while it is `'unknown'` would leave its failure to be said after the next check. */
+  useEffect(() => { if (admin === true) void read(null); }, [admin, read]);
   /* A wait of its own, not a close's: a second press would read the same page twice. */
   const more = usePress<'more'>();
 
