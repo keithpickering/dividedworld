@@ -246,8 +246,8 @@ Spec: for the site `https://board.test`, the id `app-id` and the secret `app-sec
    and a `code_challenge` that is the base64url SHA-256 of the verifier sent later. Two begins share no `state` and no
    challenge, each `state` at least 22 characters. Nothing is fetched, `input` is ignored, and the secret is in neither `url`
    nor `data`. Red on main.
-2. **Finish.** `POST https://discord.com/api/oauth2/token`, form-encoded, with the grant type, code, `redirect_uri`, verifier,
-   id and secret; then `GET https://discord.com/api/users/@me` with the bearer token. `{ id: '80351110224678912', … }` gives
+2. **Finish.** `POST https://discord.com/api/v10/oauth2/token`, form-encoded, with the grant type, code, `redirect_uri`, verifier,
+   id and secret; then `GET https://discord.com/api/v10/users/@me` with the bearer token. `{ id: '80351110224678912', … }` gives
    `{ subject: '80351110224678912' }`. Red on main.
 3. **What goes wrong.** `error: 'access_denied'` is `canceled` and fetches nothing; any other `error`, no `code`, a 400 from
    the token endpoint, and an `id` that is not 1 to 20 digits are `failed`; a 5xx, a 429 or a rejected fetch is `noAnswer`.
@@ -322,7 +322,8 @@ down every call, a virtual clock. `lit` is true unless a case says otherwise. Ev
 9. **Finish, refused.** A `take_connection` of null (another browser, used, or lapsed) is 400 "That did not finish. Start
    again.", and no adapter is asked. `canceled`: 400 "Discord was not connected, because it was canceled there." where the
    purpose is to connect, and "Signing in with Discord was canceled." where it is to sign in. `failed`: 400 "That did not
-   finish. Start again.". `noAnswer`: 503, as in case 3. In none is a session made or a claim held. Red on main.
+   finish. Start again.". `noAnswer`: 503, as in case 3 to sign in, and "Discord did not answer. Try again." to connect, since
+   someone connecting is signed in already; the other two refusals of case 3 leave email out there too. In none is a session made or a claim held. Red on main.
 10. **Claim.** `{ action: 'claim', claim }` with a bearer whose `whoami` is an account: 200 `{ connected: 'discord' }` for
     `connected` and `same`; `held` and `full` as in case 8; null from the database, 400 "That did not finish. Connect it from
     Settings.". With no account, 401 and the claim is not spent. Red on main.

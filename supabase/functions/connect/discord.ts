@@ -7,7 +7,7 @@ import { CONNECT_PATH } from '../../../engine/rules/providers.ts';
 import { bounded } from './guarded-fetch.ts';
 import type { Provider } from './provider.ts';
 
-const API = 'https://discord.com/api';
+const API = 'https://discord.com/api/v10';
 
 export function discordProvider(options: {
   site: string;

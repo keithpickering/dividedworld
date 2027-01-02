@@ -2,8 +2,8 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { discordProvider } from './discord.ts';
 
-const TOKEN_URL = 'https://discord.com/api/oauth2/token';
-const ME_URL = 'https://discord.com/api/users/@me';
+const TOKEN_URL = 'https://discord.com/api/v10/oauth2/token';
+const ME_URL = 'https://discord.com/api/v10/users/@me';
 const FAILED = { refused: 'failed' };
 const NO = { refused: 'noAnswer' };
 

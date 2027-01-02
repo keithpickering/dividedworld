@@ -16,8 +16,8 @@ const SITE = 'https://board.test';
 const REDIRECT = 'https://board.test/connect';
 const ID = '80351110224678912';
 const TOKEN = 'an-access-token';
-const TOKEN_URL = 'https://discord.com/api/oauth2/token';
-const ME_URL = 'https://discord.com/api/users/@me';
+const TOKEN_URL = 'https://discord.com/api/v10/oauth2/token';
+const ME_URL = 'https://discord.com/api/v10/users/@me';
 
 interface Hit { method: string; url: string; headers: Headers; body: string }
 

@@ -201,6 +201,18 @@ async function pastTheLimit(t: TestContext, ask: () => Promise<unknown>, reached
   return out;
 }
 
+test('someone signed in who is connecting one is not told to use their email', async () => {
+  const connecting = { ...BEGIN, purpose: 'connect' };
+  const down = { begin: async () => ({ refused: 'noAnswer' as const }), finish: async () => ({ refused: 'noAnswer' as const }) };
+  const attempt = { take_connection: { provider: 'discord', purpose: 'connect', account: 'A', data: 'd' } };
+  const says = async (o: Parameters<typeof world>[0], body: unknown, status: number, error: string) => assert.deepEqual(await world(o).ask(body, 'b'), { status, body: { error } });
+  await says({ adapter: down }, connecting, 503, 'Discord did not answer. Try again.');
+  await says({ adapter: down, answers: attempt }, FINISH, 503, 'Discord did not answer. Try again.');
+  await says({ adapters: {} }, connecting, 503, 'Connecting Discord is not working right now.');
+  await says({ adapters: {}, answers: attempt }, FINISH, 503, 'Connecting Discord is not working right now.');
+  await says({ answers: { connection_counted: false } }, connecting, 429, 'Too many tries from here. Try again within the hour.');
+});
+
 const silent = { status: 503, body: { error: 'Discord did not answer. Try again, or use your email.' } };
 for (const step of ['begin', 'finish'] as const) {
   for (const heeds of [true, false]) {
