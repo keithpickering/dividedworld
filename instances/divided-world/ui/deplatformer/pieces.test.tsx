@@ -118,6 +118,10 @@ describe('a page that lays nothing out', () => {
     expect(said(bare(`<p>${'😀'.repeat(44)} ${'😀'.repeat(43)}</p>`))).toHaveLength(1);
   });
 
+  test('is a row with no width, or no height', () => {
+    expect([said(post('<p>word</p>', '0 0 0 9', '0 0 0 9')), said(post('<p>word</p>', '0 0 9 0', '0 0 9 0'))]).toEqual([['word'], ['word']]);
+  });
+
   test('is a row with a size whose words’ box cannot be measured, as where a range has no rects', () => {
     const row = post(line('word'));
     delete (Range.prototype as { getClientRects?: unknown }).getClientRects;

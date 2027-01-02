@@ -85,6 +85,10 @@ describe('linesOf', () => {
 });
 
 describe('unplacedWords', () => {
+  test('keeps a word of any other script whole, whatever a dictionary parts it at', () => {
+    expect(unplacedWords(rowWith('<p>well-known, 3.5km/h</p>'), '.no').map((w) => w.text)).toEqual(['well-known,', '3.5km/h']);
+  });
+
   test('gives the words a run each, and the words of a script written with no spaces one', () => {
     const got = unplacedWords(rowWith('<p>ab cd 天気東京 <span class="no">no</span></p>'), '.no');
     expect(got.map((w) => w.text)).toEqual(['ab', 'cd', '天気', '東京']);

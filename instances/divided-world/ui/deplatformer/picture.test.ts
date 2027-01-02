@@ -66,6 +66,12 @@ describe('the sheets the copy carries', () => {
     assert.ok(!css.includes('.elsewhere'));
   });
 
+  test('ask about a pseudo-element’s rule without it, so one of an element the row has not is left out', async () => {
+    sheets = [sheet([style('.kb-act-grid em::before', 'content: "x"'), style('[data-kb-words-box] > ::after', 'content: "y"'), style('.kb-act-grid em > ::after', 'content: "z"')])];
+    const css = await cssOf(rowOf('<p>words</p>'));
+    assert.deepEqual(['"x"', '"y"', '"z"'].map((kept) => css.includes(kept)), [false, true, false]);
+  });
+
   test('take adopted sheets, and skip one that cannot be read or is off', async () => {
     const cannot = { get cssRules(): never { throw new Error('cross-origin'); }, media: { mediaText: '' } };
     sheets = [cannot, sheet([style('p', 'color: red')], { disabled: true })];
@@ -189,6 +195,12 @@ describe('what it points at', () => {
     assert.deepEqual(asked.map((u) => new URL(u).pathname).sort(), ['/flaky.png', '/flaky.png', '/once.png']);
   });
 
+  test('keeps what is a data: URL already, and follows an older xlink:href', async () => {
+    const doc = parsed(await markupOf(rowOf('<img src="data:image/png;base64,QQ==" alt="a"><svg style="display: none"><symbol id="star"><path class="ray" d="M0 0h1"></path></symbol></svg><svg class="one"><use xlink:href="#star"></use></svg>')));
+    assert.equal(doc.getElementsByTagName('img')[0]?.getAttribute('src'), 'data:image/png;base64,QQ==');
+    assert.equal(doc.querySelectorAll('.one .ray').length, 1);
+  });
+
   test('gives up on a fetch that never answers', async (t) => {
     answers = { '/hang.png': 'never' };
     t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -208,6 +220,23 @@ describe('what it points at', () => {
     assert.ok(css.includes(`data:image/png;base64,${b64('U')}`), css);
     for (const not of ['R', 'O', 'B']) assert.ok(!css.includes(`base64,${b64(not)}`), not);
     assert.deepEqual(asked.map((u) => new URL(u).pathname), ['/fonts/Used.woff2']);
+  });
+
+  test('puts in the face of the weight and style the words are set in, and one whose range only a form’s words are in', async () => {
+    answers = { '/fonts/plain.woff2': 'plain', '/fonts/bold.woff2': 'bold', '/fonts/slant.woff2': 'slant', '/fonts/han.woff2': 'han' };
+    const file = (name: string) => ({ src: `url("/fonts/${name}.woff2")` });
+    sheets = [sheet([face('Used', file('plain')), face('Used', { 'font-weight': '700', ...file('bold') }), face('Used', { 'font-style': 'italic', ...file('slant') }), face('Used', { 'unicode-range': 'U+4E00-9FFF', ...file('han') })])];
+    const inside = async (words: string, typed = '') => {
+      asked.length = 0;
+      const row = rowOf(`<div style="font-family: Used">${words}<textarea></textarea></div>`);
+      row.querySelector('textarea')!.value = typed;
+      const css = await cssOf(row);
+      return ['plain', 'bold', 'slant', 'han'].filter((name) => css.includes(`base64,${b64(name)}`));
+    };
+    assert.deepEqual(await inside('a'), ['plain']);
+    assert.deepEqual(await inside('<b style="font-weight: 700">a</b>'), ['plain', 'bold']);
+    assert.deepEqual(await inside('<i style="font-style: italic">a</i>'), ['plain', 'slant']);
+    assert.deepEqual(await inside('a', '天'), ['plain', 'han']);
   });
 
   test('puts in a face the glass added, which no sheet names', async () => {
