@@ -548,6 +548,46 @@ test('over a session, a link set aside before it signs in another account says w
   expect(waitingKept(fake)).toMatchObject({ marked: false });
 }, LIMIT);
 
+test('over a session that ends before the link answers, Continue under no name connects nothing, and the name is said after', async () => {
+  const { fake, stranger, sent, answer } = await overMine();
+  await act(async () => { await fake.signOut(); });
+  await settle();
+  const nameless = screen.queryByRole('button', { name: 'Continue' });
+  if (nameless) await userEvent.click(nameless);
+  await settle();
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+  await answer(() => { fake.signInAs(stranger); return { ok: true, value: { account: true } } as Answer; });
+  await shows('You are signed in as stranger@example.test.');
+  await settle();
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+  expect(sent).not.toHaveBeenCalled();
+  await press('Continue');
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(1), WAIT);
+}, LIMIT);
+
+test('Continue under one name marks nothing where the link then signs in another, and the other is said', async () => {
+  const { fake, demo } = await world();
+  fake.seed.unaccepted(demo.me);
+  const stranger = fake.seed.account('stranger', { email: 'stranger@example.test', seasoned: true });
+  let late: () => void = () => {};
+  const used = vi.spyOn(fake, 'verifyLink').mockImplementation(async () => { await new Promise<void>((done) => { late = done; }); fake.signInAs(stranger); return { ok: true, value: { account: true } } as Answer; });
+  const sent = vi.spyOn(fake, 'claimProvider');
+  await linkByHand(fake);
+  await press('Sign in');
+  await waitFor(() => expect(used).toHaveBeenCalled(), WAIT);
+  /* Another tab signs in while the link is out. */
+  await act(async () => { fake.signInAs(demo.me); });
+  await shows('You are signed in as demo-player@example.test.');
+  await press('Continue');
+  await settle();
+  expect(sent).not.toHaveBeenCalled();
+  await act(async () => { late(); });
+  await shows('You are signed in as stranger@example.test.');
+  await settle();
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+  expect(sent).not.toHaveBeenCalled();
+}, LIMIT);
+
 test('over a session, a link that signs in a login with no account says whose it is before an account is opened', async () => {
   const { fake, answer } = await overMine();
   fake.seed.login('newcomer@example.test');

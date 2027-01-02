@@ -21,10 +21,10 @@ import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayerIfAny } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { askedFor, deviceStorage, forgetAsked, sameAddress } from './asked.ts';
-import { addressSignedIn } from './WhoseSignIn.tsx';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
-import { markClaim, waitingKept } from './providers/waiting.ts';
+import { waitingKept } from './providers/waiting.ts';
+import { addressSignedIn, goOnNamed, linkOut } from './said.ts';
 import { answeredLate, clearUnchecked, NOT_ASKED, setUnchecked, setWhy, useSession } from './session.ts';
 
 type Props = {
@@ -77,13 +77,13 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   /* Continue was pressed with the page still signed out: the notice stands until the board is shown, or the arrival is dropped. */
   const [continuing, setContinuing] = useState(false);
   useEffect(() => { if (continuing && !landing.busy) onAside(); }, [continuing, landing.busy]); // eslint-disable-line react-hooks/exhaustive-deps -- only the end of the wait sets the link aside
-  const proceed = () => {
+  const proceed = (named: string | null | undefined) => {
     if (continuing) return;
     /* Read before the release: a session taken already (a switch from a signed-in account) moves on as it always did. */
     const taken = latest.current !== null && latest.current.account !== null;
     clearUnchecked();
     /* Only now is the sign-in known to be this player's: a page left or loaded again at the notice connects nothing. */
-    markClaim(api);
+    void goOnNamed(api, named);
     free();
     if (taken) { onAside(); return; }
     landed.current();
@@ -122,7 +122,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     landed.current = landing.press();
     const limit = phase === 'auto' ? setTimeout(() => setSlow(true), LOAD_LIMIT_MS) : undefined;
     try {
-      const r = await api.verifyLink(tokenHash);
+      const r = await linkOut(api.verifyLink(tokenHash));
       clearTimeout(limit);
       if (r.ok && !r.value.barred) forgetAsked(deviceStorage());
       if (!r.ok || r.value.barred) clearUnchecked();
@@ -142,7 +142,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       if (asked.current !== null) {
         read = await addressSignedIn(api);
         if (!mounted.current) return;
-        if (read !== null && sameAddress(read, asked.current)) { proceed(); return; }
+        if (read !== null && sameAddress(read, asked.current)) { proceed(read); return; }
       }
       setAddress(read);
       setUnread(asked.current !== null && read === null);
@@ -222,7 +222,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
         slow && !continuing && <ButtonRow><GlassButton onClick={onAside}>Use a code instead</GlassButton></ButtonRow>
       ) : phase === 'done' ? (
         <ButtonRow>
-          <GlassButton kind="primary" busy={continuing} onClick={proceed}>Continue</GlassButton>
+          <GlassButton kind="primary" busy={continuing} onClick={() => proceed(waiting ? undefined : address)}>Continue</GlassButton>
           <GlassButton onClick={() => void signOut()}>Not you? Sign out</GlassButton>
         </ButtonRow>
       ) : wasSignedIn ? (
