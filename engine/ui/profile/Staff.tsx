@@ -84,6 +84,7 @@ export function StaffProfile({ character: c }: { readonly character: Character }
     ...(data
       ? [
         { key: 'posts', label: 'Posts', value: data.counts.posts },
+        { key: 'threads', label: 'Threads started', value: data.counts.threads },
         ...(joined ? [{ key: 'joined', label: 'Joined', value: joined }] : []),
       ]
       : []),

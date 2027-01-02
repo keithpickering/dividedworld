@@ -17,6 +17,8 @@
  *    does not hold: every fact under it stands GROUP_ROW lower.
  *  - The profile's Pronouns row (the pronouns plan, docs/plans/2026-11-07-pronouns-plan.md) is the build's and not the board's: it stands after the title, so
  *    every fact under it stands a row (33px) lower than where the grid alone puts it.
+ *  - The staff profile's Threads started row (docs/plans/2027-01-01-profiles-and-people-plan.md, Task 1) stands after Posts, which the board predates: Joined stands
+ *    STARTED_ROW lower.
  *  - The build's nav is a boards button where the board draws one; the banner and the crumb stand lower than the board draws them, as in 03-phone and 07-phone.
  */
 import type { BoardManifest } from '../../board-match.ts';
@@ -25,6 +27,8 @@ import { PHONE_MAST, houseInks } from '../../house-masthead.ts';
 const SCREEN = -414;
 /** The Group row's room on the phone, in px: its label over its value. */
 const GROUP_ROW = 35;
+/** The Threads started row's room on the phone, in px: its label is two lines. */
+const STARTED_ROW = 46.5;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/15-phone',
@@ -48,7 +52,7 @@ const manifest: BoardManifest = {
       { id: 'fact-mood', role: 'rowheader', name: 'Current mood', buildName: 'Current Mood', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + PHONE_MAST } },
       { id: 'fact-career', role: 'rowheader', name: 'Career', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + PHONE_MAST } },
       { id: 'fact-posts', role: 'rowheader', name: 'Posts', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + PHONE_MAST } },
-      { id: 'fact-joined', role: 'rowheader', name: 'Joined', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + PHONE_MAST } },
+      { id: 'fact-joined', role: 'rowheader', name: 'Joined', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + STARTED_ROW + PHONE_MAST } },
     ],
   }],
 };

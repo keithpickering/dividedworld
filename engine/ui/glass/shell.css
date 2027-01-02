@@ -563,6 +563,26 @@
   letter-spacing: var(--kb-glass-tracking-tight);
 }
 
+/*
+ * Beside a HUD at the side (docs/plans/2026-12-30-landscape-phone-plan.md, Task 7) the window is short: Back and the tabs share one row,
+ * the tabs taking what Back leaves and scrolling, with the room for a focused tab's ring that the wide layout has.
+ */
+:where(:root[data-kb-hud='side']) .kb-glass-menu-row {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--kb-glass-space-l);
+}
+
+:where(:root[data-kb-hud='side']) .kb-glass-menu-back {
+  align-self: center;
+}
+
+:where(:root[data-kb-hud='side']) .kb-glass-menu-list {
+  flex: 1 1 0;
+  margin: calc(-1 * var(--kb-glass-space-xs)) calc(-1 * var(--kb-glass-space-s));
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
+}
+
 /* ---- the content column ---- */
 
 /* The phone layout's gutter, the one place it is written: the Main layout's is the measure's own 64px (tokens.css), the board's, which the menu bar halves. */

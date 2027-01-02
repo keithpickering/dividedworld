@@ -15,6 +15,7 @@
 import type { SystemContent } from '../../../engine/rules/types.ts';
 import { deepFreeze } from '../../../engine/rules/instance.ts';
 import { agency } from './agency.ts';
+import { drawing } from './drawing.ts';
 import { fangame } from './personas/fangame.ts';
 import { ontopic } from './personas/ontopic.ts';
 import { qualityControl } from './personas/quality-control.ts';
@@ -30,6 +31,7 @@ import { wheelhouse } from './wheelhouse.ts';
 export const system: SystemContent = Object.freeze({
   roster: deepFreeze([fangame, ontopic, qualityControl, coolguy]),
   firstBoss: fangame.key,
+  drawing,
   offices,
   // The title of each staff thread a landed move opens, by kind (0437); a kind not named is titled by its plain words.
   threadTitles: Object.freeze({

@@ -45,7 +45,7 @@ import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadF
 import { assembleLog, LOG_ROWS, type LedgerRow, type LogRead, type ShareRow } from '../../../engine/ui/data/log-page.ts';
 import { buildMoveNotice, toDemand, toProgress } from '../../../engine/ui/data/moves.ts';
 import { ADMIN_AWARDS_PAGE, ALERTS_PAGE, ALERTS_UNREAD_BOUND, MOVES_LOG_PAGE, REIGNS_PAGE, SEASON_NEWS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, UPDATES_PAGE } from '../../../engine/ui/data/api.ts';
-import { RECORD_PAGE } from '../../../engine/ui/profile/record.ts';
+import { RECORD_KINDS, RECORD_PAGE } from '../../../engine/ui/profile/record.ts';
 import { ENGINE_DEFAULT_PRONOUNS, normalizePronouns, type PronounSet } from '../../../engine/rules/pronouns.ts';
 import type { JobRow } from '../../../engine/rules/jobs.ts';
 import { ALERT_KINDS, type AlertKind } from '../../../engine/rules/alerts.ts';
@@ -514,8 +514,10 @@ const toStandingPlace = (v: unknown): StandingPlace | null =>
   v && typeof v === 'object' && !Array.isArray(v) ? { standing: num((v as Row)['standing']), place: placeOrNull((v as Row)['place']), of: num((v as Row)['of']) } : null;
 /** The bell's count as alertsUnread() answers it: whole, at least 0, to the bound. */
 const toUnread = (v: unknown): number => Math.min(ALERTS_UNREAD_BOUND, Math.max(0, Math.floor(num(v))));
+/** record_page's and profile_page's `titles`: thread id to title; {} from a database that answers none. */
+const toTitles = (v: unknown): Readonly<Record<Id, string>> => Object.fromEntries(Object.entries(isObject(v) ? v : {}).map(([id, title]) => [id, String(title)]));
 /** character_post_counts' row, or none: a character that has done nothing counts zero. */
-const toCounts = (v: unknown): CharacterCounts => ({ posts: num(isObject(v) ? v['posts'] : 0), spins: num(isObject(v) ? v['spins'] : 0), cards: num(isObject(v) ? v['cards'] : 0) });
+const toCounts = (v: unknown): CharacterCounts => ({ posts: num(isObject(v) ? v['posts'] : 0), threads: num(isObject(v) ? v['threads'] : 0), spins: num(isObject(v) ? v['spins'] : 0), cards: num(isObject(v) ? v['cards'] : 0) });
 const rowsOf = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
 /** A list of ids, or [] where the field is absent (a server older than the column). */
 const toIds = (v: unknown): Id[] => (Array.isArray(v) ? v.filter((x): x is Id => typeof x === 'string') : []);
@@ -2235,9 +2237,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     characters,
     async characterCounts(id): Promise<CharacterCounts> {
       // One row of counters kept by a trigger (0030), never a count of the character's Acts; none for a character that has done nothing.
-      if (!idOk(id)) return { posts: 0, spins: 0, cards: 0 };
-      const r = (await list(() => client.from('character_post_counts').select('character,posts,spins,cards').eq('character', id)))[0];
-      return { posts: num(r?.['posts']), spins: num(r?.['spins']), cards: num(r?.['cards']) };
+      if (!idOk(id)) return toCounts(undefined);
+      /* Every column, so a database without `threads` yet answers the rest and it reads 0. */
+      return toCounts((await list(() => client.from('character_post_counts').select('*').eq('character', id)))[0]);
     },
     async characterStats(ids) {
       const out: Record<Id, { posts: number }> = Object.fromEntries(ids.map((id) => [id, { posts: 0 }]));
@@ -2665,7 +2667,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         character: toCharacter(d['character'] as Row, isObject(d['profile']) ? d['profile'] : undefined), counts: toCounts(d['counts']),
         standing: toStandingPlace(d['standing']), settledAt: str(d['settled_at']), season: isObject(d['season']) ? toSeason(d['season']) : null,
         reveals: rowsOf(d['reveals']).map(toClassReveal), turns: rowsOf(d['turns']).map(toTurn), placements: rowsOf(d['placements']).map(toPlacement), acts: rowsOf(d['acts']).map(toAct),
-        targets: rowsOf(d['targets']).map(toAct), seasons: rowsOf(d['seasons']).flatMap(toSeasonRecord), unread: toUnread(d['unread']),
+        targets: rowsOf(d['targets']).map(toAct), titles: toTitles(d['titles']), seasons: rowsOf(d['seasons']).flatMap(toSeasonRecord), unread: toUnread(d['unread']),
       };
     },
     async recordPage(character, kind, page): Promise<RecordPage | null> {
@@ -2676,12 +2678,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const turns = rowsOf(d['turns']).map(toTurn);
       const seasons = rowsOf(d['seasons']).flatMap(toSeasonRecord);
       const shown = num(d['page'], 1);
-      const kindShown = (['all', 'post', 'spin', 'card', 'class', 'seasons'] as const).find((k) => k === d['kind']) ?? 'all';
+      const kindShown = RECORD_KINDS.find((k) => k === d['kind']) ?? 'all';
       /* The window's first row: for `all`, the extras merged in ahead of it push the read down by their number (the function's own rule). */
       const from = kindShown === 'all' ? Math.max(0, (shown - 1) * RECORD_PAGE - (reveals.length + turns.length + seasons.length)) : (shown - 1) * RECORD_PAGE;
       return {
         kind: kindShown, page: shown, character: toCharacter(d['character'] as Row, isObject(d['profile']) ? d['profile'] : undefined), counts: toCounts(d['counts']),
-        reveals, turns, placements: rowsOf(d['placements']).map(toPlacement), seasons, acts: rowsOf(d['acts']).map(toAct), windowFrom: from, targets: rowsOf(d['targets']).map(toAct), unread: toUnread(d['unread']),
+        reveals, turns, placements: rowsOf(d['placements']).map(toPlacement), seasons, acts: rowsOf(d['acts']).map(toAct), windowFrom: from, targets: rowsOf(d['targets']).map(toAct), titles: toTitles(d['titles']), unread: toUnread(d['unread']),
       };
     },
     async myApplication(): Promise<MyApplication | null> {

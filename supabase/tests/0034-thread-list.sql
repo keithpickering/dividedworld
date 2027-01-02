@@ -187,7 +187,7 @@ begin
   if (select spins from character_post_counts where character = a) is distinct from 1 or (select posts from character_post_counts where character = a) is distinct from 2 or (select cards from character_post_counts where character = a) is distinct from 0 then
     raise exception 'a spin counts as a spin, and an edit as nothing: %', (select to_jsonb(c) from character_post_counts c where character = a);
   end if;
-  if (select array_agg(column_name::text order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'character_post_counts') is distinct from array['character', 'posts', 'spins', 'cards'] then
+  if (select array_agg(column_name::text order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'character_post_counts') is distinct from array['character', 'posts', 'spins', 'cards', 'threads'] then
     raise exception 'character_post_counts shows more than a character and its counters';
   end if;
   -- The backfill is the migration's own statement, kept in a function: counters lost are counted again from the Acts.

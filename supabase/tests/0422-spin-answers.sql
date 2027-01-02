@@ -156,7 +156,7 @@ begin
   if stand is null then insert into characters (name, staff, staff_kind, debuted_at) values ('Sv Anonymous', 'sv-anon', 'anonymous', now()) returning id into stand; end if;
   set local session_replication_role = replica;
   insert into acts (character, kind, thread, target_act_id, payload) values (w, 'card', t, p, '{"card": "sv-veil", "reach": "post"}') returning id into card;
-  insert into post_veils (play, post, veil, author, ends_at, post_kind) values (card, p, 'author', w, now() + interval '1 day', 'post');
+  insert into post_veils (play, post, veil, author, ends_at, post_kind, post_opens) values (card, p, 'author', w, now() + interval '1 day', 'post', true);
   set local session_replication_role = origin;
   perform set_config('kayfabb.report_writer', 'on', true); perform set_config('kayfabb.staff_writer', 'on', true);
   insert into acts (character, kind, thread, target_act_id, payload) values (w, 'report', t, p, '{"reason": "a"}') returning id into r;

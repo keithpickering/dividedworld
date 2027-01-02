@@ -417,13 +417,19 @@ describe('reads and their rows', () => {
 
   it('counts a character\'s posts, spins and cards from its one counter row, never from its Acts', async () => {
     const h = harness(() => rows([{ character: B, posts: 12, spins: 3, cards: 5 }]));
-    expect(await h.api.characterCounts(B)).toEqual({ posts: 12, spins: 3, cards: 5 });
+    expect(await h.api.characterCounts(B)).toEqual({ posts: 12, threads: 0, spins: 3, cards: 5 });
     expect(h.rest().map((r) => r.url.pathname.replace(`${REST}/`, ''))).toEqual(['character_post_counts']);
     const [req] = h.to('character_post_counts');
-    expect(req?.url.searchParams.get('select')).toBe('character,posts,spins,cards');
+    expect(req?.url.searchParams.get('select')).toBe('*');
     expect(req?.url.searchParams.get('character')).toBe(`eq.${B}`);
     // No row: a character that has done nothing, or has not debuted.
-    expect(await harness(() => rows([])).api.characterCounts(B)).toEqual({ posts: 0, spins: 0, cards: 0 });
+    expect(await harness(() => rows([])).api.characterCounts(B)).toEqual({ posts: 0, threads: 0, spins: 0, cards: 0 });
+  });
+
+  it('counts threads started, and reads 0 where the database answers none', async () => {
+    expect((await harness(() => rows([{ character: B, posts: 12, spins: 3, cards: 5, threads: 2 }])).api.characterCounts(B)).threads).toBe(2);
+    expect((await harness(() => rows([{ character: B, posts: 12, spins: 3, cards: 5 }])).api.characterCounts(B)).threads).toBe(0);
+    expect((await harness(() => rows([])).api.characterCounts(B)).threads).toBe(0);
   });
 
   it('counts a page of characters\' posts in one read of the counters, 0 for each without one', async () => {
@@ -3874,6 +3880,20 @@ describe('a screen in one call', () => {
     expect(await once('record_page', null).api.recordPage(B, 'all', 1)).toBeNull();
   });
 
+  it('record_page and profile_page: titles and the thread kind come through; an answer without them reads as {} and 0', async () => {
+    const base = { kind: 'thread', page: 2, character: CHAR, profile: null, counts: { posts: 4, spins: 1, cards: 2, threads: 3 }, reveals: [], turns: [], seasons: [], acts: [ACT_ROW], targets: [], unread: 0 };
+    const page = await once('record_page', { ...base, titles: { [T]: 'Warp pipes' } }).api.recordPage(B, 'thread', 2);
+    expect(page).toMatchObject({ kind: 'thread', windowFrom: 20, counts: { threads: 3 }, titles: { [T]: 'Warp pipes' } });
+    const old = await once('record_page', { ...base, counts: { posts: 4, spins: 1, cards: 2 } }).api.recordPage(B, 'thread', 2);
+    expect(old?.titles).toEqual({});
+    expect(old?.counts.threads).toBe(0);
+    const profile = { character: CHAR, profile: PROFILE, counts: { posts: 4 }, season: null, reveals: [], turns: [], acts: [], targets: [], seasons: [], unread: 0 };
+    expect((await once('profile_page', { ...profile, titles: { [T]: 'Warp pipes' } }).api.profilePage(B))?.titles).toEqual({ [T]: 'Warp pipes' });
+    const bare = await once('profile_page', profile).api.profilePage(B);
+    expect(bare?.titles).toEqual({});
+    expect(bare?.counts.threads).toBe(0);
+  });
+
   const SEASON_ROW = { id: 3, number: 2, starts_at: '2026-10-01T00:00:00+00:00', ends_at: null, turns_thread: null, reveal_act: null };
   const REVEAL_ROW = { act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T };
   const TURN_ROW = { act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null };
@@ -3894,7 +3914,7 @@ describe('a screen in one call', () => {
     expect(only(h, 'my_characters_page') ?? {}).toEqual({});
     expect(page.characters.map((c) => [c.id, c.name, c.class])).toEqual([[B, 'Bea', 'face'], [C, 'Zed', 'face']]);
     expect(page.faces.map((f) => f.name)).toEqual(['Bea', 'Zed']);
-    expect(page.counts).toEqual({ [B]: { posts: 4, spins: 1, cards: 2 }, [C]: { posts: 0, spins: 0, cards: 0 } });
+    expect(page.counts).toEqual({ [B]: { posts: 4, threads: 0, spins: 1, cards: 2 }, [C]: { posts: 0, threads: 0, spins: 0, cards: 0 } });
     expect(page.standings).toEqual({ [B]: 340, [C]: 0 });
     /* Both lists are one list in time order across the characters, whichever is named first. */
     expect(page.reveals.map((r) => [r.act, r.character])).toEqual([[SET, C], [A, B]]);

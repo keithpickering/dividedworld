@@ -26,6 +26,18 @@
   pointer-events: none;
 }
 
+/* Beside a HUD at the side: centered on what a Lens beside the page leaves, and above a low strip or the keyboard. */
+:where(:root[data-kb-hud='side']) .kb-captions {
+  left: calc(50% + (var(--kb-hud-side, 0px) - var(--kb-float-right, 0px)) / 2);
+  bottom: calc(max(var(--kb-hud-measured, 0px) + var(--kb-room-foot, 0px), var(--kb-float-bottom, 0px)) + 10px);
+  max-width: calc(100vw - var(--kb-hud-side, 0px) - var(--kb-float-right, 0px) - 32px);
+}
+
+/* Over a Lens (40), under a dialog's scrim. */
+:where(:root[data-kb-hud='side'][data-kb-float]) .kb-captions {
+  z-index: 41;
+}
+
 .kb-captions[data-over-scrim='true'] {
   /* Above a dialog's scrim (.kb-glass-overlay, 50) and below the tips and a pack opening (60). */
   z-index: 55;

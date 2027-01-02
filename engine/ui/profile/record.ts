@@ -7,9 +7,9 @@ import type { Act, ClassReveal, Id, SeasonRecordRow, TurnAnnounced } from '../da
 import { seasonAt } from '../season/address.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 
-export type RecordKind = 'all' | 'post' | 'spin' | 'card' | 'class' | 'seasons';
-export const RECORD_KINDS: readonly RecordKind[] = ['all', 'post', 'spin', 'card', 'class', 'seasons'];
-export const RECORD_LABELS: Readonly<Record<RecordKind, string>> = { all: 'All', post: 'Posts', spin: 'Spins', card: 'Cards', class: 'Class statements', seasons: 'Seasons' };
+export type RecordKind = 'all' | 'post' | 'thread' | 'spin' | 'card' | 'class' | 'seasons';
+export const RECORD_KINDS: readonly RecordKind[] = ['all', 'post', 'thread', 'spin', 'card', 'class', 'seasons'];
+export const RECORD_LABELS: Readonly<Record<RecordKind, string>> = { all: 'All', post: 'Posts', thread: 'Threads', spin: 'Spins', card: 'Cards', class: 'Class statements', seasons: 'Seasons' };
 export const RECORD_PAGE = 20;
 /** How many rows the profile shows before it links to the full record. */
 export const PROFILE_ROWS = 5;
@@ -55,7 +55,8 @@ export function playLinksFrom(targets: readonly Act[], acts: readonly Act[], per
   return out;
 }
 
-export function actRow(a: Act, w: Words, plays: ReadonlyMap<Id, string> = new Map()): RecordRow {
+/** `titles` is the document's: an opening post whose thread it names reads as the thread started, and any other post (or one of an older database, which names none) as a post. */
+export function actRow(a: Act, w: Words, plays: ReadonlyMap<Id, string> = new Map(), titles: Readonly<Record<Id, string>> = {}): RecordRow {
   const where = a.seq === null ? `/t/${a.thread}` : threadHref(a.thread, pageOf(a.seq, w.perPage), a.seq);
   switch (a.kind) {
     case 'spin': return { key: a.id, at: a.createdAt, text: `Spun a thread: ${str(a.currentPayload.title) || str(a.payload.title)}`, href: `/t/${a.thread}` };
@@ -63,7 +64,10 @@ export function actRow(a: Act, w: Words, plays: ReadonlyMap<Id, string> = new Ma
       const message = str(a.payload.message);
       return { key: a.id, at: a.createdAt, text: `Played ${w.cardName(str(a.payload.card))}${message ? `: “${message}”` : ''}`, href: plays.get(a.id) ?? where };
     }
-    default: return { key: a.id, at: a.createdAt, text: `Posted: ${excerpt(str(a.currentPayload.body))}`, href: where };
+    default: {
+      const title = a.seq === 1 ? titles[a.thread] : undefined;
+      return { key: a.id, at: a.createdAt, text: title === undefined ? `Posted: ${excerpt(str(a.currentPayload.body))}` : `Started a thread: ${title}`, href: where };
+    }
   }
 }
 
