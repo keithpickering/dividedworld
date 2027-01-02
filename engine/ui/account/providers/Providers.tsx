@@ -35,6 +35,12 @@ export function Providers({ lead, offer, wrap }: {
   const bluesky = useRef<HTMLButtonElement>(null);
   const back = useRef(false);
   useEffect(() => { const said = hand.takeSaid(null, path); if (said) setCarried(said.words); }, [hand, path]);
+  /* The code's step takes the buttons' place: what was said over them goes, and a trip still being begun is given up. */
+  const offered = useRef(offer);
+  useEffect(() => {
+    if (offered.current && !offer) { setCarried(null); cancel(); }
+    offered.current = offer;
+  }, [offer]); // eslint-disable-line react-hooks/exhaustive-deps -- only the step's change runs it
   useEffect(() => { if (back.current && !step) { back.current = false; bluesky.current?.focus(); } }, [step]);
 
   if (!connectsLit() || providers.length === 0) return null;

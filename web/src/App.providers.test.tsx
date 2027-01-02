@@ -69,6 +69,52 @@ test('/connect reloaded, or come back to, while the claim waits says the same; o
   expect(screen.queryByRole('heading', { name: UNKNOWN })).toBeNull();
 }, LIMIT);
 
+const byCode = async (fake: Fake) => {
+  await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), 'demo-player@example.test');
+  await press('Send a code');
+  await userEvent.type(await screen.findByLabelText('Code from the email', {}, WAIT), TEST_CODE);
+  await press('Sign in');
+  await waitFor(async () => expect((await fake.session()).account).not.toBeNull(), WAIT);
+};
+
+for (const next of ['/settings', '/']) {
+  test(`Back to /connect once its claim is connected goes on to ${next}, and never says it did not finish`, async () => {
+    const { fake, demo } = await world();
+    open(fake, next === '/' ? '/sign-in' : `/sign-in?next=${next}`);
+    await press(DISCORD);
+    await unknown();
+    await userEvent.click(screen.getByRole('link', { name: 'I already have an account' }));
+    await byCode(fake);
+    await waitFor(() => expect(fake.connectionsOf(demo.me)).toHaveLength(1), WAIT);
+    await waitFor(() => expect(window.location.pathname).toBe(next), WAIT);
+    await settle();
+    const said: string[] = [];
+    const watch = new MutationObserver(() => { said.push(words(document.body)); });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const popped = new Promise<string>((done) => { window.addEventListener('popstate', () => done(window.location.pathname), { once: true }); });
+    act(() => { window.history.back(); });
+    expect(await popped).toBe('/connect');
+    await waitFor(() => expect(window.location.pathname).toBe(next), WAIT);
+    await settle();
+    watch.disconnect();
+    expect(said.join('|')).not.toContain(NOT_FINISHED);
+  }, LIMIT);
+}
+
+test('the unknown page moves on when another tab signs in', async () => {
+  const { fake, demo } = await world();
+  open(fake, '/sign-in?next=/settings');
+  await press(DISCORD);
+  await unknown();
+  const said: string[] = [];
+  const watch = new MutationObserver(() => { said.push(words(document.body)); });
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  act(() => { fake.signInAs(demo.me); });
+  await waitFor(() => expect(window.location.pathname).toBe('/settings'), WAIT);
+  watch.disconnect();
+  expect(said.join('|')).not.toContain(NOT_FINISHED);
+}, LIMIT);
+
 test('a trip from Register goes back to its own address', async () => {
   const { fake } = await world();
   open(fake, '/register?invite=abc&next=/settings');
@@ -315,8 +361,9 @@ test('a link that answers after its panel is set aside connects what waited wher
     act(() => { window.history.pushState(null, '', '/contact'); window.dispatchEvent(new PopStateEvent('popstate')); });
     await settle();
     await act(async () => { answer(); });
-    await settle(1_000);
-    expect(fake.connectionsOf(demo.me), address).toHaveLength(held);
+    /* One that connects is waited for; one that does not is given the time it would have taken. */
+    if (held === 0) await settle(1_000);
+    await waitFor(() => expect(fake.connectionsOf(demo.me), address).toHaveLength(held), WAIT);
     cleanup();
     clearUnchecked();
     localStorage.clear();
@@ -345,4 +392,32 @@ test('a hand-pressed link whose session another tab signed out leaves the claim 
   act(() => { window.history.pushState(null, '', '/contact'); window.dispatchEvent(new PopStateEvent('popstate')); });
   await settle(1_000);
   expect(waitingKept(fake)).toMatchObject({ marked: false });
+}, LIMIT);
+
+test('Send a code takes away what a trip came to, and gives up a trip still being begun', async () => {
+  const { fake } = await world();
+  vi.spyOn(fake, 'finishProvider').mockResolvedValue({ ok: false, error: 'Signing in with Discord was canceled.' });
+  open(fake);
+  await press(DISCORD);
+  await alerted('was canceled.');
+  let answer: () => void = () => {};
+  const real = fake.beginProvider.bind(fake);
+  await userEvent.type(screen.getByLabelText('Email address'), 'demo-player@example.test');
+  await press('Send a code');
+  await screen.findByLabelText('Code from the email', {}, WAIT);
+  expect(words(document.body)).not.toContain('was canceled.');
+  cleanup();
+  localStorage.clear();
+
+  const begun = vi.spyOn(fake, 'beginProvider').mockImplementation(async (...a) => { await new Promise<void>((done) => { answer = done; }); return real(...a); });
+  open(fake);
+  await press(DISCORD);
+  await waitFor(() => expect(begun).toHaveBeenCalled(), WAIT);
+  await userEvent.type(screen.getByLabelText('Email address'), 'demo-player@example.test');
+  await press('Send a code');
+  await screen.findByLabelText('Code from the email', {}, WAIT);
+  await act(async () => { answer(); });
+  await settle(1_000);
+  expect(window.location.pathname).toBe('/sign-in');
+  expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
 }, LIMIT);

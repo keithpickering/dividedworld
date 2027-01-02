@@ -39,9 +39,6 @@ export function useClaimNotices(api: KayfaApi, account: Id | null): { readonly n
   return { notices: mine.length === 0 ? NO_NOTICES : mine, dismiss: (id) => retell(api, (all) => all.filter((t) => t.notice.id !== id)) };
 }
 
-/* The claims this page load has sent: a second effect (StrictMode's) or a later render never sends one again. */
-const sent = new WeakMap<object, Set<string>>();
-
 export function Claim(): null {
   const { api } = useKayfa();
   const { session, barred, heard } = usePlayer();
@@ -51,7 +48,9 @@ export function Claim(): null {
   const { path } = useLocation();
   const { retry } = useRouterInternals();
   /* The claim as this page loaded with it. */
-  const [load] = useState(() => ({ page: {}, found: waitingKept(api) }));
+  const [found] = useState(() => waitingKept(api));
+  /* The claims it has sent: a second effect (StrictMode's) or a later render never sends one again. */
+  const sent = useRef(new Set<string>());
   const raw = useSyncExternalStore(subscribeWaiting, () => JSON.stringify(waitingKept(api)));
 
   const latest = useRef({ account, path, names, retry });
@@ -72,14 +71,12 @@ export function Claim(): null {
     const kept = JSON.parse(raw) as Waiting | null;
     if (!kept?.marked || account === null || barred || unchecked !== null) return;
     if (kept.for !== null && kept.for !== account) return;
-    const found = load.found?.claim === kept.claim && load.found.marked;
-    if (!found && !markedHere(api, kept.claim)) return;
-    const done = sent.get(load.page) ?? new Set<string>();
-    sent.set(load.page, done);
-    if (done.has(kept.claim)) return;
-    done.add(kept.claim);
+    const loaded = found?.claim === kept.claim && found.marked;
+    if (!loaded && !markedHere(api, kept.claim)) return;
+    if (sent.current.has(kept.claim)) return;
+    sent.current.add(kept.claim);
     bindClaim(api, account);
-    const resend = found && load.found!.for !== null;
+    const resend = loaded && found!.for !== null;
     const name = PROVIDERS[kept.provider].name;
 
     const tell = (line: string, outcome: Notice['outcome']) => {
@@ -100,6 +97,6 @@ export function Claim(): null {
       }
       tell(sentence(r.error, latest.current.names), 'didNot');
     }).catch(() => { /* no answer: the marked claim stands for the next load */ });
-  }, [api, raw, account, barred, unchecked, load]);
+  }, [api, raw, account, barred, unchecked, found]);
   return null;
 }

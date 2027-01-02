@@ -5,7 +5,8 @@
  *
  * A trip to connect ends on Settings. A trip to sign in, which only a signed-out page finishes, ends signed in and on its way to `next`;
  * on the locked screen; on the page it began on, with a sentence; or, for a provider's account nobody here holds, with the claim written
- * (providers/waiting.ts) and the ways on. That last is drawn again by a reload or Back while the claim waits.
+ * (providers/waiting.ts) and the ways on. That last is drawn again by a reload or Back while the claim waits; come back to signed in, the
+ * page goes on to `next`.
  */
 import { useEffect, useRef, useState } from 'react';
 import { CONNECT_PATH, PROVIDERS, type ProviderKey } from '../../rules/providers.ts';
@@ -37,6 +38,8 @@ function onward(next: string | null): string {
   const safe = safeNext(next);
   return NOWHERE_NEXT.has(pathOf(safe)) ? '/' : safe;
 }
+/** What a sign-in's entry in the history carries, so a later visit to it knows the trip was one. */
+const SIGN_IN_ENTRY = 'kb-connect-sign-in';
 const carrying = (path: string, next: string) => (next === '/' ? path : `${path}?next=${encodeURIComponent(next)}`);
 
 /** Asks `finish`, once. A request that never settles ends as a lost one, so the page never waits for good. */
@@ -102,7 +105,7 @@ export function ConnectScreen() {
   const { api } = useKayfa();
   const session = useSession();
   const player = usePlayer();
-  const { query } = useLocation();
+  const { query, state } = useLocation();
   const navigate = useNavigate();
   const hand = useConnectHand();
   const waitingFor = useWaiting(api);
@@ -121,7 +124,7 @@ export function ConnectScreen() {
   const [done, setDone] = useState<Outcome | null | undefined>(arrival === null ? null : undefined);
   useEffect(() => {
     const clean = signIn ? carrying(CONNECT_PATH, next) : CONNECT_PATH;
-    if (query.toString() !== '' && Object.keys(Object.fromEntries(query)).some((k) => k !== 'next')) navigate(clean, { replace: true });
+    if (query.toString() !== '' && Object.keys(Object.fromEntries(query)).some((k) => k !== 'next')) navigate(clean, { replace: true, ...(signIn ? { state: SIGN_IN_ENTRY } : {}) });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the screen stands
   const known = session !== null;
   const account = session?.account ?? null;
@@ -158,7 +161,9 @@ export function ConnectScreen() {
   }, [api, known, account, arrival]); // eslint-disable-line react-hooks/exhaustive-deps -- finished once, as soon as the session is known
 
   const signedInNow = done?.did === 'signed-in';
-  useMoveOn(signedInNow ? account : null, next);
+  /* Back to a sign-in that is over: whoever is signed in has nothing to finish here. */
+  const over = arrival === null && state === SIGN_IN_ENTRY && account !== null;
+  useMoveOn(signedInNow || over ? account : null, next);
   /* A session that never comes does not leave the page waiting for good. */
   const [lapsed, setLapsed] = useState(false);
   useEffect(() => {
@@ -171,7 +176,7 @@ export function ConnectScreen() {
 
   /* The ways on for an unknown account stand while its claim waits and nobody is signed in. */
   const unknown = (done?.did === 'unknown' || arrival === null) && session !== null && !session.signedIn ? waitingFor : null;
-  const unfinished = unknown === null && (done === null || done?.did === 'unknown' || lapsed);
+  const unfinished = unknown === null && !over && (done === null || done?.did === 'unknown' || lapsed);
   const provider = arrival?.trip?.provider;
   return (
     <div className="kb-acct">
