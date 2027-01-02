@@ -749,10 +749,14 @@ describe('shutting covers again by a play\'s id', () => {
     look(w);
     await post2();
     await waitFor(() => expect(live(w.ids[1]!)).toBeDefined());
+    /* Before any is opened too, where there is no set of opened plays to take it from. */
+    const shut = live(w.ids[1]!)!.cover;
+    await act(async () => { shut.encore('nope'); });
+    expect(live(w.ids[1]!)!.cover).toBe(shut);
     await act(async () => { live(w.ids[1]!)!.cover.open(); });
     const cover = live(w.ids[1]!)!.cover;
     expect(cover.shut).toBe(1);
-    await act(async () => { (cover.encore as (play?: string) => void)('nope'); });
+    await act(async () => { cover.encore('nope'); });
     expect(live(w.ids[1]!)!.cover).toBe(cover);
   });
 });
