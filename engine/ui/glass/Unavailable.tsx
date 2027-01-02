@@ -68,6 +68,7 @@ export function GlassCannotDisplay({ kind, onRetry }: { readonly kind: DisplayFa
           <GlassButton kind="secondary" onClick={back}>Back to the board</GlassButton>
         </>}
       />
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failedAgain && <CalmRegion as="p" className="kb-glass-unavailable-again" role="alert">{PREPARED_FAILED}</CalmRegion>}
     </Pane>
   );
