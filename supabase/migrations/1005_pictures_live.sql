@@ -1,6 +1,6 @@
 -- Descriptions are read (#3089, docs/plans/2027-01-01-picture-descriptions-plan.md, Task 5): the part of 0985_pictures.sql that reaches players.
 --
---   1. picture_words        opened to a signed-in player. Its answer is of the addresses named and nothing else, so one never posted and one waiting get the same.
+--   1. picture_words        opened to a signed-in player, and planned once. Its answer is of the addresses named and nothing else, so one never posted and one waiting get the same.
 --   2. the day's stop       picture_claim copied whole from 0985, its dollar test now picture_day_stopped(), which also stops the day on an unpriced call: such a call is on the ledger at no cost.
 --   3. the queue's order    an ask carries when its post was written, and pictures_read, copied whole from 0985, keeps that as the picture's place. It kept when the ask was read, so each older batch of
 --                           the back-fill went before the one read before it, and before a new post.
@@ -53,6 +53,16 @@ begin
   update pictures p set claimed_until = clock_timestamp() + interval '10 minutes', tried_at = clock_timestamp(), tries = p.tries + 1
   where md5(p.address) = md5(taken) and p.address = taken;
   return jsonb_build_object('address', taken);
+end $$;
+
+-- As 0985's, kept planned once like every read a player's page calls (0320-client-reads-plan-once.sql).
+create or replace function picture_words(addresses text[]) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
+begin
+  return (select coalesce(jsonb_agg(jsonb_build_object('address', p.address, 'description', p.description, 'motion', p.motion, 'words', p.words) order by p.address), '[]'::jsonb)
+    from pictures p
+    where md5(p.address) = any (array(select md5(u) from unnest(picture_words.addresses[1:200]) u))
+      and p.address = any (picture_words.addresses[1:200]) and p.description is not null);
 end $$;
 
 alter table picture_asks add column at timestamptz not null default clock_timestamp();
