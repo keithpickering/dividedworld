@@ -1747,7 +1747,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return a.ok ? { ok: true, value: { url: String(a.value['url'] ?? ''), hold: String(a.value['hold'] ?? '') } } : a;
     },
     async finishProvider(hold, params) {
-      const a = await edge('connect', { action: 'finish', hold, params }, NOT_DONE);
+      const a = await edge('connect', { action: 'finish', hold, params }, LOST);
       /* A sign-in's answer, or the barred one, is a code's: the session is installed the same way. */
       if (!a.ok) return a.barred ? signedIn(a) : a;
       const connected = str(a.value['connected']);
@@ -1757,11 +1757,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return signedIn(a);
     },
     async claimProvider(claim) {
-      const a = await edge('connect', { action: 'claim', claim }, NOT_DONE);
+      const a = await edge('connect', { action: 'claim', claim }, LOST);
       return a.ok ? { ok: true, value: { connected: String(a.value['connected']) as ProviderKey } } : a;
     },
     async disconnectProvider(provider) {
-      const a = await edge('connect', { action: 'disconnect', provider }, NOT_DONE);
+      const a = await edge('connect', { action: 'disconnect', provider }, LOST);
       return a.ok ? { ok: true, value: { disconnected: String(a.value['disconnected']) as ProviderKey } } : a;
     },
     async myConnections() {

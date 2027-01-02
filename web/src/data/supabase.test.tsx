@@ -5697,3 +5697,18 @@ describe('connected accounts', () => {
     expect((await h.api.linksPage())!.flags[0]).toMatchObject({ signal: 'connection', evidence: { provider: 'discord' } });
   });
 });
+
+describe('a provider press that reaches nothing', () => {
+  const dead = () => harness((r) => (r.url.pathname.startsWith('/functions/v1/') ? new TypeError('fetch failed') : undefined));
+
+  it('may have gone through for a finish, a claim and a disconnect', async () => {
+    const lost = { ok: false, error: LOST_ANSWER, uncertain: true };
+    expect(await dead().api.finishProvider('h', {})).toEqual(lost);
+    expect(await dead().api.claimProvider('c')).toEqual(lost);
+    expect(await dead().api.disconnectProvider('discord')).toEqual(lost);
+  });
+
+  it('did not start, for a begin', async () => {
+    expect(await dead().api.beginProvider('discord', { purpose: 'sign-in' })).toEqual({ ok: false, error: 'that could not be done right now; try again' });
+  });
+});
