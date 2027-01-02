@@ -172,3 +172,64 @@ describe('useBoard', () => {
     view.unmount();
   });
 });
+
+describe('useBoard and a turn', () => {
+  /* A post 60 below the window's top, drawn where the test says; each jump is counted. */
+  function reading() {
+    let top = 60;
+    const post = document.body.appendChild(document.createElement('article'));
+    post.id = 'post-42';
+    post.getBoundingClientRect = () => ({ top, bottom: top + 300, height: 300 }) as DOMRect;
+    const jumps: number[] = [];
+    vi.stubGlobal('scrollBy', (o: ScrollToOptions) => { jumps.push(o.top!); top -= o.top!; });
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => 500 });
+    return { post, jumps, move: (to: number) => { top = to; } };
+  }
+  afterEach(() => {
+    delete (window as { scrollY?: number }).scrollY;
+    document.body.innerHTML = '';
+  });
+
+  test('several callers answer a turn with one jump, and one back with one more', () => {
+    frames();
+    turn(844, 390);
+    const page = reading();
+    const first = mount();
+    const second = mount();
+    expect(page.jumps).toEqual([]);
+    page.move(400);
+    turn(390, 844);
+    expect(page.jumps).toEqual([340]);
+    page.move(100);
+    turn(844, 390);
+    expect(page.jumps).toEqual([340, 40]);
+    first.unmount();
+    second.unmount();
+    expect(page.jumps).toEqual([340, 40]);
+  });
+
+  for (const [name, from, to] of [['beside a rail', [844, 390], [700, 390]], ['upright', [390, 844], [390, 800]]] as const) {
+    test(`a caller mounting ${name}, after a resize that left the mark as it was, moves nothing`, () => {
+      frames();
+      turn(from[0], from[1]);
+      const page = reading();
+      const first = mount();
+      turn(to[0], to[1]);
+      page.move(400);
+      const second = mount();
+      expect(page.jumps).toEqual([]);
+      first.unmount();
+      second.unmount();
+    });
+  }
+
+  test('the first mount beside a rail and the last unmount move nothing', () => {
+    frames();
+    turn(844, 390);
+    const page = reading();
+    const view = mount();
+    page.move(400);
+    view.unmount();
+    expect(page.jumps).toEqual([]);
+  });
+});
