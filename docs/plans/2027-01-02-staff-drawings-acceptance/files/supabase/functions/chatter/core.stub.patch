@@ -1,0 +1,21 @@
+diff --git a/supabase/functions/chatter/core.ts b/supabase/functions/chatter/core.ts
+index 79fa9dd6..72ed1425 100644
+--- a/supabase/functions/chatter/core.ts
++++ b/supabase/functions/chatter/core.ts
+@@ -125,6 +125,7 @@ import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
+ import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
+ import { withDatabaseSettings } from '../_shared/settings.ts';
+ import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, roomForACallIn } from '../_shared/models/index.ts';
++import type { Studio } from '../_shared/drawing.ts';
+ 
+ const DAY = 86_400_000;
+ 
+@@ -284,7 +285,7 @@ export async function publishing<T>(send: Send, name: string, run: (publish: Pub
+   }
+ }
+ 
+-export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock(), send: Send = async () => {}): Promise<ChatterOutcome> {
++export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock(), send: Send = async () => {}, _studio?: Studio): Promise<ChatterOutcome> {
+   return publishing(send, 'chatter', (publish) => runRound(db, models, instance, slot, clock, begun, publish));
+ }
+ 
