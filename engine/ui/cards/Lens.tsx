@@ -46,6 +46,7 @@ import { plainClick } from '../glass/keys.ts';
 import { useCue, useWarmCues } from '../glass/useCue.ts';
 import { tabbables } from '../modal.tsx';
 import { usePlayer } from '../player.tsx';
+import { usePlay } from './play.tsx';
 import { SAFE_AGAIN } from '../once-words.ts';
 import { useHeard, useOnce, useWaiting } from '../useOnce.ts';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
@@ -1306,6 +1307,21 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     return moment?.closest<HTMLElement>('[data-kb-content-area]') ?? moment ?? post;
   };
   const body = useRef<HTMLDivElement>(null);
+  /*
+   * A card armed from the hand is for a post on the page, so a Lens that covers the page's room gives it back (#3158). Focus stays where the
+   * hand left it, on the HUD's Hand button, which names the card. Held low for a moment it
+   * waits, and goes as it would cover the room again. A form with words typed in it stays: they would go with it.
+   */
+  const armed = usePlay()?.armed ?? null;
+  const armedWas = useRef(armed);
+  useEffect(() => {
+    if (armedWas.current === armed || placed === 'low') return;
+    armedWas.current = armed;
+    if (armed === null || placed !== 'over') return;
+    if ([...(body.current?.querySelectorAll('textarea') ?? [])].some((t) => t.value.trim() !== '')) return;
+    lensCue('close');
+    store.close();
+  }, [armed, placed, lensCue, store]);
   /* On open, focus moves to the open tab, or to a form's body. */
   useLayoutEffect(() => { (onForm ? body.current : tabs.current.get(open.card))?.focus({ preventScroll: true }); }, []);
   /* A form opened over the tab that was open (Appeal, from the visit's tab) takes the control that was pressed with it: focus goes to the form's body. */
