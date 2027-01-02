@@ -67,11 +67,11 @@ const soundCredit = (): LicenseCredit[] => {
   return [{ work: 'Sound effects', maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }];
 };
 
-/** The music is credited apart from the sound effects, a credit for each maker of it: AdFlock's two tracks, made with ElevenLabs Music on the owner's paid plan, and Deplatformer's tune and fanfare, rendered from ElevenLabs Sound Effects samples (ui/deplatformer/music/), under the same terms as the sound effects. That card is not out yet, so its credit does not name it. A third entry is the credit's note: the owner settled that the tune opens on Nintendo's notes and that its credit says so. */
+/** The music is credited apart from the sound effects, a credit for each maker of it: AdFlock's two tracks, made with ElevenLabs Music on the owner's paid plan, and Deplatformer's tune and fanfare, rendered from ElevenLabs Sound Effects samples (ui/deplatformer/music/), under the same terms as the sound effects. That card is not out yet, so its credit does not name it. A third entry is the credit's note: the owner settled that the tune quotes Nintendo's notes, at the start of each half of its verse, and that its credit says so. */
 const MUSIC_WORKS: readonly (readonly [string, (r: SoundRow) => boolean, string?])[] = [
   ['Music (Cracktro Mayhem, Cracktro Overdrive)', (r) => !r.file.startsWith(`${MUSIC}deplatformer`)],
   ['Music (a platformer tune, a star fanfare)', (r) => r.file.startsWith(`${MUSIC}deplatformer`),
-    'The tune\'s first six notes are from Nintendo\'s Bob-omb Battlefield theme (Super Mario 64); after them the melody is its own. Nintendo\'s theme is not licensed here.'],
+    'The six notes that open each half of the tune\'s verse are from Nintendo\'s Bob-omb Battlefield theme (Super Mario 64); the rest of the melody is its own. Nintendo\'s theme is not licensed here.'],
 ];
 const musicCredit = (): LicenseCredit[] => MUSIC_WORKS.flatMap(([work, mine, note]) => {
   const first = soundRows.find((r) => music(r) && mine(r));
