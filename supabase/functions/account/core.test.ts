@@ -545,3 +545,23 @@ test('the variant email is rendered for a provider, not for Go templates: words 
   await variantMail('admins@example.test', async (m) => { sent.push(m); }, () => 'k', THEME, mail)('a@example.test');
   assert.match(sent[0]!.html, /braces \{\{ here \}\}/);
 });
+
+test('a failed note_network is logged by the function and SQLSTATE, or by the class alone: its words can hold an address', async () => {
+  const w = world();
+  for (const [thrown, line] of [
+    [new DatabaseError(`note_network: duplicate key (${KNOWN})`, '23505', 409), 'note_network [23505]'],
+    [new TypeError(`no route for ${KNOWN}`), 'TypeError'],
+  ] as const) {
+    const seen: unknown[][] = [];
+    const real = console.error;
+    console.error = (...a: unknown[]) => { seen.push(a); };
+    const service: Db = { rpc: async () => { throw thrown; } };
+    const auth: Auth = { ...noAuth, verifyCode: async () => ({ session }) };
+    const player = (): Db => ({ rpc: async <T>() => ({}) as T });
+    try {
+      const out = await runAccount({ auth, service, player, clock: w.clock, site: SITE, ip: '203.0.113.7', secret: 's' }, { action: 'verifyCode', email: KNOWN, code: CODE });
+      assert.equal(out.status, 200);
+    } finally { console.error = real; }
+    assert.deepEqual(seen, [['note_network failed', line]]);
+  }
+});
