@@ -10,8 +10,9 @@
 -- Every function replaced is copied whole from its latest definition (taken from a replayed database), with only the change named; their grants stay, and no argument list changes. A view replaced keeps its grants, a column added last.
 --
 -- The order is for a live server, in one transaction. Writes of Acts wait from the lock until commit (reads go on), so a post in flight at the lock is waited for and counted by the fill, and a later one meets the new trigger: each
--- thread is counted once. The index is built first, while the counts are still read; the counts' own lock (the new column) is held only for the views, the functions and the fill, which reads the index. acts is locked first, as every
--- writer takes it before its count row, but for a quoting post (lock_for_quotes), whose window is its own transaction: should the two meet, Postgres fails one of them, and the release or the post is tried again.
+-- thread is counted once. The index is built first, while the counts are still read; the exclusive locks on the counts, on post_veils (a new column each) and on the four views and post_veils_live are held only for the views, the functions and the fill, which reads the index. acts is locked first, as every
+-- writer takes it before its count row, but for a quoting post (lock_for_quotes), whose window is its own transaction: should the two meet, Postgres fails one of them, and the release or the post is tried again. A page that reads the counts and the veils in the other order can meet the
+-- exclusive locks the same way, in that short stretch, with the same end: one of the two fails and nothing is half done.
 --
 -- Masks: a title is read only for the opening posts among the Acts an answer already holds, which acts_public has shown under the stand-in where a veil is live, so the true author's answers hold no veiled thread.
 -- The count and the view of opening posts move with the veil as the other counts and views do.
@@ -72,8 +73,8 @@ create or replace function public.post_veils_kind()
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 begin
-  new.post_kind := coalesce(new.post_kind, (select a.kind from acts a where a.id = new.post));
-  new.post_opens := coalesce(new.post_opens, (select a.kind = 'post' and a.seq is not distinct from 1 from acts a where a.id = new.post));
+  select coalesce(new.post_kind, a.kind), coalesce(new.post_opens, a.kind = 'post' and a.seq is not distinct from 1)
+    into new.post_kind, new.post_opens from acts a where a.id = new.post;
   return new;
 end $function$;
 

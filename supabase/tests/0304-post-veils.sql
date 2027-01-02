@@ -1530,7 +1530,7 @@ begin
   -- (The stand-in already stands for the veils of this file's earlier sections, which are still up: its count is read as it is, and the change is what the assertions below hold.)
   perform tests.become(ray);
   shown := (select to_jsonb(n) from (select posts, spins, cards from character_post_counts where character = a) n);
-  s0 := (select to_jsonb(n) from (select coalesce(sum(posts), 0) as posts, coalesce(sum(spins), 0) as spins, coalesce(sum(cards), 0) as cards from character_post_counts where character = stand) n);
+  s0 := (select to_jsonb(n) from (select coalesce(sum(posts), 0) as posts, coalesce(sum(spins), 0) as spins, coalesce(sum(cards), 0) as cards, coalesce(sum(threads), 0) as threads from character_post_counts where character = stand) n);
   perform tests.unbecome();
   if shown is distinct from '{"posts": 3, "spins": 1, "cards": 1}'::jsonb then raise exception 'the count before the veil: %', shown; end if;
 
@@ -1554,7 +1554,7 @@ begin
     raise exception 'the stand-in''s record: % lists % posts', rec -> 'counts', jsonb_array_length(rec -> 'acts');
   end if;
   if (profile_page(a) -> 'counts') is distinct from jsonb_build_object('character', a, 'posts', 2, 'spins', 1, 'cards', 0, 'threads', 1) then raise exception 'the author''s profile counts: %', profile_page(a) -> 'counts'; end if;
-  if (profile_page(stand) -> 'counts') is distinct from jsonb_build_object('character', stand, 'posts', (s0 ->> 'posts')::integer + 1, 'spins', (s0 ->> 'spins')::integer, 'cards', (s0 ->> 'cards')::integer + 1, 'threads', (select coalesce(sum(threads), 0) from character_post_counts where character = stand)) then raise exception 'the stand-in''s profile counts: %', profile_page(stand) -> 'counts'; end if;
+  if (profile_page(stand) -> 'counts') is distinct from jsonb_build_object('character', stand, 'posts', (s0 ->> 'posts')::integer + 1, 'spins', (s0 ->> 'spins')::integer, 'cards', (s0 ->> 'cards')::integer + 1, 'threads', (s0 ->> 'threads')::integer) then raise exception 'the stand-in''s profile counts: %', profile_page(stand) -> 'counts'; end if;
   page := thread_page(t, 1, null, null, null);
   if (select (x ->> 'posts')::integer from jsonb_array_elements(page -> 'people') x where x -> 'character' ->> 'id' = a::text) is distinct from 2
      or (select (x ->> 'posts')::integer from jsonb_array_elements(page -> 'people') x where x -> 'character' ->> 'id' = stand::text) is distinct from (s0 ->> 'posts')::integer + 1 then
@@ -1584,7 +1584,7 @@ begin
   perform tests.become(ray);
   shown := (select to_jsonb(n) from (select posts, spins, cards from character_post_counts where character = a) n);
   if shown is distinct from '{"posts": 4, "spins": 1, "cards": 1}'::jsonb then raise exception 'the author''s count after the veil was ended: %', shown; end if;
-  if (select to_jsonb(n) from (select coalesce(sum(posts), 0) as posts, coalesce(sum(spins), 0) as spins, coalesce(sum(cards), 0) as cards from character_post_counts where character = stand) n) is distinct from s0 then raise exception 'the stand-in keeps a count after the veil was ended'; end if;
+  if (select to_jsonb(n) from (select coalesce(sum(posts), 0) as posts, coalesce(sum(spins), 0) as spins, coalesce(sum(cards), 0) as cards, coalesce(sum(threads), 0) as threads from character_post_counts where character = stand) n) is distinct from s0 then raise exception 'the stand-in keeps a count after the veil was ended'; end if;
   if (profile_page(a) -> 'counts' ->> 'posts')::integer is distinct from 4 then raise exception 'the author''s profile after the end: %', profile_page(a) -> 'counts'; end if;
   perform tests.unbecome();
 end $$;
