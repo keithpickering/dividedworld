@@ -1,6 +1,6 @@
 /**
  * The side HUD: the layout of a window that is wide and short, as a phone held sideways is, where the HUD is a rail at the
- * side (docs/plans/2026-12-30-landscape-phone-plan.md). `sideHud` is the rule, and `sideHudHere` is the one place the
+ * side (docs/plans/2026-12-30-landscape-phone-plan.md). `sideHud` is the rule, and `landscapeLit` is the one place the
  * plan's flag is read: every style and branch of the plan hangs on the root's mark `data-kb-hud="side"`, which useBoard.ts
  * sets from this and nothing sets while the flag is dark.
  */
@@ -23,12 +23,17 @@ export function sideHud(w: SideWindow): boolean {
   return w.width > w.height && w.width >= NARROWEST && w.height < (w.textSize >= LARGE_TEXT ? SHORT_AT_LARGE_TEXT : SHORT);
 }
 
+/** Whether the feature is lit in this build: the one place its flag is read. */
+export function landscapeLit(): boolean {
+  return engineFlags.lit('landscape-phone', WHERE);
+}
+
 /**
  * The rule for this window, while the feature is lit in this build. It reads the window's own width and height, so a browser
  * that shortens the window for a keyboard is judged by the height that is left.
  */
 export function sideHudHere(size: number): boolean {
-  if (typeof window === 'undefined' || !engineFlags.lit('landscape-phone', WHERE)) return false;
+  if (typeof window === 'undefined' || !landscapeLit()) return false;
   return sideHud({ width: globalThis.innerWidth, height: globalThis.innerHeight, textSize: size });
 }
 
