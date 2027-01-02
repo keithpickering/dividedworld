@@ -508,3 +508,45 @@ test("Register's code step has no provider buttons", async () => {
   await screen.findByLabelText('Code from the email', {}, WAIT);
   expect(screen.queryByRole('button', { name: DISCORD })).toBeNull();
 }, LIMIT);
+
+test('a trip being finished says so, and never that it did not finish; its page says so once its claim is dropped', async () => {
+  const { fake } = await world();
+  const real = fake.finishProvider.bind(fake);
+  let answer: () => void = () => {};
+  vi.spyOn(fake, 'finishProvider').mockImplementation(async (...a) => { const r = await real(...a); await new Promise<void>((done) => { answer = done; }); return r; });
+  open(fake);
+  await press(DISCORD);
+  await shows('Finishing with Discord…');
+  await settle();
+  expect(words(document.body)).not.toContain(NOT_FINISHED);
+  await act(async () => { answer(); });
+  await unknown();
+  act(() => { forgetWaiting(fake); });
+  await shows(NOT_FINISHED);
+}, LIMIT);
+
+test('the handle step waits once Continue is pressed', async () => {
+  const { fake } = await world();
+  vi.spyOn(fake, 'beginProvider').mockReturnValue(new Promise<never>(() => {}));
+  open(fake);
+  await press('Continue with Bluesky / atproto');
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Your handle' }, WAIT), 'name.bsky.social{Enter}');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('aria-busy', 'true'), WAIT);
+}, LIMIT);
+
+test('at the gate, a link for the address asked for goes on by itself, and connects what waited', async () => {
+  const { fake, demo } = await world();
+  fake.seed.unaccepted(demo.me);
+  open(fake);
+  await press(DISCORD);
+  await unknown();
+  await fake.requestCode('demo-player@example.test', null, null);
+  cleanup();
+  localStorage.setItem('kb-asked', JSON.stringify({ address: 'demo-player@example.test', at: fake.now(), on: 'sign-in' }));
+  /* Read slowly, so the gate has taken the panel's place by then. */
+  const real = fake.signInAddress.bind(fake);
+  vi.spyOn(fake, 'signInAddress').mockImplementation(async () => { await new Promise((r) => setTimeout(r, 500)); return real(); });
+  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+  await waitFor(() => expect(fake.connectionsOf(demo.me)).toHaveLength(1), WAIT);
+  expect(screen.queryByRole('button', { name: 'Not you? Sign out' })).toBeNull();
+}, LIMIT);

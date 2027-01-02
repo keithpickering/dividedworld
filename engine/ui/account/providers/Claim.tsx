@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { PROVIDERS } from '../../../rules/providers.ts';
-import { NO_NOTICES, type Notice } from '../../alerts/Toasts.tsx';
+import type { Notice } from '../../alerts/Toasts.tsx';
 import { useKayfa } from '../../context.tsx';
 import type { Id, KayfaApi } from '../../data/api.ts';
 import { sentence } from '../../glass/sentence.ts';
@@ -36,7 +36,7 @@ export function useClaimNotices(api: KayfaApi, account: Id | null): { readonly n
   const c = column(api);
   const told = useSyncExternalStore((l) => { c.listeners.add(l); return () => { c.listeners.delete(l); }; }, () => c.told);
   const mine = told.filter((t) => t.account === account).map((t) => t.notice);
-  return { notices: mine.length === 0 ? NO_NOTICES : mine, dismiss: (id) => retell(api, (all) => all.filter((t) => t.notice.id !== id)) };
+  return { notices: mine, dismiss: (id) => retell(api, (all) => all.filter((t) => t.notice.id !== id)) };
 }
 
 export function Claim(): null {
