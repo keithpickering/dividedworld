@@ -47,3 +47,23 @@ test('only a POST of at most 16 KB is taken', async () => {
   const long = await post({ action: 'finish', hold: 'h'.repeat(16 * 1024) });
   assert.deepEqual([long.status, long.calls], [413, []]);
 });
+
+test('a write that could not tell its own earlier effect is never sent again after a lost answer, and one that can is', async () => {
+  Object.assign(env, { DISCORD_CLIENT_ID: 'an-id', DISCORD_CLIENT_SECRET: 'a-client-secret' });
+  const finish = { action: 'finish', hold: 'a-hold', params: { state: 'a-state', code: 'a-code' } };
+  const answers = {
+    whoami: 'an-account', take_connection: { provider: 'discord', purpose: 'sign-in', account: null, data: 'a-verifier' },
+    token: { access_token: 'a-token' }, '@me': { id: '1' }, disconnect_account: true,
+  };
+  for (const [lost, body, status, sent] of [
+    ['connection_counted', BEGIN, 503, 1],
+    ['begin_connection', BEGIN, 503, 1],
+    ['take_connection', finish, 503, 1],
+    ['hold_claim', finish, 503, 1],
+    ['claim_connection', { action: 'claim', claim: 'a-claim' }, 503, 1],
+    ['disconnect_account', { action: 'disconnect', provider: 'discord' }, 200, 2],
+  ] as const) {
+    const out = await post(body, { headers: { Authorization: 'Bearer a-session' }, answers, lost });
+    assert.deepEqual([out.status, out.calls.filter((c) => c.url.pathname.endsWith(`/${lost}`)).length], [status, sent], lost);
+  }
+});

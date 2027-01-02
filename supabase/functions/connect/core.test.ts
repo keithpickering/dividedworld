@@ -196,6 +196,15 @@ for (const step of ['begin', 'finish'] as const) {
   }
 }
 
+test('a step that answers leaves no limit running behind it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let signal: AbortSignal | undefined;
+  const w = world({ adapter: { begin: async (o) => { signal = o.signal; return { url: 'https://p.test/', state: 's', data: 'd' }; } } });
+  assert.equal(((await w.ask(BEGIN)) as { status: number }).status, 200);
+  t.mock.timers.tick(CALL_MS);
+  assert.equal(signal?.aborted, false);
+});
+
 test('a server that is slow at every request cannot keep a begin past the limit', async (t) => {
   const slow = network();
   let asked = false;

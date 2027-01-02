@@ -10,16 +10,18 @@ export async function edge(env: Record<string, string>) {
   /** The settings rows as a seeded instance has them. */
   const rows = { economy: chooseInstance(undefined).settings.economy };
 
-  /** One request, and every call index.ts made for it. */
-  return async function post(body: unknown, { method = 'POST', headers = {} }: { method?: string; headers?: Record<string, string> } = {}) {
+  /** One request, and every call index.ts made for it. `answers` by the last part of a call's path; `lost` names one whose first answer never comes. */
+  return async function post(body: unknown, { method = 'POST', headers = {}, answers = {}, lost }: { method?: string; headers?: Record<string, string>; answers?: Record<string, unknown>; lost?: string } = {}) {
     const calls: { url: URL; headers: Headers; body: string }[] = [];
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const sent = new Request(input, init);
       const url = new URL(sent.url);
       calls.push({ url, headers: sent.headers, body: await sent.text() });
-      const answers: Record<string, unknown> = { instance_settings: rows, connection_counted: true, begin_connection: null };
-      return new Response(JSON.stringify(answers[url.pathname.split('/').pop()!] ?? null));
+      const name = url.pathname.split('/').pop()!;
+      if (name === lost && calls.filter((c) => c.url.pathname === url.pathname).length === 1) throw new TypeError('the answer was lost');
+      const all: Record<string, unknown> = { instance_settings: rows, connection_counted: true, ...answers };
+      return new Response(JSON.stringify(all[name] ?? null));
     }) as typeof globalThis.fetch;
     try {
       const response = await serve(new Request('https://p.example/functions/v1/connect', { method, headers, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) }));
