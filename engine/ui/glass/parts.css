@@ -244,6 +244,11 @@
 }
 .kb-button-row[data-kb-align='end'] { justify-content: flex-end; }
 .kb-button-row[data-kb-align='center'] { justify-content: center; }
+/*
+ * A row right under another, or under a form one ends, stands off it by the gap within a row, so the two read as the one wrapped row would. The `:where`
+ * leaves it at one class, so a screen that spaces its own rows wins. A box that spaces what it holds (a grid's `gap`) would add to it: set the margin to 0 there.
+ */
+:where(.kb-button-row, form:has(> .kb-button-row:last-child)) + .kb-button-row { margin-top: var(--kb-glass-control-gap); }
 
 /* ---- the button ---- */
 
