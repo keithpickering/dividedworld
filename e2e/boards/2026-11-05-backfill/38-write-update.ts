@@ -23,6 +23,8 @@ import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A part held by its place from the form's corner. */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, origin: 'form', box: 'position', ...more });
+/** A part of the form under its note, held from the note's bottom edge: the build's note stands at the edge of a line, so how many lines it takes differs with the machine. */
+const under = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => at(id, role, name, { origin: 'note', originEdge: 'bottom', ...more });
 
 const manifest: BoardManifest = {
   board: '2026-11-05-backfill/38-write-update',
@@ -39,14 +41,14 @@ const manifest: BoardManifest = {
     { id: 'form', role: 'form', name: 'WRITE AN UPDATE', buildName: 'Write an update', type: false, box: 'none' },
     at('head', 'heading', 'WRITE AN UPDATE', { buildName: 'Write an update', buildSize: 40 }),
     at('note', 'text', 'This posts as Gabe. Every player gets it as an alert. No model writes it, and the page says it is always true, so check the facts.', { buildName: 'This posts as Gabe, and every player gets it as an alert. Check the facts before you post it.' }),
-    at('title-label', 'text', 'TITLE'),
-    at('words-label', 'text', 'WORDS'),
-    at('count', 'text', '78 of 20000', { buildName: '76 of 20000', type: false, buildShift: { x: -20 } }),
-    at('changed-label', 'text', 'WHAT CHANGED', { buildShift: { y: 9 } }),
-    at('changed-hint', 'text', 'A bold label (it can be left empty) and the words after it, one change to a row. A row with nothing in it is left out.'),
-    at('remove', 'button', 'Remove change 1', { type: false, buildShift: { x: 8.7, y: 9 } }),
-    at('add', 'button', 'ADD A CHANGE', { buildName: 'Add a change', type: false }),
-    at('post', 'button', 'POST UPDATE', { buildName: 'Post update', type: false, buildShift: { x: -11.6 } }),
+    under('title-label', 'text', 'TITLE'),
+    under('words-label', 'text', 'WORDS'),
+    under('count', 'text', '78 of 20000', { buildName: '76 of 20000', type: false, buildShift: { x: -20 } }),
+    under('changed-label', 'text', 'WHAT CHANGED', { buildShift: { y: 9 } }),
+    under('changed-hint', 'text', 'A bold label (it can be left empty) and the words after it, one change to a row. A row with nothing in it is left out.'),
+    under('remove', 'button', 'Remove change 1', { type: false, buildShift: { x: 8.7, y: 9 } }),
+    under('add', 'button', 'ADD A CHANGE', { buildName: 'Add a change', type: false }),
+    under('post', 'button', 'POST UPDATE', { buildName: 'Post update', type: false, buildShift: { x: -11.6 } }),
     at('preview-head', 'heading', 'WHAT EVERYONE WILL SEE', { buildName: 'What everyone will see', buildSize: 21, originEdge: 'bottom' }),
     at('preview-name', 'text', 'GABE', { buildName: 'Gabe', buildSize: 26, originEdge: 'bottom' }),
     at('preview-tagline', 'text', 'Made this. Sorry.', { buildSize: 21, originEdge: 'bottom' }),
@@ -82,16 +84,10 @@ const SCALES: Moves = {
   'preview-changed': { x: 2, y: -10.8, width: -4 },
 };
 
-/** The wordiness pass (2027-01-01, the owner): the form's note is a line shorter, so what follows it stands higher; and with no update there is no column beside the form, so it is wider. */
+/** The wordiness pass (2027-01-01, the owner): with no update there is no column beside the form, so it is wider. The form's note is shorter too; what follows it is held from its bottom edge (`under`). */
 const WORDS: Moves = {
-  'title-label': { y: -35.5 },
-  'words-label': { y: -35.49 },
-  count: { x: 80.05, y: -28.49 },
-  'changed-label': { y: -31.49 },
-  'changed-hint': { y: -30.48 },
-  remove: { x: 81.17, y: -31.48 },
-  add: { y: -26.48 },
-  post: { y: -26.48 },
+  count: { x: 80.05 },
+  remove: { x: 81.17 },
 };
 
 export default withMoves(withMoves(manifest, SCALES), WORDS);

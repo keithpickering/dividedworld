@@ -100,4 +100,9 @@ const FACES: Moves = {
   'head-by': { x: 19.5 },
 };
 
-export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), TABS), FACES);
+/** The wordiness pass (2027-01-01, the owner): the page has no lead under its title, so the panels stand higher. */
+const WORDS: Moves = {
+  award: { y: -95 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), TABS), FACES), WORDS);
