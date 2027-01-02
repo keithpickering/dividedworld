@@ -42,6 +42,7 @@ import { type Act, type Id, type PostPlaysRead, type Refusal } from '../data/api
 import { askAfter } from '../data/once.ts';
 import { clock, presses, useUnanswered, type Kept, type Outcome, type Went } from '../data/unanswered.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { Choice } from '../glass/Choice.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { Editor } from '../composer/Editor.tsx';
@@ -924,7 +925,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
           {isBack && (
             <div className="kb-play-back">
               <p className="kb-play-sets" id={`${id}-back`} role="status" aria-label="What is back">{sentences(backWords(whereOf(target), legacy), backSafe && SAFE)}</p>
-              <GlassButton size="s" disabled={busy} onClick={clear}>Clear</GlassButton>
+              <GlassButton size="s" {...waitOf(busy ? 'play' : null, 'clear', 'disabled')} onClick={clear}>Clear</GlassButton>
             </div>
           )}
           {boardTarget !== null && how !== 'use' && (
@@ -998,7 +999,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         <p className="kb-play-fine" role="status" aria-label="What came of your press">{status}</p>
         {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
         <ButtonRow>
-          <GlassButton type="submit" kind="primary" tone="salty" disabled={blocked} {...(waitsOnThread || unsettled ? { 'aria-describedby': [waitsOnThread ? `${id}-thread` : '', unsettled ? `${id}-unsettled` : ''].filter(Boolean).join(' ') } : {})}>{setting ? (named ? `Set face down as ${named.name}` : 'Set face down') : hud ? `${verb} as ${hud.name}` : verb}</GlassButton>
+          {/* Its own wait never disables it, whatever reason to block turns up meanwhile. */}
+          <GlassButton type="submit" kind="primary" tone="salty" {...waitOf(busy ? 'play' : null, 'play', 'disabled', blocked && !busy)} {...(waitsOnThread || unsettled ? { 'aria-describedby': [waitsOnThread ? `${id}-thread` : '', unsettled ? `${id}-unsettled` : ''].filter(Boolean).join(' ') } : {})}>{setting ? (named ? `Set face down as ${named.name}` : 'Set face down') : hud ? `${verb} as ${hud.name}` : verb}</GlassButton>
           <GlassButton onClick={onClose}>Cancel</GlassButton>
         </ButtonRow>
       </form>

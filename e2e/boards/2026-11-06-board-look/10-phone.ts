@@ -24,6 +24,9 @@
  *    before it, does not hold: every fact under it and the signature stand GROUP_ROW lower.
  *  - The profile's Pronouns row (the pronouns plan, docs/plans/2026-11-07-pronouns-plan.md) is the build's and not the board's: it stands after the rank and
  *    the title, so every fact under it, the class and the signature stand a row (32.9px) lower again than the shifts the departure above gives them.
+ *  - The profile's Threads started row (docs/plans/2027-01-01-profiles-and-people-plan.md, Task 1) is the build's and not the board's: it stands after Posts,
+ *    so every fact under it and the signature stand STARTED_ROW lower. The record's Threads kind is the build's too, and with seven the kinds are two rows:
+ *    Seasons stands on the second, a button and its gap (SECOND_ROW) lower.
  *  - The title stands 53px lower and the kinds 56px (the banner and the crumb stand lower than the board draws them, as in 03-phone and 07-phone, and the
  *    build's crumb is a line taller); the kinds' x is not compared, since the build's links are spaced by their gap and the board's buttons by their padding.
  */
@@ -33,6 +36,10 @@ import { PHONE_MAST, houseInks } from '../../house-masthead.ts';
 const SCREEN = -828;
 /** The Group row's room on the phone, in px: its label over its value. */
 const GROUP_ROW = 35;
+/** The Threads started row's room on the phone, in px: its label is two lines. */
+const STARTED_ROW = 46.5;
+/** The second row of the record's kinds, in px: a button and the gap. */
+const SECOND_ROW = 27.96;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/10-phone',
@@ -42,7 +49,7 @@ const manifest: BoardManifest = {
   landmarks: [
     { id: 'title', role: 'heading', name: 'Spritey’s public record', box: 'position', buildShift: { x: SCREEN, y: 52.6 + PHONE_MAST } },
     { id: 'kind-posts', role: 'link', name: 'posts', buildName: 'Posts', box: 'height', type: false, buildShift: { y: 55.6 + PHONE_MAST } },
-    { id: 'kind-seasons', role: 'link', name: 'seasons', buildName: 'Seasons', box: 'height', type: false, buildShift: { y: 55.6 + PHONE_MAST } },
+    { id: 'kind-seasons', role: 'link', name: 'seasons', buildName: 'Seasons', box: 'height', type: false, buildShift: { y: 55.6 + SECOND_ROW + PHONE_MAST } },
   ],
   /* The first screen, the profile, stands at the window's left: the build is the story `Boards/08 Profile`. */
   also: [{
@@ -55,11 +62,11 @@ const manifest: BoardManifest = {
       { id: 'fact-aura', role: 'rowheader', name: 'Aura this season', box: 'position', buildShift: { y: 72.5 + GROUP_ROW + PHONE_MAST } },
       { id: 'fact-place', role: 'rowheader', name: 'Place', box: 'position', buildShift: { y: 72.5 + GROUP_ROW + PHONE_MAST } },
       { id: 'fact-posts', role: 'rowheader', name: 'Posts', box: 'position', buildShift: { y: 72.5 + GROUP_ROW + PHONE_MAST } },
-      { id: 'fact-spun', role: 'rowheader', name: 'Threads spun', box: 'position', buildShift: { y: 72.5 + GROUP_ROW + PHONE_MAST } },
-      { id: 'fact-cards', role: 'rowheader', name: 'Cards played', box: 'position', buildShift: { y: 72.5 + GROUP_ROW + PHONE_MAST } },
-      { id: 'fact-joined', role: 'rowheader', name: 'Joined', box: 'position', buildShift: { y: 72.5 + GROUP_ROW + PHONE_MAST } },
-      { id: 'fact-class', role: 'rowheader', name: 'Class', box: 'position', buildShift: { y: 19.6 + GROUP_ROW + PHONE_MAST } },
-      { id: 'signature', role: 'text', name: 'posting in pencil since 2003', box: 'position', buildShift: { y: 21.9 + GROUP_ROW + PHONE_MAST } },
+      { id: 'fact-spun', role: 'rowheader', name: 'Threads spun', box: 'position', buildShift: { y: 72.5 + GROUP_ROW + STARTED_ROW + PHONE_MAST } },
+      { id: 'fact-cards', role: 'rowheader', name: 'Cards played', box: 'position', buildShift: { y: 72.5 + GROUP_ROW + STARTED_ROW + PHONE_MAST } },
+      { id: 'fact-joined', role: 'rowheader', name: 'Joined', box: 'position', buildShift: { y: 72.5 + GROUP_ROW + STARTED_ROW + PHONE_MAST } },
+      { id: 'fact-class', role: 'rowheader', name: 'Class', box: 'position', buildShift: { y: 19.6 + GROUP_ROW + STARTED_ROW + PHONE_MAST } },
+      { id: 'signature', role: 'text', name: 'posting in pencil since 2003', box: 'position', buildShift: { y: 21.9 + GROUP_ROW + STARTED_ROW + PHONE_MAST } },
     ],
   }],
 };

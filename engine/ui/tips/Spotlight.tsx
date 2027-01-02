@@ -9,7 +9,9 @@
  * It sounds as a pane of the glass (issue #3071): `pane.open` as it appears and `pane.close` as it goes (`useDialogCues`), and `tab.minor`, at the step's place,
  * as it moves to its next step in place. Its buttons make no click of their own, since each causes one of these.
  *
- * At the glass's phone width the panel docks as a sheet above the HUD; wider, it sits beside the cut-out with a pointer. This is the
+ * At the glass's phone width the panel docks as a sheet above the HUD; wider, it sits beside the cut-out with a pointer. Beside a HUD at
+ * the side (side.ts) it keeps right of the rail: about a target in the HUD it stands beside it, its pointer to the left; about any other,
+ * above or below it. This is the
  * instance persona's voice and says only what is true, which is the instance's to keep (`InstanceUi.onboarding`).
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -51,7 +53,13 @@ const EDGE = 8;
 /** The panel's border, in px: the arrow starts this far inside the panel's edge. It is the pane's `--kb-border` (`--kb-glass-line-edge`, 1px, set in tips.css) and is written twice, here and there; e2e/onboarding-polish.spec.ts reads the gap, so a change in one goes red. */
 const BORDER = 1;
 
-interface Frame { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly vw: number; readonly vh: number }
+/** `rail` is the right edge of a HUD at the side, or 0; `inRail` says the target is in it. */
+interface Frame { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly vw: number; readonly vh: number; readonly rail: number; readonly inRail: boolean }
+
+/** The gap between a rail and a panel beside it, in px; the pointer lies in it (tips.css). */
+const BESIDE = 16;
+/** How far the pointer keeps from a panel's corner, in px. */
+const CORNER = 28;
 
 /**
  * The box a target occupies. A target with no box of its own (`display: contents`, which the phone's HUD gives the character plate so its parts
@@ -87,10 +95,12 @@ function measure(target: HTMLElement): Frame {
   const y0 = Math.round(Math.max(0, r.top - PAD));
   const x1 = Math.round(Math.min(vw, r.left + r.width + PAD));
   const y1 = Math.round(Math.min(vh, r.top + r.height + PAD));
-  return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0), vw, vh };
+  const hud = document.documentElement.getAttribute('data-kb-hud') === 'side' ? document.querySelector('.kb-hud') : null;
+  const rail = Math.round(hud?.getBoundingClientRect().right ?? 0);
+  return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0), vw, vh, rail, inRail: hud?.contains(target) ?? false };
 }
 
-const sameFrame = (a: Frame, b: Frame) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.vw === b.vw && a.vh === b.vh;
+const sameFrame = (a: Frame, b: Frame) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.vw === b.vw && a.vh === b.vh && a.rail === b.rail && a.inRail === b.inRail;
 
 export function Spotlight({ tipKey, title, line, step, target, persona, action, onGotIt, onSkip }: SpotlightProps) {
   const heading = useId();
@@ -122,6 +132,9 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
     window.addEventListener(LAYER_RESTED, follow);
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(follow) : null;
     watch?.observe(target);
+    /* A rail widens with the text's size, which moves the panel though the target kept its own size. */
+    const hud = document.querySelector('.kb-hud');
+    if (hud) watch?.observe(hud);
     return () => {
       if (queued) cancelAnimationFrame(queued);
       window.removeEventListener('scroll', follow, { capture: true });
@@ -170,21 +183,29 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
     cue('tab.minor', { step: stepAt });
   }, [tipKey, stepAt, cue]);
 
-  const { x, y, w, h, vw, vh } = frame;
-  const width = Math.min(WIDE, vw - EDGE * 2);
+  const { x, y, w, h, vw, vh, rail, inRail } = frame;
   const centre = x + w / 2;
-  const left = Math.min(Math.max(centre - width / 2, EDGE), Math.max(EDGE, vw - width - EDGE));
+  const middle = y + h / 2;
   /* The side with room: the one the panel fits on (the lower half's target prefers above, the upper half's below), else the roomier. */
   const roomBelow = vh - (y + h + GAP) - EDGE;
   const roomAbove = y - GAP - EDGE;
-  const preferBelow = y + h / 2 < vh / 2;
+  const preferBelow = middle < vh / 2;
   const below = roomBelow >= panelHeight && roomAbove >= panelHeight ? preferBelow : roomBelow >= panelHeight ? true : roomAbove >= panelHeight ? false : roomBelow >= roomAbove;
-  const wanted = below ? y + h + GAP : y - GAP - panelHeight;
+  /* Beside a rail: the room starts past it, and a target in it has the panel at its side rather than over or under it. */
+  const start = rail > 0 ? rail + EDGE : EDGE;
+  const width = Math.min(WIDE, vw - (inRail ? rail + BESIDE : start) - EDGE);
+  const left = inRail ? rail + BESIDE : Math.min(Math.max(centre - width / 2, start), Math.max(start, vw - width - EDGE));
+  const wanted = inRail ? middle - panelHeight / 2 : below ? y + h + GAP : y - GAP - panelHeight;
   const top = Math.min(Math.max(wanted, EDGE), Math.max(EDGE, vh - panelHeight - EDGE));
+  const side = inRail ? 'right' : below ? 'below' : 'above';
+  /* The tip's foot is at `top + panelHeight` (above its target), its head at `top` (below it) or its left edge at `left` (beside it); the arrow starts one border inside that edge. */
+  const arrow = inRail
+    ? { left: left + BORDER, top: Math.min(Math.max(middle, top + CORNER), top + panelHeight - CORNER) }
+    : { left: centre, top: below ? top + BORDER : top + panelHeight - BORDER };
   const place: Record<string, string> = {
     '--kb-tip-left': `${left}px`,
     '--kb-tip-width': `${width}px`,
-    '--kb-tip-arrow': `${Math.min(Math.max(centre - left, 28), width - 28)}px`,
+    '--kb-tip-arrow': `${Math.min(Math.max(centre - left, CORNER), width - CORNER)}px`,
     '--kb-tip-top': `${top}px`,
   };
   const label = step ? `${step.n} of ${step.of}` : null;
@@ -193,7 +214,7 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
     <motion.div
       ref={overlay}
       className="kb-tips"
-      data-kb-tips-place={below ? 'below' : 'above'}
+      data-kb-tips-place={side}
       /* The fade as chosen, kept for e2e, where the inline opacity is gone once Motion finishes. The unit tests read the motion itself, from the props below (tour.test.tsx mocks motion.div), not this marker. */
       data-kb-fade={reduced ? 'none' : 'in'}
       initial={reduced ? false : { opacity: 0 }}
@@ -235,8 +256,7 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
           </div>
         </div>
       </Pane>
-      {/* The tip's foot is at `top + panelHeight` (above its target) or its head at `top` (below it); the arrow starts one border inside that edge. */}
-      <div className="kb-tips-arrow" aria-hidden="true" style={{ left: centre, top: below ? top + BORDER : top + panelHeight - BORDER }} />
+      <div className="kb-tips-arrow" aria-hidden="true" style={arrow} />
     </motion.div>,
     document.body,
   );

@@ -36,6 +36,7 @@ import { Stat, Stats } from '../glass/Stat.tsx';
 import { Tabs } from '../glass/Tabs.tsx';
 import { isLeaving } from '../glass/Held.tsx';
 import { pageEscape, plainClick } from '../glass/keys.ts';
+import { usePendingControl } from '../glass/claims.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { SignInPrompt } from '../mini.tsx';
 import { PageTitle } from '../title.ts';
@@ -44,6 +45,7 @@ import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { Orbs } from '../orbs/Orbs.tsx';
 import { usePlayer } from '../player.tsx';
 import { useNavigate } from '../router.tsx';
+import { waitsLit } from '../wait.ts';
 import { GlassLink } from '../glass/Link.tsx';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { crowdRows, heldBack, inOrder, plain, rankChanges, scoredAs, signed, timesWords, turnsTaken, utcDay, utcWhen, type LogData, type Words } from './lines.ts';
@@ -182,7 +184,9 @@ export function SettlementScreen({ doc }: { readonly doc: ScreenDoc<LogDoc> }) {
   const drawn = useMemo(() => (signedOut ? EMPTY_DOC : doc.settled ? { ...doc, page: doc.settled } : doc), [signedOut, doc]);
   const { data } = useLog(api, drawn, characters, boot?.nextSettlementAt ?? null);
   const [picked, setPicked] = useState<Id | undefined>(undefined);
-  const back = useBackToBoard();
+  /* Back names its load's source, so that it can say the load is out, after a press or Esc alike. */
+  const backControl = usePendingControl();
+  const back = useBackToBoard(backControl.source);
   const root = useRef<HTMLDivElement>(null);
 
   /* No menu bar here, so the page answers Esc itself, as the bar does elsewhere (MenuBar.tsx). */
@@ -225,6 +229,7 @@ export function SettlementScreen({ doc }: { readonly doc: ScreenDoc<LogDoc> }) {
             to={backHref(boardPlace())}
             early={false}
             kind="primary"
+            busy={waitsLit() && backControl.pending}
             aria-keyshortcuts="Escape"
             onClick={(e: MouseEvent<HTMLAnchorElement>) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
           >

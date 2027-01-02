@@ -357,6 +357,16 @@
   }
 }
 
+/*
+ * Beside a HUD at the side the dock spans the room at its foot at every width: from the rail to a Lens beside the page, over the keyboard
+ * and a late settlement's note.
+ */
+:where(:root[data-kb-hud='side']) .kb-graffiti-dock.kb-graffiti-dock {
+  left: var(--kb-hud-side, 0px);
+  right: var(--kb-float-right, 0px);
+  bottom: calc(var(--kb-hud-measured, 0px) + var(--kb-room-foot, 0px));
+}
+
 :root[data-kb-graffiti-dock] body {
   padding-bottom: var(--kb-graffiti-dock-h, 0px);
 }

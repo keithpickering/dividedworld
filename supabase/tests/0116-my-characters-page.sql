@@ -64,7 +64,7 @@ begin
         from characters_public cp where cp.id = (c ->> 'id')::uuid), 'null'::jsonb) then
       raise exception 'face: %', c -> 'face';
     end if;
-    if c -> 'counts' is distinct from coalesce((select to_jsonb(n) from (select character, posts, spins, cards from character_post_counts where character = (c ->> 'id')::uuid) n), 'null'::jsonb) then
+    if c -> 'counts' is distinct from coalesce((select to_jsonb(n) from (select character, posts, spins, cards, threads from character_post_counts where character = (c ->> 'id')::uuid) n), 'null'::jsonb) then
       raise exception 'counts: %', c -> 'counts';
     end if;
     if c -> 'standing' is distinct from coalesce((select to_jsonb(s.standing) from current_standings s where s.character = (c ->> 'id')::uuid), 'null'::jsonb) then

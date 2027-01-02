@@ -1,7 +1,7 @@
 /**
  * A character's public profile at /c/:id (a character's own page is public; no player is named).
  * It shows only what anyone could have watched: the tall avatar, title, pronouns, rank, the exact standing
- * and when it was settled, its place, counts of posts, spins and card plays, the month it joined,
+ * and when it was settled, its place, counts of posts, threads started, spins and card plays, the month it joined,
  * its signature, and its public record's latest rows with a link to the full view.
  *
  * Its class is shown only as its player made it public, as of its date ("Revealed: Heel (Oct 3)"),
@@ -71,7 +71,7 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
     const plays = playLinksFrom(doc.targets, doc.acts, words.perPage);
     /* The newest few of everything: the newest few Acts, with every reveal and Turn, hold the newest few overall. */
     const extras = newest([...doc.reveals.map((r) => revealRow(r, words)), ...doc.turns.map((t) => turnRow(t, words, links)), ...doc.seasons.map((a) => seasonRow(a, c.id, words))]);
-    const rows = mergeWindow(extras, doc.acts.map((a) => actRow(a, words, plays)), 0, 0, PROFILE_ROWS);
+    const rows = mergeWindow(extras, doc.acts.map((a) => actRow(a, words, plays, doc.titles)), 0, 0, PROFILE_ROWS);
     return { counts: doc.counts, standing: doc.standing, settledAt: doc.settledAt, season: doc.season?.number ?? null, reveals: doc.reveals, turns: doc.turns, placements: doc.placements, rows };
   }, [doc, instance, settings.postsPerPage]);
 
@@ -103,6 +103,7 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
       ]
       : [{ key: 'aura', label: 'Aura this season', value: <span className="kb-muted">Nothing has settled for {pronounWords(c.pronouns).them} yet. <Link to="/season?tab=rankings">Season standings</Link></span> }]),
     { key: 'posts', label: 'Posts', value: data.counts.posts },
+    { key: 'threads', label: 'Threads started', value: data.counts.threads },
     { key: 'spins', label: 'Threads spun', value: data.counts.spins },
     { key: 'cards', label: 'Cards played', value: data.counts.cards },
     ...(monthJoined ? [{ key: 'joined', label: 'Joined', value: monthJoined }] : []),
