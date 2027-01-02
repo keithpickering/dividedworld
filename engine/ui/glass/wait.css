@@ -94,3 +94,25 @@
     text-decoration-thickness: 3px;
   }
 }
+
+/*
+ * A part that reads by itself (Reading.tsx; section 2.6). Only while it waits or has failed does it hold its space, about the lines its
+ * words will take, in its own text's line height, so the hold grows with the reader's text. At rest it is a plain block and lays out nothing.
+ */
+.kb-reading[data-kb-held] {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--kb-reading-lines) * 1lh);
+}
+
+.kb-reading[data-kb-held] > .kb-glass-button { align-self: flex-start; }
+
+.kb-reading-meter {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+/* It is focused only by hand, as the page's column is (shell.css), so it draws no ring: Tab goes on to what it holds. */
+.kb-glass .kb-reading:focus { outline: none; }
