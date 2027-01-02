@@ -234,6 +234,7 @@ describe('the page', () => {
     const older = hold(w.fake, 'updates');
     show(w.fake);
     const button = await screen.findByRole('button', { name: 'Show earlier updates' });
+    expect(screen.queryByRole('alert')).toBeNull();
     await userEvent.click(button);
     expect(screen.queryByRole('alert')).toBeNull();
     await older.fail();

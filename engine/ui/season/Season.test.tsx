@@ -584,6 +584,7 @@ describe('Show earlier news', () => {
     const news = hold(w.fake, 'seasonNews');
     renderIn(w.fake, <SeasonScreen doc={full} />, { path: '/season?tab=news', boot });
     const button = screen.getByRole('button', { name: 'Show earlier news' });
+    expect(screen.queryByRole('alert')).toBeNull();
     await userEvent.click(button);
     expect(screen.queryByRole('alert')).toBeNull();
     await news.fail();

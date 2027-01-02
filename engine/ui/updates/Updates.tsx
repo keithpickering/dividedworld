@@ -54,7 +54,7 @@ export interface UpdatesProps {
   /** True while the earlier page is out: the button is busy. */
   readonly paging?: boolean;
   /** The last press for an earlier page was refused. */
-  readonly pageFailed?: boolean;
+  readonly pageFailed: boolean;
   /** The element the archive's rows are found in for their entrance, and which are the ones a press added (`useEnterAdded`). */
   readonly scope?: RefObject<HTMLElement | null>;
   readonly entering?: (key: string) => true | undefined;
@@ -123,7 +123,7 @@ function Post({ update, seed }: { readonly update: Update; readonly seed: Seed |
   );
 }
 
-export function Updates({ updates, open, more, onMore, paging = false, pageFailed = false, scope, entering, admin, onWritten, initial, handoverGone, handoverProblem, seed = null }: UpdatesProps) {
+export function Updates({ updates, open, more, onMore, paging = false, pageFailed, scope, entering, admin, onWritten, initial, handoverGone, handoverProblem, seed = null }: UpdatesProps) {
   const current = updates.find((u) => u.act === open) ?? updates[0];
   const [writing, setWriting] = useState(initial !== undefined || handoverGone !== undefined || handoverProblem !== undefined);
   useEffect(() => { if (initial !== undefined || handoverGone !== undefined || handoverProblem !== undefined) setWriting(true); }, [initial, handoverGone, handoverProblem]);

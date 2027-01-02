@@ -71,7 +71,7 @@ export interface NewsProps {
   /** True while the earlier page is out: the button is busy. */
   readonly busy?: boolean;
   /** The last press for an earlier page was refused. */
-  readonly failed?: boolean;
+  readonly failed: boolean;
   /** The element the rows are found in, for their entrance, and which rows are the ones a press added (`useEnterAdded`). */
   readonly scope?: RefObject<HTMLDivElement | null>;
   readonly entering?: (key: string) => true | undefined;
@@ -236,7 +236,7 @@ export function newsKeys(item: SeasonNewsItem): string[] {
   return [key];
 }
 
-export function News({ items, mine, season, perPage, more, onMore, busy = false, failed = false, scope, entering }: NewsProps) {
+export function News({ items, mine, season, perPage, more, onMore, busy = false, failed, scope, entering }: NewsProps) {
   const { instance } = useKayfa();
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
   const own = new Set(mine.map((c) => c.id));
