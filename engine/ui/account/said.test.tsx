@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld } from '../test-world.tsx';
 import { waitingKept, writeWaiting } from './providers/waiting.ts';
-import { goOnNamed, linkOut } from './said.ts';
+import { goOnNamed } from './said.ts';
 import { clearUnchecked, NOT_ASKED, useUnchecked } from './session.ts';
 
 const ME = 'me@example.test';
@@ -23,7 +23,7 @@ beforeEach(() => { localStorage.clear(); clearUnchecked(); vi.restoreAllMocks();
 test('the one named is the one signed in, however the address is written: the claim is marked', async () => {
   const fake = world();
   await goOnNamed(fake, ' ME@example.test');
-  expect(marked(fake)).toBe(true);
+  expect(waitingKept(fake)).toMatchObject({ marked: true, for: (await fake.session()).account });
   expect(asks()).toBeNull();
 });
 
@@ -54,21 +54,6 @@ test('nobody is signed in, or it cannot be told: nothing is marked and nothing a
   await goOnNamed(lost, ME);
   expect(marked(lost)).toBe(false);
   expect(asks()).toBeNull();
-});
-
-test('a link still out is waited for, answered or lost', async () => {
-  for (const end of ['answered', 'lost'] as const) {
-    const fake = world();
-    let done: () => void = () => {};
-    const answer = linkOut(new Promise<void>((yes, no) => { done = end === 'lost' ? () => no(new Error('lost')) : yes; }));
-    answer.catch(() => undefined);
-    const going = goOnNamed(fake, ME);
-    await new Promise((r) => setTimeout(r, 30));
-    expect(marked(fake), end).toBe(false);
-    done();
-    await going;
-    expect(marked(fake), end).toBe(true);
-  }
 });
 
 test('with nothing waiting nothing is read', async () => {

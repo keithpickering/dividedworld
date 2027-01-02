@@ -1,7 +1,8 @@
 /**
  * Sends the waiting claim (waiting.ts) once a sign-in has marked it: drawn once, under the session (web/src/App.tsx). It is sent when the
  * session taken has an account that no bar holds and no emailed link is still unchecked, and only by the page that marked it or one that
- * loaded with it marked. It is bound to that account before it goes, so no other is ever sent it. A lost answer keeps it for the next
+ * loaded with it marked. It goes to the account it was marked for alone, and the session is asked once more as it goes: another tab may have
+ * signed in another. A lost answer keeps it for the next
  * load; that one, refused, asks whether the first send connected after all. What came of it stands in the toasts' column.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -14,7 +15,7 @@ import { useRefusalNames } from '../../glass/RefusalLine.tsx';
 import { usePlayer } from '../../player.tsx';
 import { useLocation, useRouterInternals } from '../../router.tsx';
 import { useUnchecked } from '../session.ts';
-import { bindClaim, forgetWaiting, markedHere, subscribeWaiting, unmarkClaim, waitingKept, type Waiting } from './waiting.ts';
+import { forgetWaiting, markedHere, sendingClaim, subscribeWaiting, unmarkClaim, waitingKept, type Waiting } from './waiting.ts';
 
 interface Told { readonly account: Id; readonly notice: Notice }
 interface Column { told: readonly Told[]; readonly listeners: Set<() => void> }
@@ -70,13 +71,11 @@ export function Claim(): null {
   useEffect(() => {
     const kept = JSON.parse(raw) as Waiting | null;
     if (!kept?.marked || account === null || barred || unchecked !== null) return;
-    if (kept.for !== null && kept.for !== account) return;
     const loaded = found?.claim === kept.claim && found.marked;
     if (!loaded && !markedHere(api, kept.claim)) return;
     if (sent.current.has(kept.claim)) return;
     sent.current.add(kept.claim);
-    bindClaim(api, account);
-    const resend = loaded && found!.for !== null;
+    const resend = loaded && found!.sent;
     const name = PROVIDERS[kept.provider].name;
 
     const tell = (line: string, outcome: Notice['outcome']) => {
@@ -88,7 +87,11 @@ export function Claim(): null {
       tell(`${name} is connected.`, 'worked');
       if (latest.current.path === '/settings') latest.current.retry();
     };
-    void api.claimProvider(kept.claim).then(async (r) => {
+    void (async () => {
+      const now = await api.session();
+      /* Not its own, or no longer: it may go when that account is back, or marks it again. */
+      if (now.account !== account || !sendingClaim(api, kept.claim, account)) { sent.current.delete(kept.claim); return; }
+      const r = await api.claimProvider(kept.claim);
       if (r.ok) { connected(); return; }
       if (r.uncertain) return;
       if (resend) {
@@ -96,7 +99,7 @@ export function Claim(): null {
         if (held.some((c) => c.provider === kept.provider && Date.parse(c.at) >= kept.at)) { connected(); return; }
       }
       tell(sentence(r.error, latest.current.names), 'didNot');
-    }).catch(() => { /* no answer: the marked claim stands for the next load */ });
+    })().catch(() => { /* no answer: the marked claim stands for the next load */ });
   }, [api, raw, account, barred, unchecked, found]);
   return null;
 }

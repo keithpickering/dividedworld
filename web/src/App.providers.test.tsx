@@ -243,20 +243,43 @@ test('above a link held in hand the claim says it waits for the sign-in', async 
   await shows('Your Discord account will be connected once you sign in.');
 }, LIMIT);
 
+async function inviteOf(fake: Fake, account: string): Promise<string> {
+  fake.signInAs(account);
+  const made = await fake.createInvite();
+  await fake.signOut();
+  if (!made.ok) throw new Error(made.error);
+  return made.value.code;
+}
 test('an account opened with an invite, by a login that had none, is connected', async () => {
   const { fake, demo } = await world('invite');
   fake.seed.login('new@example.test');
-  fake.seed.invite(demo.me);
+  const invite = await inviteOf(fake, demo.me);
   writeWaiting(fake, 'unused', 'discord');
   const claimed = vi.spyOn(fake, 'claimProvider').mockResolvedValue({ ok: true, value: { connected: 'discord' } });
-  vi.spyOn(fake, 'openAccount').mockImplementation(async () => { fake.signInAs(demo.other); return { ok: true, value: { opened: true } }; });
   open(fake);
   await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), 'new@example.test');
   await press('Send a code');
   await userEvent.type(await screen.findByLabelText('Code from the email', {}, WAIT), TEST_CODE);
   await userEvent.click(screen.getByRole('button', { name: /^Sign in$/u }));
+  await userEvent.type(await screen.findByLabelText('Invite', {}, WAIT), invite);
   await press('Open the account');
   await waitFor(() => expect(claimed).toHaveBeenCalledWith('unused'), WAIT);
+}, LIMIT);
+
+test('with nothing waiting an account is opened with no read of its address', async () => {
+  const { fake, demo } = await world('invite');
+  fake.seed.login('new@example.test');
+  const invite = await inviteOf(fake, demo.me);
+  await fake.requestCode('new@example.test', null, null);
+  await fake.verifyCode('new@example.test', TEST_CODE);
+  open(fake);
+  await userEvent.type(await screen.findByLabelText('Invite', {}, WAIT), invite);
+  const read = vi.spyOn(fake, 'signInAddress');
+  const opened = vi.spyOn(fake, 'openAccount');
+  await press('Open the account');
+  await waitFor(() => expect(opened).toHaveBeenCalled(), WAIT);
+  await settle();
+  expect(read).not.toHaveBeenCalled();
 }, LIMIT);
 
 test('a claim sent from Settings shows the connection there', async () => {
@@ -565,13 +588,14 @@ test('over a session that ends before the link answers, Continue under no name c
   await waitFor(() => expect(sent).toHaveBeenCalledTimes(1), WAIT);
 }, LIMIT);
 
-test('Continue under one name marks nothing where the link then signs in another, and the other is said', async () => {
+test('Continue under one name connects to that one alone, where the link then signs in another, and the other is said', async () => {
   const { fake, demo } = await world();
   fake.seed.unaccepted(demo.me);
   const stranger = fake.seed.account('stranger', { email: 'stranger@example.test', seasoned: true });
   let late: () => void = () => {};
   const used = vi.spyOn(fake, 'verifyLink').mockImplementation(async () => { await new Promise<void>((done) => { late = done; }); fake.signInAs(stranger); return { ok: true, value: { account: true } } as Answer; });
-  const sent = vi.spyOn(fake, 'claimProvider');
+  const as: (string | null)[] = [];
+  vi.spyOn(fake, 'claimProvider').mockImplementation(async () => { as.push((await fake.session()).account); return { ok: true, value: { connected: 'discord' } }; });
   await linkByHand(fake);
   await press('Sign in');
   await waitFor(() => expect(used).toHaveBeenCalled(), WAIT);
@@ -580,13 +604,60 @@ test('Continue under one name marks nothing where the link then signs in another
   await shows('You are signed in as demo-player@example.test.');
   await press('Continue');
   await settle();
-  expect(sent).not.toHaveBeenCalled();
   await act(async () => { late(); });
   await shows('You are signed in as stranger@example.test.');
   await settle();
-  expect(waitingKept(fake)).toMatchObject({ marked: false });
-  expect(sent).not.toHaveBeenCalled();
+  expect(as).toEqual([demo.me]);
 }, LIMIT);
+
+/* A claim is the account's that marked it, from that moment: another tab's sign-in, before the board is ready, never gets it. */
+for (const how of ['Continue', 'a code', 'an account opened'] as const) {
+  for (const reloads of [false, true]) {
+    test(`a claim marked by ${how} is never sent as another account signed in before the board is ready${reloads ? ', nor after a reload' : ''}`, async () => {
+      const { fake, demo } = await world('invite');
+      const invite = await inviteOf(fake, demo.me);
+      const stranger = fake.seed.account('stranger', { email: 'stranger@example.test', seasoned: true });
+      const as: (string | null)[] = [];
+      const real = fake.claimProvider.bind(fake);
+      vi.spyOn(fake, 'claimProvider').mockImplementation(async (claim) => { as.push((await fake.session()).account); return real(claim); });
+      const boot = fake.boot.bind(fake);
+      let ready: () => void = () => {};
+      const held = new Promise<void>((done) => { ready = done; });
+      let slow = false;
+      vi.spyOn(fake, 'boot').mockImplementation((async () => { if (slow) await held; return boot(); }) as unknown as typeof fake.boot);
+      if (how === 'Continue') {
+        await linkByHand(fake);
+        await screen.findByRole('button', { name: 'Sign in' }, WAIT);
+        slow = true;
+        await press('Sign in');
+        await shows('You are signed in as demo-player@example.test.');
+        await press('Continue');
+      } else {
+        const email = how === 'a code' ? 'demo-player@example.test' : 'newcomer@example.test';
+        if (how === 'an account opened') fake.seed.login(email);
+        writeWaiting(fake, 'c1', 'discord');
+        open(fake);
+        await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), email);
+        await press('Send a code');
+        await userEvent.type(await screen.findByLabelText('Code from the email', {}, WAIT), TEST_CODE);
+        slow = how === 'a code';
+        await userEvent.click(screen.getByRole('button', { name: /^Sign in$/u }));
+        if (how === 'an account opened') {
+          await userEvent.type(await screen.findByLabelText('Invite', {}, WAIT), invite);
+          slow = true;
+          await press('Open the account');
+        }
+      }
+      await waitFor(() => expect(waitingKept(fake)).toMatchObject({ marked: true }), WAIT);
+      await act(async () => { fake.signInAs(stranger); });
+      ready();
+      if (reloads) { cleanup(); clearUnchecked(); open(fake, '/'); }
+      await settle(1_500);
+      expect(as).not.toContain(stranger);
+      expect(fake.connectionsOf(stranger)).toEqual([]);
+    }, LIMIT);
+  }
+}
 
 test('over a session, a link that signs in a login with no account says whose it is before an account is opened', async () => {
   const { fake, answer } = await overMine();

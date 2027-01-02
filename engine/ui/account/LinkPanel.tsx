@@ -24,7 +24,7 @@ import { askedFor, deviceStorage, forgetAsked, sameAddress } from './asked.ts';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
 import { waitingKept } from './providers/waiting.ts';
-import { addressSignedIn, goOnNamed, linkOut } from './said.ts';
+import { addressSignedIn, goOnNamed } from './said.ts';
 import { answeredLate, clearUnchecked, NOT_ASKED, setUnchecked, setWhy, useSession } from './session.ts';
 
 type Props = {
@@ -122,7 +122,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     landed.current = landing.press();
     const limit = phase === 'auto' ? setTimeout(() => setSlow(true), LOAD_LIMIT_MS) : undefined;
     try {
-      const r = await linkOut(api.verifyLink(tokenHash));
+      const r = await api.verifyLink(tokenHash);
       clearTimeout(limit);
       if (r.ok && !r.value.barred) forgetAsked(deviceStorage());
       if (!r.ok || r.value.barred) clearUnchecked();

@@ -1,7 +1,7 @@
 /** The waiting claim as the browser keeps it (waiting.ts): an hour, by the backend's clock; marked only by a sign-in; bound to one account. */
 import { beforeEach, expect, test, vi } from 'vitest';
 import { buildWorld } from '../../test-world.tsx';
-import { bindClaim, forgetWaiting, markClaim, unmarkClaim, waitingKept, WAITING_MS, writeWaiting } from './waiting.ts';
+import { forgetWaiting, markClaim, sendingClaim, unmarkClaim, waitingKept, WAITING_MS, writeWaiting } from './waiting.ts';
 
 const KEY = 'kb-connect-waiting';
 beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
@@ -9,7 +9,7 @@ beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 test('it is written unmarked and for nobody, and lapses after an hour', () => {
   const fake = buildWorld();
   writeWaiting(fake, 'c1', 'discord');
-  expect(waitingKept(fake)).toEqual({ claim: 'c1', provider: 'discord', at: fake.now(), marked: false, for: null });
+  expect(waitingKept(fake)).toEqual({ claim: 'c1', provider: 'discord', at: fake.now(), marked: false, for: null, sent: false });
   fake.clock.advance(WAITING_MS);
   expect(waitingKept(fake)).not.toBeNull();
   fake.clock.advance(1);
@@ -19,26 +19,31 @@ test('it is written unmarked and for nobody, and lapses after an hour', () => {
 
 test('one dated ahead, or not of the shape, is removed', () => {
   const fake = buildWorld();
-  const good = { claim: 'c1', provider: 'discord', at: fake.now(), marked: false, for: null };
-  for (const bad of ['{', 'null', JSON.stringify({ ...good, at: fake.now() + 1 }), JSON.stringify({ ...good, claim: '' }), JSON.stringify({ ...good, provider: 'github' }), JSON.stringify({ ...good, marked: 'yes' }), JSON.stringify({ ...good, for: 7 })]) {
+  const good = { claim: 'c1', provider: 'discord', at: fake.now(), marked: false, for: null, sent: false };
+  for (const bad of ['{', 'null', JSON.stringify({ ...good, at: fake.now() + 1 }), JSON.stringify({ ...good, claim: '' }), JSON.stringify({ ...good, sent: undefined }), JSON.stringify({ ...good, provider: 'github' }), JSON.stringify({ ...good, marked: 'yes' }), JSON.stringify({ ...good, for: 7 })]) {
     localStorage.setItem(KEY, bad);
     expect(waitingKept(fake), bad).toBeNull();
     expect(localStorage.getItem(KEY), bad).toBeNull();
   }
 });
 
-test('a sign-in marks it, a sign-out unmarks it until it is bound', () => {
+test('a sign-in marks it, a sign-out unmarks it until it is sent', () => {
   const fake = buildWorld();
   writeWaiting(fake, 'c1', 'discord');
-  markClaim(fake);
+  markClaim(fake, 'a');
   expect(waitingKept(fake)?.marked).toBe(true);
   unmarkClaim(fake);
-  expect(waitingKept(fake)?.marked).toBe(false);
-  markClaim(fake);
-  bindClaim(fake, 'a');
-  bindClaim(fake, 'b');
+  expect(waitingKept(fake)).toMatchObject({ marked: false, for: null });
+  markClaim(fake, 'a');
+  markClaim(fake, 'b');
+  expect(sendingClaim(fake, 'c1', 'a')).toBe(false);
+  expect(sendingClaim(fake, 'c2', 'b')).toBe(false);
+  expect(waitingKept(fake)).toMatchObject({ marked: true, for: 'b', sent: false });
+  expect(sendingClaim(fake, 'c1', 'b')).toBe(true);
+  expect(sendingClaim(fake, 'c1', 'b')).toBe(true);
+  markClaim(fake, 'a');
   unmarkClaim(fake);
-  expect(waitingKept(fake)).toMatchObject({ marked: true, for: 'a' });
+  expect(waitingKept(fake)).toMatchObject({ marked: true, for: 'b', sent: true });
 });
 
 test('only the claim named is forgotten', () => {
@@ -54,7 +59,7 @@ test('a lapsed one is not marked back to life', () => {
   const fake = buildWorld();
   writeWaiting(fake, 'c1', 'discord');
   fake.clock.advance(WAITING_MS + 1);
-  markClaim(fake);
+  markClaim(fake, 'a');
   expect(localStorage.getItem(KEY)).toBeNull();
 });
 
@@ -62,6 +67,6 @@ test('storage that throws is no note', () => {
   const fake = buildWorld();
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('no'); });
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('no'); });
-  expect(() => { writeWaiting(fake, 'c1', 'discord'); markClaim(fake); forgetWaiting(fake); }).not.toThrow();
+  expect(() => { writeWaiting(fake, 'c1', 'discord'); markClaim(fake, 'a'); forgetWaiting(fake); }).not.toThrow();
   expect(waitingKept(fake)).toBeNull();
 });

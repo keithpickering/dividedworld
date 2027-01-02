@@ -8,7 +8,7 @@ import { useKayfa } from '../../context.tsx';
 import { buildWorld, renderIn, testInstance } from '../../test-world.tsx';
 import { clearUnchecked, setUnchecked, useSession } from '../session.ts';
 import { Claim, useClaimNotices } from './Claim.tsx';
-import { markClaim, waitingKept, writeWaiting } from './waiting.ts';
+import { markClaim, unmarkClaim, waitingKept, writeWaiting } from './waiting.ts';
 
 const instance = { ...testInstance, providers: ['discord' as const] };
 const LOST = { ok: false as const, error: LOST_ANSWER, uncertain: true as const };
@@ -42,7 +42,7 @@ async function waits(fake: Fake): Promise<void> {
 async function signedIn(fake: Fake, account: string): Promise<void> {
   await waits(fake);
   fake.signInAs(account);
-  markClaim(fake);
+  markClaim(fake, account);
 }
 
 test('a claim written under a session that was there before is not sent, nor after a reload', async () => {
@@ -63,7 +63,7 @@ test('a marked one is sent once, said and forgotten', async () => {
   await waits(fake);
   draw(fake);
   await settle();
-  act(() => { fake.signInAs(me); markClaim(fake); });
+  act(() => { fake.signInAs(me); markClaim(fake, me); });
   await screen.findByText(CONNECTED);
   await settle();
   expect(sent).toHaveBeenCalledTimes(1);
@@ -129,7 +129,7 @@ test('one bound to an account is never sent for another, and that one is told no
   await settle();
   cleanup();
   fake.signInAs(other);
-  markClaim(fake);
+  markClaim(fake, other);
   draw(fake);
   await settle();
   expect(sent).toHaveBeenCalledTimes(1);
@@ -137,12 +137,49 @@ test('one bound to an account is never sent for another, and that one is told no
   expect(screen.queryByRole('listitem')).toBeNull();
 });
 
+test('a session another tab changed, which this page has not heard of, is not sent the claim; its own account back, it goes', async () => {
+  const { fake, me, other, sent } = world();
+  await waits(fake);
+  fake.signInAs(me);
+  draw(fake);
+  await settle();
+  const real = fake.session.bind(fake);
+  const session = vi.spyOn(fake, 'session').mockResolvedValue({ ...(await real()), account: other });
+  act(() => { markClaim(fake, me); });
+  await settle();
+  expect(session).toHaveBeenCalled();
+  expect(sent).not.toHaveBeenCalled();
+  expect(waitingKept(fake)).toMatchObject({ marked: true, for: me, sent: false });
+  session.mockImplementation(real);
+  act(() => { fake.signInAs(other); });
+  await settle();
+  expect(sent).not.toHaveBeenCalled();
+  act(() => { fake.signInAs(me); });
+  await screen.findByText(CONNECTED);
+});
+
+test('one unmarked while the session is asked is not sent', async () => {
+  const { fake, me, sent } = world();
+  await signedIn(fake, me);
+  const real = fake.session.bind(fake);
+  let answer: () => void = () => {};
+  const held = new Promise<void>((done) => { answer = done; });
+  const session = vi.spyOn(fake, 'session').mockImplementation(async () => { await held; return real(); });
+  draw(fake);
+  await waitFor(() => expect(session).toHaveBeenCalled());
+  act(() => { unmarkClaim(fake); });
+  answer();
+  await settle();
+  expect(sent).not.toHaveBeenCalled();
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+});
+
 test('an unchecked link holds it back, and Not you? Sign out un-marks it', async () => {
   const { fake, me, sent } = world();
   await waits(fake);
   draw(fake);
   await settle();
-  act(() => { setUnchecked('asked@example.test'); fake.signInAs(me); markClaim(fake); });
+  act(() => { setUnchecked('asked@example.test'); fake.signInAs(me); markClaim(fake, me); });
   await settle();
   expect(sent).not.toHaveBeenCalled();
   await act(async () => { await fake.signOut(); });
@@ -158,7 +195,7 @@ test('once the address is checked it is sent', async () => {
   await waits(fake);
   draw(fake);
   await settle();
-  act(() => { setUnchecked('asked@example.test'); fake.signInAs(me); markClaim(fake); });
+  act(() => { setUnchecked('asked@example.test'); fake.signInAs(me); markClaim(fake, me); });
   await settle();
   expect(sent).not.toHaveBeenCalled();
   act(() => { clearUnchecked(); });
@@ -181,7 +218,7 @@ test('a tab that was already open does not send what another marked', async () =
   await settle();
   /* The other tab's write, as this one hears of it. */
   act(() => {
-    localStorage.setItem('kb-connect-waiting', JSON.stringify({ claim: 'theirs', provider: 'discord', at: fake.now(), marked: true, for: null }));
+    localStorage.setItem('kb-connect-waiting', JSON.stringify({ claim: 'theirs', provider: 'discord', at: fake.now(), marked: true, for: me, sent: false }));
     window.dispatchEvent(new StorageEvent('storage', { key: 'kb-connect-waiting' }));
   });
   await settle();

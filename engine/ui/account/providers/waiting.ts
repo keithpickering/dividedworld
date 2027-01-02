@@ -1,8 +1,8 @@
 /**
  * The claim that waits for a sign-in (docs/plans/2027-01-01-connected-accounts-plan.md, Task 7): what `/connect` was told of a provider's
  * account nobody holds, kept beside the trip (trip.ts) for an hour by the backend's time. It is written unmarked and for nobody, and the
- * pages show only an unmarked one. The sign-in itself marks it, and only a marked one is sent (Claim.tsx), to the one account it is then
- * bound to. Nothing ties it to an address. A lapsed or misshapen one is removed, storage that throws is no note, and while the flag is
+ * pages show only an unmarked one. The sign-in itself marks it, for its own account in the same write, and only that account is ever sent it
+ * (Claim.tsx), in any tab and after a reload. Nothing ties it to an address. A lapsed or misshapen one is removed, storage that throws is no note, and while the flag is
  * dark nothing here reads or writes.
  */
 import { useSyncExternalStore } from 'react';
@@ -20,6 +20,8 @@ export interface Waiting {
   readonly at: number;
   readonly marked: boolean;
   readonly for: Id | null;
+  /** It has gone out once, and its answer may be lost. */
+  readonly sent: boolean;
 }
 
 const listeners = new Set<() => void>();
@@ -37,11 +39,11 @@ export function subscribeWaiting(listener: () => void): () => void {
 function shaped(raw: string, now: number): Waiting | null {
   let kept: Partial<Record<keyof Waiting, unknown>> | null;
   try { kept = JSON.parse(raw) as typeof kept; } catch { return null; }
-  const { claim, provider, at, marked, for: account } = kept ?? {};
+  const { claim, provider, at, marked, for: account, sent } = kept ?? {};
   if (typeof claim !== 'string' || claim === '' || typeof provider !== 'string' || !Object.hasOwn(PROVIDERS, provider)) return null;
   if (typeof at !== 'number' || at > now || now - at > WAITING_MS) return null;
-  if (typeof marked !== 'boolean' || (account !== null && typeof account !== 'string')) return null;
-  return { claim, provider: provider as ProviderKey, at, marked, for: account };
+  if (typeof marked !== 'boolean' || typeof sent !== 'boolean' || (account !== null && typeof account !== 'string')) return null;
+  return { claim, provider: provider as ProviderKey, at, marked, for: account, sent };
 }
 
 export function waitingKept(api: KayfaApi): Waiting | null {
@@ -63,16 +65,16 @@ function keep(waiting: Waiting): void {
 }
 
 export function writeWaiting(api: KayfaApi, claim: string, provider: ProviderKey): void {
-  if (connectsLit()) keep({ claim, provider, at: api.now(), marked: false, for: null });
+  if (connectsLit()) keep({ claim, provider, at: api.now(), marked: false, for: null, sent: false });
 }
 
-/** A sign-in the player just made takes the claim as its own. */
-export function markClaim(api: KayfaApi): void {
+/** A sign-in the player just made takes the claim for its own account. One not sent yet may be taken by a later sign-in of theirs. */
+export function markClaim(api: KayfaApi, account: Id): void {
   const kept = waitingKept(api);
-  if (!kept || kept.marked) return;
+  if (!kept || kept.sent) return;
   const own = marks.get(api) ?? new Set<string>();
   marks.set(api, own.add(kept.claim));
-  keep({ ...kept, marked: true });
+  keep({ ...kept, marked: true, for: account });
 }
 
 export const markedHere = (api: KayfaApi, claim: string): boolean => marks.get(api)?.has(claim) === true;
@@ -80,12 +82,15 @@ export const markedHere = (api: KayfaApi, claim: string): boolean => marks.get(a
 /** That sign-in was undone before anything was sent: the claim waits for the right one. */
 export function unmarkClaim(api: KayfaApi): void {
   const kept = waitingKept(api);
-  if (kept?.marked && kept.for === null) keep({ ...kept, marked: false });
+  if (kept?.marked && !kept.sent) keep({ ...kept, marked: false, for: null });
 }
 
-export function bindClaim(api: KayfaApi, account: Id): void {
+/** Says the claim is going out for this account. False where it is no longer this account's to send. */
+export function sendingClaim(api: KayfaApi, claim: string, account: Id): boolean {
   const kept = waitingKept(api);
-  if (kept && kept.for === null) keep({ ...kept, for: account });
+  if (kept?.claim !== claim || kept.for !== account) return false;
+  keep({ ...kept, sent: true });
+  return true;
 }
 
 /** Drops what waits; with a claim named, only that one. */
