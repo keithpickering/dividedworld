@@ -112,8 +112,8 @@ export interface Placement {
   readonly window: { readonly left: number; readonly width: number } | null;
 }
 
-/* The open hand: beside a HUD at the side it stands over the float (frame.css), so Esc is the hand's first. */
-const HAND_OPEN = '.kb-hand-drawer:not([hidden], [data-kb-exiting])';
+/* The open hand and the account menu: beside a HUD at the side they stand over the float (frame.css), so Esc is theirs first. */
+const OVER_IT = '.kb-hand-drawer:not([hidden], [data-kb-exiting]), .kb-account-pop';
 const sideMark = (): boolean => document.documentElement.getAttribute('data-kb-hud') === 'side';
 const rootPx = (name: string): number => Number.parseFloat(document.documentElement.style.getPropertyValue(name)) || 0;
 
@@ -247,7 +247,7 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
     const onKey = (e: KeyboardEvent) => {
       if (!pageEscape(e) || leavingUnderCover(anchor.current)) return;
       if (modalOpen() && !topModalHolds(host ?? null)) return;
-      if (!hosted && sideMark() && document.querySelector(HAND_OPEN)) return;
+      if (!hosted && sideMark() && document.querySelector(OVER_IT)) return;
       e.preventDefault();
       e.stopPropagation();
       latest.current.onClose();

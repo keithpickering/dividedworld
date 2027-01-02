@@ -3675,9 +3675,14 @@ button.kb-hud-secret:hover {
   }
 }
 
-/* The hand fills the room, so it opens over a Lens that stands in it (40); the Lens is there again once it closes. */
+/* The hand fills the room, so it opens over a Lens that stands in it (40), and over the toasts on that (41); the Lens is there again once it closes. */
 :root[data-kb-hud='side'][data-kb-float] .kb-hand-drawer.kb-glass-pane {
-  z-index: 41;
+  z-index: 42;
+}
+
+/* The account menu opens over the room and is drawn in the HUD (30), so the HUD rises over a Lens and its toasts while it holds the menu. */
+:root[data-kb-hud='side'][data-kb-float] .kb-hud:has(.kb-account-pop) {
+  z-index: 42;
 }
 
 /* The bars end where a Lens beside the page begins, so no control of theirs is under it. */
