@@ -458,6 +458,7 @@ describe('a picture, a video and what loads or plays', () => {
     const f = q(piece, '.f');
     expect([f.tagName, f.childNodes.length, f.getAttribute('src'), f.style.width, f.style.height, f.style.boxSizing, f.style.marginTop, f.style.verticalAlign]).toEqual(['DIV', 0, null, '300px', '150px', 'border-box', '4px', 'top']);
     expect(q(piece, '.a').style.display).toBe('none');
+    expect(f.style.display).not.toBe('none');
     expect([q(piece, '.o').tagName, q(piece, '.e').tagName]).toEqual(['DIV', 'DIV']);
   });
 });
