@@ -27,6 +27,7 @@ import { SEASON_NEWS_PAGE, type Id, type MyCharacter, type Season, type SeasonNe
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { ENTERING, useEnterAdded } from '../glass/enter.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { PREPARED_FAILED } from '../glass/prepared.ts';
 import { ListFace, ListWho } from '../glass/ListFace.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { Tabs, tabsPanelId, tabsTabId } from '../glass/Tabs.tsx';
@@ -69,6 +70,8 @@ export interface NewsProps {
   readonly onMore: () => void;
   /** True while the earlier page is out: the button is busy. */
   readonly busy?: boolean;
+  /** The last press for an earlier page was refused. */
+  readonly failed: boolean;
   /** The element the rows are found in, for their entrance, and which rows are the ones a press added (`useEnterAdded`). */
   readonly scope?: RefObject<HTMLDivElement | null>;
   readonly entering?: (key: string) => true | undefined;
@@ -233,7 +236,7 @@ export function newsKeys(item: SeasonNewsItem): string[] {
   return [key];
 }
 
-export function News({ items, mine, season, perPage, more, onMore, busy = false, scope, entering }: NewsProps) {
+export function News({ items, mine, season, perPage, more, onMore, busy = false, failed, scope, entering }: NewsProps) {
   const { instance } = useKayfa();
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
   const own = new Set(mine.map((c) => c.id));
@@ -267,7 +270,13 @@ export function News({ items, mine, season, perPage, more, onMore, busy = false,
             })}
           </CalmRegion>
         )}
-      {more && <ButtonRow><GlassButton className="kb-season-more" busy={busy} onClick={onMore}>Show earlier news</GlassButton></ButtonRow>}
+      {more && (
+        <ButtonRow>
+          <GlassButton busy={busy} onClick={onMore}>Show earlier news</GlassButton>
+          {/* refusal-line: the screen's own sentence, never server text */}
+          {failed && <CalmRegion as="span" className="kb-season-more-failed" role="alert">{PREPARED_FAILED}</CalmRegion>}
+        </ButtonRow>
+      )}
     </div>
   );
 }
@@ -278,6 +287,7 @@ function NewsPanel({ doc }: { readonly doc: Extract<SeasonPage, { readonly tab: 
   const { characters: mine } = usePlayer();
   const [older, setOlder] = useState<{ readonly doc: typeof doc; readonly items: readonly SeasonNewsItem[]; readonly more: boolean | null } | null>(null);
   const [paging, setPaging] = useState(false);
+  const [failed, setFailed] = useState(false);
   const scope = useRef<HTMLDivElement>(null);
   const added = useEnterAdded(scope, paging);
   const { track } = useNavigation();
@@ -289,6 +299,7 @@ function NewsPanel({ doc }: { readonly doc: Extract<SeasonPage, { readonly tab: 
     const last = items.at(-1);
     if (!last || paging) return;
     setPaging(true);
+    setFailed(false);
     added.arm(items.flatMap(newsKeys));
     track(api.seasonNews(last.at)).then(
       (page) => setOlder((was) => {
@@ -296,10 +307,10 @@ function NewsPanel({ doc }: { readonly doc: Extract<SeasonPage, { readonly tab: 
         const fresh = page.filter((o) => ![...doc.news, ...kept].some((x) => x.kind === o.kind && x.act === o.act && x.at === o.at && x.name === o.name));
         return { doc, items: [...kept, ...fresh], more: page.length >= SEASON_NEWS_PAGE };
       }),
-      () => { /* the button stays, to try again */ },
+      () => setFailed(true),
     ).finally(() => setPaging(false));
   };
-  return <News items={items} mine={mine} season={doc.season} perPage={settings.postsPerPage} more={more} onMore={onMore} busy={paging} scope={scope} entering={added.entering} />;
+  return <News items={items} mine={mine} season={doc.season} perPage={settings.postsPerPage} more={more} onMore={onMore} busy={paging} failed={failed} scope={scope} entering={added.entering} />;
 }
 
 /** The season page at /season, drawn from its document: whole on the first frame. Signed out, the marker is the sign-in line. */

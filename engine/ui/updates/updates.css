@@ -83,8 +83,16 @@
   color: var(--kb-glass-neon-text);
 }
 
-.kb-updates-more {
+.kb-updates-archive > .kb-button-row {
   margin-top: var(--kb-glass-space-l);
+}
+
+/* Beside the button, or under it where the row has no room. */
+.kb-updates-more-failed {
+  align-self: center;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-over);
 }
 
 /* ---- the post ---- */

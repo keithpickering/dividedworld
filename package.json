@@ -48,6 +48,7 @@
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.1.2",
     "axe-core": "^4.14.0",
     "esbuild": "0.28.2",
@@ -71,6 +72,7 @@
     "@supabase/supabase-js": "^2.118.0",
     "motion": "^14.7.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
   }
 }

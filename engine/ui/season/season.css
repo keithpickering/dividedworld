@@ -233,8 +233,16 @@
   color: var(--kb-glass-text-2);
 }
 
-.kb-season-more {
+.kb-season-news > .kb-button-row {
   margin-top: var(--kb-glass-space-l);
+}
+
+/* Beside the button, or under it where the row has no room. */
+.kb-season-more-failed {
+  align-self: center;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-over);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-season-item {

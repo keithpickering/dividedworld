@@ -330,6 +330,56 @@ describe('the float in the side layout', () => {
     expect(scroll).toHaveBeenCalledTimes(2);
   });
 
+  test('turned upright, the room it had beside is given back before the sheet measures how far to scroll', async () => {
+    const s = stage();
+    /* Narrowed by that room, the page would draw the post much lower. */
+    s.post.getBoundingClientRect = () => rectOf(root.style.getPropertyValue('--kb-float-right') === '348px'
+      ? { left: 130, right: 480, top: 1900, bottom: 2100 } : { left: 130, right: 480, top: 900, bottom: 1100 })();
+    render(shown(s, { sheet: true, keep: s.post }));
+    await frame();
+    expect(float()).toBe('beside');
+    scroll.mockClear();
+    windowOf(390, 844);
+    act(() => { root.removeAttribute('data-kb-hud'); });
+    await frame();
+    expect(float()).toBe('sheet');
+    /* The sheet is empty here and stands on the window's foot: the post's foot is brought 8 above it. */
+    expect(scroll.mock.calls).toEqual([[0, 1100 - (844 - 8)]]);
+  });
+
+  test('turned upright with its mark left above the window, the sheet brings the page back too; one that was no dock beside does not', async () => {
+    const s = stage({ anchor: { top: -130, bottom: -100 }, post: { top: -300, bottom: -90 } });
+    const upright = () => act(() => { windowOf(390, 844); root.removeAttribute('data-kb-hud'); });
+    render(shown(s, { sheet: true, keep: s.post }));
+    await frame();
+    scroll.mockClear();
+    upright();
+    await frame();
+    expect(float()).toBe('sheet');
+    expect(scroll.mock.calls).toEqual([[0, -90 - (844 - 8)]]);
+    cleanup();
+    scroll.mockClear();
+    render(shown(s, { sheet: true, keep: s.post }));
+    windowOf(390, 800);
+    const gone = vi.spyOn(root, 'removeAttribute');
+    window.dispatchEvent(new Event('resize'));
+    await frame();
+    expect(float()).toBe('sheet');
+    expect(scroll).not.toHaveBeenCalled();
+    expect(gone).not.toHaveBeenCalledWith('data-kb-float');
+  });
+
+  test('turned upright with its mark still in view above the sheet, the page is left where the turn put it', async () => {
+    const s = stage({ anchor: { top: 0, bottom: 30 } });
+    render(shown(s, { sheet: true, keep: s.post }));
+    await frame();
+    scroll.mockClear();
+    act(() => { windowOf(390, 844); root.removeAttribute('data-kb-hud'); });
+    await frame();
+    expect(float()).toBe('sheet');
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   test('a `sheet` that turns with the room changes nothing here', async () => {
     const s = stage({ post: { top: 300, bottom: 500 } });
     const view = render(shown(s, { keep: s.post }));

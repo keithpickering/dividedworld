@@ -225,6 +225,18 @@ describe('what it points at', () => {
     assert.match(stand.getAttribute('style')!, /width: 40px !important; height: 30px !important/);
   });
 
+  test('asks for nothing where a picture has no source, which is the page’s own address, and stands an empty box of its size', async () => {
+    const row = rowOf('<img data-sized="" alt="none"><img src="" data-sized="" alt="empty"><img src="  " data-sized="" alt="blank"><svg><image></image><image href=""></image></svg>');
+    for (const img of row.querySelectorAll('img')) Object.defineProperties(img, { offsetWidth: { value: 40 }, offsetHeight: { value: 30 } });
+    sheets = [sheet([style('p', 'background-image: url("")')])];
+    const doc = parsed(await markupOf(row));
+    assert.deepEqual(asked, []);
+    assert.equal(doc.getElementsByTagName('img').length, 0);
+    const boxes = [...doc.getElementsByTagName('div')].filter((div) => div.hasAttribute('data-sized'));
+    assert.deepEqual(boxes.map((box) => [box.hasAttribute('src'), box.hasAttribute('alt'), /width: 40px/.test(box.getAttribute('style')!), /height: 30px/.test(box.getAttribute('style')!)]), Array(3).fill([false, false, true, true]));
+    assert.deepEqual([...doc.getElementsByTagName('image')].map((image) => image.getAttribute('href')), [null, null]);
+  });
+
   test('asks for a file once, and asks again only for one that failed', async () => {
     answers = { '/once.png': 'A' };
     const row = rowOf('<img src="/once.png" alt="a"><img src="/once.png" alt="a"><img src="/flaky.png" alt="b">');

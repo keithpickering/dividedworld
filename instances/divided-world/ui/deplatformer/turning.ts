@@ -20,8 +20,8 @@ const PEG_UP = 0.3;
 const LEDGE = 0.3;
 /** How far under the top a body may have been a step ago and still count as coming from above. */
 const ABOVE = 0.12;
-/** How fast (a second) a body that is not clear of a turning side is eased out from under it. */
-const EASE_OUT = 9;
+/** How fast (a second) a body that is not clear of a solid is eased out of it, on top of its own speed: the most it is ever moved across, so that the camera, which follows it, never jumps. */
+export const EASE_OUT = 9;
 /** How much of the body's radius must be over a solid to stand on it. */
 export const FOOTING = 0.45;
 /** Rising no faster than this, it can still be set on a top. */
@@ -114,7 +114,7 @@ export function shovedByPegs(p: Turner, t: number, lx: number, lz: number, feet:
 }
 
 /** What a turner does to a body that is not standing on it. `was` is the body's height a step ago and `y` now. */
-export function meetTurner(p: Turner, t: number, dt: number, top: number, at: { lx: number; lz: number; y: number; was: number; vy: number }, body: Shape, stoodOn: boolean): Contact | null {
+export function meetTurner(p: Turner, t: number, top: number, at: { lx: number; lz: number; y: number; was: number; vy: number }, body: Shape, stoodOn: boolean): Contact | null {
   const { lx, lz, y, was, vy } = at;
   const { apothem } = shapeOf(p);
   const far = reach(p, t);
@@ -129,6 +129,6 @@ export function meetTurner(p: Turner, t: number, dt: number, top: number, at: { 
   if (y >= surface || y + body.tall <= axle - (here ? Math.min(here.h, far) : 0)) return null;
   if (vy <= SETTLING && stands && (was >= surface - ABOVE || y > surface - LEDGE)) return { on: surface };
   if (was + body.tall <= top - 2 * apothem + HEAD && vy > 0) return { under: axle - apothem - body.tall };
-  if (ox < oz) return { push: [Math.sign(lx) * ox, 0] };
-  return { push: [0, (Math.sign(lz) || 1) * Math.min(oz, EASE_OUT * dt)] };
+  /* How far it goes in a step is bounded for every solid together, by tower.ts. */
+  return ox < oz ? { push: [Math.sign(lx) * ox, 0] } : { push: [0, (Math.sign(lz) || 1) * oz] };
 }

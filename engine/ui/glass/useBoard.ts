@@ -25,7 +25,7 @@
  * Where the side HUD is on (side.ts: a window wide and short, a phone held sideways) it is the
  * Phone board's at any width, at scale 1, and the root is marked `data-kb-hud="side"` as well. That
  * is read in the same render as the layout, so the two never disagree. While it is, the room's top and foot are published
- * beside it (side.ts).
+ * beside it (side.ts). A turn of the phone changes that mark, and the reader's place is kept through it (turn.ts).
  *
  * Every caller sets the same values, so they are shared: a count of the callers mounted keeps
  * them on the root until the last one unmounts, and only then are they taken off, so the shell
@@ -36,6 +36,7 @@ import { useTextSize } from '../appearance.ts';
 import { useKayfa } from '../context.tsx';
 import { boardSwitch, FOLD_FROM_TEXT_SIZE, MAIN_BOARD_WIDTH, type BoardLayout } from './board.ts';
 import { publishRoomEdges, useSideHud } from './side.ts';
+import { turned, watchPlace } from './turn.ts';
 
 /** The layout where the side HUD is on: one object, so what a caller holds stays the same from render to render. */
 const SIDE: BoardLayout = { board: 'phone', scale: 1 };
@@ -94,18 +95,26 @@ export function useBoard(): BoardLayout {
   }, [layout]);
 
   useLayoutEffect(() => {
+    const root = document.documentElement;
+    /* The first caller to change the mark finds it not yet as it wants it, so a turn is answered once (turn.ts). */
+    const changes = root.hasAttribute('data-kb-hud') !== side;
     if (!side) {
-      document.documentElement.removeAttribute('data-kb-hud');
+      root.removeAttribute('data-kb-hud');
+      if (changes) turned();
       return undefined;
     }
-    document.documentElement.setAttribute('data-kb-hud', 'side');
+    root.setAttribute('data-kb-hud', 'side');
     /* A keyboard covers the room beside the rail, which what is fixed to the window stays out of. */
-    return publishRoomEdges();
+    const unpublish = publishRoomEdges();
+    if (changes) turned();
+    return unpublish;
   }, [side]);
 
   useLayoutEffect(() => {
     mounted += 1;
+    const unwatch = watchPlace();
     return () => {
+      unwatch();
       mounted -= 1;
       if (mounted > 0) return;
       const root = document.documentElement;
