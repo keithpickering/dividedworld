@@ -1,0 +1,13 @@
+text 2 4 1 #606060 none size 1, then size 2
+text 2 18 1 #000000 none ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
+text 2 30 1 #000000 none abcdefghijklmnopqrstuvwxyz
+text 2 42 1 #000000 none !"#$%&'()*+,-./:;<=>?@[\]^_`{|}~
+text 2 56 2 #000000 none ABCDEFGHIJKLM
+text 2 78 2 #000000 none NOPQRSTUVWXYZ
+text 2 100 2 #000000 none abcdefghijklm
+text 2 122 2 #000000 none nopqrstuvwxyz
+text 2 144 2 #000000 none 0123456789 $&@
+text 2 166 2 #000000 none !"#%'()*+,-./:;<=>
+text 2 188 2 #000000 none ?[\]^_`{|}~
+rect 0 211 256 13 #5c94fc
+text 2 212 1 #ffffff #000000 The quick brown fox jumps over a lazy dog
