@@ -1,0 +1,29 @@
+bg #f4f0e0
+box 8 6 240 212 #404040
+rect 8 6 240 18 #203060
+text 14 10 1 #ffffff none FORM 7-B: REVIEW OF SUBMISSION
+text 14 32 1 #404040 none TITLE:
+text 62 32 1 #0000a0 none untitled (4)
+line 60 43 240 43 1 #a0a0a0
+text 14 50 1 #404040 none AUTHOR:
+text 62 50 1 #0000a0 none declined to say
+line 60 61 240 61 1 #a0a0a0
+text 14 74 1 #404040 none ORIGINAL
+text 14 90 1 #404040 none FINISHED
+text 14 106 1 #404040 none HAS A MENU
+box 100 73 11 11 #404040
+box 100 89 11 11 #404040
+box 100 105 11 11 #404040
+line 102 78 105 82 2 #c00000
+line 105 82 113 70 2 #c00000
+text 126 74 1 #808080 none see note 1
+text 126 90 1 #808080 none see note 2
+text 126 106 1 #808080 none see note 2
+text 14 128 1 #404040 none 1. Nobody else would.
+text 14 142 1 #404040 none 2. No.
+poly #c00000 118 142 240 128 244 162 122 178
+poly #f4f0e0 122 145 237 132 240 159 125 174
+text 134 143 2 #c00000 none REJECTED
+line 14 200 120 200 1 #404040
+text 14 203 1 #808080 none signature
+text 142 203 1 #808080 none page 1 of 9
