@@ -178,10 +178,10 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   }, [api, phase]);
   /* The sign-out is out. The ref is the guard, since a second press in one tick comes before the state is drawn. */
   const [leaving, setLeaving] = useState(false);
-  const left = useRef(false);
+  const signingOut = useRef(false);
   const signOut = async () => {
-    if (left.current) return;
-    left.current = true;
+    if (signingOut.current) return;
+    signingOut.current = true;
     setLeaving(true);
     /* The hand is cleared first: signing out changes the account, the screen may start afresh before this call answers, and it must not start in the signed-in phase of a link whose session is gone. The screen's own link is set aside after, so its move on to `next` does not run while the account is still there. */
     hand?.hold(null, '');
@@ -195,7 +195,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       setStillIn(true);
       return;
     } finally {
-      left.current = false;
+      signingOut.current = false;
       setLeaving(false);
     }
     player?.dropArrival();

@@ -77,6 +77,17 @@ describe('lit', () => {
     expect(document.activeElement!.closest('li')).toHaveTextContent('apple');
   });
 
+  test('two out that each had the other as the row to go to: focus goes to the row that is left', async () => {
+    const { held } = await open();
+    await userEvent.click(button('banana'));
+    await userEvent.click(button('apple'));
+    await held.answer();
+    await gone('banana');
+    await held.answer();
+    await gone('apple');
+    expect(document.activeElement!.closest('li')).toHaveTextContent('cherry');
+  });
+
   test('a focus on a control still in the list is left where it is', async () => {
     const { held } = await open();
     await userEvent.click(button('cherry'));

@@ -541,7 +541,7 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
         ) : (
           <>
             {carousel}
-            {chosen && <ChosenPanel item={chosen} name={nameOf(chosen.gear)} line={rules(chosen.gear)?.line ?? ''} mask={name} why={whyChosen} gear={chosen.gear} put={putGear} />}
+            {chosen && <ChosenPanel item={chosen} name={nameOf(chosen.gear)} line={rules(chosen.gear)?.line ?? ''} mask={name} why={whyChosen} gear={chosen.gear} saving={busy} put={putGear} />}
           </>
         )}
       </section>
@@ -549,7 +549,7 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
   );
 }
 
-const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gear, put }: { readonly item: WardrobeItem; readonly name: string; readonly line: string; readonly mask: string; readonly why: string | null; readonly gear: string; readonly put: (gear: string) => void }) {
+const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gear, saving, put }: { readonly item: WardrobeItem; readonly name: string; readonly line: string; readonly mask: string; readonly why: string | null; readonly gear: string; /** A save is out, so nothing is put on. */ readonly saving: boolean; readonly put: (gear: string) => void }) {
   const reason = useId();
   return (
     <Pane as="section" className="kb-wardrobe-panel" aria-label={`${name}, in detail`}>
@@ -557,7 +557,7 @@ const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gea
       {line !== '' && <p className="kb-wardrobe-line">{line}</p>}
       {why !== null && <p id={reason} className="kb-wardrobe-note">{why}</p>}
       <ButtonRow>
-        <GlassButton aria-disabled={why !== null} aria-describedby={why !== null ? reason : undefined} onClick={() => { if (why === null) put(gear); }}>Put it on {mask}</GlassButton>
+        <GlassButton held={waitsLit() && saving} aria-disabled={why !== null} aria-describedby={why !== null ? reason : undefined} onClick={() => { if (why === null) put(gear); }}>Put it on {mask}</GlassButton>
       </ButtonRow>
     </Pane>
   );

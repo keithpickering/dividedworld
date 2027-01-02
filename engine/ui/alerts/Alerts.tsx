@@ -174,7 +174,8 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
       const active = document.activeElement;
       if (active === root || !root.contains(active)) {
         const [, key] = gone[gone.length - 1]!;
-        const li = key === null ? undefined : lis.find((l) => l.getAttribute('data-kb-key') === key);
+        /* The row it was to go to may have left too (two unfollows out, each the other's neighbor): then the first that is left. */
+        const li = lis.find((l) => l.getAttribute('data-kb-key') === key) ?? lis[0];
         (li?.querySelector<HTMLElement>('a, button') ?? li ?? root).focus();
       }
     } else if (known.current) {

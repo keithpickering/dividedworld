@@ -24,12 +24,12 @@ const control = (name: string) => name.startsWith('Turn ') ? screen.getByRole<HT
 const radios = () => screen.getAllByRole<HTMLInputElement>('radio', { name: /facing|Front/iu });
 
 /** Two pieces on a mask, the visor chosen and on top (so Bring forward has nowhere to go), and the save held. */
-async function open({ save = true } = {}) {
+async function open({ save = true, copies = 1 } = {}) {
   const fake = buildWorld(undefined, shop);
   const account = fake.seed.account('ana');
   const pipe = fake.seed.character(account, 'Pipewrench', 'heel');
   fake.seed.avatar(pipe, { square: 'https://img.test/sq.webp', portrait: 'https://img.test/p.webp' });
-  fake.seed.gear(account, { band: 1, visor: 1 });
+  fake.seed.gear(account, { band: copies, visor: copies });
   fake.signInAs(account);
   renderIn(fake, <Wardrobe />, { instance: shop, path: '/wardrobe' });
   for (const name of ['Headband', 'Visor']) fireEvent.keyDown(await screen.findByRole('radio', { name }), { key: 'Enter' });
@@ -60,6 +60,13 @@ describe('lit: a save', () => {
     expect(fieldset()).not.toHaveAttribute('data-kb-wait-held');
   });
 
+  test('Put it on, with a copy free, is held too, and is at rest after', async () => {
+    const { held } = await open({ copies: 2 });
+    expect(attrs(button('Put it on Pipewrench'))).toEqual(HELD);
+    await held.answer({ ok: false, error: 'No.' });
+    expect(attrs(button('Put it on Pipewrench'))).toEqual({ ...REST, dim: 'false' });
+  });
+
   test('the held Facing radios keep focus, and neither an arrow nor a press turns the piece', async () => {
     await open({ save: false });
     const front = screen.getByRole<HTMLInputElement>('radio', { name: 'Front' });
@@ -78,8 +85,9 @@ describe('dark', () => {
   beforeEach(() => { where.value = 'deployed'; });
 
   test('a save disables the moves and the Facing group, as it did', async () => {
-    await open();
+    await open({ copies: 2 });
     for (const name of [...ALWAYS, 'Send back', 'Bring forward']) expect([name, attrs(control(name))]).toEqual([name, DEAD]);
+    expect(attrs(button('Put it on Pipewrench'))).toEqual({ ...REST, dim: 'false' });
     expect(attrs(button('Save the outfit'))).toEqual(BUSY);
     expect(fieldset()).toHaveAttribute('disabled');
     expect(fieldset()).not.toHaveAttribute('aria-disabled');
