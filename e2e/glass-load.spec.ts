@@ -287,3 +287,20 @@ for (const [name, viewport] of [['foot', { width: 1440, height: 900 }], ['phone'
     expect(gap).toBeGreaterThanOrEqual(0);
   });
 }
+
+test('a device that asks for less motion stills the waiting orbs and gives them the line, unless the player turned motion on', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const waiting = async () => {
+    await hudAt(page, SLOW);
+    await pressed(page, '.kb-hud-orbs');
+    await expect(page.locator('.kb-hud-orbs')).toHaveAttribute('data-kb-waiting', 'box');
+    return {
+      motion: await page.locator('html').getAttribute('data-kb-motion'),
+      moving: await orbs(page).evaluateAll((all) => all.filter((e) => getComputedStyle(e).animationName !== 'none').length),
+      line: await page.locator('.kb-hud-orbs > .kb-wait-line').isVisible(),
+    };
+  };
+  expect(await waiting()).toEqual({ motion: null, moving: 0, line: true });
+  await page.evaluate(async () => { await (globalThis as E2eWindow).__kbFake.setPreferences({ motion: 'full' }); });
+  expect(await waiting()).toEqual({ motion: 'full', moving: 6, line: false });
+});
