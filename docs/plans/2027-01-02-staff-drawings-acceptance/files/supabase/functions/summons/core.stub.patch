@@ -1,0 +1,21 @@
+diff --git a/supabase/functions/summons/core.ts b/supabase/functions/summons/core.ts
+index a4fcedcd..8b1cf81d 100644
+--- a/supabase/functions/summons/core.ts
++++ b/supabase/functions/summons/core.ts
+@@ -105,6 +105,7 @@ import {
+   type Publish,
+   type Send,
+ } from '../chatter/core.ts';
++import type { Studio } from '../_shared/drawing.ts';
+ 
+ export { POOL_DEADLINE_MS };
+ 
+@@ -293,7 +294,7 @@ interface TurnsRun {
+   readonly publish: Publish;
+ }
+ 
+-export async function runSummons(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock(), send: Send = async () => {}): Promise<SummonsOutcome> {
++export async function runSummons(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock(), send: Send = async () => {}, _studio?: Studio): Promise<SummonsOutcome> {
+   return publishing(send, 'summons', (publish) => takeTurns(db, models, instance, slot, clock, begun, publish));
+ }
+ 
