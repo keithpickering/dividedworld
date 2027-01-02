@@ -39,6 +39,8 @@ import './alerts.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { PageTitle } from '../title.ts';
+import { LitSwap, waitAttrs } from '../glass/press.tsx';
+import { waitsLit } from '../wait.ts';
 
 /** The filter toggles' ids: All, and a character by its id (`characterTab`, in Alerts), so no character's id can be All's. */
 const ALL = 'all';
@@ -75,12 +77,14 @@ interface RowProps {
   /** That character's face; null for a row that is no character's, or while it is not read. */
   readonly face: Character | null;
   readonly note: string | undefined;
+  /** This row's unfollow is out. */
+  readonly out: boolean;
   readonly onUnfollow: (thread: Id) => void;
   /** True in the render that adds the row on a press of Older (found by `useEnterAdded`, which makes it enter). */
   readonly entering?: true;
 }
 
-function Row({ item, said, look, fresh, character, face, note, onUnfollow, entering }: RowProps) {
+function Row({ item, said, look, fresh, character, face, note, out, onUnfollow, entering }: RowProps) {
   const row = item.rows[0]!;
   return (
     <li className="kb-alerts-row" tabIndex={-1} data-kb-kind={row.kind} data-kb-alert-ink={look.ink} data-kb-new={fresh ? '' : undefined} data-kb-key={item.key} {...(entering ? { [ENTERING]: '' } : {})}>
@@ -96,7 +100,7 @@ function Row({ item, said, look, fresh, character, face, note, onUnfollow, enter
             </span>
           ))}
           {row.kind === 'followed' && row.thread !== null && (
-            <span>{said.ways.length > 0 || said.detail.length > 0 ? ' · ' : ''}<button type="button" className="kb-alerts-unfollow" aria-label={row.title ? `Unfollow \u2018${row.title}\u2019` : 'Unfollow this thread'} onClick={() => onUnfollow(row.thread!)}>Unfollow</button></span>
+            <span>{said.ways.length > 0 || said.detail.length > 0 ? ' · ' : ''}<button type="button" className="kb-alerts-unfollow" aria-label={row.title ? `Unfollow \u2018${row.title}\u2019` : 'Unfollow this thread'} {...waitAttrs(waitsLit() && out)} onClick={() => onUnfollow(row.thread!)}><LitSwap on={out}><span className="kb-alerts-word">Unfollow</span></LitSwap></button></span>
           )}
         </p>
         {note !== undefined && <RefusalLine className="kb-alerts-note">{note}</RefusalLine>}
@@ -154,16 +158,25 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
   const list = useRef<HTMLDivElement>(null);
   const known = useRef<ReadonlySet<string> | null>(null);
   const added = useEnterAdded(list, older === 'loading');
-  const pending = useRef<{ readonly key: string | null } | null>(null);
+  /* Where focus goes for each unfollow that is out, by its thread, in the order they were pressed. */
+  const pending = useRef(new Map<Id, string | null>());
+  /* The threads whose unfollow is out, each on its own. The ref is the guard, since a second press in one tick comes before the state is drawn. */
+  const taken = useRef(new Set<Id>());
+  const [out, setOut] = useState<ReadonlySet<Id>>(() => new Set());
   useEffect(() => {
     const root = list.current;
     if (!root) return;
     const lis = [...root.querySelectorAll<HTMLElement>('li[data-kb-key]')];
-    if (pending.current) {
-      const { key } = pending.current;
-      pending.current = null;
-      const li = key === null ? undefined : lis.find((l) => l.getAttribute('data-kb-key') === key);
-      (li?.querySelector<HTMLElement>('a, button') ?? li ?? root).focus();
+    const gone = [...pending.current].filter(([thread]) => !data.rows.some((r) => r.kind === 'followed' && r.thread === thread));
+    if (gone.length > 0) {
+      for (const [thread] of gone) pending.current.delete(thread);
+      /* Focus on a control still in the list (another unfollow that is out, say) stays there. */
+      const active = document.activeElement;
+      if (active === root || !root.contains(active)) {
+        const [, key] = gone[gone.length - 1]!;
+        const li = key === null ? undefined : lis.find((l) => l.getAttribute('data-kb-key') === key);
+        (li?.querySelector<HTMLElement>('a, button') ?? li ?? root).focus();
+      }
     } else if (known.current) {
       const before = known.current;
       known.current = null;
@@ -173,14 +186,20 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
   /* A page that could not be read leaves nothing to move focus to, and must not claim a later change of rows. */
   useEffect(() => { if (older === 'failed') known.current = null; }, [older]);
   const unfollow = async (thread: Id) => {
+    if (taken.current.has(thread)) return;
+    taken.current.add(thread);
+    setOut(new Set(taken.current));
     const order = [...fresh, ...earlier];
     const at = order.findIndex((i) => i.rows[0]!.kind === 'followed' && i.rows[0]!.thread === thread);
     const next = order[at + 1] ?? order[at - 1];
     /* Only a row that is on the page leaves it, so only then is there focus to move on. */
-    pending.current = at < 0 ? null : { key: next === undefined ? null : next.key };
-    const ok = await onUnfollow(thread);
-    if (!ok) pending.current = null;
-    return ok;
+    if (at >= 0) pending.current.set(thread, next === undefined ? null : next.key);
+    try {
+      if (!await onUnfollow(thread)) pending.current.delete(thread);
+    } finally {
+      taken.current.delete(thread);
+      setOut(new Set(taken.current));
+    }
   };
 
   const rowsOf = (group: readonly Item[], fresh: boolean) => (
@@ -189,7 +208,7 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
         const first = item.rows[0]!;
         const said = item.rows.length > 1 ? batchWords(item.rows, ctx) : wordsFor(first, ctx);
         const character = characterOf(first);
-        return <Row key={item.key} entering={added.entering(item.key)} item={item} said={said} look={lookOf(item.rows, { instance, ui, acts: data.acts })} fresh={fresh} character={character} face={character === null ? null : faceOf(character)} note={first.thread === null ? undefined : notes.get(first.thread)} onUnfollow={(t) => void unfollow(t)} />;
+        return <Row key={item.key} entering={added.entering(item.key)} item={item} said={said} look={lookOf(item.rows, { instance, ui, acts: data.acts })} fresh={fresh} character={character} face={character === null ? null : faceOf(character)} note={first.thread === null ? undefined : notes.get(first.thread)} out={first.thread !== null && out.has(first.thread)} onUnfollow={(t) => void unfollow(t)} />;
       })}
     </ul>
   );

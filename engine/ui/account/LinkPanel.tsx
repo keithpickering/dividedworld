@@ -20,6 +20,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayerIfAny } from '../player.tsx';
 import { useLocation } from '../router.tsx';
+import { waitsLit } from '../wait.ts';
 import { askedFor, deviceStorage, forgetAsked, sameAddress } from './asked.ts';
 import { addressSignedIn } from './WhoseSignIn.tsx';
 import { useLanding } from './landing.ts';
@@ -175,7 +176,13 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     start();
     return () => { clearTimeout(tick); document.removeEventListener('visibilitychange', start); };
   }, [api, phase]);
+  /* The sign-out is out. The ref is the guard, since a second press in one tick comes before the state is drawn. */
+  const [leaving, setLeaving] = useState(false);
+  const left = useRef(false);
   const signOut = async () => {
+    if (left.current) return;
+    left.current = true;
+    setLeaving(true);
     /* The hand is cleared first: signing out changes the account, the screen may start afresh before this call answers, and it must not start in the signed-in phase of a link whose session is gone. The screen's own link is set aside after, so its move on to `next` does not run while the account is still there. */
     hand?.hold(null, '');
     setStillIn(false);
@@ -187,6 +194,9 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       hand?.setPressed(true);
       setStillIn(true);
       return;
+    } finally {
+      left.current = false;
+      setLeaving(false);
     }
     player?.dropArrival();
     clearUnchecked();
@@ -210,8 +220,8 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
         slow && !continuing && <ButtonRow><GlassButton onClick={onAside}>Use a code instead</GlassButton></ButtonRow>
       ) : phase === 'done' ? (
         <ButtonRow>
-          <GlassButton kind="primary" busy={continuing} onClick={proceed}>Continue</GlassButton>
-          <GlassButton onClick={() => void signOut()}>Not you? Sign out</GlassButton>
+          <GlassButton kind="primary" busy={continuing} held={waitsLit() && leaving} onClick={proceed}>Continue</GlassButton>
+          <GlassButton busy={waitsLit() && leaving} onClick={() => void signOut()}>Not you? Sign out</GlassButton>
         </ButtonRow>
       ) : wasSignedIn ? (
         <ButtonRow>

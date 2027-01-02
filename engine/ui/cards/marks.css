@@ -126,6 +126,9 @@
   font-size: 1.1em;
 }
 
+/* The meter while the form is read for, as tall as the mark's line. */
+.kb-ghost-mark .kb-spinner { height: 1em; }
+
 /* The card's own art under the "+", faint: it is the card that would land, not one that has. */
 .kb-ghost-icon {
   opacity: 0.45;

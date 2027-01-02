@@ -118,10 +118,10 @@ async function open(w: World, key: string, on: Id, more: Partial<PlayTarget> = {
   return { dialog, button, plays, onPlayed, onClose, leave: () => leave(), board, user: userEvent.setup() };
 }
 
-/** What the form draws, as a reader sees it: its words, its field values, and which of its controls can be pressed. */
+/** What the form draws, as a reader sees it: its words, its field values, and which of its controls can be pressed: one is `off` where it is disabled, or busy (Play while its play is out). */
 const drawn = (dialog: HTMLElement) => ({
   words: dialog.textContent,
-  controls: [...dialog.querySelectorAll<HTMLInputElement>('button, input, textarea, select')].map((el) => `${el.textContent || el.id.replace(/^.*-/u, '')}${el.value ? `=${el.value}` : ''}${el.checked ? ' on' : ''}${el.disabled ? ' off' : ''}`),
+  controls: [...dialog.querySelectorAll<HTMLInputElement>('button, input, textarea, select')].map((el) => `${el.textContent || el.id.replace(/^.*-/u, '')}${el.value ? `=${el.value}` : ''}${el.checked ? ' on' : ''}${el.disabled || el.getAttribute('aria-busy') === 'true' ? ' off' : ''}`),
 });
 /** Every different thing the form draws from now until `stop`. */
 function watch(dialog: HTMLElement) {
