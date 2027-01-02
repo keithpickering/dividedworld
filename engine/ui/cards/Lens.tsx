@@ -1309,12 +1309,13 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const body = useRef<HTMLDivElement>(null);
   /*
    * A card armed from the hand is for a post on the page, so a Lens that covers the page's room gives it back (#3158). Focus stays where the
-   * hand left it, on the HUD's Hand button, which names the card. A form with words typed in it stays: they would go with it.
+   * hand left it, on the HUD's Hand button, which names the card. Held low for a moment it
+   * waits, and goes as it would cover the room again. A form with words typed in it stays: they would go with it.
    */
   const armed = usePlay()?.armed ?? null;
   const armedWas = useRef(armed);
   useEffect(() => {
-    if (armedWas.current === armed) return;
+    if (armedWas.current === armed || placed === 'low') return;
     armedWas.current = armed;
     if (armed === null || placed !== 'over') return;
     if ([...(body.current?.querySelectorAll('textarea') ?? [])].some((t) => t.value.trim() !== '')) return;

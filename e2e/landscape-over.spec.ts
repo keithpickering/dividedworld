@@ -115,6 +115,19 @@ test('picking a card leaves a Lens beside the page open', async ({ page }) => {
   await expect(page.locator('.kb-float')).toBeVisible();
 });
 
+test('a card picked while a moment holds the Lens low leaves the moment playing, and the Lens goes as it would cover the room again', async ({ page }) => {
+  await toastsWithLens(page, A, 200);
+  await page.locator('.kb-float').getByRole('button', { name: 'As it landed' }).first().press('Enter');
+  await expect(root(page)).toHaveAttribute('data-kb-float', 'low');
+  await pickCard(page);
+  await settle(page);
+  await expect(page.locator('.kb-float')).toBeVisible();
+  await expect(page.locator('#post-41 .kb-moment')).toBeVisible();
+  await page.locator('#post-41').getByRole('button', { name: 'Back to now' }).press('Enter');
+  await expect(page.locator('.kb-float')).toHaveCount(0);
+  await expect(page.locator('.kb-hud-hand')).toHaveAttribute('data-kb-armed', /.*/);
+});
+
 test('picking a card leaves a report open while it has words typed in it', async ({ page }) => {
   await open(page, A, TOASTS, '.kb-hud-hand', 200);
   await page.locator('#post-42').getByRole('button', { name: /^Report/ }).first().press('Enter');
