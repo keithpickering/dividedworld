@@ -60,3 +60,8 @@ test('each of the four who post draws, in at most 400 characters', () => {
   assert.deepEqual(system.roster.map((p) => p.key).sort(), ['coolguy', 'fangame', 'ontopic', 'quality-control']);
   for (const p of system.roster) assert.ok(typeof p.draws === 'string' && p.draws.trim() !== '' && p.draws.length <= 400, `${p.key}: ${p.draws?.length}`);
 });
+
+test('each sprite with a flower on its head says so, so a persona neither adds a second nor thinks there is none', () => {
+  assert.equal(sprite('wiggler-head').about, 'a calm Wiggler\'s head, with its flower, facing left');
+  assert.equal(sprite('wiggler-head-angry').about, 'an angry Wiggler\'s head, red, with its flower, facing left');
+});
