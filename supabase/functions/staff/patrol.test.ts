@@ -490,3 +490,20 @@ test('a patrol\'s sample and its Mod\'s diary tell descriptions', async () => {
   assert.ok(said.includes(toldOf('patrol_sample')), said);
   assert.ok(said.includes(toldOf('staff_diary')), said);
 });
+
+test('a patrol\'s sample tells the description of a picture that only its thread\'s origin post shows', async () => {
+  const d = fakeDb();
+  const m = fakeModels(() => ({ findings: [] }));
+  const db: typeof d.db = {
+    async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+      if (fn === 'picture_words') return (args['addresses'] as string[]).map((address) => ({ address, description: 'A caterpillar.', motion: '', words: '' })) as T;
+      const answer = await d.db.rpc<T>(fn, args);
+      if (fn !== 'patrol_sample') return answer;
+      const post = { act: '77777777-7777-4777-8777-777777777777', seq: 1, author: '99999999-9999-4999-8999-999999999999', name: 'Ann', pronouns: null, title: 'First', body: '[img]https://x.example/origin.png[/img]', at: '2026-10-01T05:00:00.000Z' };
+      const origin = { kind: 'post', place: null, at: post.at, spunAt: post.at, moment: false, post };
+      return (answer as Record<string, unknown>[]).map((row) => ({ ...row, origin })) as T;
+    },
+  };
+  await run({ ...d, db }, m);
+  assert.ok(JSON.stringify(m.chats).includes('describes it: A caterpillar.'), JSON.stringify(m.chats));
+});

@@ -108,6 +108,6 @@ test('an apology typed in the shape of a picture note is shortened as any words 
 
 test('an apology\'s picture is told by its description', () => {
   const p = apologyPrompt(testSystem, persona, 'mod', 'A bar.', 'sorry [img]https://i.example.com/a.gif[/img]', 80, () => ({ description: 'A caterpillar.', motion: '', words: '' }));
-  assert.ok(p.message.includes('sorry [picture. A machine describes it: A caterpillar.]'), p.message);
+  assert.equal(p.message, 'What you did: A bar.\n\nTheir apology: "sorry [picture. A machine describes it: A caterpillar.]"\n\nGive your ruling.');
   assert.ok(p.system.includes(PICTURE_WORDS));
 });
