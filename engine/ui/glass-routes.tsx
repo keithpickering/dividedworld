@@ -167,8 +167,11 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
     { path: '/log/settlement', load: loadLogDoc, key: logKey, render: (_, doc) => <SettlementC doc={doc as Props<typeof SettlementScreen>['doc']} /> },
     { path: '/sign-in', ...chunk(s.signIn), render: () => <SignInC mode="sign-in" /> },
     { path: '/register', ...chunk(s.signIn), render: () => <SignInC mode="register" /> },
-    /* One key whatever the query, so the screen takes it out of the address at once and stays as it was. */
-    ...(connectsLit() ? [{ path: CONNECT_PATH, ...chunk(s.connect), key: () => CONNECT_PATH, render: () => <ConnectC /> }] : []),
+    /*
+     * One key whatever the query, so the screen takes it out of the address at once and stays as it was. Sign in's own key, so a trip
+     * that ends back there crosses no screens, and the page that left is not drawn beside the one that arrives.
+     */
+    ...(connectsLit() ? [{ path: CONNECT_PATH, ...chunk(s.connect), key: () => '/sign-in', render: () => <ConnectC /> }] : []),
     {
       path: '/settings', load: ({ query }) => loadSettings(env, query, s.settings.preload), key: (_, query) => settingsKey(query),
       render: (_, doc) => <SettingsC doc={doc as Props<typeof SettingsScreen>['doc']} />,

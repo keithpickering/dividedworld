@@ -28,6 +28,7 @@ const IMPORTANT = new Set([
   'steel-chair.can-settle-1', 'steel-chair.can-settle-2',
   'its-curtains.drumroll', 'its-curtains.crash', 'its-curtains.tada',
   'present-for-you.rattle',
+  'deplatformer.bell',
   'tuneItOut.hiss', 'tuneItOut.bars', 'tuneItOut.card', 'tuneItOut.weather',
 ]);
 const kindOf = (s: (typeof sounds.slots)[number]) => (s as { captionKind?: string }).captionKind;

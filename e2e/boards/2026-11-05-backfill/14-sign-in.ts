@@ -4,6 +4,9 @@
  * compared: the menu bar, the heading, the form in its 680px column (the lead, the field, Send a code), and the aside in the right column
  * ("New here?" with Register as a secondary button, "Stuck?" with Reach a person).
  *
+ * The build draws one thing this board does not: under the form, a ruled line, "Or use an account you have connected." and the providers' buttons (the connected
+ * accounts plan, Task 7). It is below every part the form holds, so at this size it moves nothing compared here; the phone's export says what it moves there.
+ *
  * Departures by the glass polish (docs/plans/2026-11-04-glass-polish-design.md, section 2), as boards 11 and 02-alerts hold them: the page head
  * (engine/ui/glass/PageHead.tsx) leaves 36px under the title where the board leaves 66, so everything under the title stands 40px higher than the
  * board draws it (`UP`); and the buttons are GlassButtons, 48px tall where the board's are 54 (so what follows a button stands 6px higher still),
@@ -204,4 +207,15 @@ const PHONE_LOCKUP_REACH_A_PERSON: Moves = {
   email: { y: 5.72 },
 };
 
-export const phone: BoardManifest = withMoves(phoneDrawn, PHONE_LOCKUP, {'Reach a person': PHONE_LOCKUP_REACH_A_PERSON});
+/**
+ * The connected accounts (docs/plans/2027-01-01-connected-accounts-plan.md, Task 7) follow the email form under a ruled line: a sentence and a button for each
+ * provider. No board draws them (they are held by eye against docs/research/2027-01-01-connected-accounts/). On the phone the aside stacks under the form, so all of
+ * it this board holds from the menu bar stands 178.5px lower; at 1440 the aside is a column of its own and nothing this board holds moves.
+ */
+const CONNECTED: Moves = {
+  'new-heading': { y: 178.5 },
+  'new-text': { y: 178.5 },
+  register: { y: 178.5 },
+};
+
+export const phone: BoardManifest = withMoves(withMoves(phoneDrawn, PHONE_LOCKUP, {'Reach a person': PHONE_LOCKUP_REACH_A_PERSON}), CONNECTED);

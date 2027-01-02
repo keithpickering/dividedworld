@@ -175,6 +175,10 @@ check('every read allowed to count says why, and the list holds no count that ha
   check('and an allowed table through that receiver is judged clean', run(`card.from('current_standings').select('*');`).length === 0);
   check('a destructure of from off the allowed receiver still fires', run(`const { from } = card;`).length === 1);
   check('an allowance for from does not allow rpc', run(`const a = card.rpc;`, FACE, [{ ...allowed[0], member: 'from' }]).length === 1);
+  const element = [{ file: FACE, receiver: 'out[]', member: 'from', why: 'each of the list\'s from is a step of the bar, a number, not a client member' }];
+  const runElement = (code) => run(code, FACE, element);
+  check('an allowed element of a named list is clean', runElement(`const a = out[i + 1]?.from ?? 16; const b = out[0].from;`).length === 0, JSON.stringify(runElement(`const a = out[i + 1]?.from ?? 16;`)));
+  check('the list itself, another list\'s element, a deeper chain and a call on the element still fire', runElement(`const a = out.from; const b = rows[0].from; const c = out[0].inner.from; out[0].from('reactions').select('*');`).length === 4);
   check('an allowance for one receiver does not allow a deeper chain', run(`const a = card.inner.from;`).length === 1);
 
   const stale = (files, list = allowed) => staleAllowances(files, list);

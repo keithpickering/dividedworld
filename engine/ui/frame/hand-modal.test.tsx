@@ -180,6 +180,8 @@ describe('the phone sheet and the light as it closes', () => {
     expect(runs.some((r) => r.el === drawer)).toBe(true);
     /* Motion writes each run's final values inline as it finishes: the sheet's exit and each card's gather end at opacity 0. */
     for (const r of runs) r.el.style.opacity = '0';
+    /* A frame anything asked for before these values were in (turn.ts measures as focus moves) says nothing of the exit's end. */
+    drawn.length = 0;
     /* The sheet's exit ends a frame before the last card's gather: the drawer stays as the exit left it until the last one is in. */
     const frame = () => act(async () => { await new Promise((r) => raf(() => r(null))); });
     await act(async () => { for (const r of runs) if (r.el === drawer) r.settle(); });

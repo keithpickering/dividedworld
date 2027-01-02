@@ -237,6 +237,8 @@ export const SETTLEMENT: Screen = { name: 'The settlement\'s summary, on the Set
 const lensOpen = async (page: Page) => { await expect(page.getByRole('dialog', { name: 'Cards on this post' })).toBeVisible({ timeout: 15_000 }); await page.waitForLoadState('networkidle'); };
 /** The panes' story, read at the page's own preferences and, in glass-text.spec.ts, again with the page marked `data-kb-pane-solid`. */
 export const PANES: Screen = { name: 'The panes, in its story', board: { none: 'the panes have no design board; the glass text, layout and accessibility checks hold them' }, path: '/?fixture=boards&story=boards-glass-pane--main' };
+/** The connected accounts' stories on Sign in, Register and `/connect`: no design board draws them but the design's two pictures of Sign in. */
+const connectStory = (name: string, story: string, then?: Screen['then']): Screen => ({ name, board: { none: 'no design board draws it; the glass text, layout and accessibility checks hold it' }, path: `/?fixture=boards&story=boards-00-signing-in-with-a-connected-account--${story}`, ...(then && { then }) });
 /** The event band's stories (engine/ui/thread/EventBand.board.stories.tsx), each held to the glass's own rules: the band has no design board but the pictures the plan shows. */
 const bandStory = (name: string, story: string): Screen => ({ name, board: { none: 'the event band has no design board; the plan\'s pictures, and the glass text, layout and accessibility checks, hold it' }, path: `/?fixture=boards&story=boards-30-event-band--${story}` });
 export const BAND_STORIES: readonly Screen[] = [
@@ -289,6 +291,11 @@ export const STORIES: readonly Screen[] = [
     path: '/?fixture=boards&story=boards-00-sign-in--link-signed-in',
     then: async (page) => { await page.getByRole('button', { name: 'Sign in', exact: true }).click(); await expect(page.getByText(/^You are signed in as /u)).toBeVisible(); },
   },
+  /* Signing in with a connected account (engine/ui/account/Providers.board.stories.tsx): what Sign in and Register draw past their buttons at rest, which the pages above read. */
+  connectStory('Sign in, Bluesky\'s handle step, in its story', 'handle-step', async (page) => { await page.getByRole('button', { name: 'Continue with Bluesky / atproto' }).click(); await expect(page.getByRole('textbox', { name: 'Your handle' })).toBeVisible(); }),
+  connectStory('Connect, an account nobody here holds, in its story', 'unknown-account'),
+  connectStory('Sign in, with an account waiting to be connected, in its story', 'waiting-on-sign-in'),
+  connectStory('Register, with an account waiting to be connected, in its story', 'waiting-on-register'),
   /* The booster packs boards' story (engine/ui/vending/Packs.board.stories.tsx): the machine with the Booster picked. The reveal is not read here: it is a window-wide dark layer over the machine with no smoke under its words, and these read glass text on smoke; the board match and a11y read it. */
   { name: 'The machine with a Booster picked, in its story', board: '2026-11-07-booster-packs/01-machine', path: '/?fixture=boards&story=boards-booster-packs--machine', then: async (page) => { await page.getByRole('button', { name: /^Buy Booster, / }).click(); } },
   /* The panes' story (engine/ui/glass/Pane.board.stories.tsx): each kind of pane on the page's own smoke. A line in one is read against the kind's worst pixel (the ceilings file's `panes`). */

@@ -11,7 +11,7 @@ import cuts from './wiggler-sprites.json' with { type: 'json' };
 const ABOUT: Readonly<Record<string, string>> = {
   wiggler: 'a whole Wiggler, calm, facing left',
   'wiggler-head': 'a calm Wiggler\'s head, with its flower, facing left',
-  'wiggler-head-angry': 'an angry Wiggler\'s head, red, facing left',
+  'wiggler-head-angry': 'an angry Wiggler\'s head, red, with its flower, facing left',
   'wiggler-body': 'one round segment of a calm Wiggler',
   'wiggler-body-angry': 'one round segment of an angry Wiggler',
   'wiggler-foot': 'one shoe with a short piece of leg, facing left',

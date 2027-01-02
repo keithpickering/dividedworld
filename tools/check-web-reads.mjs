@@ -108,7 +108,7 @@ export const ALLOWED_COUNTS = Object.freeze(/** @type {readonly { table: string,
 
 /**
  * Uncalled reads of a plain data field that happens to be named like a client member, each
- * `{ file, receiver, member, why }`: `<receiver>.<member>` (the receiver an identifier, through `?.`,
+ * `{ file, receiver, member, why }`: `<receiver>.<member>` (the receiver an identifier, or `name[]` for any element of a list, through `?.`,
  * parentheses, casts and `!`) read without a call, in exactly that file, is not the fault "a .from read
  * without a call". It allows nothing else: a CALL on the receiver is still judged as a table read, a
  * destructure still fires, and the same receiver in another file or another receiver in this one fires.
@@ -116,6 +116,8 @@ export const ALLOWED_COUNTS = Object.freeze(/** @type {readonly { table: string,
  * and the staleness are checked by tools/test-web-reads.mjs and on every run of this guard.
  */
 export const ALLOWED_FIELD_READS = Object.freeze(/** @type {readonly { file: string, receiver: string, member: string, why?: string }[]} */ ([
+  { file: 'instances/divided-world/ui/deplatformer/music/song.js', receiver: 'c', member: 'from', why: 'a chord\'s from is the step of its bar it begins on (song.js chords), a number, not a client member' },
+  { file: 'instances/divided-world/ui/deplatformer/music/song.js', receiver: 'out[]', member: 'from', why: 'a chord\'s from is the step of its bar it begins on (song.js chords), a number, not a client member' },
   { file: 'engine/ui/thread/EventFace.tsx', receiver: 'card', member: 'from', why: 'the event card\'s from is the class a Turn leaves (engine/ui/thread/event.ts EventCard), a string, not a client member' },
   { file: 'engine/ui/thread/event.acceptance.test.ts', receiver: 'got', member: 'from', why: 'the event card\'s from is the class a Turn leaves (engine/ui/thread/event.ts EventCard), a string, not a client member' },
   { file: 'engine/ui/glass/enter.ts', receiver: 'batch', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
@@ -299,7 +301,9 @@ function fileFaults(file, text, allowedCounts = ALLOWED_COUNTS, allowedFields = 
       const name = called ? literal(call.arguments[0]) : null;
       const recv = unwrap(node.expression);
       const storage = member === 'from' && memberName(recv) === 'storage';
-      const field = !called && ts.isIdentifier(recv) ? allowedFields.findIndex((a) => a.file === file && a.receiver === recv.text && a.member === member) : -1;
+      const list = ts.isElementAccessExpression(recv) ? unwrap(recv.expression) : null;
+      const receiver = ts.isIdentifier(recv) ? recv.text : list && ts.isIdentifier(list) ? `${list.text}[]` : null;
+      const field = !called && receiver !== null ? allowedFields.findIndex((a) => a.file === file && a.receiver === receiver && a.member === member) : -1;
       if (field >= 0) used.add(allowedFields[field]);
       else if (!called) fault(node, member, `a .${member} read without a call: the guard cannot tell what it will name`);
       else if (storage) {

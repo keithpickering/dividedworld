@@ -1127,5 +1127,34 @@
     "work": "Scene scripts for the card art",
     "source": "https://github.com/keithpickering/dividedworld/tree/main/instances/divided-world/ui",
     "note": "The Blender scenes for the pictures of the cards, the card back and the packs: scripts, and one Blender file, Hot Box's. Not every script is included; instances/divided-world/licenses.json lists those that are. The modules they share and the fonts they load keep their own terms."
+  },
+  {
+    "files": [
+      "ui/deplatformer/music/takes/bass-3.mp3",
+      "ui/deplatformer/music/takes/block-1.mp3",
+      "ui/deplatformer/music/takes/block-3.mp3",
+      "ui/deplatformer/music/takes/crash-4.mp3",
+      "ui/deplatformer/music/takes/doosung-1.mp3",
+      "ui/deplatformer/music/takes/epiano-2.mp3",
+      "ui/deplatformer/music/takes/glock-4.mp3",
+      "ui/deplatformer/music/takes/hatb-3.mp3",
+      "ui/deplatformer/music/takes/kickb-2.mp3",
+      "ui/deplatformer/music/takes/open-3.mp3",
+      "ui/deplatformer/music/takes/ride-3.mp3",
+      "ui/deplatformer/music/takes/snareb-3.mp3",
+      "ui/deplatformer/music/takes/strings-2.mp3",
+      "ui/deplatformer/music/takes/timpani-4.mp3",
+      "ui/deplatformer/music/takes/tom-2.mp3",
+      "ui/deplatformer/music/takes/trombone-2.mp3",
+      "ui/deplatformer/music/takes/trumpet-3.mp3",
+      "ui/deplatformer/music/takes/trumpethi-3.mp3"
+    ],
+    "maker": "Divided World",
+    "terms": {
+      "name": "ElevenLabs' terms; not offered for reuse",
+      "url": "https://elevenlabs.io/service-specific-terms"
+    },
+    "work": "One-note samples of a band",
+    "source": "https://elevenlabs.io/sound-effects"
   }
 ]

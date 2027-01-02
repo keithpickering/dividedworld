@@ -29,7 +29,7 @@ import { cardsUi, spanWords } from './cards.ts';
 import { webpSize } from '../../../engine/ui/profile-edit/webp.ts';
 import { gearOf, gearUi } from './cosmetics.ts';
 import { webpInfo } from '../../../tools/art-files.mjs';
-import { ADFLOCK_LEVEL, BOARD_LEVEL, CUT_LEVEL, LAND_LEVEL, gainOf } from './sounds.ts';
+import { ADFLOCK_LEVEL, BOARD_LEVEL, CUT_LEVEL, DEPLATFORMER_LEVEL, DEPLATFORMER_MUSIC_LEVEL, LAND_LEVEL, gainOf } from './sounds.ts';
 import { mooch } from '../cards/mooch.ts';
 import { objectOf } from './steel-chair/objects.ts';
 import { frontDoorId, frontDoorPlayId } from '../../../engine/ui/front-door/ids.ts';
@@ -1748,6 +1748,26 @@ describe('Divided World\'s sounds', () => {
     /* AdFlock's cracktro music (docs/plans/2026-12-19-adflock-toys-plan.md, Task 6): looped from bar 8, at its measured loudness. */
     { key: 'adflock.mayhem', file: 'music/mayhem.mp3', caption: 'Cracktro music', ink: 'var(--kb-salty)', loop: true, loopFrom: 13.715692 },
     { key: 'adflock.overdrive', file: 'music/overdrive.mp3', caption: 'Cracktro music', ink: 'var(--kb-salty)', loop: true, loopFrom: 13.717891 },
+    /* Deplatformer's (docs/plans/2027-01-01-deplatformer-plan.md, Task 6): the bench's mix, so each gain is DEPLATFORMER_LEVEL times the bench's own level, and the music's is DEPLATFORMER_MUSIC_LEVEL. */
+    { key: 'deplatformer.jump', file: 'deplatformer-jump.mp3', caption: 'Jump', ink: 'var(--kb-pepperoni)', level: 0.42 },
+    { key: 'deplatformer.land', file: 'deplatformer-land.mp3', caption: 'Landing', ink: 'var(--kb-pepperoni)', level: 0.5 },
+    { key: 'deplatformer.step', file: 'deplatformer-step.mp3', caption: 'Footstep', ink: 'var(--kb-pepperoni)', level: 0.22 },
+    { key: 'deplatformer.fall', file: 'deplatformer-fall.mp3', caption: 'Falling whistle', ink: 'var(--kb-pepperoni)', level: 0.3 },
+    { key: 'deplatformer.flop', file: 'deplatformer-flop.mp3', caption: 'Splat on the ground', ink: 'var(--kb-pepperoni)', level: 0.7 },
+    { key: 'deplatformer.slip', file: 'deplatformer-slip.mp3', caption: 'Shoes slip', ink: 'var(--kb-pepperoni)', level: 0.75 },
+    { key: 'deplatformer.hose', file: 'deplatformer-hose-loop.mp3', caption: 'Water sprays', ink: 'var(--kb-pepperoni)', loop: true, level: 0.3 },
+    { key: 'deplatformer.get', file: 'deplatformer-get.mp3', caption: 'Reaction picked up', ink: 'var(--kb-pepperoni)', level: 0.65 },
+    { key: 'deplatformer.send', file: 'deplatformer-send.mp3', caption: 'Reaction sent', ink: 'var(--kb-pepperoni)', level: 0.65 },
+    { key: 'deplatformer.away', file: 'deplatformer-away.mp3', caption: 'Reaction gets away', ink: 'var(--kb-pepperoni)', level: 0.7 },
+    { key: 'deplatformer.bell', file: 'deplatformer-bell.mp3', caption: 'Ring bell: a chair is coming', ink: 'var(--kb-pepperoni)', level: 0.4 },
+    { key: 'deplatformer.chair', file: 'deplatformer-chair.mp3', caption: 'Chair whooshes', ink: 'var(--kb-pepperoni)', level: 0.5 },
+    { key: 'deplatformer.squash', file: 'deplatformer-squash.mp3', caption: 'Ad pops shut', ink: 'var(--kb-pepperoni)', level: 0.6 },
+    { key: 'deplatformer.shove', file: 'deplatformer-shove.mp3', caption: 'Ad scrapes', ink: 'var(--kb-pepperoni)', level: 0.35 },
+    { key: 'deplatformer.star', file: 'deplatformer-star.mp3', caption: 'Star chimes', ink: 'var(--kb-pepperoni)', level: 0.6 },
+    { key: 'deplatformer.rise', file: 'deplatformer-rise.mp3', caption: 'Whoosh into the sky', ink: 'var(--kb-pepperoni)', level: 0.5 },
+    { key: 'deplatformer.gears', file: 'deplatformer-gears-loop.mp3', caption: 'Clockwork ticks', ink: 'var(--kb-pepperoni)', loop: true, level: 0.12 },
+    { key: 'deplatformer.tune', file: 'music/deplatformer.mp3', caption: 'Bouncy platformer music', ink: 'var(--kb-pepperoni)', loop: true, loopFrom: 6.903084 },
+    { key: 'deplatformer.fanfare', file: 'music/deplatformer-star.mp3', caption: 'Star fanfare', ink: 'var(--kb-pepperoni)' },
     /* The glass's sounds (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): files of sounds/glass/, each at the glass's own level, not its manifest loudness. */
     { key: 'glass.press-excitedPositive', file: 'glass/press-excitedPositive.wav', caption: 'Click', ink: '' },
     { key: 'glass.land-excitedPositive', file: 'glass/land-excitedPositive.wav', caption: 'Reaction lands', ink: '' },
@@ -1885,7 +1905,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual(['graffiti.spray', ...sponge].sort());
   });
 
-  test('there are exactly the two hundred and seven slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the two hundred and twenty-six slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1895,7 +1915,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
       expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
-    expect(slots).toHaveLength(207);
+    expect(slots).toHaveLength(226);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
@@ -1922,8 +1942,8 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       const m = manifest.find((e) => e.file === row.file)!;
-      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL), and its stamp's (LAND_LEVEL); so are AdFlock's sounds' (ADFLOCK_LEVEL), whose files hold the bench's mix, but not its music, which is measured; so are Cut to Pieces' (CUT_LEVEL); so is a landing throw's, played as made (the air's quiet is its place under the hit's). */
-      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : row.key.startsWith('board.land') ? LAND_LEVEL : row.key.startsWith('adflock.') && !row.file.startsWith('music/') ? ADFLOCK_LEVEL : row.key.startsWith('cutToPieces.') ? CUT_LEVEL : row.key.startsWith('landing.throw-') ? 1 : gainOf(m) * (row.level ?? 1);
+      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL), and its stamp's (LAND_LEVEL); so are AdFlock's sounds' (ADFLOCK_LEVEL), whose files hold the bench's mix, but not its music, which is measured; so are Cut to Pieces' (CUT_LEVEL); so is a landing throw's, played as made (the air's quiet is its place under the hit's); so are Deplatformer's, whose files hold the bench's mix, music included. */
+      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : row.key.startsWith('board.land') ? LAND_LEVEL : row.key.startsWith('adflock.') && !row.file.startsWith('music/') ? ADFLOCK_LEVEL : row.key.startsWith('cutToPieces.') ? CUT_LEVEL : row.key.startsWith('landing.throw-') ? 1 : row.key === 'deplatformer.tune' || row.key === 'deplatformer.fanfare' ? DEPLATFORMER_MUSIC_LEVEL : row.key.startsWith('deplatformer.') ? DEPLATFORMER_LEVEL * row.level! : gainOf(m) * (row.level ?? 1);
       expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(want, 10);
     }
   });

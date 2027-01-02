@@ -10,3 +10,11 @@
   margin: var(--kb-glass-space-m) 0;
   padding: var(--kb-glass-space-l);
 }
+
+/* The head above it has a space of its own at its foot. */
+.kb-glass-unavailable-again {
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-over);
+}

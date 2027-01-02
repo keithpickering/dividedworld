@@ -20,6 +20,7 @@ import { cryptoChance, fromAddress, type Chance } from '../../engine/ui/chance.t
 import { KayfaProvider } from '../../engine/ui/context.tsx';
 import { BoardScreen } from '../../engine/ui/board/Board.tsx';
 import { LinkHandProvider } from '../../engine/ui/account/LinkHand.tsx';
+import { Claim } from '../../engine/ui/account/providers/Claim.tsx';
 import { ConnectHandProvider } from '../../engine/ui/account/providers/hand.tsx';
 import { BoardPaths } from '../../engine/ui/account/move-on.ts';
 import { AccountGate } from '../../engine/ui/account/OpenAccount.tsx';
@@ -554,7 +555,8 @@ function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: 
       <Booted api={api} known={known} boot={boot} setBoot={setBoot}>
         <BoardPaths.Provider value={isBoard}>
           {/* What a trip back from a provider carries (engine/ui/account/providers/hand.tsx), above both worlds, so a move between pages keeps it. */}
-          <ConnectHandProvider><Shell routes={routes} /></ConnectHandProvider>
+          {/* The claim a sign-in marked is sent once, whatever page the player lands on (account/providers/Claim.tsx). */}
+          <ConnectHandProvider><Claim /><Shell routes={routes} /></ConnectHandProvider>
         </BoardPaths.Provider>
       </Booted>
     </PlayerProvider>
