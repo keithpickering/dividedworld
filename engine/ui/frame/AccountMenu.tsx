@@ -19,13 +19,16 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import { useSignOut } from '../account/sign-out.tsx';
 import { isLeaving } from '../glass/Held.tsx';
+import { usePendingControl } from '../glass/claims.tsx';
 import { isEditable } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { Spinner } from '../glass/Spinner.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import { useSideHud } from '../glass/side.ts';
+import { WaitLine } from '../glass/WaitLine.tsx';
 import { Link } from '../router.tsx';
+import { useShown, useSwapShown, waitsLit } from '../wait.ts';
 
 /** The room kept between the popover and the window's edges, and between it and the avatar, in the window's px. */
 const EDGE = 8;
@@ -35,8 +38,6 @@ export interface AccountMenuProps {
   readonly children: ReactNode;
   /** The button's accessible name: a banned mask's goes on to say until when. */
   readonly name: string;
-  /** The load a chosen page starts: its source, which the links name, and whether it is out. */
-  readonly wait: { readonly source: string; readonly pending: boolean };
   /** Whether there is a mask to show: without one the button is the blank avatar, and the menu has no My characters. */
   readonly character: boolean;
   /** What My characters carries along (`useOpenMenu`). */
@@ -59,7 +60,7 @@ function reveal(box: HTMLElement, el: Element, zoom: number) {
   else if (r.bottom > bottom) box.scrollTop += Math.min(r.bottom - bottom, r.top - top) / zoom;
 }
 
-export function AccountMenu({ children, name, wait, character, toCharacters, handOpen, region }: AccountMenuProps) {
+export function AccountMenu({ children, name, character, toCharacters, handOpen, region }: AccountMenuProps) {
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -74,7 +75,13 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
   const { press, busy, refusal, question, asking, clear } = useSignOut({ returnFocusTo: home });
   const open = opened && !handOpen;
   const drawn = (open || refusal !== null) && !handOpen;
-  const pending = wait.pending || busy;
+  /* Each link's load has a source of its own, so a menu opened again while one is out marks the row that was chosen. The avatar waits for either. */
+  const charactersWait = usePendingControl();
+  const settingsWait = usePendingControl();
+  const pending = charactersWait.pending || settingsWait.pending || busy;
+  const shown = useSwapShown(pending);
+  const lit = waitsLit();
+  const rowShown = useShown(lit && busy);
 
   const items = () => [...(popover.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
   const zoom = () => region.current?.currentCSSZoom ?? scale;
@@ -220,17 +227,18 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
         onKeyDown={onButtonKey}
       >
         {children}
-        {pending && <span className="kb-hud-wait"><Spinner /></span>}
+        {shown && <span className="kb-hud-wait"><Spinner /></span>}
       </button>
       {drawn && region.current && createPortal(
         <div ref={popover} className="kb-glass kb-account-pop" data-kb-parked="">
           {open && (
             <div id={menuId} role="menu" aria-label="Account menu" className="kb-account-menu" onKeyDown={onMenuKey}>
-              {character && <Link to={GLASS_NAV.characters} {...toCharacters} source={wait.source} onClick={chose} {...item(0)}>My characters</Link>}
-              <Link to={GLASS_NAV.settings} source={wait.source} onClick={chose} {...item(settings)}>Settings</Link>
+              {character && <Link to={GLASS_NAV.characters} {...toCharacters} source={charactersWait.source} onClick={chose} {...item(0)}>My characters</Link>}
+              <Link to={GLASS_NAV.settings} source={settingsWait.source} onClick={chose} {...item(settings)}>Settings</Link>
               <button type="button" aria-busy={busy || undefined} onClick={press} {...item(settings + 1)}>
                 Sign out
-                {busy && <Spinner />}
+                {busy && !lit && <Spinner />}
+                <WaitLine on={rowShown} />
               </button>
             </div>
           )}

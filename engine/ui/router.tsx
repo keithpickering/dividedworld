@@ -1023,10 +1023,14 @@ export function useNavigation(): Navigation {
   return useRouter().navigation;
 }
 
-/** True while a load is out that `source` started; false for no source. */
+/**
+ * True while a load is out that `source` started; false for no source. On a screen held as it leaves the wait is over, though the held
+ * router still names it (`useHeld`); while the glass-loading flag is dark it is said until the screen is gone.
+ */
 export function usePendingFrom(source: string | undefined): boolean {
   const { pending } = useRouter().navigation;
-  return source !== undefined && pending !== null && pending.source === source;
+  const out = source !== undefined && pending !== null && pending.source === source;
+  return !useHeld(out && waitsLit()) && out;
 }
 
 /** Starts the load of an address without moving, through the one-at-a-time gate (or at once with `now`); a click on it soon after finds the answer. Returns its withdraw. */
