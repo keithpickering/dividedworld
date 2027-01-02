@@ -40,7 +40,7 @@ export function buildOptions() {
  * may leave out. tools/check-web-bundle.mjs fails a build that holds them, so this cannot stop working in silence.
  */
 const DRAWING = normalizePath(fileURLToPath(new URL('../instances/divided-world/system/drawing.ts', import.meta.url)));
-function serverOnlyDrawing(): Plugin {
+export function serverOnlyDrawing(): Plugin {
   return { name: 'server-only-drawing', enforce: 'pre', load: (id) => (id === DRAWING ? 'export const drawing = undefined;' : undefined) };
 }
 

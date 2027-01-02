@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { normalizePath } from 'vite';
-import config, { buildOptions } from './vite.config.ts';
+import config, { buildOptions, serverOnlyDrawing } from './vite.config.ts';
 
 type Limit = (file: string) => boolean | undefined;
 const built = () => buildOptions() as { assetsInlineLimit: Limit; outDir: string; emptyOutDir: boolean };
@@ -68,11 +68,15 @@ describe('a moving avatar and its still', () => {
 describe('what the browser is not sent', () => {
   type Loads = { readonly name?: string; readonly load?: (id: string) => string | undefined };
   const drawing = normalizePath(fileURLToPath(new URL('../instances/divided-world/system/drawing.ts', import.meta.url)));
-  const plugin = () => (config.plugins as readonly Loads[]).find((p) => p.name === 'server-only-drawing');
+  const load = (id: string) => (serverOnlyDrawing() as Loads).load?.(id);
+  test('the app is built with the plugin', () => {
+    expect(serverOnlyDrawing().name).toBe('server-only-drawing');
+    expect((config.plugins as readonly Loads[]).filter((p) => p.name === 'server-only-drawing')).toHaveLength(1);
+  });
   test('the staff\'s ready-made sprites are an empty module in the web app', () => {
-    expect(plugin()?.load?.(drawing)).toBe('export const drawing = undefined;');
+    expect(load(drawing)).toBe('export const drawing = undefined;');
   });
   test('every other file is left to the bundler', () => {
-    for (const other of [drawing.replace('drawing.ts', 'index.ts'), `${drawing}x`, drawing.replace('divided-world', 'another')]) expect(plugin()?.load?.(other), other).toBeUndefined();
+    for (const other of [drawing.replace('drawing.ts', 'index.ts'), `${drawing}x`, drawing.replace('divided-world', 'another')]) expect(load(other), other).toBeUndefined();
   });
 });
