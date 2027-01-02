@@ -1,6 +1,7 @@
 /** The connect function's edge where its flag is lit: which adapters it makes, and what it says without Discord's secrets. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ANSWER_FLOOR_MS } from '../account/core.ts';
 import { edge } from './index-test-kit.ts';
 
 const env: Record<string, string> = { KAYFABB_WHERE: 'dev' };
@@ -43,9 +44,10 @@ test("the session is the Authorization header's, asked of the database with the 
 
 test('only a POST of at most 16 KB is taken', async () => {
   assert.equal((await post(null, { method: 'OPTIONS' })).status, 204);
-  assert.equal((await post(null, { method: 'GET' })).status, 405);
+  const got = await post(null, { method: 'GET' });
+  assert.deepEqual([got.status, got.text], [405, '{"error":"these are posted"}']);
   const long = await post({ action: 'finish', hold: 'h'.repeat(16 * 1024) });
-  assert.deepEqual([long.status, long.calls], [413, []]);
+  assert.deepEqual([long.status, long.text, long.calls], [413, '{"error":"that request is too long"}', []]);
 });
 
 test('a write that could not tell its own earlier effect is never sent again after a lost answer, and one that can is', async () => {
@@ -66,4 +68,20 @@ test('a write that could not tell its own earlier effect is never sent again aft
     const out = await post(body, { headers: { Authorization: 'Bearer a-session' }, answers, lost });
     assert.deepEqual([out.status, out.calls.filter((c) => c.url.pathname.endsWith(`/${lost}`)).length], [status, sent], lost);
   }
+});
+
+test('an answer is JSON a browser on the site may read, and waits for the floor by the real clock', async () => {
+  const start = performance.now();
+  const { headers } = await post({ action: 'nothing' });
+  assert.ok(performance.now() - start >= ANSWER_FLOOR_MS - 5);
+  assert.deepEqual([headers.get('Content-Type'), headers.get('Access-Control-Allow-Origin')], ['application/json', '*']);
+});
+
+test('the instance is the one KAYFABB_PROFILE names: for one there is not, no settings are read and the default answers', async (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  env.KAYFABB_PROFILE = 'no-such-profile';
+  try {
+    const { status, calls } = await post({ action: 'begin', provider: 'atproto', purpose: 'sign-in', handle: 'name' });
+    assert.deepEqual([status, calls, said.mock.callCount()], [400, [], 1]);
+  } finally { delete env.KAYFABB_PROFILE; }
 });

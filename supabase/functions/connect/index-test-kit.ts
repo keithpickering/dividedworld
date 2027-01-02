@@ -25,7 +25,7 @@ export async function edge(env: Record<string, string>) {
     }) as typeof globalThis.fetch;
     try {
       const response = await serve(new Request('https://p.example/functions/v1/connect', { method, headers, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) }));
-      return { status: response.status, text: await response.text(), calls };
+      return { status: response.status, headers: response.headers, text: await response.text(), calls };
     } finally { globalThis.fetch = real; }
   };
 }
