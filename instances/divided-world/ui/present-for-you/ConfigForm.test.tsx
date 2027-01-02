@@ -6,8 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { useState } from 'react';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, useState } from 'react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../../../engine/ui/a11y.ts';
@@ -412,4 +412,21 @@ describe('Present For You\'s play form', () => {
     fireEvent.click(tile('Whoops!'));
     expect(await axeViolations(full.container)).toEqual([]);
   });
+});
+
+test('after a failed wardrobe read is tried again, the part that takes focus holds what the read brought', async () => {
+  let land!: (w: Wardrobe) => void;
+  function Retrying() {
+    const [wardrobe, setWardrobe] = useState<Wardrobe>('failed');
+    land = setWardrobe;
+    return <Host onGift={() => {}} wardrobe={wardrobe} onRetryWardrobe={() => setWardrobe('reading')} />;
+  }
+  renderInWorld(<Retrying />, { instance, cards: cardsUi });
+  const again = screen.getByRole('button', { name: 'Try again' });
+  again.focus();
+  fireEvent.click(again);
+  expect(screen.getByRole('tab', { name: /^Your hand/u })).toBeEnabled();
+  act(() => land(CAPS));
+  await waitFor(() => expect(document.activeElement).toHaveClass('kb-reading'));
+  expect(document.activeElement).toHaveTextContent('Your wardrobe (2)');
 });

@@ -592,3 +592,12 @@ describe('the look', () => {
     expect(/\.kb-cb-row > \.kb-cb-card \+ \.kb-cb-card\s*\{[^}]*margin-left:\s*calc\(var\(--kb-cb-step\) - var\(--kb-cb-card\)\)/u.test(css)).toBe(true);
   });
 });
+
+test('a dialog closed by a machine still being read gives focus to a line that says something, and no count of what is shown', async () => {
+  open('', crowd, (fake) => { vi.spyOn(fake, 'machine').mockImplementation(() => new Promise(() => {})); });
+  await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u }));
+  await screen.findByRole('dialog', { name: 'Card 00' });
+  act(() => { window.history.pushState(null, '', '/guide/cards?sale=1'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.kb-cb-status')));
+  expect(document.activeElement).toHaveTextContent('40 cards in all');
+});

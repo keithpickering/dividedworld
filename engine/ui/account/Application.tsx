@@ -22,6 +22,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { Link, match, useLocation } from '../router.tsx';
 import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
@@ -63,7 +64,10 @@ export function AccountDoor({ mode }: { readonly mode: 'sign-in' | 'register' })
   const goingTo = useRef<string | null>(null);
   goingTo.current = open ? goingTo.current ?? next : null;
   useMoveOn(open ? session.account : null, goingTo.current ?? next);
-  if (mode === 'register' && (session === null || (open && !drawn.current))) return <div className="kb-acct" aria-busy="true" />;
+  if (mode === 'register' && (session === null || (open && !drawn.current))) {
+    /* The words are Sign in's own for the same two waits (SignIn.tsx), so they do not change from one screen to the next. */
+    return <div className="kb-acct"><Reading what={session === null ? 'the registration page' : 'the next page'} busy failed={null} lines={8} /></div>;
+  }
   drawn.current = forms && (open || !session!.signedIn);
   if (drawn.current) return <Application />;
   return <SignInScreen mode={mode} onLinkLeft={() => setLink({ path, held: false })} />;

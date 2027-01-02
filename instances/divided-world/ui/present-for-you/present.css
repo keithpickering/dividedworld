@@ -193,5 +193,6 @@ button.dw-present-box:focus-visible { outline: 3px solid currentColor; outline-o
 .dw-present-ask-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-m) var(--kb-glass-space-l); margin-top: var(--kb-glass-space-xl); }
 :where(:root[data-kb-layout='phone']) .dw-present-ask { flex-direction: column; align-items: center; }
 
-/* The wardrobe's reading part, once it has nothing to say: out of the form's flow, so it adds no gap (ConfigForm.tsx). */
-.dw-present-form > .kb-reading:not([data-kb-held]) { position: absolute; }
+/* The wardrobe's reading part, with no line to show (what it holds then is for a screen reader): out of the form's flow, so it adds no gap. With a line, it spaces them as the form does (ConfigForm.tsx). */
+.dw-present-form > .kb-reading:not([data-kb-held]):not(:has(.kb-play-fine)) { position: absolute; }
+.dw-present-form > .kb-reading:has(.kb-play-fine) { display: flex; flex-direction: column; gap: 14px; }

@@ -61,3 +61,27 @@ describe.each([
     expect(document.activeElement).toHaveClass('kb-reading');
   });
 });
+
+test('the Take dialog says what each line asks while the hand is read and after it failed, with one meter and one Try again', async () => {
+  const p = players({ ana: { whoops: 1 }, bo: { whoops: 12 } });
+  await post(p, 'bo', [{ item: 'card', card: 'whoops', n: 1 }], [{ exact: { item: 'gear', gear: 'band' }, n: 1 }, { group: { item: 'card', alignment: 'sweet' }, n: 2 }]);
+  p.as('ana');
+  const offer = (await p.fake.tradingPage('open', null, false, null)).rows[0]! as TradeOffer;
+  let fail!: () => void;
+  vi.spyOn(p.fake, 'wardrobe').mockImplementation(() => new Promise((_, no) => { fail = () => no(new Error('down')); }));
+  renderIn(p.fake, <TakeOffer offer={offer} onClose={() => {}} onTaken={() => {}} onGone={() => {}} />, options(p));
+  const d = await screen.findByRole('dialog', { name: 'Take this offer' });
+  const asked = () => {
+    expect(within(d).queryByRole('group', { name: 'Line 1: 1 Headband' })).toHaveTextContent('0 of 1');
+    expect(within(d).queryByRole('group', { name: 'Line 2: Any 2 Sweet cards' })).toHaveTextContent('0 of 2 picked');
+    expect(d.textContent).not.toMatch(/You hold nothing|in hand/u);
+  };
+  await loading(d);
+  asked();
+  expect(d.querySelectorAll('.kb-reading')).toHaveLength(1);
+  await waitFor(() => expect(d.querySelectorAll('.kb-reading .kb-spinner')).toHaveLength(1));
+  fail();
+  await within(d).findByRole('button', { name: 'Try again' });
+  expect(within(d).getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+  asked();
+});

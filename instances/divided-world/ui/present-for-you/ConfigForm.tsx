@@ -242,10 +242,12 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
   return (
     <div className="dw-present-form">
       <p className="kb-play-fine">{LEAD}</p>
-      {/* Kept through the read and after it, so what lands takes Try again's focus; at rest it takes no room (present.css). */}
-      <Reading what="your wardrobe" busy={wardrobe === 'reading'} failed={wardrobe === 'failed' ? FAILED : null} onRetry={wrap.onRetryWardrobe} lines={2} />
-      {nothing && <p className="kb-play-fine" role="status">{NONE}</p>}
-      {read && gear.length === 0 && wrap.heldGear === true && <p className="kb-play-fine">{WORN}</p>}
+      {/* Kept through the read and after it, so what lands is the part that takes Try again's focus: it holds what the read brought. With no line to show it takes no room (present.css). */}
+      <Reading what="your wardrobe" busy={wardrobe === 'reading'} failed={wardrobe === 'failed' ? FAILED : null} onRetry={wrap.onRetryWardrobe} lines={2}>
+        {read && <p className="kb-visually-hidden">{wardrobeTab(gear.length)}</p>}
+        {nothing && <p className="kb-play-fine" role="status">{NONE}</p>}
+        {read && gear.length === 0 && wrap.heldGear === true && <p className="kb-play-fine">{WORN}</p>}
+      </Reading>
       {(cards.length > 0 || gear.length > 0) && (
         <div className="dw-present-pick">
           <Tabs as="tablist" label={WHAT} id={id} compact items={tabs.map((t) => ({ id: t.key, label: t.label, disabled: t.off }))} current={open} onSelect={(key) => openTab(key as Tab)} />

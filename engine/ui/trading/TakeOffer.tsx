@@ -176,6 +176,57 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusT
 
   const asked = wantLines(offer.want, names);
   const gets = shownLines(offer.give, names);
+  const handBusy = !seen && !hand.loaded && hand.gearHeld.length + hand.packs.length === 0;
+  const handFailed = !seen && hand.failed ? 'What you hold could not be read.' : null;
+  const unreadYet = handBusy || handFailed !== null;
+  /* One asked line: its heading and tally, which are the offer's, and with `read`, what the hand has for it. */
+  const asks = (l: (typeof lines)[number], i: number, read: boolean) => {
+    const exactStack = 'exact' in l.line && l.line.exact.item !== 'pack';
+    const headId = `${id}-line-${i}`;
+    const tally = exactStack ? `${l.chosen} of ${l.line.n}` : `${l.chosen} of ${l.line.n} picked`;
+    const here = asked[i]!;
+    return (
+      <div key={i} role="group" aria-labelledby={headId} className="kb-take-line" data-kb-short={l.short > 0 || l.over > 0 || l.bad !== null || undefined}>
+        <div className="kb-take-line-head">
+          <h4 id={headId} className="kb-take-line-title"><span className="kb-visually-hidden">{`Line ${i + 1}:`}</span>{' '}{'exact' in l.line ? `${l.line.n} ${here.name}` : capital(names.wanted([l.line]))}</h4>
+          <span className="kb-take-tally" data-kb-tally={l.short > 0 || l.over > 0 ? 'short' : 'met'}>{tally}</span>
+        </div>
+        {!read ? null : exactStack ? (
+          <ul className="kb-take-picks">
+            <li className="kb-take-pick">
+              <ItemArt of={here.art} width={ART_WIDTH.row} />
+              <span className="kb-take-pick-words"><span className="kb-take-pick-name">{here.name}</span><span className="kb-trade-held">{`${l.candidates[0]?.held ?? 0} in hand`}</span></span>
+            </li>
+          </ul>
+        ) : l.candidates.length === 0 ? (
+          <p className="kb-trade-note">You hold nothing that fits.</p>
+        ) : (
+          <ul className="kb-take-picks">
+            {l.candidates.map((c) => {
+              const fieldId = `${id}-${i}-${c.key}`;
+              return (
+                <li key={c.key} className="kb-take-pick">
+                  <ItemArt of={c.art} width={ART_WIDTH.row} />
+                  <span className="kb-take-pick-words">
+                    {c.item === 'pack' ? <label htmlFor={fieldId} className="kb-take-pick-name">{c.name}</label> : <span className="kb-take-pick-name">{c.name}</span>}
+                    <span id={`${fieldId}-held`} className="kb-trade-held">{c.item === 'pack' ? 'sealed' : `${c.held} in hand`}</span>
+                  </span>
+                  {c.item === 'pack' ? (
+                    <span className="kb-trade-tile-check"><input id={fieldId} type="checkbox" checked={(l.counts.get(c.key) ?? 0) > 0} onChange={(e) => change(i, c.key, e.target.checked ? '1' : '0')} /></span>
+                  ) : (
+                    <span className="kb-take-pick-count">
+                      <Stepper value={typed[i]?.[c.key] ?? String(l.counts.get(c.key) ?? 0)} onChange={(v) => change(i, c.key, v)} min={0} max={c.held} label={c.name} fewer={`One fewer ${c.name}`} more={`One more ${c.name}`} describedBy={`${fieldId}-held`} />
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {read && l.over > 0 && <p className="kb-take-short">{`Choose ${l.over} fewer.`}</p>}
+      </div>
+    );
+  };
   return (
     <Overlay title="Take this offer" kicker={ui.copy.tradingPostName} surface="trading" className="kb-trade-dialog" onClose={onClose} returnFocusTo={returnFocusTo}>
       <div className="kb-trade-form">
@@ -199,54 +250,10 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusT
               <span className="kb-trade-half-note">your picks</span>
             </div>
             {seen && hand.failed && <RefusalLine className="kb-trade-failure">What you hold could not be read. Close this and open the offer again.</RefusalLine>}
-            <Reading what="what you hold" busy={!seen && !hand.loaded && hand.gearHeld.length + hand.packs.length === 0} failed={!seen && hand.failed ? 'What you hold could not be read.' : null} onRetry={hand.retry} lines={offer.want.length * 4}>
-            {lines.map((l, i) => {
-              const exactStack = 'exact' in l.line && l.line.exact.item !== 'pack';
-              const headId = `${id}-line-${i}`;
-              const tally = exactStack ? `${l.chosen} of ${l.line.n}` : `${l.chosen} of ${l.line.n} picked`;
-              const here = asked[i]!;
-              return (
-                <div key={i} role="group" aria-labelledby={headId} className="kb-take-line" data-kb-short={l.short > 0 || l.over > 0 || l.bad !== null || undefined}>
-                  <div className="kb-take-line-head">
-                    <h4 id={headId} className="kb-take-line-title"><span className="kb-visually-hidden">{`Line ${i + 1}:`}</span>{' '}{'exact' in l.line ? `${l.line.n} ${here.name}` : capital(names.wanted([l.line]))}</h4>
-                    <span className="kb-take-tally" data-kb-tally={l.short > 0 || l.over > 0 ? 'short' : 'met'}>{tally}</span>
-                  </div>
-                  {exactStack ? (
-                    <ul className="kb-take-picks">
-                      <li className="kb-take-pick">
-                        <ItemArt of={here.art} width={ART_WIDTH.row} />
-                        <span className="kb-take-pick-words"><span className="kb-take-pick-name">{here.name}</span><span className="kb-trade-held">{`${l.candidates[0]?.held ?? 0} in hand`}</span></span>
-                      </li>
-                    </ul>
-                  ) : l.candidates.length === 0 ? (
-                    <p className="kb-trade-note">You hold nothing that fits.</p>
-                  ) : (
-                    <ul className="kb-take-picks">
-                      {l.candidates.map((c) => {
-                        const fieldId = `${id}-${i}-${c.key}`;
-                        return (
-                          <li key={c.key} className="kb-take-pick">
-                            <ItemArt of={c.art} width={ART_WIDTH.row} />
-                            <span className="kb-take-pick-words">
-                              {c.item === 'pack' ? <label htmlFor={fieldId} className="kb-take-pick-name">{c.name}</label> : <span className="kb-take-pick-name">{c.name}</span>}
-                              <span id={`${fieldId}-held`} className="kb-trade-held">{c.item === 'pack' ? 'sealed' : `${c.held} in hand`}</span>
-                            </span>
-                            {c.item === 'pack' ? (
-                              <span className="kb-trade-tile-check"><input id={fieldId} type="checkbox" checked={(l.counts.get(c.key) ?? 0) > 0} onChange={(e) => change(i, c.key, e.target.checked ? '1' : '0')} /></span>
-                            ) : (
-                              <span className="kb-take-pick-count">
-                                <Stepper value={typed[i]?.[c.key] ?? String(l.counts.get(c.key) ?? 0)} onChange={(v) => change(i, c.key, v)} min={0} max={c.held} label={c.name} fewer={`One fewer ${c.name}`} more={`One more ${c.name}`} describedBy={`${fieldId}-held`} />
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                  {l.over > 0 && <p className="kb-take-short">{`Choose ${l.over} fewer.`}</p>}
-                </div>
-              );
-            })}
+            {/* What each line asks stands outside the wait; only what comes from the hand waits, under one meter and one Try again. */}
+            {unreadYet && lines.map((l, i) => asks(l, i, false))}
+            <Reading what="what you hold" busy={handBusy} failed={handFailed} onRetry={hand.retry} lines={offer.want.length * 3}>
+              {lines.map((l, i) => asks(l, i, true))}
             </Reading>
           </div>
         </div>

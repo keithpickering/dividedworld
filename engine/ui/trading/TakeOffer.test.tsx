@@ -26,7 +26,11 @@ function take(p: Players, offer: TradeOffer, on: { readonly onTaken?: () => void
 }
 const dialog = () => screen.findByRole('dialog', { name: 'Take this offer' });
 const takeButton = (d: HTMLElement) => within(d).getByRole('button', { name: 'Take' });
-const lineOf = async (d: HTMLElement, name: string | RegExp) => within(await within(d).findByRole('group', { name }));
+/** A line once the hand is in: until then it is drawn outside the reading part, and is drawn again inside it. */
+const lineOf = async (d: HTMLElement, name: string | RegExp) => {
+  await waitFor(() => expect(d.querySelector('.kb-reading .kb-take-line')).not.toBeNull());
+  return within(within(d).getByRole('group', { name }));
+};
 
 describe('the prefill', () => {
   test('is the greedy fill: a group takes from the largest stack, and says what the offer gives and what it asks', async () => {

@@ -616,3 +616,11 @@ describe('the time on the page, as the application sends it (the one-account doo
     expect(fake.lastDoor!.shownFor).toBeGreaterThanOrEqual(LEAST);
   }, LIMIT);
 });
+
+test('the session unknown is said with the registration page\'s own words, not drawn as a blank', async () => {
+  const fake = buildWorld();
+  vi.spyOn(fake, 'session').mockReturnValue(new Promise(() => {}));
+  open('open', { fake });
+  const status = await screen.findByText('Loading the registration page.');
+  expect(status.closest('.kb-reading')).toHaveAttribute('aria-busy', 'true');
+});
