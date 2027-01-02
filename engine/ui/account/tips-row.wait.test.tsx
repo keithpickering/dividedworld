@@ -1,5 +1,5 @@
 /** Settings' Show tips again and Replay the HUD tour while one is out (the glass-loading plan, Task 6), the flag lit and dark. */
-import { cleanup, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LoadedSettings } from '../loaded.tsx';
@@ -20,7 +20,7 @@ async function open() {
   fake.signInAs(fake.seed.account('me'));
   renderIn(fake, <LoadedSettings />, { path: '/settings' });
   await screen.findByRole('button', { name: RESTORE });
-  return { restore: hold(fake, 'restoreTips'), replay: hold(fake, 'replayTour') };
+  return { fake, restore: hold(fake, 'restoreTips'), replay: hold(fake, 'replayTour') };
 }
 const button = (name: string) => screen.getByRole('button', { name });
 const press = (name: string) => userEvent.click(button(name));
@@ -50,6 +50,15 @@ describe('lit', () => {
     await press(RESTORE);
     await userEvent.click(screen.getByRole('switch', { name: 'Tips' }).closest('label')!);
     expect(attrs(button(RESTORE))).toEqual(BUSY);
+  });
+
+  test('another account signing in while one is out finds both at rest', async () => {
+    const { fake } = await open();
+    await press(RESTORE);
+    await act(async () => { fake.signInAs(fake.seed.account('other')); });
+    await screen.findByRole('button', { name: RESTORE });
+    expect(attrs(button(RESTORE))).toEqual(REST);
+    expect(attrs(button(REPLAY))).toEqual(REST);
   });
 });
 
