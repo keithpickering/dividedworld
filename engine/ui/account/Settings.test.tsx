@@ -22,6 +22,9 @@ import { captions } from '../audio/captions.ts';
 import type { SoundsUi } from '../audio/types.ts';
 import { readEntrants } from '../glass/entrants.ts';
 
+/** A section shows its heading while its settings are read, so what it holds is looked for once the wait has ended. */
+const landed = () => waitFor(() => expect(document.querySelector('.kb-reading[aria-busy]')).toBeNull());
+
 const MARKS = ['data-kb-mode', 'data-kb-motion', 'data-kb-motion-feel', 'data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-effects', 'data-kb-glass-key'];
 beforeEach(() => { localStorage.clear(); for (const m of MARKS) document.documentElement.removeAttribute(m); });
 afterEach(() => { cleanup(); });
@@ -72,6 +75,7 @@ describe('Settings on the glass\'s parts (the glass screens plan, Task 4)', () =
   test('the section is a pane, with no calm and no cut-panel class of its own, and its rows are stat rows with their label', async () => {
     open(world().fake, '/settings?section=account');
     const heading = await screen.findByRole('heading', { level: 2, name: 'Account' });
+    await landed();
     const section = heading.closest('section')!;
     expect(section).toHaveAttribute('data-kb-pane', 'pane');
     expect(section.className).not.toMatch(/kb-glass-cut-panel|kb-smoke-calm/u);
@@ -216,6 +220,7 @@ describe('Settings, as board 11 draws it', () => {
     const items = within(within(nav).getByRole('list')).getAllByRole('listitem');
     expect(items.map((li) => within(li).getByRole('link').textContent)).toEqual(['Account', 'Accessibility', 'Sound', 'The board', 'Notifications']);
     expect(await screen.findByRole('heading', { level: 2, name: 'Accessibility' })).toBeInTheDocument();
+    await landed();
     expect(screen.getByText('Changes save as you make them.')).toBeInTheDocument();
   });
 
@@ -710,6 +715,7 @@ describe('Settings › Notifications', () => {
     const { fake } = world();
     renderIn(fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote', 'hint'] } });
     expect(await screen.findByRole('heading', { level: 2, name: 'Notifications' })).toBeInTheDocument();
+    await landed();
     expect(screen.getAllByRole('switch').map((el) => el.getAttribute('aria-label') ?? el.closest('.kb-acct-row')?.querySelector('h3')?.textContent)).toEqual(WORDS.map(([n]) => n));
     /* One switch for every kind of alert the engine has, so a kind added later cannot go without one. */
     expect(screen.getAllByRole('switch')).toHaveLength(ALERT_KINDS.length);
@@ -1103,6 +1109,7 @@ describe('Settings › Sound', () => {
     fakeSound();
     sound(BOTH);
     expect(await screen.findByRole('heading', { level: 2, name: 'Sound' })).toBeInTheDocument();
+    await landed();
     expect(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('link', { name: 'Sound' })).toHaveAttribute('aria-current', 'page');
     for (const g of ['Game sounds', 'Interface sounds']) {
       expect(within(group(g)).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Off', 'On']);
@@ -1321,6 +1328,7 @@ describe('Settings, as an entrance reads it', () => {
   test('the section is a pane of rows, and the save notes (empty until a change is saved) are not entrants', async () => {
     open(world().fake, '/settings?section=account');
     const heading = await screen.findByRole('heading', { level: 2, name: 'Account' });
+    await landed();
     const section = heading.closest('section')!;
     const found = readEntrants(document.body, 5000);
     expect(found.find((f) => f.el === section)?.role).toBe('pane');
