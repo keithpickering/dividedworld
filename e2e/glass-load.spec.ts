@@ -124,6 +124,29 @@ test('a failed load says so, and Try again loads it', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Error' })).toHaveCount(0);
 });
 
+test('a Try again that fails too says so under the buttons, in the panel, and keeps focus', async ({ page }) => {
+  await page.goto(`/log?${LATENCY}&fail=log_page`);
+  const again = page.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  await page.evaluate(() => { (globalThis as E2eWindow).__kbFake.logPage = () => Promise.reject(new Error('down')); });
+  await again.click();
+  await expect(again).toHaveAttribute('aria-busy', 'true');
+  const said = page.locator('.kb-glass-unavailable-panel').getByRole('alert');
+  await expect(said).toBeVisible();
+  await expect(again).toBeFocused();
+  expect(await said.evaluate((e) => {
+    const probe = e.parentElement!.appendChild(document.createElement('span'));
+    probe.style.color = 'var(--kb-glass-over)';
+    const same = getComputedStyle(probe).color === getComputedStyle(e).color;
+    probe.remove();
+    return same;
+  }), 'in the color the glass says a failure in').toBe(true);
+  const [button, line, panel] = [(await again.boundingBox())!, (await said.boundingBox())!, (await page.locator('.kb-glass-unavailable-panel').boundingBox())!];
+  expect(line.y - (button.y + button.height), 'a gap under the buttons').toBeGreaterThan(4);
+  expect(line.y - (button.y + button.height), 'and no more than one').toBeLessThan(40);
+  expect(line.y + line.height, 'inside the panel').toBeLessThan(panel.y + panel.height - 4);
+});
+
 /* The spinner's bars exist only while the load is out, so the wait is long and every read of them is one evaluate. */
 const SLOW = 'latency=1500';
 const barsNow = (page: Page) => corner(page).locator('.kb-spinner > i').evaluateAll((els) => els.map((e) => ({ name: getComputedStyle(e).animationName, running: e.getAnimations().length })));

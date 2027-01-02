@@ -17,7 +17,7 @@ import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import { GlassWaits, useShown, waitsLit } from '../wait.ts';
-import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
+import { useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
 import { cameFromBoard, restoreScroll } from './back.ts';
 import { ClaimsProvider } from './claims.tsx';
@@ -85,14 +85,17 @@ export function Page({ surface, menu = true, children }: PageProps) {
   const resolved = shown.ready && shown.route?.key !== undefined && shown.key !== null ? shown.key : path;
   /*
    * A count of screens, bumped by the render that changes the path to one whose key is new. A change of key within one path is not a new
-   * screen: the screen stays mounted and its body swaps (ScreenBody.tsx). Before the first page has landed the key is the path; the move to
-   * the route's own key at the address the window opened at is the same screen settling, not a change.
+   * screen: the screen stays mounted and its body swaps (ScreenBody.tsx), and the key settling as the first page lands (the path's, then the
+   * route's) is such a change. A load that fails is a new screen on any path, and so is the page that follows a failed one (#438), since what was
+   * pressed went with the screen before: `turns` counts those, and one move never counts twice. The first page's own failure is that page
+   * landing, no turn. A page taken off the screen while it is read for another account (`ready` false) is neither, so what it was stands.
    */
-  const address = addressOf(shown.location);
-  const [now, setNow] = useState({ key: resolved, path, address, ready: shown.ready, n: 0 });
-  if (now.key !== resolved || now.path !== path || now.ready !== shown.ready) {
-    const settling = !now.ready && shown.ready && now.address === address;
-    setNow({ key: resolved, path, address, ready: shown.ready, n: now.n + (settling || now.path === path || now.key === resolved ? 0 : 1) });
+  const failed = shown.ready ? shown.failure !== null : null;
+  const [now, setNow] = useState({ key: resolved, path, ready: shown.ready, failed, turns: 0, n: 0 });
+  if (now.key !== resolved || now.path !== path || now.ready !== shown.ready || (failed !== null && now.failed !== failed)) {
+    const turned = failed !== null && now.failed !== null && now.failed !== failed;
+    const moved = now.path !== path && now.key !== resolved;
+    setNow({ key: resolved, path, ready: shown.ready, failed: failed ?? now.failed, turns: now.turns + (turned ? 1 : 0), n: now.n + (turned || moved ? 1 : 0) });
   }
   const screenKey = now.n;
   /* The wait: `main` is busy while a move is out, and a hidden status says so (nothing at rest). A silent re-read is no move: nothing shows or says it. */
@@ -202,19 +205,19 @@ export function Page({ surface, menu = true, children }: PageProps) {
      */
     if (scrolled.current) { scrolled.current = false; if (toTop && globalThis.scrollY > 0) globalThis.scrollTo?.(0, 0); return; }
     if (toTop) globalThis.scrollTo?.(0, 0);
-    // Per path, not per screen: two paths that share a key are one screen drawn, but two pages to the player (My characters and Edit profile).
-  }, [path]);
+    // Per path, not per screen: two paths that share a key are one screen drawn, but two pages to the player (My characters and Edit profile). And per turn into or out of a failure.
+  }, [path, now.turns]);
   /*
    * Back and Forward: the router scrolls once, as the page is drawn, and a page whose reads have not answered is too short for it then (the Wardrobe,
    * #2932). So the scroll is held until the page is tall enough, and is let go at the reader's first input, at the next move, and as the glass is left.
    */
   useEffect(() => (present && location.restored !== undefined ? restoreScroll(window, location.restored) : undefined), [location, present]);
-  /* Focus is on the new page's main after it is on show, per path as the scroll is; on the first it stays where the crossing and the load leave it. */
+  /* Focus is on the new page's main after it is on show, per path and turn as the scroll is; on the first it stays where the crossing and the load leave it. */
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     main.current?.focus({ preventScroll: true });
-  }, [path]);
+  }, [path, now.turns]);
   /* The room the window leaves at the column's left, which the title's lockup reaches the window's edge by (headReach.ts). */
   useHeadReach(main);
   /*
