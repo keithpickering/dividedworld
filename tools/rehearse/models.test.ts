@@ -8,6 +8,7 @@ import { AnswerLost, AnswerRejected, SchemaRefused } from '../../supabase/functi
 import type { ModelCallRow } from '../../supabase/functions/_shared/models/ledger.ts';
 import { TransportFailure } from '../../supabase/functions/_shared/models/transport.ts';
 import type { ChatRequest, CompletionRequest, Models } from '../../engine/system/model.ts';
+import { stubModels } from './trial-stub.ts';
 
 const TIERS = { strong: 'big-model', steady: 'mid-model', light: 'small-model' } as const;
 const chat: ChatRequest = { duty: 'meeting', tier: 'strong', system: 's', messages: [{ role: 'user', content: 'go' }], schema: { type: 'object', properties: { words: { type: 'string' } }, required: ['words'], additionalProperties: false }, maxTokens: 100, staff: 'boss', meeting: 1 };
@@ -278,3 +279,14 @@ for (const [what, make] of [
     await assert.rejects(m.chat(chat), (e: Error) => e.message === 'our books cannot be written' && !(e instanceof TransportFailure) && !(e instanceof AnswerLost));
   });
 }
+
+test('the stub models refuse pictures, naming themselves, rather than drop them', async () => {
+  const pictured = { ...chat, messages: [{ role: 'user' as const, content: 'Look.', images: [{ type: 'image/png', base64: 'AAAA' }] }] };
+  const s = setup('stub', dir());
+  await assert.rejects(() => s.m.chat(pictured), /stub models cannot take images/);
+});
+
+test('the trial\'s stub models refuse pictures too', async () => {
+  const m = stubModels(() => undefined, async () => {}, { tiers: TIERS, oldVoice: { window: 1024, count: (t: string) => t.length } });
+  await assert.rejects(() => m.chat({ ...chat, messages: [{ role: 'user' as const, content: 'Look.', images: [{ type: 'image/png', base64: 'AAAA' }] }] }), /stub models cannot take images/);
+});

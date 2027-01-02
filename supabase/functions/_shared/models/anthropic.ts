@@ -27,7 +27,13 @@ export async function anthropicChat(request: ChatRequest, model: string, apiKey:
     model,
     max_tokens: request.maxTokens,
     system: request.system,
-    messages: request.messages.map((m) => ({ role: m.role, content: m.content })),
+    // A message with pictures is a list of blocks, the pictures first; one without is sent as its words.
+    messages: request.messages.map((m) => ({
+      role: m.role,
+      content: m.images?.length
+        ? [...m.images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.type, data: i.base64 } })), { type: 'text', text: m.content }]
+        : m.content,
+    })),
     output_config: { format: { type: 'json_schema', schema: request.schema } },
   };
   const answer = (await postJson(ANTHROPIC_URL, { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body, wire)) as {

@@ -579,7 +579,7 @@ export function under(w: Tower, b: Body, t: number): number {
 const BOT = { hold: 0.4, looks: 0.35, round: 9.4, ahead: 0.45, aheadInAir: 0.15 };
 
 /** The bot's way to the platform it wants, or up the column's top: where to run, and whether to jump. */
-function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: number; leap: boolean } {
+export function botWant(w: Tower, b: Body, t: number, aim: number): { x: number; z: number; leap: boolean } {
   const p = w.platforms[aim];
   const to = p ? pose(p, t + (b.on === null ? BOT.aheadInAir : BOT.ahead)) : { x: 0, z: 0, y: w.top };
   const dx = to.x - b.x;
