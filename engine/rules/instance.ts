@@ -19,6 +19,7 @@ import { DUTIES } from '../system/duties.ts';
 import { ADOPTION_LINE_MOST } from '../system/adoption.ts';
 import { CONCESSION_MOST } from '../system/quiz.ts';
 import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
+import { spriteProblems, type Sprite } from '../system/canvas.ts';
 import { ANNOUNCING_MOST } from '../system/prompt.ts';
 import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
 import { POSTING_OFFICES, TRIGGERS as POOL_TRIGGERS } from '../system/pool.ts';
@@ -1866,6 +1867,33 @@ function adoptionLineProblems(lines: SystemContent['adoptionLines']): string[] {
   }).map((which) => `system.adoptionLines.${which} is not one line of 1 to ${ADOPTION_LINE_MOST} characters`);
 }
 
+/** The largest a ready-made sprite may be on a side, and the most characters of its `about`, its `credit` and a persona's `draws`. */
+const SPRITE_MOST = 64;
+const SPRITE_ABOUT_MOST = 120;
+const SPRITE_CREDIT_MOST = 80;
+const DRAWS_MOST = 400;
+
+function drawingProblems(drawing: unknown): string[] {
+  if (drawing === undefined) return [];
+  if (!isPlain(drawing) || !Array.isArray(drawing['sprites'])) return ['system.drawing is not { sprites }, a list of ready-made sprites'];
+  const out: string[] = [];
+  const names: string[] = [];
+  (drawing['sprites'] as readonly unknown[]).forEach((given, i) => {
+    const sprite = isPlain(given) ? given : {};
+    const { name, about, credit } = sprite;
+    // A drawing reads a sprite's name in either case (engine/system/canvas.ts), so two that differ only in case are one name.
+    if (typeof name === 'string') names.push(name.toLowerCase());
+    const who = `system.drawing's sprite ${typeof name === 'string' ? JSON.stringify(name) : `number ${i + 1}`}`;
+    for (const why of spriteProblems(sprite as unknown as Sprite, SPRITE_MOST)) out.push(`${who}: ${why}`);
+    if (typeof about !== 'string' || about.trim() === '' || about.length > SPRITE_ABOUT_MOST) out.push(`${who} has an about that is not text of 1 to ${SPRITE_ABOUT_MOST} characters`);
+    if (credit !== undefined && (typeof credit !== 'string' || credit.trim() === '' || credit.length > SPRITE_CREDIT_MOST || /[\[\]\n\v\f\r\u0085\u2028\u2029]/.test(credit))) {
+      out.push(`${who} has a credit that is not one line of 1 to ${SPRITE_CREDIT_MOST} characters with no [ or ]`);
+    }
+  });
+  for (const name of duplicates(names, (n) => n)) out.push(`system.drawing has two sprites named ${JSON.stringify(name)}`);
+  return out;
+}
+
 function systemProblems(instance: Instance): string[] {
   const sys: SystemContent | undefined = instance.system;
   if (typeof sys !== 'object' || sys === null) return ['the instance has no system content (system)'];
@@ -1881,6 +1909,7 @@ function systemProblems(instance: Instance): string[] {
     for (const part of ['premise', 'answerRules'] as const) if (typeof frame[part] !== 'string' || frame[part].trim() === '') out.push(`system.offices.${office} has a blank ${part}`);
   }
   for (const k of duplicates(roster, (p) => p.key)) out.push(`persona key "${k}" is used twice`);
+  out.push(...drawingProblems(sys.drawing));
   /* The developer persona's staff key is the engine's (0062): a roster member under it would be the character the persona is seeded as, or be left unmade. */
   if (rosterKeys.has(DEVELOPER_STAFF_KEY)) out.push(`persona key "${DEVELOPER_STAFF_KEY}" is reserved for the developer persona, which a model never plays`);
   if (rosterKeys.has(ANONYMOUS_STAFF_KEY)) out.push(`persona key "${ANONYMOUS_STAFF_KEY}" is reserved for the anonymous poster, which a model never plays`);
@@ -1910,6 +1939,7 @@ function systemProblems(instance: Instance): string[] {
     if (p.habits !== undefined) { const why = habitsProblem(p.habits); if (why) out.push(`${who} has habits that fail: ${why}`); }
     if (p.pace !== undefined) { const why = paceProblem(p.pace); if (why) out.push(`${who} has a pace that fails: ${why}`); }
     if (p.ignores !== undefined && (typeof p.ignores !== 'string' || !p.ignores.trim() || p.ignores.length > 300)) out.push(`${who} has an ignores that is not a line of at most 300 characters`);
+    if (p.draws !== undefined && (typeof p.draws !== 'string' || !p.draws.trim() || p.draws.length > DRAWS_MOST)) out.push(`${who} has a draws that is not text of 1 to ${DRAWS_MOST} characters`);
     if (p.pronouns !== undefined) for (const why of pronounProblems(p.pronouns)) out.push(`${who} has pronouns that fail: ${why}`);
     const authoredMost = instance.settings?.bundleAuthoredMostParts;
     const titleMost = instance.settings?.titleMaxLength;

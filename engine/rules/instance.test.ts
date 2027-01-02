@@ -2806,3 +2806,48 @@ test('a persona\'s pace is held by paceProblem, and its sentence is what the che
   assert.match(paced({ least: 1, most: 4, mean: 2 }), /"mean" is not one of its fields/);
   assert.match(paced(null), /persona "bot-a" has a pace that fails/);
 });
+
+const CUP = { name: 'cup', colors: { a: '#000000' }, rows: ['a'], about: 'a cup' };
+const withDrawing = (drawing: unknown) => said(withSystem({ drawing: drawing as never }));
+const withSprite = (change: Record<string, unknown>) => withDrawing({ sprites: [{ ...CUP, ...change }] });
+
+test('an instance\'s sprites are held to spriteProblems at 64 pixels a side, each problem naming the sprite', () => {
+  const square = (side: number) => Array<string>(side).fill('a'.repeat(side));
+  assert.equal(said(withSystem({})), '');
+  assert.equal(withDrawing({ sprites: [] }), '');
+  assert.equal(withSprite({ rows: square(64) }), '');
+  assert.equal(withSprite({ rows: ['a'.repeat(65)] }), 'system.drawing\'s sprite "cup": a row is longer than 64');
+  assert.equal(withSprite({ rows: Array<string>(65).fill('a') }), 'system.drawing\'s sprite "cup": it is taller than 64 rows');
+  assert.equal(withSprite({ rows: ['z'] }), 'system.drawing\'s sprite "cup": the letter "z" has no color');
+});
+
+test('two sprites of one name are named, whatever their case', () => {
+  assert.equal(withDrawing({ sprites: [CUP, { ...CUP, name: 'CUP' }] }), 'system.drawing has two sprites named "cup"');
+});
+
+test('a sprite\'s about is 1 to 120 characters', () => {
+  assert.equal(withSprite({ about: 'x'.repeat(120) }), '');
+  for (const about of [undefined, null, 5, '', '  ', 'x'.repeat(121)]) {
+    assert.equal(withSprite({ about }), 'system.drawing\'s sprite "cup" has an about that is not text of 1 to 120 characters', JSON.stringify(about));
+  }
+});
+
+test('a sprite\'s credit may be left out, and is one line of 1 to 80 characters with no bracket', () => {
+  for (const credit of [undefined, 'x'.repeat(80)]) assert.equal(withSprite({ credit }), '', JSON.stringify(credit));
+  for (const credit of [null, 5, '', '  ', 'x'.repeat(81), 'one\ntwo', 'one\rtwo', 'one\u2028two', 'a [b', 'a] b']) {
+    assert.equal(withSprite({ credit }), 'system.drawing\'s sprite "cup" has a credit that is not one line of 1 to 80 characters with no [ or ]', JSON.stringify(credit));
+  }
+});
+
+test('a drawing that is not a list of sprites is named and does not throw', () => {
+  for (const drawing of [null, 5, 'x', [], {}, { sprites: null }, { sprites: 'cup' }]) {
+    assert.equal(withDrawing(drawing), 'system.drawing is not { sprites }, a list of ready-made sprites', JSON.stringify(drawing));
+  }
+  for (const sprite of [null, 5, 'cup', []]) assert.match(withDrawing({ sprites: [CUP, sprite] }), /^system\.drawing's sprite number 2 /m, JSON.stringify(sprite));
+});
+
+test('a persona\'s draws is at most 400 characters that are not blank', () => {
+  const drawing = (draws: unknown) => said(withBot({ draws } as never));
+  for (const fine of [undefined, 'Doodles.', 'x'.repeat(400)]) assert.equal(drawing(fine), '', JSON.stringify(fine));
+  for (const bad of ['', '   ', 'x'.repeat(401), 5, null, ['x']]) assert.equal(drawing(bad), 'persona "bot-a" has a draws that is not text of 1 to 400 characters', JSON.stringify(bad));
+});
