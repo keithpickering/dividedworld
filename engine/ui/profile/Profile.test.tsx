@@ -100,7 +100,7 @@ describe('the public profile', () => {
     expect(table.querySelector('caption')).toBeNull();
     expect(table.querySelector('td.kb-about-avatar')).toHaveAttribute('role', 'presentation');
     const labels = within(table).getAllByRole('rowheader').map((h) => h.textContent);
-    expect(labels).toEqual(['Title', 'Rank', 'Group', 'Pronouns', 'Aura this season', 'Place', 'Posts', 'Threads started', 'Threads spun', 'Cards played', 'Joined']);
+    expect(labels).toEqual(['Title', 'Rank', 'Group', 'Pronouns', 'Aura this season', 'Place', 'Posts', 'Threads started', 'Threads spun', 'Cards played', 'Joined', 'Last active']);
     for (const h of within(table).getAllByRole('rowheader')) expect(h.closest('tr')!.querySelector('td:not(.kb-about-avatar)')).not.toBeNull();
     expect(fact(facts, 'Title')).toHaveTextContent('Level editor guy');
     expect(fact(facts, 'Group').querySelector('.kb-group-bar')).toHaveTextContent('Members');
@@ -159,6 +159,23 @@ describe('the public profile', () => {
     open(w.spritey, fake);
     expect(await screen.findByRole('heading', { level: 1, name: 'How do we explain this' })).toBeInTheDocument();
     expect(screen.queryByText(/The board is for players\./u)).toBeNull();
+  });
+});
+
+describe('last active', () => {
+  test('is a row after Joined, as the board writes a time, and absent where there is none', async () => {
+    const fake = buildWorld();
+    const w = world(fake);
+    fake.seed.post(w.thread, w.spritey, 'just now', { at: fake.clock.now() - 3 * 3_600_000 });
+    const idle = fake.seed.character(w.me, 'Idle', 'face', { at: T0 });
+    const shown = open(w.spritey, fake)!;
+    const facts = await screen.findByRole('table', { name: 'About Spritey' });
+    await waitFor(() => expect(fact(facts, 'Last active')).toHaveTextContent(/^3 hr ago$/u));
+    shown.unmount();
+    open(idle, fake);
+    const other = await screen.findByRole('table', { name: 'About Idle' });
+    await waitFor(() => expect(within(other).getByRole('rowheader', { name: 'Joined' })).toBeInTheDocument());
+    expect(within(other).queryByRole('rowheader', { name: 'Last active' })).toBeNull();
   });
 });
 

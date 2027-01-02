@@ -63,6 +63,10 @@ begin
   select (to_jsonb(c) ->> 'threads')::integer into n from character_post_counts_base c where c.character = b;
   if n is distinct from 1 then raise exception 'an import''s insert adds nothing to the count: %', n; end if;
 
+  -- Before any veil, the profile's titles are exactly Ann's two threads (#3165): an answer of {} for a character's own opening posts would pass every check below.
+  x := pg_temp.page(bob, a, null);
+  if x -> 'titles' is distinct from (select jsonb_object_agg(h.id, h.title) from threads h where h.title in ('Tsx first', 'Tsx second')) then raise exception 'profile_page titles Ann''s two threads: %', x -> 'titles'; end if;
+
   -- The veil: Ann's thread 'Tsx hidden' and her reply in Bob's thread are veiled.
   hidden := tests.post(a, tests.thread('Tsx hidden'), 'Veiled opening.', base + interval '4 hours');
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil, stack) values ('tsxveil', 'Tsx Veil', 'salty', 'rare', 'cast', '{post}', interval '3 days', 'author', 1);

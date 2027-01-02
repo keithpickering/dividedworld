@@ -1,0 +1,60 @@
+/* The member list (Members.tsx; docs/research/2027-01-01-profiles-and-people/members.png): the classic table. A narrow room (../room.ts) keeps the name, posts and last active. */
+/* world: board */
+
+.kb-members {
+  min-width: 0;
+}
+
+.kb-members-count {
+  margin: 0.4em 0;
+}
+
+.kb-table td.kb-members-name {
+  overflow-wrap: anywhere;
+  font-weight: bold;
+}
+
+/* The figures' and times' columns keep their words whole; the name takes what is left and breaks where it must. */
+.kb-members-table .kb-members-joined,
+.kb-members-table .kb-members-posts,
+.kb-members-table .kb-members-active {
+  white-space: nowrap;
+}
+
+/* The times are set smaller, so a row's cells share the name's line, not their tops. */
+.kb-table.kb-members-table td {
+  vertical-align: baseline;
+}
+
+/* A head's link is in the head's ink. */
+.kb-table.kb-members-table th a,
+.kb-table.kb-members-table th a:visited {
+  color: inherit;
+}
+
+/* The Pound's mark, set in the board's words and ink on its own line under the name. */
+.kb-members .kb-glass-tag.kb-members-pound {
+  display: flex;
+  width: fit-content;
+  margin-top: 0.3em;
+  padding: 0 0.4em;
+  font: normal var(--kb-size-fine) / 1.5 var(--kb-font-body);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--kb-fg);
+  background: var(--kb-chip-bg);
+  border: 1px solid var(--kb-rule);
+  transform: none;
+}
+
+.kb-members .kb-members-pound > .kb-glass-upright {
+  transform: none;
+}
+
+:where(:root[data-kb-room='narrow']) .kb-members-table :is(.kb-members-group, .kb-members-joined) {
+  display: none;
+}
+
+:where(:root[data-kb-room='narrow']) .kb-members-table :is(th, td) {
+  padding-inline: 0.45em;
+}

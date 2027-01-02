@@ -21,6 +21,8 @@
  *    a row (38.3px) taller and every fact, link and table after Rank stands that much lower than the shifts above would put it.
  *  - The Threads started row (docs/plans/2027-01-01-profiles-and-people-plan.md, Task 1) stands after Posts, which the board predates: the About table is that
  *    much taller, and every fact under Posts, the signature, the record, See the full record and the footer stand STARTED_ROW lower.
+ *  - The Last active row (the same plan, Task 2) stands after Joined: the About table is that much taller, and the class, the signature, the record,
+ *    See the full record and the footer stand ACTIVE_ROW lower.
  *  - The build sets the tagline under the name (#1012), so the masthead is two lines, centered in a banner the board's height: the name stands 10px
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
@@ -31,6 +33,8 @@ import { houseInks, houseLogo } from '../../house-masthead.ts';
 const GROUP_ROW = 39.5;
 /** The Threads started row's height, in px. */
 const STARTED_ROW = 40.3;
+/** The Last active row's height, in px. */
+const ACTIVE_ROW = 39.3;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/08-profile',
@@ -45,7 +49,7 @@ const manifest: BoardManifest = {
     { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 638.05, y: 14.69 } },
     { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
     { id: 'title', role: 'heading', name: 'Spritey', buildShift: { y: 50.31 } },
-    { id: 'about', role: 'table', name: 'About Spritey', type: false, buildShift: { y: 53.31, height: 4.9 + GROUP_ROW + STARTED_ROW } },
+    { id: 'about', role: 'table', name: 'About Spritey', type: false, buildShift: { y: 53.31, height: 4.9 + GROUP_ROW + STARTED_ROW + ACTIVE_ROW } },
     { id: 'about-band', role: 'columnheader', name: 'About Spritey', within: 'about', origin: 'about' },
     { id: 'fact-title', role: 'rowheader', name: 'Title', within: 'about', origin: 'about' },
     { id: 'fact-rank', role: 'rowheader', name: 'Rank', within: 'about', origin: 'about' },
@@ -55,16 +59,16 @@ const manifest: BoardManifest = {
     { id: 'fact-threads-spun', role: 'rowheader', name: 'Threads spun', within: 'about', origin: 'about', buildShift: { y: 41.1 + GROUP_ROW + STARTED_ROW } },
     { id: 'fact-cards-played', role: 'rowheader', name: 'Cards played', within: 'about', origin: 'about', buildShift: { y: 41.6 + GROUP_ROW + STARTED_ROW } },
     { id: 'fact-joined', role: 'rowheader', name: 'Joined', within: 'about', origin: 'about', buildShift: { y: 42.1 + GROUP_ROW + STARTED_ROW } },
-    { id: 'fact-class', role: 'rowheader', name: 'Class', within: 'about', origin: 'about', buildShift: { y: 3.9 + GROUP_ROW + STARTED_ROW } },
+    { id: 'fact-class', role: 'rowheader', name: 'Class', within: 'about', origin: 'about', buildShift: { y: 3.9 + GROUP_ROW + STARTED_ROW + ACTIVE_ROW } },
     { id: 'fact-title-words', role: 'cell', name: 'Level editor guy', within: 'about', origin: 'about' },
     { id: 'standings', role: 'link', name: 'season standings', within: 'about', origin: 'about', box: 'position', buildShift: { y: 40.4 + GROUP_ROW } },
-    { id: 'signature', role: 'text', name: 'posting in pencil since 2003', within: 'about', origin: 'about', box: 'position', buildShift: { y: 4.6 + GROUP_ROW + STARTED_ROW } },
-    { id: 'record', role: 'table', name: 'Latest rows of the public record, newest first', type: false, buildShift: { y: -413.3 + GROUP_ROW + STARTED_ROW + 14.67, height: 5.4 } },
+    { id: 'signature', role: 'text', name: 'posting in pencil since 2003', within: 'about', origin: 'about', box: 'position', buildShift: { y: 4.6 + GROUP_ROW + STARTED_ROW + ACTIVE_ROW } },
+    { id: 'record', role: 'table', name: 'Latest rows of the public record, newest first', type: false, buildShift: { y: -413.3 + GROUP_ROW + STARTED_ROW + ACTIVE_ROW + 14.67, height: 5.4 } },
     { id: 'record-band', role: 'heading', name: 'Public record', within: 'record', origin: 'record' },
     { id: 'record-when', role: 'columnheader', name: 'When', within: 'record', origin: 'record' },
     { id: 'record-what', role: 'columnheader', name: 'What', within: 'record', origin: 'record' },
-    { id: 'see-all', role: 'link', name: 'See the full record', buildShift: { y: -409.4 + GROUP_ROW + STARTED_ROW + 14.65 } },
-    { id: 'footer', role: 'contentinfo', name: '', box: 'position', type: false, buildShift: { y: -410.4 + GROUP_ROW + STARTED_ROW + 14.65 } },
+    { id: 'see-all', role: 'link', name: 'See the full record', buildShift: { y: -409.4 + GROUP_ROW + STARTED_ROW + ACTIVE_ROW + 14.65 } },
+    { id: 'footer', role: 'contentinfo', name: '', box: 'position', type: false, buildShift: { y: -410.4 + GROUP_ROW + STARTED_ROW + ACTIVE_ROW + 14.65 } },
   ],
 };
 

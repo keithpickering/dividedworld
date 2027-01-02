@@ -25,6 +25,7 @@ import { monthYear, shortDate } from '../postbit/dates.ts';
 import { GroupBar } from '../postbit/GroupBar.tsx';
 import { StaffBadge, showsStaffBadge } from '../postbit/StaffBadge.tsx';
 import { Link } from '../router.tsx';
+import { Ago } from '../mini.tsx';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
 import type { SpinOrigin } from '../thread/Post.tsx';
@@ -40,7 +41,7 @@ interface Said {
   readonly counts: CharacterCounts;
 }
 
-export function StaffProfile({ character: c }: { readonly character: Character }) {
+export function StaffProfile({ character: c, lastActive }: { readonly character: Character; readonly lastActive: string | null }) {
   const { api, settings, ui } = useKayfa();
   const staff = c.staff!;
   const pw = pronounWords(c.pronouns);
@@ -86,6 +87,7 @@ export function StaffProfile({ character: c }: { readonly character: Character }
         { key: 'posts', label: 'Posts', value: data.counts.posts },
         { key: 'threads', label: 'Threads started', value: data.counts.threads },
         ...(joined ? [{ key: 'joined', label: 'Joined', value: joined }] : []),
+        ...(lastActive ? [{ key: 'last-active', label: 'Last active', value: <Ago at={lastActive} /> }] : []),
       ]
       : []),
   ];

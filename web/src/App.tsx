@@ -7,7 +7,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { failureKind, ReadFailure } from '../../engine/ui/data/api.ts';
 import { barHolds, destination, playsNow, WELCOME_PATH, welcomeFirst } from '../../engine/ui/data/arrive.ts';
 import { safeNext } from '../../engine/ui/account/next.ts';
-import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
+import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MembersPage, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
 import { BootProvider } from '../../engine/ui/boot.tsx';
 import { EndSplash } from '../../engine/ui/frame/splash/handoff.ts';
@@ -44,7 +44,8 @@ import { SendToWelcome } from '../../engine/ui/welcome/Welcome.tsx';
 import { SettlementOnLoad } from '../../engine/ui/log/Settlement.tsx';
 import { LOAD_LIMIT_MS, match, RouterProvider, useArrivalRouter, useLocation, useNavigate, useRouterAccount, useRouterInternals, type Failure, type Prepared } from '../../engine/ui/router.tsx';
 import { effectCards } from '../../engine/ui/cards/plays.ts';
-import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from '../../engine/ui/screen-docs.ts';
+import { boardKey, loadBoard, loadIndex, loadMembers, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, membersKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from '../../engine/ui/screen-docs.ts';
+import { MembersScreen } from '../../engine/ui/members/Members.tsx';
 import { SearchScreen } from '../../engine/ui/search/SearchScreen.tsx';
 import { Routes, type DisplayFailure, type Failures, type Route } from '../../engine/ui/routes.tsx';
 import { ESTIMATE_WAIT_MS, lazyScreen, withPreload } from '../../engine/ui/glass-docs.ts';
@@ -105,6 +106,8 @@ function routesFor(env: LoadEnv): readonly Route[] {
       render: ({ slug }, doc) => <BoardScreen slug={slug!} doc={doc as ScreenDoc<BoardPage>} />,
     },
     ...glassRoutes(env, screens),
+    /* The member list is a board page: its address holds the order and the page. */
+    { path: '/members', load: ({ query }) => loadMembers(env, query), key: (_, query) => membersKey(query), render: (_, doc) => <MembersScreen doc={doc as ScreenDoc<MembersPage>} /> },
     /* Search is a board page like the board's: its document (the results of the address) loads before the move, and the form's fields are the address's. */
     { path: '/search', load: ({ query }) => loadSearch(env, query), key: (_, query) => searchKey(query), render: (_, doc) => <SearchScreen doc={doc as ScreenDoc<SearchDoc>} /> },
     /* The standings and the rankings are the season page's Rankings tab (the alerts design, section 7); `?page=` goes with them. */

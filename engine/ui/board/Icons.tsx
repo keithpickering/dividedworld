@@ -55,6 +55,8 @@ const ICONS = {
       <circle className="pupil" cx="8" cy="6" r="2.2" />
     </>
   )],
+  /* Two heads and shoulders, the second behind the first. */
+  members: [16, 14, <path className="s" d="M3.5,2.5 H6.5 L7.5,3.5 V5.5 L6.5,6.5 H3.5 L2.5,5.5 V3.5 Z M1.5,12.5 V10.5 L3.5,8.5 H6.5 L8.5,10.5 V12.5 M9.5,2.5 H11.5 L12.5,3.5 V5.5 L11.5,6.5 H9.5 M10.5,8.5 H12.5 L14.5,10.5 V12.5" />],
   search: [16, 14, <path className="s" d="M6.5,1.5 H8.5 L10.5,3.5 V5.5 L8.5,7.5 H6.5 L4.5,5.5 V3.5 Z M9.5,7.5 L13.5,11.5" />],
 } as const satisfies Record<string, readonly [number, number, ReactNode]>;
 

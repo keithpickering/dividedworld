@@ -3863,6 +3863,33 @@ describe('a screen in one call', () => {
     expect(await once('profile_page', null).api.profilePage(B)).toBeNull();
   });
 
+  it('profile_page: the last active time is read, and none is null', async () => {
+    const doc = { character: CHAR, profile: null };
+    expect((await once('profile_page', { ...doc, last_active: '2026-10-02T08:00:00+00:00' }).api.profilePage(B))?.lastActive).toBe('2026-10-02T08:00:00+00:00');
+    expect((await once('profile_page', { ...doc, last_active: null }).api.profilePage(B))?.lastActive).toBeNull();
+  });
+
+  it('members_page: sends the order and the page, and maps the rows', async () => {
+    const h = once('members_page', { sort: 'posts', page: 2, total: 61, rows: [
+      { id: A, name: 'Bea', staff: null, office: null, group: 'regulars', joined: '2026-10-01', posts: 12, last_active: '2026-10-02T08:00:00+00:00', in_pound: false },
+      { id: B, name: 'The Director', staff: 'director', office: 'boss', group: 'staff', joined: '2026-09-01', posts: 0, last_active: null, in_pound: true },
+    ] });
+    const page = await h.api.membersPage('posts', 2);
+    expect(only(h, 'members_page')).toEqual({ in_sort: 'posts', in_page: 2 });
+    expect(page).toStrictEqual({ sort: 'posts', page: 2, total: 61, rows: [
+      { id: A, name: 'Bea', group: 'regulars', joined: '2026-10-01', posts: 12, lastActive: '2026-10-02T08:00:00+00:00', inPound: false },
+      { id: B, name: 'The Director', staff: 'director', office: 'boss', group: 'staff', joined: '2026-09-01', posts: 0, lastActive: null, inPound: true },
+    ] });
+  });
+
+  it('members_page: a persona with no office has none, a joined order is kept, and an answer that is no document is a failed read', async () => {
+    const page = await once('members_page', { sort: 'joined', page: 1, total: 1, rows: [{ id: A, name: 'Dev', staff: 'developer', office: null, group: null, joined: '2026-09-01', posts: 0 }] }).api.membersPage('joined', 1);
+    expect(page.sort).toBe('joined');
+    expect(page.rows[0]).toStrictEqual({ id: A, name: 'Dev', staff: 'developer', group: '', joined: '2026-09-01', posts: 0, lastActive: null, inPound: false });
+    expect((await once('members_page', { total: 0 }).api.membersPage('x', 1))).toStrictEqual({ sort: 'name', page: 1, total: 0, rows: [] });
+    await expect(once('members_page', null).api.membersPage('name', 1)).rejects.toMatchObject({ name: 'ReadFailure', kind: 'server' });
+  });
+
   it('record_page: sends the character, kind and page, and works out where the window starts', async () => {
     const answer = {
       kind: 'all', page: 2, character: CHAR, profile: null, counts: null,

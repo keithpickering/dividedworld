@@ -207,3 +207,17 @@ test('the move notice\'s Way out keeps a 24px target, clear of the band\'s words
   /* Way out can wrap under the label here, where a rule at its start would divide nothing from nothing: the phone draws none. */
   expect(m.border).toBe('0px');
 });
+
+/** The member list keeps the name, the posts and the last active on a phone, and a long name breaks before the page scrolls sideways. */
+for (const width of [360, 390]) {
+  test(`the member list keeps three columns and does not scroll sideways at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page, 'boards-members--list-phone', '.kb-members-table td');
+    const heads = await page.evaluate(() => [...document.querySelectorAll('.kb-members-table thead th')].filter((th) => getComputedStyle(th).display !== 'none').map((th) => th.className));
+    expect(heads).toEqual(['kb-members-name', 'kb-members-posts', 'kb-members-active']);
+    await expect(page.getByRole('link', { name: 'Professor Bartholomew Underpipe-Featherington' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const past = await page.evaluate(() => [...document.querySelectorAll('.kb-members-table td')].filter((td) => td.getBoundingClientRect().right > window.innerWidth).length);
+    expect(past).toBe(0);
+  });
+}

@@ -46,7 +46,7 @@ import { normalizePronouns, pronounProblems, type PronounSet } from '../../rules
 import type { Career } from '../../system/career.ts';
 import type { HandoffFacts } from '../../system/meeting.ts';
 import type { CrowdCounts, Stance } from '../../system/recap.ts';
-import { ADMIN_AWARDS_PAGE, ALERTS_PAGE, ALERTS_UNREAD_BOUND, type FailureKind, type SignedIn, CONTACT_HREF_MAX, CONTACT_LABEL_MAX, CONTACT_MOST, CONTACT_WS, DEFAULT_PREFERENCES, FOLLOWED_COUNT_CAP, LOST_ANSWER, MOVES_LOG_PAGE, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REIGNS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, SEARCH_CARDS_MAX, SEARCH_COUNT_CAP, SEARCH_MATCHES_CAP, SEARCH_PER_PAGE, SEARCH_PER_PAGE_MAX, SEASON_NEWS_PAGE, SPUN_FROM_MAX, UPDATES_PAGE } from './api.ts';
+import { ADMIN_AWARDS_PAGE, MEMBER_SORTS, type MemberRow, type MembersPage, ALERTS_PAGE, ALERTS_UNREAD_BOUND, type FailureKind, type SignedIn, CONTACT_HREF_MAX, CONTACT_LABEL_MAX, CONTACT_MOST, CONTACT_WS, DEFAULT_PREFERENCES, FOLLOWED_COUNT_CAP, LOST_ANSWER, MOVES_LOG_PAGE, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REIGNS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, SEARCH_CARDS_MAX, SEARCH_COUNT_CAP, SEARCH_MATCHES_CAP, SEARCH_PER_PAGE, SEARCH_PER_PAGE_MAX, SEASON_NEWS_PAGE, SPUN_FROM_MAX, UPDATES_PAGE } from './api.ts';
 import { buildMoveNotice, toDemand, toProgress } from './moves.ts';
 import { lastDue } from '../../rules/cron.ts';
 import { JOBS, type JobRow } from '../../rules/jobs.ts';
@@ -1516,6 +1516,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       ...(c.staff ? { staff: c.staff.key, office: c.staff.office } : {}),
       group: groupOf(c),
     });
+  }
+  /** `last_active` (1025): the newest post, spin or card Act the board shows as its, but not a card a trap laid. */
+  function lastActiveOf(who: Id): string | null {
+    let newest: number | null = null;
+    for (const a of acts.values()) {
+      const counted = a.kind === 'post' || a.kind === 'spin' || (a.kind === 'card' && a.payload.spring === undefined);
+      if (counted && shownAuthor(a) === who && (newest === null || a.at > newest)) newest = a.at;
+    }
+    return newest === null ? null : iso(newest);
   }
   /** The group a character is in: the highest rung it holds (a conferred group is the moves' business, not this fake's), from the posts as the projection shows them, as the count a player reads is (group_now, 0357). */
   function groupOf(c: CharRec): string {
@@ -6828,8 +6837,24 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return {
         character, counts: core.characterCounts(id), standing: core.standingPlace(id), settledAt: core.lastSettledAt(), season: core.season(), reveals, turns, placements: placementsOf([id]), acts,
         targets: core.actsById([...acts.flatMap((a) => (a.kind === 'card' && a.targetActId !== null ? [a.targetActId] : [])), ...turns.map((t) => t.act)]),
-        seasons: seasonsOf(id), titles: titlesOf(acts), unread: core.alertsUnread(),
+        seasons: seasonsOf(id), titles: titlesOf(acts), unread: core.alertsUnread(), lastActive: lastActiveOf(id),
       };
+    },
+    membersPage(asked, page): MembersPage {
+      const sort = MEMBER_SORTS.find((s) => s === asked) ?? 'name';
+      const shown = Math.min(Math.max(Math.floor(page) || 1, 1), 10_000);
+      const members = [...characters.values()].filter((c) => c.debutedAt !== null && c.staff?.office !== 'developer' && c.staff?.office !== 'agency').map((c) => {
+        const { staff, office, group, joined } = publicCharacter(c);
+        const row: MemberRow = {
+          id: c.id, name: c.name, ...(staff === undefined ? {} : { staff, ...(office === undefined ? {} : { office }) }), group, joined,
+          posts: core.characterCounts(c.id).posts, lastActive: lastActiveOf(c.id), inPound: inPound(c.id),
+        };
+        /* By the name as written, whatever its case: the name key folds lookalikes (an m reads as rn), which is no alphabet. */
+        return { row, key: c.name.toLowerCase() };
+      });
+      const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+      members.sort((a, b) => (sort === 'joined' ? byName(b.row.joined, a.row.joined) : sort === 'posts' ? b.row.posts - a.row.posts : 0) || byName(a.key, b.key));
+      return { sort, page: shown, total: members.length, rows: members.slice((shown - 1) * 50, shown * 50).map((m) => m.row) };
     },
     recordPage(id, asked, page): RecordPage | null {
       const character = core.characters([id])[0];

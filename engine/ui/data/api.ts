@@ -3120,6 +3120,39 @@ export interface ProfilePage {
   readonly titles: Readonly<Record<Id, string>>;
   readonly seasons: readonly SeasonRecordRow[];
   readonly unread: number;
+  /** When it last wrote a post, spun a thread or played a card, as the board shows authors (an Act under a live author veil counts for the stand-in only; a card a trap laid counts for no one); null where it has done none. */
+  readonly lastActive: string | null;
+}
+
+/** The orders of the member list: by name, by the month joined (newest first) or by posts (most first); a wrong word is `name`. */
+export const MEMBER_SORTS = ['name', 'joined', 'posts'] as const;
+export type MemberSort = (typeof MEMBER_SORTS)[number];
+
+/** A row of the member list (members_page, 1025): a debuted character, but for the stand-in, the adoption agency and the developer persona. */
+export interface MemberRow {
+  readonly id: Id;
+  readonly name: string;
+  /** Set only for a staff character, as `Character.staff` and `Character.office` are. */
+  readonly staff?: string;
+  readonly office?: Office;
+  /** The key of its group (`ScreenSettings.groups`), as `Character.group`. */
+  readonly group: string;
+  /** The first day of the month it debuted: the month and never the time. */
+  readonly joined: string;
+  /** Posts as the board shows authors: the number shown. */
+  readonly posts: number;
+  /** As `ProfilePage.lastActive`. */
+  readonly lastActive: string | null;
+  /** It waits in the Pound. */
+  readonly inPound: boolean;
+}
+
+/** A page of the member list: the order and page answered, the whole count of members and 50 rows at most. */
+export interface MembersPage {
+  readonly sort: MemberSort;
+  readonly page: number;
+  readonly total: number;
+  readonly rows: readonly MemberRow[];
 }
 
 /** A page of a character's public record (record_page, 0096). */
@@ -3743,6 +3776,8 @@ export interface KayfaApi {
   conductLog(): Promise<readonly ConductLogRow[]>;
   /** A character's profile page in one read; null where the character is not shown. */
   profilePage(character: Id): Promise<ProfilePage | null>;
+  /** A page of the member list in one read (members_page, 1025), 50 rows; `sort` is a `MemberSort` (anything else is `name`) and the page is held to 1 to 10000. */
+  membersPage(sort: string, page: number): Promise<MembersPage>;
   /** A page of a character's record in one read; null where the character is not shown. */
   recordPage(character: Id, kind: RecordKind, page: number): Promise<RecordPage | null>;
   /** A place's presence box on its own: it marks no one present, which is `here`'s. */

@@ -44,7 +44,7 @@ import { forgedList } from '../../../engine/bbcode/quoted.ts';
 import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REPORT_REFUNDS, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
 import { assembleLog, LOG_ROWS, type LedgerRow, type LogRead, type ShareRow } from '../../../engine/ui/data/log-page.ts';
 import { buildMoveNotice, toDemand, toProgress } from '../../../engine/ui/data/moves.ts';
-import { ADMIN_AWARDS_PAGE, ALERTS_PAGE, ALERTS_UNREAD_BOUND, MOVES_LOG_PAGE, REIGNS_PAGE, SEASON_NEWS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, UPDATES_PAGE } from '../../../engine/ui/data/api.ts';
+import { ADMIN_AWARDS_PAGE, MEMBER_SORTS, type MemberRow, type MembersPage, ALERTS_PAGE, ALERTS_UNREAD_BOUND, MOVES_LOG_PAGE, REIGNS_PAGE, SEASON_NEWS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, UPDATES_PAGE } from '../../../engine/ui/data/api.ts';
 import { RECORD_KINDS, RECORD_PAGE } from '../../../engine/ui/profile/record.ts';
 import { ENGINE_DEFAULT_PRONOUNS, normalizePronouns, type PronounSet } from '../../../engine/rules/pronouns.ts';
 import type { JobRow } from '../../../engine/rules/jobs.ts';
@@ -2668,6 +2668,19 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         standing: toStandingPlace(d['standing']), settledAt: str(d['settled_at']), season: isObject(d['season']) ? toSeason(d['season']) : null,
         reveals: rowsOf(d['reveals']).map(toClassReveal), turns: rowsOf(d['turns']).map(toTurn), placements: rowsOf(d['placements']).map(toPlacement), acts: rowsOf(d['acts']).map(toAct),
         targets: rowsOf(d['targets']).map(toAct), titles: toTitles(d['titles']), seasons: rowsOf(d['seasons']).flatMap(toSeasonRecord), unread: toUnread(d['unread']),
+        lastActive: str(d['last_active']),
+      };
+    },
+    async membersPage(sort, page): Promise<MembersPage> {
+      const d = (await read(() => client.rpc('members_page', { in_sort: sort, in_page: page }))).data as Row | null;
+      if (!isObject(d)) throw new ReadFailure('server');
+      return {
+        sort: MEMBER_SORTS.find((k) => k === d['sort']) ?? 'name', page: num(d['page'], 1), total: num(d['total']),
+        rows: rowsOf(d['rows']).map((r): MemberRow => ({
+          id: String(r['id']), name: String(r['name']),
+          ...(typeof r['staff'] === 'string' ? { staff: r['staff'], ...(toOffice(r['office']) ? { office: toOffice(r['office'])! } : {}) } : {}),
+          group: typeof r['group'] === 'string' ? r['group'] : '', joined: String(r['joined']), posts: num(r['posts']), lastActive: str(r['last_active']), inPound: r['in_pound'] === true,
+        })),
       };
     },
     async recordPage(character, kind, page): Promise<RecordPage | null> {
