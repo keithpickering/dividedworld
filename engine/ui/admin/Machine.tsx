@@ -33,9 +33,11 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { usePress, waitOf, type Press } from '../glass/press.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
+import { waitsLit } from '../wait.ts';
 import { AdminPages } from './AdminPages.tsx';
 import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import './machine.css';
@@ -80,7 +82,8 @@ export function MachineScreen() {
   /* The order on the page: the slots' ids as the admin has moved them, or null while it is the saved one. Nothing is sent until Save changes. */
   const [order, setOrder] = useState<readonly string[] | null>(null);
   const [edits, setEdits] = useState<Readonly<Record<string, Edit>>>({});
-  const [busy, setBusy] = useState(false);
+  /* The page's writes: Save changes, and lit the Unpins too, so that one holds the other. */
+  const writes = usePress<string>();
   const [problem, setProblem] = useState<Problem | null>(null);
   const [status, setStatus] = useState('');
   /* The button to focus once the grid is drawn again: a disabled button cannot keep focus, so a slot that reached an end passes it to its other arrow. */
@@ -179,17 +182,16 @@ export function MachineScreen() {
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy || !slots) return;
+    if (writes.out !== null || !slots) return;
     const moved = order !== null && order.some((k, i) => k !== slots[i]?.id);
     const changes = rows.map((s) => ({ s, now: shown(s), price: hundredths(shown(s).price) }));
     const bad = changes.find((c) => c.price === null);
     if (bad) { setProblem({ slot: bad.s.id, field: 'price', words: `${nameOf(bad.s).name}: ${PRICE_WORDS}` }); setStatus(''); return; }
     const changed = moved || changes.some((c) => c.now.availability !== c.s.availability || c.price !== c.s.price);
     if (!changed) { setProblem(null); setStatus('Nothing was changed.'); return; }
-    setBusy(true);
-    setProblem(null);
-    setStatus('');
-    try {
+    await writes.run('save', async () => {
+      setProblem(null);
+      setStatus('');
       let answer;
       try {
         answer = await api.saveMachine(changes.map((c) => ({ slot: c.s.id, availability: c.now.availability, price: c.price! })));
@@ -210,9 +212,7 @@ export function MachineScreen() {
       await load();
       const ended = answer.value.ended;
       setStatus(`Saved. Players see it at once.${ended > 0 ? ` ${ended === 1 ? 'A Boss pull ended' : `${ended} Boss pulls ended`}, since no pack on sale can still give ${ended === 1 ? 'its card' : 'their cards'}.` : ''}`);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const last = rows.length - 1;
@@ -244,8 +244,8 @@ export function MachineScreen() {
                     <tr key={s.id} data-kb-slot={s.id}>
                       <td className="kb-machine-code">{place === undefined ? '–' : codeOf(place)}</td>
                       <td className="kb-machine-order">
-                        <GlassButton size="s" aria-label={`${name}: move up`} disabled={i === 0 || busy} data-kb-slot={s.id} data-kb-move="up" onClick={() => move(s, 'up')}>↑</GlassButton>
-                        <GlassButton size="s" aria-label={`${name}: move down`} disabled={i === last || busy} data-kb-slot={s.id} data-kb-move="down" onClick={() => move(s, 'down')}>↓</GlassButton>
+                        <GlassButton size="s" aria-label={`${name}: move up`} {...waitOf(writes.out, `up:${s.id}`, 'disabled', i === 0)} data-kb-slot={s.id} data-kb-move="up" onClick={() => move(s, 'up')}>↑</GlassButton>
+                        <GlassButton size="s" aria-label={`${name}: move down`} {...waitOf(writes.out, `down:${s.id}`, 'disabled', i === last)} data-kb-slot={s.id} data-kb-move="down" onClick={() => move(s, 'down')}>↓</GlassButton>
                       </td>
                       <th scope="row" className="kb-machine-item">{name}<span className="kb-machine-kind">{kind}</span>{gone && <span className="kb-machine-retired" data-kb-retired="">{gone.mark}</span>}</th>
                       <td>
@@ -266,46 +266,46 @@ export function MachineScreen() {
               </tbody>
             </table>
             <ButtonRow>
-              <GlassButton type="submit" kind="primary" disabled={busy}>Save changes</GlassButton>
+              <GlassButton type="submit" kind="primary" {...waitOf(writes.out, 'save', 'disabled')}>Save changes</GlassButton>
               <p id={`${id}-hint`} className="kb-machine-note kb-machine-save-note">
                 A price is between 0.01 and 1,000,000.00. Players see a saved price at once.
               </p>
             </ButtonRow>
-            <div role="status" className="kb-machine-status">{busy ? 'Saving…' : status}</div>
+            <div role="status" className="kb-machine-status">{writes.out !== null && !waitsLit() ? 'Saving…' : status}</div>
             {problem && <RefusalLine id={`${id}-problem`} className="kb-machine-problem">{problem.words}</RefusalLine>}
           </form>
         </CalmRegion>
       )}
-      {(pins || pinsFailed) && <StaffPins pins={pins ?? []} failed={pinsFailed} onChange={(p) => { setPins(p); setPinsFailed(false); }} />}
+      {(pins || pinsFailed) && <StaffPins page={writes} pins={pins ?? []} failed={pinsFailed} onChange={(p) => { setPins(p); setPinsFailed(false); }} />}
     </div>
   );
 }
 
 /**
- * The live pins on staff threads: plain words, an admin's alone. Unpin writes the unpin; the row leaves on success. A refusal is shown as the server words it (the glass's copy
+ * The live pins on staff threads: plain words, an admin's alone. Unpin writes the unpin; the row leaves on success. Lit, it waits with the page's writes and keeps focus where its row
+ * stands after a refusal or no answer; dark, it waits alone. A refusal is shown as the server words it (the glass's copy
  * `adminUnpinRefused` where the server gave none), and the list is read again, since a refusal means it was out of date. Focus goes to the heading after a row leaves, so a keyboard never loses its place.
  */
-function StaffPins({ pins, failed, onChange }: { readonly pins: readonly StaffPin[]; readonly failed: boolean; readonly onChange: (pins: readonly StaffPin[]) => void }) {
+function StaffPins({ page, pins, failed, onChange }: { readonly page: Press<string>; readonly pins: readonly StaffPin[]; readonly failed: boolean; readonly onChange: (pins: readonly StaffPin[]) => void }) {
   const { api, ui } = useKayfa();
   const id = useId();
-  const [busy, setBusy] = useState<string | null>(null);
+  const own = usePress<string>();
+  const writes = waitsLit() ? page : own;
   const [problem, setProblem] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
-  const unpin = async (p: StaffPin) => {
-    if (busy) return;
-    setBusy(p.thread);
+  const unpin = (p: StaffPin) => writes.run(`unpin:${p.thread}`, async () => {
     setProblem('');
     try {
       const a = await api.unpinStaffThread(p.thread);
       if (!a.ok) setProblem(a.error || ui.copy.adminUnpinRefused);
-      onChange(await api.adminStaffPins());
-      heading.current?.focus();
+      const now = await api.adminStaffPins();
+      onChange(now);
+      /* Lit, a refused Unpin whose row still stands keeps the focus it has. */
+      if (!waitsLit() || a.ok || !now.some((x) => x.thread === p.thread)) heading.current?.focus();
     } catch {
       setProblem('No answer came back. Reload the page and look before you try again.');
-    } finally {
-      setBusy(null);
     }
-  };
+  });
   return (
     <CalmRegion as="section" aria-labelledby={`${id}-pins`} className="kb-machine-calm kb-machine-pins">
       <h2 id={`${id}-pins`} ref={heading} tabIndex={-1} className="kb-queue-group-head kb-glass-display">{ui.copy.adminStaffPins}</h2>
@@ -316,7 +316,7 @@ function StaffPins({ pins, failed, onChange }: { readonly pins: readonly StaffPi
             <li key={p.thread} className="kb-machine-pin">
               <Link to={`/t/${p.thread}`} className="kb-machine-pin-title">{p.title}</Link>
               <span className="kb-machine-note"> · pinned {shortDate(p.pinnedAt)}</span>
-              <GlassButton size="s" aria-label={`${ui.copy.adminUnpin}: ${p.title}`} disabled={busy !== null} onClick={() => void unpin(p)}>{ui.copy.adminUnpin}</GlassButton>
+              <GlassButton size="s" aria-label={`${ui.copy.adminUnpin}: ${p.title}`} {...waitOf(writes.out, `unpin:${p.thread}`, 'disabled')} onClick={() => void unpin(p)}>{ui.copy.adminUnpin}</GlassButton>
             </li>
           ))}
         </ul>

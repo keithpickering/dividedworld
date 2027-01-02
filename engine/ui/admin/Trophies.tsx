@@ -22,10 +22,12 @@ import { useKayfa } from '../context.tsx';
 import { ADMIN_AWARDS_PAGE, type AdminAward, type AdminKind, type Answer, type Id, type TrophyAwardFailure, type TrophySprite } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { usePress, waitOf, type Press } from '../glass/press.tsx';
 import { ListWho } from '../glass/ListFace.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { usePlayer } from '../player.tsx';
 import { shortDate } from '../postbit/dates.ts';
+import { waitsLit } from '../wait.ts';
 import { AdminPages } from './AdminPages.tsx';
 import { trophyArt, type TrophyArt } from './trophy-art.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -43,35 +45,34 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const kindWords = (k: AdminKind): string => `${k.name}${k.belt || k.made ? ` (${[k.belt ? 'belt' : null, k.made ? 'made here' : null].filter(Boolean).join(', ')})` : ''}`;
 
-/** A section's own status and problem, and the one write at a time it runs. */
-function useWrite() {
-  const [busy, setBusy] = useState(false);
+/**
+ * A section's own status and problem, and the write it waits on. Lit, that wait is the page's, so one write holds every button of the
+ * page; dark, each section waits alone, as it did.
+ */
+function useWrite(page: Press<string>) {
+  const own = usePress<string>();
+  const press = waitsLit() ? page : own;
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
-  const run = async (write: () => Promise<{ readonly said: string } | { readonly problem: string }>) => {
-    if (busy) return false;
-    setBusy(true);
+  /* `key` names the button, and is unique over the page. */
+  const run = (key: string, write: () => Promise<{ readonly said: string } | { readonly problem: string }>) => press.run(key, async () => {
     setStatus('');
     setProblem('');
     try {
       const done = await write();
       if ('problem' in done) setProblem(done.problem); else setStatus(done.said);
-      return !('problem' in done);
     } catch {
       setProblem('No answer came back. It may have gone through: reload the page and look before you try again.');
-      return false;
-    } finally {
-      setBusy(false);
     }
-  };
-  return { busy, status, problem, run };
+  });
+  return { out: press.out, status, problem, run };
 }
 
 /** What a section says under its button: the status for a screen reader (always there, so it is announced when its words change) and the problem as an alert. */
 function Said({ write, id }: { readonly write: ReturnType<typeof useWrite>; readonly id: string }) {
   return (
     <>
-      <div role="status" className="kb-trophies-status">{write.busy ? 'Working…' : write.status}</div>
+      <div role="status" className="kb-trophies-status">{write.out !== null && !waitsLit() ? 'Working…' : write.status}</div>
       {write.problem !== '' && <RefusalLine id={`${id}-problem`} className="kb-trophies-problem">{write.problem}</RefusalLine>}
     </>
   );
@@ -86,6 +87,7 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
   const [failures, setFailures] = useState<readonly TrophyAwardFailure[] | null>(null);
   const [moreFailures, setMoreFailures] = useState(false);
   const [failed, setFailed] = useState(false);
+  const writes = usePress<string>();
 
   const load = useCallback(async () => {
     try {
@@ -148,14 +150,14 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
       {awards && failures && (
         <div className="kb-trophies-grid">
           <div className="kb-trophies-col">
-            <AwardForm kinds={kinds} reload={load} />
-            <GrantForm reload={load} gear={instance.gear.map((g) => ({ key: g.key, name: g.name }))} />
+            <AwardForm page={writes} kinds={kinds} reload={load} />
+            <GrantForm page={writes} reload={load} gear={instance.gear.map((g) => ({ key: g.key, name: g.name }))} />
           </div>
           <div className="kb-trophies-col">
-            <MakeForm makeArt={makeArt} reload={load} />
-            <Recent awards={awards} more={more} artOf={artOf} reload={load} older={older} />
+            <MakeForm page={writes} makeArt={makeArt} reload={load} />
+            <Recent page={writes} awards={awards} more={more} artOf={artOf} reload={load} older={older} />
           </div>
-          <Failures failures={failures} more={moreFailures} kinds={kinds} places={instance.trophies.seasonPlaces} reload={load} older={olderFailures} />
+          <Failures page={writes} failures={failures} more={moreFailures} kinds={kinds} places={instance.trophies.seasonPlaces} reload={load} older={olderFailures} />
         </div>
       )}
     </div>
@@ -171,10 +173,10 @@ async function named(api: ReturnType<typeof useKayfa>['api'], name: string): Pro
   return found.value ?? { problem: `There is no character named ${asked}.` };
 }
 
-function AwardForm({ kinds, reload }: { readonly kinds: readonly AdminKind[]; readonly reload: () => Promise<void> }) {
+function AwardForm({ page, kinds, reload }: { readonly page: Press<string>; readonly kinds: readonly AdminKind[]; readonly reload: () => Promise<void> }) {
   const { api } = useKayfa();
   const id = useId();
-  const write = useWrite();
+  const write = useWrite(page);
   const [kind, setKind] = useState('');
   const [who, setWho] = useState('');
   const [line, setLine] = useState('');
@@ -182,7 +184,7 @@ function AwardForm({ kinds, reload }: { readonly kinds: readonly AdminKind[]; re
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!chosen) return;
-    await write.run(async () => {
+    await write.run('award', async () => {
       const c = await named(api, who);
       if ('problem' in c) return c;
       const said = line.trim();
@@ -207,17 +209,17 @@ function AwardForm({ kinds, reload }: { readonly kinds: readonly AdminKind[]; re
         <label className="kb-trophies-label" htmlFor={`${id}-line`}>Its line (optional)</label>
         <input id={`${id}-line`} className="kb-trophies-field" autoComplete="off" maxLength={200} value={line} onChange={(e) => setLine(e.target.value)} />
         {chosen?.belt && <p className="kb-trophies-note">A belt passes to this character and its holder&apos;s reign ends. The award, and who gave it, is shown on the profile and in the character&apos;s log.</p>}
-        <ButtonRow><GlassButton type="submit" kind="primary" disabled={write.busy || !chosen}>Award</GlassButton></ButtonRow>
+        <ButtonRow><GlassButton type="submit" kind="primary" {...waitOf(write.out, 'award', 'disabled', !chosen)}>Award</GlassButton></ButtonRow>
         <Said write={write} id={id} />
       </form>
     </CalmRegion>
   );
 }
 
-function GrantForm({ gear, reload }: { readonly gear: readonly { readonly key: string; readonly name: string }[]; readonly reload: () => Promise<void> }) {
+function GrantForm({ page, gear, reload }: { readonly page: Press<string>; readonly gear: readonly { readonly key: string; readonly name: string }[]; readonly reload: () => Promise<void> }) {
   const { api } = useKayfa();
   const id = useId();
-  const write = useWrite();
+  const write = useWrite(page);
   const [item, setItem] = useState('');
   const [who, setWho] = useState('');
   const [copies, setCopies] = useState('1');
@@ -225,7 +227,7 @@ function GrantForm({ gear, reload }: { readonly gear: readonly { readonly key: s
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!chosen) return;
-    await write.run(async () => {
+    await write.run('grant', async () => {
       const n = copies.trim() === '' ? NaN : Number(copies);
       if (!Number.isInteger(n) || n < 1 || n > 100) return { problem: 'Copies are a whole number from 1 to 100.' };
       const c = await named(api, who);
@@ -258,17 +260,17 @@ function GrantForm({ gear, reload }: { readonly gear: readonly { readonly key: s
           </div>
         </div>
         <p className="kb-trophies-note">The copies go to the wardrobe of whoever plays that character. This page never says who that is.</p>
-        <ButtonRow><GlassButton type="submit" kind="primary" disabled={write.busy || !chosen}>Grant</GlassButton></ButtonRow>
+        <ButtonRow><GlassButton type="submit" kind="primary" {...waitOf(write.out, 'grant', 'disabled', !chosen)}>Grant</GlassButton></ButtonRow>
         <Said write={write} id={id} />
       </form>
     </CalmRegion>
   );
 }
 
-function MakeForm({ makeArt, reload }: { readonly makeArt: (file: File) => Promise<TrophyArt>; readonly reload: () => Promise<void> }) {
+function MakeForm({ page, makeArt, reload }: { readonly page: Press<string>; readonly makeArt: (file: File) => Promise<TrophyArt>; readonly reload: () => Promise<void> }) {
   const { api } = useKayfa();
   const id = useId();
-  const write = useWrite();
+  const write = useWrite(page);
   const [name, setName] = useState('');
   const [line, setLine] = useState('');
   const [belt, setBelt] = useState(false);
@@ -276,7 +278,7 @@ function MakeForm({ makeArt, reload }: { readonly makeArt: (file: File) => Promi
   const picker = useRef<HTMLInputElement>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    await write.run(async () => {
+    await write.run('make', async () => {
       const n = name.trim();
       if (n === '') return { problem: 'A trophy needs a name.' };
       let art: TrophyArt | null = null;
@@ -320,14 +322,15 @@ function MakeForm({ makeArt, reload }: { readonly makeArt: (file: File) => Promi
           </select>
           </div>
         </div>
-        <ButtonRow><GlassButton type="submit" kind="primary" disabled={write.busy}>Make it</GlassButton></ButtonRow>
+        <ButtonRow><GlassButton type="submit" kind="primary" {...waitOf(write.out, 'make', 'disabled')}>Make it</GlassButton></ButtonRow>
         <Said write={write} id={id} />
       </form>
     </CalmRegion>
   );
 }
 
-function Recent({ awards, more, artOf, reload, older }: {
+function Recent({ page, awards, more, artOf, reload, older }: {
+  readonly page: Press<string>;
   readonly awards: readonly AdminAward[];
   readonly more: boolean;
   readonly artOf: (award: AdminAward) => { src: string; sprite: TrophySprite | null } | null;
@@ -337,7 +340,7 @@ function Recent({ awards, more, artOf, reload, older }: {
   const { api } = useKayfa();
   const own = new Set(usePlayer().characters.map((c) => c.id));
   const id = useId();
-  const write = useWrite();
+  const write = useWrite(page);
   const table = useRef<HTMLTableElement>(null);
   const [back, setBack] = useState<Id | null>(null);
   /* A reversed award's button is gone: focus goes to the words that took its place. */
@@ -346,7 +349,7 @@ function Recent({ awards, more, artOf, reload, older }: {
     table.current?.querySelector<HTMLElement>(`[data-kb-taken="${back}"]`)?.focus();
     setBack(null);
   }, [back, awards]);
-  const reverse = (a: AdminAward) => write.run(async () => {
+  const reverse = (a: AdminAward) => write.run(`reverse:${a.award}`, async () => {
     const answer = await api.reverseAward(a.award);
     if (!answer.ok) return { problem: answer.error };
     await reload();
@@ -371,7 +374,7 @@ function Recent({ awards, more, artOf, reload, older }: {
                   <td>
                     {a.reversed
                       ? <span className="kb-trophies-taken" tabIndex={-1} data-kb-taken={a.award}>Taken back</span>
-                      : <GlassButton size="s" aria-label={`Reverse ${a.name} given to ${a.to}`} disabled={write.busy} onClick={() => void reverse(a)}>Reverse</GlassButton>}
+                      : <GlassButton size="s" aria-label={`Reverse ${a.name} given to ${a.to}`} {...waitOf(write.out, `reverse:${a.award}`, 'disabled')} onClick={() => void reverse(a)}>Reverse</GlassButton>}
                   </td>
                 </tr>
               );
@@ -379,13 +382,14 @@ function Recent({ awards, more, artOf, reload, older }: {
           </tbody>
         </table>
       )}
-      {more && <ButtonRow><GlassButton size="s" disabled={write.busy} onClick={() => void write.run(async () => { const a = await older(); return a.ok ? { said: `Showing ${ADMIN_AWARDS_PAGE} more.` } : { problem: a.error }; })}>Older awards</GlassButton></ButtonRow>}
+      {more && <ButtonRow><GlassButton size="s" {...waitOf(write.out, 'older', 'disabled')} onClick={() => void write.run('older', async () => { const a = await older(); return a.ok ? { said: `Showing ${ADMIN_AWARDS_PAGE} more.` } : { problem: a.error }; })}>Older awards</GlassButton></ButtonRow>}
       <Said write={write} id={id} />
     </CalmRegion>
   );
 }
 
-function Failures({ failures, more, kinds, places, reload, older }: {
+function Failures({ page, failures, more, kinds, places, reload, older }: {
+  readonly page: Press<string>;
   readonly failures: readonly TrophyAwardFailure[];
   readonly more: boolean;
   readonly kinds: readonly AdminKind[];
@@ -395,7 +399,7 @@ function Failures({ failures, more, kinds, places, reload, older }: {
 }) {
   const { api } = useKayfa();
   const id = useId();
-  const write = useWrite();
+  const write = useWrite(page);
   const nameOf = (key: string): string => kinds.find((k) => k.key === key)?.name ?? key;
   return (
     <CalmRegion as="section" aria-labelledby={`${id}-h`} className="kb-trophies-panel kb-trophies-wide">
@@ -418,7 +422,7 @@ function Failures({ failures, more, kinds, places, reload, older }: {
                         const trophy = nameOf(key);
                         if (c.given) return <span key={c.id} className="kb-trophies-taken">Given: {trophy} to {c.name}</span>;
                         return (
-                          <GlassButton key={c.id} size="s" disabled={write.busy} onClick={() => void write.run(async () => {
+                          <GlassButton key={c.id} size="s" {...waitOf(write.out, `give:${f.id}:${c.id}`, 'disabled')} onClick={() => void write.run(`give:${f.id}:${c.id}`, async () => {
                             const answer = await api.giveFailedAward(f.id, c.id);
                             if (!answer.ok) return { problem: answer.error };
                             await reload();
@@ -431,7 +435,7 @@ function Failures({ failures, more, kinds, places, reload, older }: {
               </li>
             ))}
           </ul>
-          {more && <ButtonRow><GlassButton size="s" disabled={write.busy} onClick={() => void write.run(async () => { const a = await older(); return a.ok ? { said: 'Showing older failed awards.' } : { problem: a.error }; })}>Older failed awards</GlassButton></ButtonRow>}
+          {more && <ButtonRow><GlassButton size="s" {...waitOf(write.out, 'older-failed', 'disabled')} onClick={() => void write.run('older-failed', async () => { const a = await older(); return a.ok ? { said: 'Showing older failed awards.' } : { problem: a.error }; })}>Older failed awards</GlassButton></ButtonRow>}
         </>
       )}
       <Said write={write} id={id} />
