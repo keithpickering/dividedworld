@@ -12,7 +12,7 @@ import { renderInWorld } from '../test-world.tsx';
 import { GlassWaits } from '../wait.ts';
 import { GlassButton } from './Button.tsx';
 import { CUE_WORLD, heard } from './cue-recorder.ts';
-import { usePress, WaitSwap, waitOf, type OldWait } from './press.tsx';
+import { LitSwap, usePress, WaitSwap, waitOf, type OldWait } from './press.tsx';
 
 const where = vi.hoisted(() => ({ value: 'dev' as 'dev' | 'deployed' }));
 vi.mock('../where.ts', () => ({ get WHERE() { return where.value; } }));
@@ -173,5 +173,24 @@ describe('what waitOf spreads', () => {
 
   test('off is no by default', () => {
     expect(waitOf(null, 'a', 'disabled')).toEqual({ busy: false, held: false, disabled: false });
+  });
+});
+
+describe('a LitSwap', () => {
+  const draw = (on: boolean) => render(<button type="button"><LitSwap on={on} className="x"><b>Go</b></LitSwap></button>).container.firstElementChild!;
+
+  test('dark, its children stand alone, waiting or not', () => {
+    where.value = 'deployed';
+    for (const on of [false, true]) { expect(draw(on).outerHTML).toBe('<button type="button"><b>Go</b></button>'); cleanup(); }
+  });
+
+  test('lit, it is a WaitSwap with its class', async () => {
+    clock();
+    const swap = draw(true).firstElementChild!;
+    expect(swap).toHaveClass('kb-wait-swap', 'x');
+    expect(swap.querySelector(':scope > .kb-spinner')).not.toBeNull();
+    expect(swap).not.toHaveAttribute('data-kb-waiting');
+    await tick(150);
+    expect(swap).toHaveAttribute('data-kb-waiting');
   });
 });

@@ -13,6 +13,11 @@ export function WaitSwap({ on, className, children }: { readonly on: boolean; re
   return <span className={`kb-wait-swap${className ? ` ${className}` : ''}`} data-kb-waiting={shown ? '' : undefined}>{children}<Spinner /></span>;
 }
 
+/** A WaitSwap for a control that showed no meter before the flag: while the flag is dark its children stand alone, as they did. Goes back to WaitSwap at the lift. */
+export function LitSwap(props: { readonly on: boolean; readonly className?: string; readonly children?: ReactNode }): ReactNode {
+  return waitsLit() ? <WaitSwap {...props} /> : props.children;
+}
+
 export interface Press<K extends string> {
   /** The key whose work is out, or null. */
   readonly out: K | null;
