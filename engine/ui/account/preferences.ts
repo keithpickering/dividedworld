@@ -45,6 +45,8 @@ export interface SavedPreferences {
    * `skip` and `resume` are shown at once and put back on a refusal; `restore` and `replay` are shown once the account has answered.
    */
   readonly changeTips: (how: TipsChange) => void;
+  /** The `restore` or `replay` still to be answered, for the account signed in now. */
+  readonly tipsOut: 'restore' | 'replay' | null;
   /** Say a refusal of the screen's own (something other than a preference went wrong). */
   readonly refuse: (text: string) => void;
 }
@@ -59,6 +61,9 @@ export function usePreferenceSaves(account: string | null, supplied?: Preference
   const [read, setRead] = useState<{ readonly account: string; readonly prefs: Preferences } | null>(null);
   const [refusalFor, setRefusal] = useState<{ readonly account: string | null; readonly text: string } | null>(null);
   const [savedFor, setSaved] = useState<string | null>(null);
+  /* The restore or replay last asked for and not yet answered, by its place in the line. */
+  const [asking, setAsking] = useState<{ readonly account: string; readonly how: 'restore' | 'replay'; readonly mine: number } | null>(null);
+  const tipsOut = asking && asking.account === account ? asking.how : null;
   const prefs = read?.account === account ? read.prefs : null;
   const refusal = refusalFor && refusalFor.account === account ? refusalFor.text : null;
   const saved = account !== null && savedFor === account;
@@ -169,6 +174,7 @@ export function usePreferenceSaves(account: string | null, supplied?: Preference
       ++switchClicks.current;
       commit(madeFor, { ...current.current, tips: asked });
     }
+    if (how === 'restore' || how === 'replay') setAsking({ account: madeFor, how, mine });
     setRefusal(null);
     setSaved(null);
     const clicks = switchClicks.current;
@@ -191,10 +197,12 @@ export function usePreferenceSaves(account: string | null, supplied?: Preference
       }
       putBack();
       setRefusal({ account: madeFor, text: r.error });
-    }).catch(() => { if (showing.current === madeFor) { putBack(); setRefusal({ account: madeFor, text: LOST_ANSWER }); } });
+    }).catch(() => { if (showing.current === madeFor) { putBack(); setRefusal({ account: madeFor, text: LOST_ANSWER }); } })
+      /* Answered, refused or thrown: the wait ends, unless a later ask has taken its place. */
+      .finally(() => setAsking((a) => (a?.mine === mine ? null : a)));
   }, [api, account, commit]);
 
   const refuse = useCallback((text: string) => { if (account !== null) setRefusal({ account, text }); }, [account]);
 
-  return { prefs, refusal, saved, change, changeTips, refuse };
+  return { prefs, refusal, saved, change, changeTips, tipsOut, refuse };
 }

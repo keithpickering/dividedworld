@@ -112,7 +112,8 @@ describe('RevealOverlay opened on a thread', () => {
     vi.spyOn(w.fake, 'wallet').mockImplementation(() => new Promise((resolve) => { release = () => resolve(real()); }));
     await userEvent.click(within(dialog).getByRole('button', { name: submitName }));
     await waitFor(() => expect(unmask).toHaveBeenCalledTimes(1));
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).not.toHaveAttribute('disabled');
     await userEvent.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
     release();

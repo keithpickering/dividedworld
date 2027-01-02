@@ -45,6 +45,7 @@ import type { Answer, BoardName, BoardSummary, HandoverTodo, MoveEnded, MoveInFo
 import { isNotAdminDoc, type NotAdminDoc, type QueuePageDoc } from '../glass-docs.ts';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
@@ -413,7 +414,7 @@ function Todos({ rows, onDismissed }: { readonly rows: readonly HandoverTodo[]; 
           <div className="kb-queue-act">
             <ButtonRow>
               <GlassButton to={`/updates?write=handover&handover=${t.handover}`} aria-label={writeName(t)}>Write the announcement</GlassButton>
-              <GlassButton busy={busy === t.handover} disabled={busy !== null && busy !== t.handover} aria-label={dismissName(t)} onClick={() => void dismiss(t.handover)}>DISMISS</GlassButton>
+              <GlassButton {...waitOf(busy === null ? null : `${busy}`, `${t.handover}`, 'others')} aria-label={dismissName(t)} onClick={() => void dismiss(t.handover)}>DISMISS</GlassButton>
             </ButtonRow>
           </div>
         </Pane>

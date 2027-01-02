@@ -178,7 +178,8 @@ describe('while a sign-out is out', () => {
     const out = within(asked).getByRole('button', { name: 'Sign out' });
     await userEvent.click(out);
     expect(out).toHaveAttribute('aria-busy', 'true');
-    expect(within(asked).getByRole('button', { name: 'Stay signed in' })).toBeDisabled();
+    expect(within(asked).getByRole('button', { name: 'Stay signed in' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(asked).getByRole('button', { name: 'Stay signed in' })).not.toHaveAttribute('disabled');
     await userEvent.click(out);
     await userEvent.keyboard('{Escape}');
     expect(await dialog()).toBeInTheDocument();

@@ -32,6 +32,7 @@ import type { Preferences } from '../data/api.ts';
 import { ALERT_KINDS, type AlertKind } from '../../rules/alerts.ts';
 import { toastDefaultKinds } from '../alerts/toast-kinds.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { Tabs } from '../glass/Tabs.tsx';
@@ -52,6 +53,7 @@ import { useSession } from './session.ts';
 import { useSignOut } from './sign-out.tsx';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { waitsLit } from '../wait.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 const SMOKE: readonly Option<Preferences['smoke']>[] = [
@@ -140,8 +142,10 @@ function ToastSwitch({ title, sentence, byDefault, on, onChange }: {
  * Tips: a switch for whether they show at all, and two buttons. In the glass's own voice, so it says plainly what the switch
  * hides. The switch shows a click at once and goes back to what the account has if the change is refused.
  */
-function TipsRow({ on, change }: { readonly on: boolean; readonly change: (how: TipsChange) => void }) {
+function TipsRow({ on, out, change }: { readonly on: boolean; readonly out: 'restore' | 'replay' | null; readonly change: (how: TipsChange) => void }) {
   const id = useId();
+  /* Dark, the two are plain buttons. */
+  const waiting = waitsLit() ? out : null;
   return (
     <div className="kb-acct-row kb-glass-stat-row">
       <h3 id={`${id}-name`} className="kb-acct-row-label">Tips</h3>
@@ -151,8 +155,8 @@ function TipsRow({ on, change }: { readonly on: boolean; readonly change: (how: 
           The HUD tour, and the small notes that explain the board as you meet it. Off hides them all.
         </p>
         <ButtonRow>
-          <GlassButton onClick={() => change('restore')}>Show tips again</GlassButton>
-          <GlassButton onClick={() => change('replay')}>Replay the HUD tour</GlassButton>
+          <GlassButton {...waitOf(waiting, 'restore', 'others')} onClick={() => change('restore')}>Show tips again</GlassButton>
+          <GlassButton {...waitOf(waiting, 'replay', 'others')} onClick={() => change('replay')}>Replay the HUD tour</GlassButton>
         </ButtonRow>
       </div>
     </div>
@@ -194,7 +198,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   const section: Section = settingsSection(query);
   const account = session?.account ?? null;
   /* The preferences, saved as the welcome page's rows save them too (preferences.ts); boot's are the page's start, so none is read for them. */
-  const { prefs, refusal, saved, change, changeTips } = usePreferenceSaves(account, boot ? boot.preferences : undefined);
+  const { prefs, refusal, saved, change, changeTips, tipsOut } = usePreferenceSaves(account, boot ? boot.preferences : undefined);
   const signOut = useSignOut();
   /* A section takes the sign-out's question and failure with it as it is left: neither comes back without a press. */
   const { end: endSignOut, clear: clearSignOut, asking } = signOut;
@@ -318,7 +322,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
         <TiltRow value={prefs.tilt} onChange={(v) => change({ tilt: v })} />
         <ChoiceRow legend="Posts" level={3} options={POSTBIT} value={prefs.postbit} onChange={(v) => change({ postbit: v })}
           sentence="Side by side puts the character beside each post, as on a classic forum. Stacked puts it above each post, for narrow screens." />
-        <TipsRow on={prefs.tips === 'on'} change={changeTips} />
+        <TipsRow on={prefs.tips === 'on'} out={tipsOut} change={changeTips} />
         {said}
         <p className="kb-acct-foot">Changes save as you make them.</p>
       </Pane>

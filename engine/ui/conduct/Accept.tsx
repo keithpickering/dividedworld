@@ -10,6 +10,7 @@ import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER, SIGN_OUT_FAILED } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { waitOf } from '../glass/press.tsx';
 import '../account/account.css';
 import './conduct.css';
 import { usePlayerIfAny } from '../player.tsx';
@@ -20,7 +21,8 @@ import { PageHead } from '../glass/PageHead.tsx';
 
 export function Accept() {
   const { api, ui } = useKayfa();
-  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<'agree' | 'out' | null>(null);
+  const busy = out !== null;
   const [refusal, setRefusal] = useState<string | null>(null);
   const [ack, setAck] = useState(false);
   /* The refusal standing is the box's own, so it is tied to it. */
@@ -36,7 +38,7 @@ export function Accept() {
     if (busy || landing.busy) return;
     setUnacked(!ack);
     if (!ack) { setRefusal('Check the box to say you are 18 or older; then agree.'); return; }
-    setBusy(true);
+    setOut('agree');
     setRefusal(null);
     const landed = landing.press();
     try {
@@ -47,15 +49,15 @@ export function Accept() {
     } catch {
       setRefusal(LOST_ANSWER);
     } finally {
-      setBusy(false);
+      setOut(null);
     }
   };
   const leave = async () => {
     if (busy) return;
-    setBusy(true);
+    setOut('out');
     setUnacked(false);
     setRefusal(null);
-    try { await api.signOut(); player?.dropArrival(); } catch { setRefusal(SIGN_OUT_FAILED); } finally { setBusy(false); }
+    try { await api.signOut(); player?.dropArrival(); } catch { setRefusal(SIGN_OUT_FAILED); } finally { setOut(null); }
   };
 
   return (
@@ -70,8 +72,8 @@ export function Accept() {
           </label>
           {refusal && <RefusalLine id="kb-conduct-error" className="kb-acct-refusal">{refusal}</RefusalLine>}
           <ButtonRow>
-            <GlassButton type="button" kind="primary" busy={busy || landing.busy} onClick={() => void agree()}>I agree</GlassButton>
-            <GlassButton busy={busy} onClick={() => void leave()}>Sign out</GlassButton>
+            <GlassButton type="button" kind="primary" {...waitOf(landing.busy ? 'agree' : out, 'agree', 'busy')} onClick={() => void agree()}>I agree</GlassButton>
+            <GlassButton {...waitOf(out, 'out', 'busy')} onClick={() => void leave()}>Sign out</GlassButton>
           </ButtonRow>
         </section>
       </CalmRegion>

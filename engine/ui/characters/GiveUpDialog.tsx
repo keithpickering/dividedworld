@@ -7,6 +7,7 @@ import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER, type MyCharacter } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { waitOf } from '../glass/press.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayer } from '../player.tsx';
 import { spanWords } from './format.ts';
@@ -64,7 +65,7 @@ export function GiveUpDialog({ character, onClose, onDone, onRefused, returnFocu
         {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
         <div className="kb-glass-form-foot">
           <ButtonRow align="end">
-            <GlassButton disabled={busy} onClick={onClose}>Keep it</GlassButton>
+            <GlassButton {...waitOf(busy ? 'give' : null, 'keep', 'others')} onClick={onClose}>Keep it</GlassButton>
             <GlassButton kind="primary" busy={busy} onClick={() => void give()}>Give it up</GlassButton>
           </ButtonRow>
         </div>
