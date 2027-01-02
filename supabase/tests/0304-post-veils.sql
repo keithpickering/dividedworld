@@ -1553,8 +1553,8 @@ begin
      or not exists (select 1 from jsonb_array_elements(rec -> 'acts') x where x ->> 'id' = p2::text) then
     raise exception 'the stand-in''s record: % lists % posts', rec -> 'counts', jsonb_array_length(rec -> 'acts');
   end if;
-  if (profile_page(a) -> 'counts') is distinct from jsonb_build_object('character', a, 'posts', 2, 'spins', 1, 'cards', 0) then raise exception 'the author''s profile counts: %', profile_page(a) -> 'counts'; end if;
-  if (profile_page(stand) -> 'counts') is distinct from jsonb_build_object('character', stand, 'posts', (s0 ->> 'posts')::integer + 1, 'spins', (s0 ->> 'spins')::integer, 'cards', (s0 ->> 'cards')::integer + 1) then raise exception 'the stand-in''s profile counts: %', profile_page(stand) -> 'counts'; end if;
+  if (profile_page(a) -> 'counts') is distinct from jsonb_build_object('character', a, 'posts', 2, 'spins', 1, 'cards', 0, 'threads', 1) then raise exception 'the author''s profile counts: %', profile_page(a) -> 'counts'; end if;
+  if (profile_page(stand) -> 'counts') is distinct from jsonb_build_object('character', stand, 'posts', (s0 ->> 'posts')::integer + 1, 'spins', (s0 ->> 'spins')::integer, 'cards', (s0 ->> 'cards')::integer + 1, 'threads', (select coalesce(sum(threads), 0) from character_post_counts where character = stand)) then raise exception 'the stand-in''s profile counts: %', profile_page(stand) -> 'counts'; end if;
   page := thread_page(t, 1, null, null, null);
   if (select (x ->> 'posts')::integer from jsonb_array_elements(page -> 'people') x where x -> 'character' ->> 'id' = a::text) is distinct from 2
      or (select (x ->> 'posts')::integer from jsonb_array_elements(page -> 'people') x where x -> 'character' ->> 'id' = stand::text) is distinct from (s0 ->> 'posts')::integer + 1 then

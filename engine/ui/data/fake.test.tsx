@@ -1544,7 +1544,7 @@ describe('counts', () => {
     const post = must(await fake.post(thread, anaFace, 'one', null));
     await fake.edit(post.id, anaFace, 'two');
     must(await fake.spin(opener, anaFace, 'Spun', ''));
-    expect(await fake.characterCounts(anaFace)).toEqual({ posts: 1, spins: 1, cards: 0 });
+    expect(await fake.characterCounts(anaFace)).toEqual({ posts: 1, threads: 0, spins: 1, cards: 0 });
     /* A page of Acts, with no total: the totals are the counts above, which a record's pager takes. */
     const record = await fake.characterActs(anaFace, ['post', 'spin'], { offset: 0, limit: 1 });
     expect(record.map((a) => a.kind)).toEqual(['spin']);
@@ -6882,6 +6882,30 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
   const veil = async (w: VeilWorld) => { must(await w.fake.playCard('whodunnit', w.anaFace, w.post, {}, '')); return (await w.fake.act(w.post))!.character!; };
   const pageActs = async (w: VeilWorld, as: string) => { w.fake.signInAs(as); return (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!; };
 
+  test('threads started: opening posts are counted and listed with their titles, and a veiled one moves to the stand-in, title and all', async () => {
+    const w = veilWorld();
+    const { fake } = w;
+    const reply = fake.seed.post(w.thread, w.boFace, 'Only a reply', { at: fake.clock.now() + 1000 });
+    const spun = fake.seed.thread('general', w.boFace, 'Second', 'Another opening', { at: fake.clock.now() + 2000 });
+    expect((await fake.characterCounts(w.boFace)).threads).toBe(2);
+    const view = (await fake.recordPage(w.boFace, 'thread', 1))!;
+    expect(view.kind).toBe('thread');
+    expect(view.acts.map((a) => a.id)).toEqual([spun.act, w.post]);
+    expect(view.titles).toEqual({ [spun.thread]: 'Second', [w.thread]: 'Hello' });
+    expect((await fake.profilePage(w.boFace))!.titles).toEqual({ [spun.thread]: 'Second', [w.thread]: 'Hello' });
+    expect((await fake.recordPage(w.boFace, 'spin', 1))!.titles).toEqual({});
+    const stand = await veil(w);
+    for (const kind of ['all', 'post', 'spin', 'card', 'thread', 'class', 'seasons'] as const) {
+      expect((await fake.recordPage(w.boFace, kind, 1))!.titles).not.toHaveProperty(w.thread);
+    }
+    expect((await fake.profilePage(w.boFace))!.titles).toEqual({ [spun.thread]: 'Second' });
+    expect((await fake.characterCounts(w.boFace)).threads).toBe(1);
+    expect((await fake.characterCounts(stand)).threads).toBe(1);
+    expect((await fake.recordPage(stand, 'thread', 1))!.acts.map((a) => a.id)).toEqual([w.post]);
+    expect((await fake.recordPage(stand, 'thread', 1))!.acts.map((a) => a.id)).not.toContain(reply);
+    expect((await fake.profilePage(stand))!.titles).toEqual({ [w.thread]: 'Hello' });
+  });
+
   test('a seen mark rides the page oldest first, its persona in people, and none while an author veil is live on the post; a totals veil hides none', async () => {
     const w = veilWorld();
     const { fake } = w;
@@ -7126,7 +7150,7 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     expect((await pageActs(w, w.cy)).acts.find((a) => a.id === quote)!.character).toBe(w.boFace);
     const mine = await w.fake.profilePage(w.boFace);
     expect(mine!.acts.map((a) => a.id).sort()).toEqual([quote, spun.act.id].sort());
-    expect(mine!.counts).toEqual({ posts: 1, spins: 1, cards: 0 });
+    expect(mine!.counts).toEqual({ posts: 1, threads: 0, spins: 1, cards: 0 });
     /* A veil cast on the quote itself hides it, once, and the counts move with the list. */
     w.fake.signInAs(w.ana);
     must(await w.fake.playCard('whodunnit', w.anaFace, quote, {}, ''));
@@ -7134,7 +7158,7 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     expect((await w.fake.history(quote)).map((a) => a.character)).toEqual([stand]);
     const hidden = await w.fake.profilePage(w.boFace);
     expect(hidden!.acts.map((a) => a.id)).toEqual([spun.act.id]);
-    expect(hidden!.counts).toEqual({ posts: 0, spins: 1, cards: 0 });
+    expect(hidden!.counts).toEqual({ posts: 0, threads: 0, spins: 1, cards: 0 });
   });
 
   test('a character at a rung\'s threshold shows the rung below while one of its posts is veiled, as its count does, and both return at the end', async () => {
@@ -8363,8 +8387,8 @@ describe('cards on a spun thread', () => {
   });
   test('a spin Act and a post are counted apart: a character\'s spin count holds the opening post, its post count the replies', async () => {
     const w = await spunWorld();
-    expect(await w.fake.characterCounts(w.anaFace)).toEqual({ posts: 0, spins: 1, cards: 0 });
-    expect(await w.fake.characterCounts(w.boFace)).toEqual({ posts: 2, spins: 0, cards: 0 });
+    expect(await w.fake.characterCounts(w.anaFace)).toEqual({ posts: 0, threads: 0, spins: 1, cards: 0 });
+    expect(await w.fake.characterCounts(w.boFace)).toEqual({ posts: 2, threads: 1, spins: 0, cards: 0 });
   });
   test('an author veil on the opening post moves one spin, and no post, from its author\'s character to the stand-in, and back when the veil ends', async () => {
     const w = await spunWorld();
@@ -8373,11 +8397,11 @@ describe('cards on a spun thread', () => {
     must(await w.fake.playCard('hood', w.boFace, w.opening, {}, ''));
     const stand = (await w.fake.act(w.opening))!.character!;
     expect(stand).not.toBe(w.anaFace);
-    expect(await w.fake.characterCounts(w.anaFace)).toEqual({ posts: 0, spins: 0, cards: 0 });
-    expect(await w.fake.characterCounts(stand)).toEqual({ posts: 0, spins: 1, cards: 0 });
+    expect(await w.fake.characterCounts(w.anaFace)).toEqual({ posts: 0, threads: 0, spins: 0, cards: 0 });
+    expect(await w.fake.characterCounts(stand)).toEqual({ posts: 0, threads: 0, spins: 1, cards: 0 });
     w.fake.clock.advance(3 * DAY + MINUTE);
-    expect(await w.fake.characterCounts(w.anaFace)).toEqual({ posts: 0, spins: 1, cards: 0 });
-    expect(await w.fake.characterCounts(stand)).toEqual({ posts: 0, spins: 0, cards: 0 });
+    expect(await w.fake.characterCounts(w.anaFace)).toEqual({ posts: 0, threads: 0, spins: 1, cards: 0 });
+    expect(await w.fake.characterCounts(stand)).toEqual({ posts: 0, threads: 0, spins: 0, cards: 0 });
   });
 });
 

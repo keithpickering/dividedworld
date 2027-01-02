@@ -6,6 +6,7 @@ import { buildWorld, holdReads, renderIn } from '../test-world.tsx';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { RecordScreen } from './Record.tsx';
+import { actRow } from './record.ts';
 import { LoadedRecord } from '../loaded.tsx';
 
 const DAY = 86_400_000;
@@ -136,9 +137,9 @@ describe('the full public record', () => {
     open(fake, w.spritey, '?kind=post');
     const nav = await screen.findByRole('navigation', { name: 'Kind of row' });
     expect(within(nav).getAllByRole('list')).toHaveLength(1);
-    expect(within(nav).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(nav).getAllByRole('listitem')).toHaveLength(7);
     const kinds = within(nav).getAllByRole('listitem').map((li) => li.firstElementChild!);
-    expect(kinds).toHaveLength(6);
+    expect(kinds).toHaveLength(7);
     for (const k of kinds) {
       expect(k).toHaveClass('kb-button');
       expect(k).toHaveAttribute('data-kb-size', 'small');
@@ -147,7 +148,7 @@ describe('the full public record', () => {
     expect(current.map((k) => k.textContent)).toEqual(['Posts']);
     expect(current[0]).toHaveAttribute('aria-current', 'page');
     expect(current[0]!.tagName).not.toBe('A');
-    expect(kinds.filter((k) => k.tagName === 'A')).toHaveLength(5);
+    expect(kinds.filter((k) => k.tagName === 'A')).toHaveLength(6);
   });
 
   test('the class filter lists the reveals and announced Turns', async () => {
@@ -245,5 +246,26 @@ describe('the full public record', () => {
     world(fake);
     open(fake, 'nope');
     expect(await screen.findByRole('heading', { level: 1, name: 'The character you requested does not exist.' })).toBeInTheDocument();
+  });
+});
+
+describe('the record\'s threads', () => {
+  test('the Threads view pages by the count of threads started, not of posts', async () => {
+    const fake = buildWorld();
+    const w = world(fake);
+    for (let i = 0; i < 21; i++) fake.seed.thread('general', w.spritey, `Thread ${i + 1}`, 'opening', { at: T0 + (4 + i) * DAY });
+    open(fake, w.spritey, '?kind=thread');
+    /* Twenty-one more, and the long one: twenty-two, so two pages. */
+    expect(await screen.findByText(/Page 1 of 2/u)).toBeInTheDocument();
+    expect(dataRows()[0]).toHaveTextContent('Started a thread: Thread 21');
+  });
+
+  test('an opening post says its thread\'s title; with none answered (an older database) it reads as a post', async () => {
+    const fake = buildWorld();
+    const w = world(fake, 1);
+    const act = (await fake.recordPage(w.spritey, 'post', 1))!.acts[0]!;
+    const words = { className: (k: string) => k, cardName: (k: string) => k, perPage: 20 };
+    expect(actRow(act, words, new Map(), { [w.thread]: 'A long one' })).toMatchObject({ text: 'Started a thread: A long one', href: threadHref(w.thread, 1, 1) });
+    expect(actRow(act, words).text).toBe('Posted: first');
   });
 });
