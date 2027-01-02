@@ -82,7 +82,10 @@ function inTurn<T>(job: () => Promise<T>): Promise<T> {
   return done;
 }
 
-const takenBack = (signal: AbortSignal | undefined): Promise<void> => new Promise((done) => { signal?.addEventListener('abort', () => done(), { once: true }); });
+const takenBack = (signal: AbortSignal | undefined): Promise<void> => new Promise((done) => {
+  if (signal?.aborted) done();
+  else signal?.addEventListener('abort', () => done(), { once: true });
+});
 
 /** Once the page is seen, or the title is taken back. */
 async function shown(signal: AbortSignal | undefined): Promise<void> {
@@ -104,7 +107,7 @@ async function avatars(o: TitleOptions, env: SceneEnv): Promise<ReadonlyMap<stri
   let timer = 0;
   const inTime = await Promise.race([all, takenBack(o.signal).then(() => false), new Promise<boolean>((done) => { timer = window.setTimeout(() => done(false), WAIT); })]);
   window.clearTimeout(timer);
-  if (!inTime && !o.signal?.aborted) void all.then(() => o.late?.());
+  if (!inTime) void all.then(() => { if (!o.signal?.aborted) o.late?.(); });
   return got;
 }
 

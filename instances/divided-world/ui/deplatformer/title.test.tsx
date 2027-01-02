@@ -98,6 +98,32 @@ test('two asked for at once hold one context at a time, and no context is made w
   expect(count.most).toBe(1);
 });
 
+test('two with nothing to wait for hold one context at a time', async () => {
+  const { env, count } = counting();
+  const both = Promise.all([titleOf(options(), env), titleOf(options(), env)]);
+  await vi.advanceTimersByTimeAsync(0);
+  await both;
+  expect(count.made).toBe(2);
+  expect(count.most).toBe(1);
+});
+
+test('a title taken back is told of no avatar that comes later, and ends though the page is hidden', async () => {
+  const { env, arrive } = fake();
+  const late = vi.fn();
+  const taken = new AbortController();
+  void titleOf(options({ wearing: { author: 'slow', climber: null }, late, signal: taken.signal }), env);
+  await vi.advanceTimersByTimeAsync(10_000);
+  taken.abort();
+  arrive[0]!(null);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(late).not.toHaveBeenCalled();
+  hide(true);
+  let got: unknown = 'waiting';
+  void titleOf(options({ signal: taken.signal }), env).then((c) => { got = c; });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(got).toBeNull();
+});
+
 test('twenty on one avatar that never answers wait for it once, not in turn', async () => {
   const { env } = counting();
   const never: SceneEnv = { ...env, load: () => new Promise(() => {}) };

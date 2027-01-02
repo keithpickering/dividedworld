@@ -5,6 +5,9 @@
  */
 import type { Hands } from './hands.ts';
 
+/** A button in the stage keeps the keys that press it, and no others: arrows and WASD steer on. */
+const pressesIt = (e: KeyboardEvent) => e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter');
+
 export function listenKeys(el: HTMLElement, hands: Hands, on: { escape?: () => void; letGo?: () => void } = {}): () => void {
   const down = (e: KeyboardEvent) => {
     if (e.code === 'MetaLeft' || e.code === 'MetaRight') return hands.drop();
@@ -13,12 +16,11 @@ export function listenKeys(el: HTMLElement, hands: Hands, on: { escape?: () => v
       return on.escape();
     }
     if (e.code === 'KeyX' && on.letGo && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) return on.letGo();
-    /* A button in the stage keeps the keys that press it, and no others: arrows and WASD steer on. */
-    if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter')) return;
+    if (pressesIt(e)) return;
     if (hands.down(e)) e.preventDefault();
   };
   const up = (e: KeyboardEvent) => {
-    if (hands.up(e)) e.preventDefault();
+    if (hands.up(e) && !pressesIt(e)) e.preventDefault();
   };
   const blur = () => hands.drop();
   el.addEventListener('keydown', down);

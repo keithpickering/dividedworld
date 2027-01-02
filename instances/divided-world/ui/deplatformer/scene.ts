@@ -210,7 +210,6 @@ export function sceneOf(o: SceneOptions, env: SceneEnv = browser): Scene | null 
 
   /** The scene as it stands, posed and looked at from the climb's camera; `dt` is how long since the last. */
   function lay(dt: number): void {
-    if (posed) leavePose();
     const still = reduced();
     const b = run.body;
     plats.update(run.t);

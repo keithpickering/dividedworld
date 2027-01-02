@@ -32,12 +32,24 @@ test('it falls where frames run long and shorter for it, and not under its least
 
 test('a screen held to 30 frames a second is not lowered for nothing: the drop is put back, and it lowers no more', () => {
   const d = densityOf(2);
-  run(d, 1.05, 1 / 30);
-  assert.equal(d.ratio, 1.75);
+  run(d, 5.2, 1 / 30);
+  assert.equal(d.ratio, 0.75, 'every density is tried');
   run(d, 1.05, 1 / 30);
   assert.equal(d.ratio, 2);
   run(d, 10, 1 / 30);
   assert.equal(d.ratio, 2);
+  run(d, 2.1, 1 / 15);
+  assert.ok(d.ratio < 2, 'frames twice as long as that are slow for something else, and it lowers again');
+});
+
+test('a screen that waits for the next of its 60 is lowered until the frames fit one, though the first drop shows nothing', () => {
+  const d = densityOf(2);
+  for (let t = 0; t < 20;) {
+    const frame = Math.ceil((0.014 * d.ratio * 60) - 1e-9) / 60;
+    d.note(frame);
+    t += frame;
+  }
+  assert.ok(d.ratio < 1.25 && d.ratio >= 0.75, String(d.ratio));
 });
 
 test('a second between long and smooth starts the count of smooth ones again', () => {

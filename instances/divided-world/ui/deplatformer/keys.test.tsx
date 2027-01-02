@@ -73,6 +73,18 @@ test('on a button, arrows and WASD still steer; Space and Enter are the button\'
   expect(held.jump).toBe(false);
 });
 
+test('a button is pressed by its own Space: the keyup is left to it too, and still ends a jump held from the stage', () => {
+  const { el, held, send } = set();
+  const button = document.createElement('button');
+  el.append(button);
+  send('keydown', 'Space');
+  expect(held.jump).toBe(true);
+  const e = new KeyboardEvent('keyup', { code: 'Space', bubbles: true, cancelable: true });
+  button.dispatchEvent(e);
+  expect(e.defaultPrevented).toBe(false);
+  expect(held.jump).toBe(false);
+});
+
 test('X lets go once, not again as it repeats, and Escape is prevented', () => {
   const el = document.createElement('div');
   const letGo = vi.fn();
