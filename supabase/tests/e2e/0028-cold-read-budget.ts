@@ -395,7 +395,7 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * cases 5.432 (5.8; 7.8). thread_page is set to the rule again from the same run (#2784): 14.162 (14.5; 14.8), its plain case 13.448 (13.8; 13.7, which it had come to stand 0.25 MB under) and its full case 22.060 (22.4; 22.5).
  * Last active and the member list (1024_last_active_index.sql and 1025_members.sql, 2027-01-02): `acts` has one more index and `characters` two, and every read that opens the tables holds them in its catalog cache, about 0.03 MB for
  * each case; `profile_page` also keeps `last_active`'s plan, 0.11 MB in all. Measured on a local Postgres 17.12, main and then this: profile_page 6.446 to 6.558 MB (6.7; 6.4), its plain case 6.385 to 6.495 (6.7; 6.3) and its full case
- * 7.273 to 7.399, inside its budget; results_page 0.705 to 0.728 (1.0; 0.7). That server reads about 0.14 MB over the workflow's sql job, as it did at 0575, so the other cases stay inside theirs. members_page is new: 2.801 MB (3.0).
+ * 7.273 to 7.399, inside its budget; results_page 0.705 to 0.728 (1.0; 0.7); thread_page's full case 22.501 to 22.552 (22.7; 22.4). That server reads about 0.14 MB over the workflow's sql job, as it did at 0575, so the other cases stay inside theirs. members_page is new: 2.801 MB (3.0).
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
@@ -418,7 +418,7 @@ export const BUDGETS: Record<string, Case[]> = {
   search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.4)],
   search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1), withCursor(() => `public.search_threads('cold', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.9)],
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 3.1)],
-  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 14.5), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 13.8), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 22.4)],
+  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 14.5), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 13.8), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 22.7)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
   // trading_page (0485): the open tab, no can_fill, an empty list. Measured by the workflow's sql job on its Postgres 17 (2026-12-11): 0.745 MB, so 1.1.
   trading_page: [budget(() => `public.trading_page('open', null, false, null)`, player, 1.1)],
