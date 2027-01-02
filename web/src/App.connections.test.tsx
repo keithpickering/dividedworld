@@ -281,3 +281,15 @@ test('deployed, there is no row, nothing is asked for, and /connect is no page',
   lib.cleanup();
   vi.doUnmock('../../engine/ui/where.ts');
 }, 60_000);
+
+test('a provider disconnected here comes back where a fresh read still shows it', async () => {
+  const { fake, demo } = world();
+  fake.seed.connection(demo.me, 'discord', 'test-discord');
+  /* Answered as done and not done, as where another tab connected it again before the read. */
+  vi.spyOn(fake, 'disconnectProvider').mockResolvedValue({ ok: true, value: { disconnected: 'discord' } });
+  open(fake);
+  await press('Disconnect Discord');
+  await said('status', 'Discord is disconnected.');
+  expect(await within(await row()).findByRole('button', { name: 'Disconnect Discord' }, WAIT)).toBeInTheDocument();
+  expect(within(await row()).queryByRole('button', { name: 'Connect Discord' })).toBeNull();
+});

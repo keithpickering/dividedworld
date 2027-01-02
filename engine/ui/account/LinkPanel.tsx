@@ -22,10 +22,11 @@ import { usePlayerIfAny } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { waitsLit } from '../wait.ts';
 import { askedFor, deviceStorage, forgetAsked, sameAddress } from './asked.ts';
-import { addressSignedIn } from './WhoseSignIn.tsx';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
-import { answeredLate, clearUnchecked, setUnchecked, setWhy, useSession } from './session.ts';
+import { waitingKept } from './providers/waiting.ts';
+import { addressSignedIn, goOnNamed } from './said.ts';
+import { answeredLate, clearUnchecked, NOT_ASKED, setUnchecked, setWhy, useSession } from './session.ts';
 
 type Props = {
   readonly tokenHash: string;
@@ -77,11 +78,13 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   /* Continue was pressed with the page still signed out: the notice stands until the board is shown, or the arrival is dropped. */
   const [continuing, setContinuing] = useState(false);
   useEffect(() => { if (continuing && !landing.busy) onAside(); }, [continuing, landing.busy]); // eslint-disable-line react-hooks/exhaustive-deps -- only the end of the wait sets the link aside
-  const proceed = () => {
+  const proceed = (named: string | null | undefined) => {
     if (continuing) return;
     /* Read before the release: a session taken already (a switch from a signed-in account) moves on as it always did. */
     const taken = latest.current !== null && latest.current.account !== null;
     clearUnchecked();
+    /* Only now is the sign-in known to be this player's: a page left or loaded again at the notice connects nothing. */
+    void goOnNamed(api, named);
     free();
     if (taken) { onAside(); return; }
     landed.current();
@@ -105,8 +108,14 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     if (busy || continuing) return;
     setBusy(true);
     setLost(false);
-    /* The gate compares the address where the session takes this panel away first (WhoseSignIn.tsx). */
-    if (asked.current !== null) setUnchecked(asked.current);
+    /*
+     * The gate compares the address where the session takes this panel away first (WhoseSignIn.tsx). A link the player presses may be anybody's,
+     * so with a provider's account waiting to be connected it is the gate's too, and its address always said. Over a session the gate would
+     * stand at once and say the address of the one the link is about to sign out, so there it is asked only after the answer: for a login
+     * with no account, or where the player has left. One with an account has its notice here, and connects nothing if that is left.
+     */
+    const check = asked.current ?? (waitingKept(api) !== null ? NOT_ASKED : null);
+    if (check !== null && !wasSignedIn) setUnchecked(check);
     /* Marked before the answer: it changes the session, and the screen may start afresh before this function resumes. */
     markPressed(true);
     free();
@@ -118,10 +127,13 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       clearTimeout(limit);
       if (r.ok && !r.value.barred) forgetAsked(deviceStorage());
       if (!r.ok || r.value.barred) clearUnchecked();
-      else if (!r.value.account) setWhy(r.value.why ?? null);
+      else if (!r.value.account) {
+        setWhy(r.value.why ?? null);
+        if (check !== null && wasSignedIn) setUnchecked(check);
+      }
       /* The player took the way out, or the screen started afresh: what is here now is not this press's to change. */
       if (!mounted.current) {
-        if (r.ok && !r.value.barred && asked.current !== null) answeredLate(asked.current, await addressSignedIn(api));
+        if (r.ok && !r.value.barred && check !== null) answeredLate(check, await addressSignedIn(api));
         return;
       }
       if (!r.ok) { free(); markPressed(false); onRefused(r.error); return; }
@@ -131,7 +143,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       if (asked.current !== null) {
         read = await addressSignedIn(api);
         if (!mounted.current) return;
-        if (read !== null && sameAddress(read, asked.current)) { proceed(); return; }
+        if (read !== null && sameAddress(read, asked.current)) { proceed(read); return; }
       }
       setAddress(read);
       setUnread(asked.current !== null && read === null);
@@ -220,7 +232,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
         slow && !continuing && <ButtonRow><GlassButton onClick={onAside}>Use a code instead</GlassButton></ButtonRow>
       ) : phase === 'done' ? (
         <ButtonRow>
-          <GlassButton kind="primary" busy={continuing} held={waitsLit() && leaving} onClick={proceed}>Continue</GlassButton>
+          <GlassButton kind="primary" busy={continuing} held={waitsLit() && leaving} onClick={() => proceed(waiting ? undefined : address)}>Continue</GlassButton>
           <GlassButton busy={waitsLit() && leaving} onClick={() => void signOut()}>Not you? Sign out</GlassButton>
         </ButtonRow>
       ) : wasSignedIn ? (
