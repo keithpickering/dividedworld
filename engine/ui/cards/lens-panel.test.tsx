@@ -33,6 +33,7 @@ import { fadeOf, showAll, Lens, LensProvider, moreBelow, scrolledPast, useLensFo
 import lensCss from './lens.css?raw';
 import type { CardUi, EffectProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { LOAD_LIMIT_MS } from '../ahead.ts';
 import { glassInk } from './ink.ts';
 import { lensHooks, width, KEYS, instance, cardUi, run, cards, world, type World, open, article, markOf, lens, tab, whoButton, openWho, unfold, pageAll, stackOf, rows, offPageLens, pressTea } from './test-lens.tsx';
 
@@ -1303,6 +1304,20 @@ describe('As it landed', () => {
     expect(read).toHaveBeenCalledTimes(2);
     /* The note clears in its own state update, which can land after the frame shows. */
     await waitFor(() => expect(within(lens()).queryByText('That didn\u2019t load. Try again.')).toBeNull());
+  });
+
+  test('a moment whose read never answers ends at 20 seconds, and the next press asks for it again', async () => {
+    const { w, k1b } = await landed();
+    const read = vi.spyOn(w.fake, 'playMoment').mockImplementationOnce(() => new Promise(() => {}));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(landedButton(k1b));
+    await act(async () => { await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS); });
+    expect(within(lens()).getByRole('alert')).toHaveTextContent('That didn\u2019t load. Try again.');
+    expect(landedButton(k1b)).not.toHaveAttribute('aria-busy');
+    vi.useRealTimers();
+    await userEvent.click(landedButton(k1b));
+    expect(read).toHaveBeenCalledTimes(2);
+    await frame();
   });
 
   test('Back to now gives focus back to the play\'s As it landed', async () => {
