@@ -39,8 +39,19 @@ describe('lit', () => {
     await press(pressed);
     await press(other);
     expect(calls.restore.spy.mock.calls.length + calls.replay.spy.mock.calls.length).toBe(1);
-    if (answer === null) await calls[key].fail();
-    else await calls[key].answer(answer);
+    if (answer === null) {
+      await calls[key].fail();
+      expect(screen.getByRole('alert')).toHaveTextContent(/no answer came back/iu);
+    } else await calls[key].answer(answer);
+    expect(attrs(button(RESTORE))).toEqual(REST);
+    expect(attrs(button(REPLAY))).toEqual(REST);
+  });
+
+  test('an answer that cannot be read is said as a lost one, and both rest', async () => {
+    const { restore } = await open();
+    await press(RESTORE);
+    await restore.answer({ ok: true });
+    expect(screen.getByRole('alert')).toHaveTextContent(/no answer came back/iu);
     expect(attrs(button(RESTORE))).toEqual(REST);
     expect(attrs(button(REPLAY))).toEqual(REST);
   });

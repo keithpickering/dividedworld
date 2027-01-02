@@ -78,6 +78,7 @@ describe('lit: one wait for the whole page', () => {
     await press('Older awards');
     expect(reads.mock.calls.length).toBe(before + 1);
     await act(async () => { answer(); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('No older.');
     rest();
 
     vi.mocked(fake.trophyAwardFailures).mockImplementationOnce(() => new Promise(() => {}));
