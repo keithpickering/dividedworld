@@ -226,7 +226,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
    * Search (the search design, section 7, as amended by the owner): signed in, the banner's right side is the search box alone. The address
    * and its loading meter that stood above it moved to the browser toolbar fixed to the window's top (Toolbar.tsx, drawn first in the
    * frame; docs/plans/2026-12-06-browser-toolbar-design.md). The column is a fixed width (frame.css, .kb-banner-side). The boards bar ends
-   * in a Search link. On /search the page has its own keyword field, so the box is not drawn there.
+   * in Members and then Search. On /search the page has its own keyword field, so the box is not drawn there.
    * Signed out there is neither (a visitor reads no thread).
    */
   const onSearch = path === '/search';
@@ -282,8 +282,12 @@ export function Frame({ children }: { readonly children: ReactNode }) {
               {links.map((l) => (
                 <li key={l.to}><Link to={l.to} onClick={() => setOpen(false)}>{l.icon && <Icon name={l.icon} />}{l.label}</Link></li>
               ))}
+              {/* One item for the two: a bar that wraps takes them down together, and Search is never left alone on a row. */}
               {session.signedIn && (
-                <li className="kb-nav-search">
+                <li className="kb-nav-end">
+                  <Link to="/members" aria-current={path === '/members' ? 'page' : undefined} onClick={() => setOpen(false)}>
+                    <Icon name="members" />Members
+                  </Link>
                   <Link to="/search" aria-current={onSearch ? 'page' : undefined} onClick={() => setOpen(false)}>
                     <Icon name="search" />Search
                   </Link>

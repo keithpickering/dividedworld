@@ -21,6 +21,8 @@
  *    Director's own pronouns ("What she did") where the board draws "What it did".
  *  - The Threads started row (docs/plans/2027-01-01-profiles-and-people-plan.md, Task 1) stands after Posts, which the board predates: the About table is that
  *    much taller, and Joined and the log stand STARTED_ROW lower.
+ *  - The build's boards bar holds Members beside Search (the profiles and people plan, Task 2), and with this cast the two take a second row: everything
+ *    under the bar stands NAV_ROW lower.
  *  - The build sets the tagline under the name (#1012), so the masthead is two lines, centered in a banner the board's height: the name stands 10px
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  *  - The build's Crowd Response section (here empty, "No crowd response yet.") stands between the About table and the moderation log, which the board predates
@@ -43,6 +45,9 @@ const STARTED_ROW = 39.5;
 /** The empty Crowd Response section's room at 1440, in px: its 78.25px box (a bar and one line) and the 9px of margin it adds, measured as the log's drop with the section shown and hidden. */
 const CROWD_ROW = 87.25;
 
+/** The bar's second row at 1440, in px. */
+const NAV_ROW = 28.25;
+
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/14-staff',
   inks: houseInks,
@@ -50,11 +55,11 @@ const manifest: BoardManifest = {
   build: { story: 'boards-14-staff--staff' },
   landmarks: [
     { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
-    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: 14.69 } },
+    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: 14.69, height: NAV_ROW } },
     { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 733.16, y: 14.69 } },
-    { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
-    { id: 'title', role: 'heading', name: 'The Director', box: 'position', buildShift: { y: 50.31 } },
-    { id: 'about', role: 'table', name: 'About The Director', type: false, buildShift: { y: 53.31, height: 31.8 + GROUP_ROW + STARTED_ROW + GROUP_BAR_GROWTH } },
+    { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 + NAV_ROW } },
+    { id: 'title', role: 'heading', name: 'The Director', box: 'position', buildShift: { y: 50.31 + NAV_ROW } },
+    { id: 'about', role: 'table', name: 'About The Director', type: false, buildShift: { y: 53.31 + NAV_ROW, height: 31.8 + GROUP_ROW + STARTED_ROW + GROUP_BAR_GROWTH } },
     { id: 'about-band', role: 'columnheader', name: 'About The Director', within: 'about', origin: 'about' },
     { id: 'fact-staff', role: 'rowheader', name: 'Staff', within: 'about', origin: 'about', buildShift: { height: GROUP_BAR_GROWTH } },
     { id: 'fact-title', role: 'rowheader', name: 'Title', within: 'about', origin: 'about', buildShift: { y: GROUP_BAR_GROWTH } },
@@ -64,7 +69,7 @@ const manifest: BoardManifest = {
     { id: 'fact-career', role: 'rowheader', name: 'Career', within: 'about', origin: 'about', buildShift: { y: 40.5 + GROUP_ROW + GROUP_BAR_GROWTH } },
     { id: 'fact-posts', role: 'rowheader', name: 'Posts', within: 'about', origin: 'about', buildShift: { y: 41 + GROUP_ROW + GROUP_BAR_GROWTH } },
     { id: 'fact-joined', role: 'rowheader', name: 'Joined', within: 'about', origin: 'about', buildShift: { y: 41.5 + GROUP_ROW + STARTED_ROW + GROUP_BAR_GROWTH } },
-    { id: 'log', role: 'table', name: 'The Director’s moves, newest first', buildName: 'Moderation log', type: false, box: 'position', buildShift: { y: 65.4 + GROUP_ROW + STARTED_ROW + GROUP_BAR_GROWTH + CROWD_ROW + 14.73 } },
+    { id: 'log', role: 'table', name: 'The Director’s moves, newest first', buildName: 'Moderation log', type: false, box: 'position', buildShift: { y: 65.4 + NAV_ROW + GROUP_ROW + STARTED_ROW + GROUP_BAR_GROWTH + CROWD_ROW + 14.73 } },
     { id: 'log-band', role: 'heading', name: 'Moderation log', within: 'log', origin: 'log' },
     { id: 'log-when', role: 'columnheader', name: 'When', within: 'log', origin: 'log' },
     { id: 'log-did', role: 'columnheader', name: 'What it did', buildName: 'What she did', within: 'log', origin: 'log' },

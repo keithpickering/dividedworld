@@ -53,7 +53,7 @@ interface Loaded {
 export function ProfileScreen({ id: _id, doc }: { readonly id: Id; readonly doc: ScreenDoc<ProfilePage> }) {
   if (isSignedOutDoc(doc)) return <FrontDoor />;
   /* A Boss or a Mod Bot is a profile of its own kind: no standing, no class, no season record; its moderation log instead. The stand-in a card's veil shows holds no office and has no log: it is the plain profile, with its line. */
-  return doc.character.staff && doc.character.office !== 'anonymous' ? <StaffProfile character={doc.character} /> : <Profile character={doc.character} doc={doc} />;
+  return doc.character.staff && doc.character.office !== 'anonymous' ? <StaffProfile character={doc.character} lastActive={doc.lastActive} /> : <Profile character={doc.character} doc={doc} />;
 }
 
 interface Fact { readonly key: string; readonly label: string; readonly lead?: boolean; readonly value: ReactNode }
@@ -107,6 +107,7 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
     { key: 'spins', label: 'Threads spun', value: data.counts.spins },
     { key: 'cards', label: 'Cards played', value: data.counts.cards },
     ...(monthJoined ? [{ key: 'joined', label: 'Joined', value: monthJoined }] : []),
+    ...(doc.lastActive ? [{ key: 'last-active', label: 'Last active', value: <Ago at={doc.lastActive} /> }] : []),
     ...(worn.length > 0 ? [{ key: 'wearing', label: 'Wearing', value: worn.join(', ') }] : []),
     ...(stated?.revealed
       ? [{ key: 'class', label: 'Class', value: <>Revealed: {className(stated.revealed.class)} ({shortDate(stated.revealed.at)})</> }]

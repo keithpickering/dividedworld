@@ -40,6 +40,7 @@ import { ListWho } from '../glass/ListFace.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { Tag } from '../glass/Tag.tsx';
+import { PoundTag } from '../pound/PoundTag.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { useBoot } from '../boot.tsx';
 import { PageLinks } from '../mini.tsx';
@@ -235,7 +236,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, placeme
                         </ListWho>
                         {marked && <span className="kb-visually-hidden"> (the character you followed)</span>}
                         {mineHere && <> <Yours /></>}
-                        {'inPound' in s && s.inPound && <> <Tag tone="outline" className="kb-rankings-pound">In the Pound</Tag></>}
+                        {'inPound' in s && s.inPound && <> <PoundTag className="kb-rankings-pound" /></>}
                       </th>
                       <td role="cell" className="kb-rankings-rank">{rank}</td>
                       <td role="cell" className="kb-rankings-num kb-rankings-standing kb-num" data-kb-enter="figure">{figure(s.standing)}</td>

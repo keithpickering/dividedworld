@@ -24,6 +24,10 @@
 import type { BoardManifest, Landmark } from '../../board-match.ts';
 import { houseInks } from '../../house-masthead.ts';
 
+/** The bar's second row, in px: with this cast, Members and Search take one (the same plan, Task 2), and the page's name stands that much lower. */
+const NAV_ROW = 28.25;
+/** The Last active row's height, in px (the same plan, Task 2): what is under it stands that much lower. */
+const ACTIVE_ROW = 39.24;
 /** The glass's type scale, 1.25 times the board's 12px. */
 const BODY = 15;
 /** The Threads started row's height, in px (docs/plans/2027-01-01-profiles-and-people-plan.md, Task 1), which the board, drawn before it, does not hold: what is under it stands that much lower. */
@@ -40,21 +44,21 @@ const manifest: BoardManifest = {
   size: { width: 1180, height: 584 },
   build: { story: 'boards-03-trophy-case--trophy-case' },
   landmarks: [
-    { id: 'name', role: 'text', buildRole: 'heading', name: 'Pipewrench', nth: 0, buildNth: 0, box: 'position', buildSize: 22.5, buildShift: { x: -199.4, y: 104.41 } },
+    { id: 'name', role: 'text', buildRole: 'heading', name: 'Pipewrench', nth: 0, buildNth: 0, box: 'position', buildSize: 22.5, buildShift: { x: -199.4, y: 104.41 + NAV_ROW } },
     at('title', 'text', 'Professional Wrench', { x: 348, y: 49.9 }, { buildRole: 'cell', type: false }),
     at('rank', 'text', 'Main Eventer', { x: 357.8, y: 68 }),
-    at('wearing', 'text', 'Wearing: Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button.', { x: 348, y: 393.8 + STARTED_ROW }, { buildRole: 'cell', buildName: 'Baseball Cap, Mustache, "I Really Wish I Weren\'t Here Right Now!" Button', type: false }),
-    at('case', 'columnheader', 'Trophy case (5)', { x: 11.3, y: 432.4 + STARTED_ROW }, { buildRole: 'heading', buildName: 'Trophy case', type: false }),
-    at('belt', 'text', 'Hardcore Belt', { x: 32.3, y: 443.6 + STARTED_ROW }, { buildName: 'The Hardcore Belt', nth: 0, buildNth: 0 }),
-    at('sprite', 'text', 'Sprite Contest 2026', { x: 32.3, y: 470.6 + STARTED_ROW }, { buildName: 'Employee of the Month' }),
-    at('pet', 'text', "Boss's Pet", { x: 32.3, y: 496.6 + STARTED_ROW }),
-    at('demand', 'text', "Met the Boss's demand", { x: 32.3, y: 522.6 + STARTED_ROW }, { buildName: "Met the Boss's Demand" }),
-    at('champion', 'text', 'Season 1 Champion', { x: 32.3, y: 548.6 + STARTED_ROW }, { buildName: 'Season Champion' }),
-    at('on-1', 'text', 'On posts', { x: 228.3, y: 443.2 + STARTED_ROW }, { nth: 0, buildNth: 0, buildSize: 13.75 }),
-    at('lineage', 'columnheader', "The Hardcore Belt's lineage", { x: 11.3, y: 586.4 + STARTED_ROW }, { buildRole: 'heading', type: false }),
-    at('holder-1', 'text', 'Pipewrench', { x: 11.3, y: 606 + STARTED_ROW }, { nth: 1, buildNth: 1 }),
-    at('holder-2', 'text', 'Sock Puppet', { x: 11.3, y: 617.3 + STARTED_ROW }),
-    at('holder-3', 'text', 'Dr. Bones', { x: 11.3, y: 628.2 + STARTED_ROW }),
+    at('wearing', 'text', 'Wearing: Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button.', { x: 348, y: 393.8 + STARTED_ROW + ACTIVE_ROW }, { buildRole: 'cell', buildName: 'Baseball Cap, Mustache, "I Really Wish I Weren\'t Here Right Now!" Button', type: false }),
+    at('case', 'columnheader', 'Trophy case (5)', { x: 11.3, y: 432.4 + STARTED_ROW + ACTIVE_ROW }, { buildRole: 'heading', buildName: 'Trophy case', type: false }),
+    at('belt', 'text', 'Hardcore Belt', { x: 32.3, y: 443.6 + STARTED_ROW + ACTIVE_ROW }, { buildName: 'The Hardcore Belt', nth: 0, buildNth: 0 }),
+    at('sprite', 'text', 'Sprite Contest 2026', { x: 32.3, y: 470.6 + STARTED_ROW + ACTIVE_ROW }, { buildName: 'Employee of the Month' }),
+    at('pet', 'text', "Boss's Pet", { x: 32.3, y: 496.6 + STARTED_ROW + ACTIVE_ROW }),
+    at('demand', 'text', "Met the Boss's demand", { x: 32.3, y: 522.6 + STARTED_ROW + ACTIVE_ROW }, { buildName: "Met the Boss's Demand" }),
+    at('champion', 'text', 'Season 1 Champion', { x: 32.3, y: 548.6 + STARTED_ROW + ACTIVE_ROW }, { buildName: 'Season Champion' }),
+    at('on-1', 'text', 'On posts', { x: 228.3, y: 443.2 + STARTED_ROW + ACTIVE_ROW }, { nth: 0, buildNth: 0, buildSize: 13.75 }),
+    at('lineage', 'columnheader', "The Hardcore Belt's lineage", { x: 11.3, y: 586.4 + STARTED_ROW + ACTIVE_ROW }, { buildRole: 'heading', type: false }),
+    at('holder-1', 'text', 'Pipewrench', { x: 11.3, y: 606 + STARTED_ROW + ACTIVE_ROW }, { nth: 1, buildNth: 1 }),
+    at('holder-2', 'text', 'Sock Puppet', { x: 11.3, y: 617.3 + STARTED_ROW + ACTIVE_ROW }),
+    at('holder-3', 'text', 'Dr. Bones', { x: 11.3, y: 628.2 + STARTED_ROW + ACTIVE_ROW }),
   ],
 };
 

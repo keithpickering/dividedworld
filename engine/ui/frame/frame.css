@@ -475,8 +475,9 @@
   padding: 0;
 }
 
-/* The boards bar ends in Search, at the right as the board draws it, with a magnifier that takes the link's color. */
-.kb-nav li.kb-nav-search {
+/* The boards bar ends in Members and Search, at the right as the board draws Search, each icon in its link's color. */
+.kb-nav li.kb-nav-end {
+  gap: 18px;
   margin-left: auto;
 }
 
@@ -2953,7 +2954,10 @@ button.kb-hud-secret:hover {
   gap: 8px;
 }
 
-:where(:root[data-kb-room='narrow']) .kb-nav li.kb-nav-search {
+:where(:root[data-kb-room='narrow']) .kb-nav li.kb-nav-end {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   margin-left: 0;
 }
 

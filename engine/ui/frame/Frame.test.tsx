@@ -285,7 +285,7 @@ describe('the banner: the board\'s own', () => {
     setup();
     expect(screen.getByRole('banner')).toHaveTextContent('Divided World');
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    await waitFor(() => expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Index', 'General', 'The System', 'Search']));
+    await waitFor(() => expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Index', 'General', 'The System', 'Members', 'Search']));
     expect(within(nav).getByRole('link', { name: 'General' })).toHaveAttribute('href', '/b/general');
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(screen.getByRole('main')).toHaveTextContent('page');
@@ -325,8 +325,8 @@ describe('the banner: the board\'s own', () => {
   test('each nav link carries its aria-hidden icon and keeps its name', async () => {
     setup();
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(4));
-    for (const name of ['Index', 'General', 'The System', 'Search']) {
+    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(5));
+    for (const name of ['Index', 'General', 'The System', 'Members', 'Search']) {
       const link = within(nav).getByRole('link', { name });
       const icons = link.querySelectorAll('svg');
       expect(icons).toHaveLength(1);
@@ -1374,6 +1374,27 @@ describe('search in the banner (the search plan, Task 6)', () => {
     expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(within(banner()).getByRole('button', { name: 'Search' })).toHaveAttribute('data-kb-accent', 'search');
   });
+  test('signed in, Members stands directly before Search with its own icon; on /members it is the current page and Search is not', async () => {
+    window.history.replaceState(null, '', '/members');
+    setup();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    const link = await within(nav).findByRole('link', { name: 'Members' });
+    expect(link).toHaveAttribute('href', '/members');
+    expect(link).toHaveAttribute('aria-current', 'page');
+    const links = within(nav).getAllByRole('link');
+    expect(links[links.indexOf(link) + 1]).toBe(within(nav).getByRole('link', { name: 'Search' }));
+    /* One item holds the two, so a bar that wraps takes them down together and never leaves Search alone on a row. */
+    expect(link.parentElement).toHaveClass('kb-nav-end');
+    expect(within(nav).getByRole('link', { name: 'Search' }).parentElement).toBe(link.parentElement);
+    const icon = link.querySelector('svg[aria-hidden="true"]')!;
+    expect([icon.getAttribute('width'), icon.getAttribute('height')]).toEqual(['16', '14']);
+    expect(icon.querySelector('path')).toHaveClass('s');
+    expect(within(nav).getByRole('link', { name: 'Search' })).not.toHaveAttribute('aria-current');
+  });
+  test('away from /members its link is not the current page', async () => {
+    setup();
+    expect(await within(screen.getByRole('navigation', { name: 'Main' })).findByRole('link', { name: 'Members' })).not.toHaveAttribute('aria-current');
+  });
   test('on /search the box is gone (the page has its own keyword field) and the host line shows', async () => {
     window.history.replaceState(null, '', '/search');
     setup();
@@ -1387,6 +1408,7 @@ describe('search in the banner (the search plan, Task 6)', () => {
     await act(async () => {});
     expect(within(banner()).queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Search' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Members' })).toBeNull();
     expect(hostLine()).toHaveTextContent('dw.gripe');
   });
   test('suggests threads, characters and boards, and a choice goes where it says', async () => {

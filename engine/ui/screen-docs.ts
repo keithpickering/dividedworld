@@ -8,7 +8,7 @@
  * shown) is the screen's own, as before.
  */
 import { failureKind } from './data/api.ts';
-import type { BoardPage, IndexPage, KayfaApi, PostHit, ProfilePage, RecordPage, SearchPage, ThreadHit, ThreadPage } from './data/api.ts';
+import { MEMBER_SORTS, type BoardPage, type IndexPage, type KayfaApi, type MemberSort, type MembersPage, type PostHit, type ProfilePage, type RecordPage, type SearchPage, type ThreadHit, type ThreadPage } from './data/api.ts';
 import { recordKind, type RecordKind } from './profile/record.ts';
 import { asksLastPost, seqOfHash } from './thread/pages.ts';
 import { isSearching, parseSearch, searchParams, type SearchAsk } from './search/query.ts';
@@ -70,6 +70,14 @@ export async function loadThread(env: LoadEnv, thread: string, query: Query, has
 
 export async function loadProfile(env: LoadEnv, id: string): Promise<ScreenDoc<ProfilePage> | null> {
   return (await env.signedIn()) ? env.api.profilePage(id) : SIGNED_OUT_DOC;
+}
+
+/** The order a `?sort=` asks for: a word the list does not have is by name. */
+export const memberSortAsked = (query: Query): MemberSort => MEMBER_SORTS.find((s) => s === query.get('sort')) ?? 'name';
+export const membersKey = (query: Query): string => `${memberSortAsked(query)}|${recordPageAsked(query)}`;
+
+export async function loadMembers(env: LoadEnv, query: Query): Promise<ScreenDoc<MembersPage>> {
+  return (await env.signedIn()) ? env.api.membersPage(memberSortAsked(query), recordPageAsked(query)) : SIGNED_OUT_DOC;
 }
 
 export async function loadRecord(env: LoadEnv, id: string, query: Query): Promise<ScreenDoc<RecordPage> | null> {

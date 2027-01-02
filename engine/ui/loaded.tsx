@@ -7,16 +7,17 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BootProvider } from './boot.tsx';
 import { useKayfa } from './context.tsx';
-import type { Boot, BoardPage, IndexPage, ProfilePage, RecordPage, ThreadPage } from './data/api.ts';
+import type { Boot, BoardPage, IndexPage, MembersPage, ProfilePage, RecordPage, ThreadPage } from './data/api.ts';
 import { CannotFind } from './frame/Unavailable.tsx';
 import { BoardScreen } from './board/Board.tsx';
 import { IndexScreen } from './index/Index.tsx';
+import { MembersScreen } from './members/Members.tsx';
 import { ProfileScreen } from './profile/Profile.tsx';
 import { RecordScreen } from './profile/Record.tsx';
 import { effectCards } from './cards/plays.ts';
 import { usePlayer } from './player.tsx';
 import { addressOf, useLocation } from './router.tsx';
-import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from './screen-docs.ts';
+import { boardKey, loadBoard, loadIndex, loadMembers, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, membersKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from './screen-docs.ts';
 import { SearchScreen } from './search/SearchScreen.tsx';
 import { ThreadScreen } from './thread/Thread.tsx';
 import { JobsScreen } from './admin/Jobs.tsx';
@@ -159,6 +160,11 @@ export function LoadedQueue({ now }: { readonly now?: number } = {}) { return <G
 export function LoadedReports() { return <Glass paths={REPORTS} />; }
 /** My log at `/log` and the settlement summary at `/log/settlement`, one document. */
 export function LoadedLog() { return <Glass paths={LOG} />; }
+
+export function LoadedMembers() {
+  const { query } = useLocation();
+  return <Loaded<MembersPage> keyed={membersKey(query)} load={(env) => loadMembers(env, query)}>{(doc) => <MembersScreen doc={doc} />}</Loaded>;
+}
 
 export function LoadedSearch() {
   const { query } = useLocation();

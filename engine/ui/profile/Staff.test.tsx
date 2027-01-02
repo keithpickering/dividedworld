@@ -37,6 +37,22 @@ describe('a staff profile\'s pronouns', () => {
   });
 });
 
+describe('a staff profile\'s last active', () => {
+  test('is a row after Joined, as the board writes a time, and absent where it has done nothing', async () => {
+    const { fake, w } = open('director');
+    await screen.findByRole('rowheader', { name: 'Joined' });
+    expect(screen.queryByRole('rowheader', { name: 'Last active' })).toBeNull();
+    cleanup();
+    const { thread } = fake.seed.thread('general', w.spritey, 'Pipes', 'first');
+    fake.seed.staffPost(w.bot, thread, 'Order.', { at: fake.clock.now() - 3 * 3_600_000 });
+    renderIn(fake, <LoadedProfile id={w.bot} />, { path: `/c/${w.bot}` });
+    await screen.findByRole('rowheader', { name: 'Joined' });
+    const labels = screen.getAllByRole('rowheader').map((h) => h.textContent);
+    expect(labels[labels.indexOf('Joined') + 1]).toBe('Last active');
+    expect(screen.getByRole('rowheader', { name: 'Last active' }).closest('tr')).toHaveTextContent(/3 hr ago$/u);
+  });
+});
+
 describe('a Boss\'s profile', () => {
   test('is the ordinary profile with an admin\'s fields: name, an Administrator bar, its title and the table the Boss wrote about itself', async () => {
     const { w } = open('director');
