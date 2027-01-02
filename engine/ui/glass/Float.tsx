@@ -19,30 +19,37 @@
  * again at most once a frame on scroll, resize and a change of its own size, measured from its unplaced state. The glow
  * of its ink is a drop shadow on the wrapper, which the dialog's chamfer does not clip (#100's missing glow).
  *
+ * Beside a HUD that stands at the side (side.ts, the root's `data-kb-hud="side"`) none of that holds: `sideLens` says where it stands,
+ * beside the page (which gives up its width), over the room (the page's parts of the frame are inert, page-cover.ts) or, held low, a
+ * strip at its foot. A float a takeover hosts stands in the whole window, the takeover's view covering the HUD, and always beside it.
+ *
  * It is silent itself: the Lens's sounds are its mark's press and its deliberate closes (cards/Lens.tsx, Marks.tsx), the React tap's.
  */
 import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfa } from '../context.tsx';
+import { textSize } from '../appearance.ts';
 import { modalOpen, topModalHolds } from '../modal.tsx';
+import { readRoom } from '../room.ts';
 import type { GlassSurface } from '../types.ts';
 import { pageEscape } from './keys.ts';
+import { coverPage, leavingUnderCover } from './page-cover.ts';
+import { sideLens, type SideLens } from './side.ts';
 import { hudTopOf, toolbarHeight } from './place.ts';
 import { FRAME, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
 import { DOCK_MAX, DOCK_MIN, dockWidth } from './dock-width.ts';
 import { FIELD_PLACED } from './field.ts';
-import { onHudInset } from '../frame/hud-inset.ts';
+import { hudSide, onHudInset } from '../frame/hud-inset.ts';
 import { windowPlace, type WindowPlace } from '../frame/window-place.ts';
 import { largeViewportHeight } from './viewport.ts';
-import { isLeaving } from './Held.tsx';
 import { focusFell, useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
 
-/** Where a float stands: docked at the right of a wide window, or the narrow width's sheet. */
-export type FloatPlace = 'dock' | 'sheet';
+/** Where a float stands: docked at the right of a wide window, the narrow width's sheet, or beside a HUD at the side. */
+export type FloatPlace = 'dock' | 'sheet' | SideLens['at'];
 
 export interface FloatProps {
   /** The dialog's name. */
@@ -91,7 +98,7 @@ const SHEET_SHARE = 0.55;
 const SHEET_LOW_SHARE = 0.28;
 
 /**
- * Where a placement put the float, and for a sheet how far the page must scroll (`over`, in px; none or less is none) to bring the
+ * Where a placement put the float, and for a sheet (or a low strip, whose `over` may also be back) how far the page must scroll (`over`, in px; none or less is none) to bring the
  * anchor above it, and how tall the sheet stands (`sheetHeight`): the caller scrolls when that changes, not on every placement, and not
  * when only the window's height did (a phone's address bar turning moves the sheet's top in the window and leaves its height alone).
  */
@@ -99,20 +106,52 @@ export interface Placement {
   readonly at: FloatPlace;
   readonly over: number;
   readonly sheetHeight: number | null;
-  /** The room the float takes from the page, in px: from the window's right edge for a dock, up from its foot for a sheet. The page gives it up (`publishRoom`). */
+  /** The room the float takes from the page, in px: from the window's right edge for a dock or beside, up from its foot for a sheet or low, none over. The page gives it up (`publishRoom`). */
   readonly room: { readonly right: number; readonly bottom: number };
   /** Where the board's window stands beside a dock (windowPlace); null for a sheet and for a maximized window, which the page's styles place as they do without a float. */
   readonly window: { readonly left: number; readonly width: number } | null;
 }
 
+/* The open hand: beside a HUD at the side it stands over the float (frame.css), so Esc is the hand's first. */
+const HAND_OPEN = '.kb-hand-drawer:not([hidden], [data-kb-exiting])';
+const sideMark = (): boolean => document.documentElement.getAttribute('data-kb-hud') === 'side';
+const rootPx = (name: string): number => Number.parseFloat(document.documentElement.style.getPropertyValue(name)) || 0;
+
+/** The side layout's placement (side.ts, `sideLens`). */
+function placeSide(wrap: HTMLElement, box: HTMLElement, viewport: { width: number; height: number }, a: DOMRect, keep: HTMLElement | null, low: boolean, hosted: boolean): Placement {
+  const foot = viewport.height - rootPx('--kb-room-foot');
+  /* A takeover's view covers the HUD, so nothing of the rail or its late note bounds the room there, and it is always beside: 100% text is the share that fits. */
+  const room = hosted
+    ? { left: 0, top: rootPx('--kb-room-top'), right: viewport.width, bottom: foot }
+    : { left: hudSide(), top: rootPx('--kb-room-top'), right: viewport.width, bottom: Math.min(foot, hudTopOf(viewport.height)) };
+  const lens = sideLens(room, hosted ? 100 : textSize(), low);
+  wrap.style.left = `${lens.left}px`;
+  wrap.style.top = `${lens.top}px`;
+  wrap.style.width = `${lens.width}px`;
+  wrap.style.maxWidth = 'none';
+  box.style.height = `${lens.height}px`;
+  const placed = { at: lens.at, over: 0, sheetHeight: null, room: { right: 0, bottom: 0 }, window: null };
+  if (lens.at === 'beside') return { ...placed, room: { right: viewport.width - lens.left, bottom: 0 } };
+  if (lens.at === 'over') return placed;
+  /*
+   * What is kept (the moment that plays, else the anchor) is brought between the bars and the strip; where it is taller than that room
+   * its top goes under the bars, so as much of it as can plays in view. The scroll is back as well as on.
+   */
+  const post = keep?.getBoundingClientRect();
+  const kept = post !== undefined && post.height > 0 ? post : a;
+  const over = Math.min(kept.top - toolbarHeight() - GAP, Math.max(0, kept.bottom - (lens.top - GAP)));
+  return { ...placed, over, sheetHeight: room.bottom - lens.top, room: { right: 0, bottom: viewport.height - lens.top } };
+}
+
 /** Places `wrap` (the float and its glow) as the module comment says, measured from its unplaced state; returns where it took. */
-export function placeFloat(wrap: HTMLElement, box: HTMLElement, anchor: HTMLElement, sheet: boolean, keep?: HTMLElement | null, low = false): Placement {
+export function placeFloat(wrap: HTMLElement, box: HTMLElement, anchor: HTMLElement, sheet: boolean, keep?: HTMLElement | null, low = false, hosted = false): Placement {
   for (const k of ['top', 'left', 'right', 'bottom', 'maxWidth', 'width', 'height'] as const) wrap.style[k] = '';
   box.style.maxHeight = '';
   box.style.height = '';
   const viewport = { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight };
   const hudTop = hudTopOf(viewport.height);
   const a = anchor.getBoundingClientRect();
+  if (sideMark()) return placeSide(wrap, box, viewport, a, keep ?? null, low, hosted);
   if (sheet) {
     wrap.style.left = '0';
     wrap.style.right = '0';
@@ -164,6 +203,7 @@ function publishRoom(placed: Placement): void {
     root.style.setProperty('--kb-window-left', `${placed.window.left}px`);
     root.style.setProperty('--kb-window-width', `${placed.window.width}px`);
   } else withdrawWindow();
+  readRoom();
 }
 function withdrawWindow(): void {
   const root = document.documentElement;
@@ -176,6 +216,7 @@ function withdrawRoom(): void {
   root.style.removeProperty('--kb-float-bottom');
   root.removeAttribute('data-kb-float');
   withdrawWindow();
+  readRoom();
 }
 
 export function Float({ label, surface, onClose, children, anchor, keep, sheet, low = false, host, returnFocusTo, onPlace, onKeyDown, className, style, data }: FloatProps) {
@@ -185,8 +226,11 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
   const { ui } = useKayfa();
   /* False from the render in which the caller closed it, while its exit plays (layer.tsx). */
   const present = useIsPresent();
-  const latest = useRef({ onClose, onPlace, returnFocusTo, keep });
-  latest.current = { onClose, onPlace, returnFocusTo, keep };
+  const latest = useRef({ onClose, onPlace, returnFocusTo, keep, sheet });
+  latest.current = { onClose, onPlace, returnFocusTo, keep, sheet };
+  /* Beside a HUD at the side `sheet` decides nothing, and it turns as the float takes room from the page: it must not start the placing over. */
+  const sheetAsked = sheet && !sideMark();
+  const hosted = host !== undefined && host !== null && host !== document.body;
 
   /*
    * Esc is the float's when no modal surface is open over it and the key is a deliberate press outside a text field (the page's own
@@ -201,15 +245,16 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
   useLayoutEffect(() => {
     if (!present) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!pageEscape(e) || isLeaving(anchor.current)) return;
+      if (!pageEscape(e) || leavingUnderCover(anchor.current)) return;
       if (modalOpen() && !topModalHolds(host ?? null)) return;
+      if (!hosted && sideMark() && document.querySelector(HAND_OPEN)) return;
       e.preventDefault();
       e.stopPropagation();
       latest.current.onClose();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [host, anchor, present]);
+  }, [host, hosted, anchor, present]);
 
   /* Focus goes back to what opened it, once it has closed, only where focus fell to the page (what held it left with the float). */
   useLayoutEffect(() => {
@@ -234,6 +279,24 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
     let lastSheetHeight: number | null = null;
     let lastRoom = '';
     let frame: number | null = null;
+    let again: number | null = null;
+    let uncover: (() => void) | null = null;
+    const bringBack = () => {
+      again = null;
+      const target = anchor.current;
+      if (!target || !target.isConnected || typeof window.scrollBy !== 'function') return;
+      const post = latest.current.keep?.()?.getBoundingClientRect();
+      const mark = target.getBoundingClientRect();
+      /* The lines the post is kept between: a dock's own insets, or beside a side HUD the bars' foot and the room's. */
+      const side = sideMark();
+      const inset = side ? GAP : DOCK_INSET;
+      const height = window.innerHeight;
+      const hud = Math.min(hudTopOf(height), side ? height - rootPx('--kb-room-foot') : height) - inset;
+      const top = (side ? rootPx('--kb-room-top') : 0) + toolbarHeight() + inset;
+      const r = post !== undefined && post.height > 0 && post.height <= hud - top ? post : mark;
+      if (r.top < top) window.scrollBy(0, r.top - top);
+      else if (r.bottom > hud) window.scrollBy(0, Math.min(r.bottom - hud, r.top - top));
+    };
     const now = () => {
       frame = null;
       const target = anchor.current;
@@ -242,24 +305,25 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
       /* Placing is measuring and writing; with the anchor, the post, the window and the float's own size where they were, it is skipped. */
       const a = target.getBoundingClientRect();
       const viewport = [document.documentElement.clientWidth || window.innerWidth, window.innerHeight];
-      const key = [a.top, a.left, a.right, a.bottom, b.offsetWidth, b.scrollHeight, sheet, low, viewport[0], viewport[1], hudTopOf(viewport[1]!)].join(',');
+      const side = sideMark();
+      const beside = side ? [hudSide(), rootPx('--kb-room-top'), rootPx('--kb-room-foot'), textSize()] : [];
+      const key = [a.top, a.left, a.right, a.bottom, b.offsetWidth, b.scrollHeight, latest.current.sheet, low, viewport[0], viewport[1], hudTopOf(viewport[1]!), side, ...beside].join(',');
       if (key === lastKey) return;
       lastKey = key;
       /* Unplaced for the measuring, what scrolls inside the box (the box, the Lens's body down, its tab row across) is as tall and as wide as its content and cannot be scrolled, so where each was scrolled to, down and across, is put back after. */
       const scrolled = [b, ...b.querySelectorAll<HTMLElement>('*')].filter((el) => el.scrollTop > 0 || el.scrollLeft > 0).map((el) => [el, el.scrollTop, el.scrollLeft] as const);
-      const placed = placeFloat(w, b, target, sheet, latest.current.keep?.() ?? null, low);
+      const placed = placeFloat(w, b, target, latest.current.sheet, latest.current.keep?.() ?? null, low, hosted);
       for (const [el, top, left] of scrolled) { el.scrollTop = top; el.scrollLeft = left; }
       /* The page gives up the room, and where that moved the post (a narrower column is a taller one) it is brought back into the window. */
       publishRoom(placed);
+      if (placed.at === 'over') uncover ??= coverPage(b);
+      else { uncover?.(); uncover = null; }
       const room = `${placed.room.right},${placed.room.bottom}`;
-      if (placed.at === 'dock' && room !== lastRoom && typeof window.scrollBy === 'function') {
-        const post = latest.current.keep?.()?.getBoundingClientRect();
-        const mark = target.getBoundingClientRect();
-        const hud = hudTopOf(viewport[1]!) - DOCK_INSET;
-        const top = toolbarHeight() + DOCK_INSET;
-        const r = post !== undefined && post.height > 0 && post.height <= hud - top ? post : mark;
-        if (r.top < top) window.scrollBy(0, r.top - top);
-        else if (r.bottom > hud) window.scrollBy(0, Math.min(r.bottom - hud, r.top - top));
+      /* A takeover's float stands over its view, whose post the page's scroll does not move. */
+      if ((placed.at === 'dock' || (placed.at === 'beside' && !hosted)) && room !== lastRoom) {
+        bringBack();
+        /* Beside, the page's room may turn narrow, and what React draws for that lands after this. */
+        if (placed.at === 'beside' && again === null) again = requestAnimationFrame(bringBack);
       }
       lastRoom = room;
       /* The float's smoke is a window onto the field and reads where the box stands (Smoke.tsx), which was only just decided. */
@@ -268,8 +332,9 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
        * A sheet scrolls the post so its marks sit just above it: on open and when the sheet's height changes, never
        * for a scroll, which would fight a reader scrolling the page.
        */
-      if (placed.at === 'sheet') {
-        if (placed.sheetHeight !== lastSheetHeight && placed.over > 0 && typeof window.scrollBy === 'function') window.scrollBy(0, placed.over);
+      if (placed.at === 'sheet' || placed.at === 'low') {
+        const moves = placed.at === 'low' ? placed.over !== 0 : placed.over > 0;
+        if (placed.sheetHeight !== lastSheetHeight && moves && typeof window.scrollBy === 'function') window.scrollBy(0, placed.over);
         lastSheetHeight = placed.sheetHeight;
       } else lastSheetHeight = null;
       latest.current.onPlace?.(placed.at);
@@ -286,17 +351,30 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
     window.addEventListener('scroll', onScroll, true);
     const grown = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
     grown?.observe(b);
+    /* Only the side layout is placed by these: a keyboard moves the visual viewport and may leave the window as it was (side.ts says how far), and a turn or a new text size moves the rail. */
+    const sideSoon = () => { if (sideMark() || (last !== null && last !== 'dock' && last !== 'sheet')) soon(); };
+    const view = window.visualViewport;
+    view?.addEventListener('resize', sideSoon);
+    view?.addEventListener('scroll', sideSoon);
+    const marks = new MutationObserver(sideSoon);
+    marks.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-hud', 'data-kb-text-size'] });
     /* The HUD can grow or shrink by itself (a settlement becomes late, frame/Hud.tsx), which moves the foot this stands on. */
     const unwatchHud = onHudInset(soon);
     return () => {
+      /* The page is given back before focus is (the effect above queues that). */
+      uncover?.();
       withdrawRoom();
+      view?.removeEventListener('resize', sideSoon);
+      view?.removeEventListener('scroll', sideSoon);
+      marks.disconnect();
+      if (again !== null) cancelAnimationFrame(again);
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', onScroll, true);
       grown?.disconnect();
       unwatchHud();
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [anchor, sheet, low, present]);
+  }, [anchor, sheetAsked, low, present, hosted]);
 
   /* Enters from its anchor; no dim (it blocks nothing). The wrapper keeps its glow, so the box is what moves. Its close plays out on this same tree (layer.tsx). */
   const lifted = useLayer({ box, kind: 'overlay', anchor, overrides: ui.glass.motion, rootOnly: true });

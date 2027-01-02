@@ -615,16 +615,19 @@
  * "Dock, but move the post"): the banner, the links and the page stand in what is left, centered there, so the post the Lens is open on
  * stays whole beside it. Float.tsx says the room on the root element and takes it back when it closes.
  */
-html[data-kb-float='dock'] .kb-frame {
+html[data-kb-float='dock'] .kb-frame,
+html[data-kb-float='beside'] .kb-frame {
   padding-right: var(--kb-float-right, 0px);
 }
 /* Windowed the window itself moves aside for the float (a later task, on the root's --kb-window-left), so the page gives up only the scrollbar's column. */
 @media (min-width: 1281px) {
-  html[data-kb-float='dock'] .kb-frame { padding-right: 16px; }
+  html[data-kb-float='dock'] .kb-frame,
+  html[data-kb-float='beside'] .kb-frame { padding-right: 16px; }
 }
 
 /* A sheet at the foot (a tablet's or a phone's width) lies over the page's end, so the page ends above it: the post it is open on can be scrolled clear of it. */
-html[data-kb-float='sheet'] .kb-frame {
+html[data-kb-float='sheet'] .kb-frame,
+html[data-kb-float='low'] .kb-frame {
   padding-bottom: var(--kb-float-bottom, 0px);
 }
 
@@ -3657,19 +3660,29 @@ button.kb-hud-secret:hover {
 }
 
 /*
- * The board's window is the room while maximized: the desktop's icon stands off its left edge and a zoom starts from it. A desktop
- * window squashed flat is windowed, as wide as the room at most and centered in it. These set the root's own values, so they name the
- * mark at its own weight.
+ * The board's window is the room while maximized, less what a Lens beside the page takes (`--kb-float-right`, Float.tsx): the desktop's
+ * icon stands off its left edge and a zoom starts from it. A desktop window squashed flat is windowed, as wide as the room at most, centered
+ * in it and moved left of a Lens as far as it must. These set the root's own values, so they name the mark at its own weight.
  */
 :root[data-kb-hud='side']:has(.kb-tb) {
-  --kb-window-width: calc(100% - var(--kb-hud-side, 0px));
+  --kb-window-width: calc(100% - var(--kb-hud-side, 0px) - var(--kb-float-right, 0px));
   --kb-window-left: var(--kb-hud-side, 0px);
 }
 @media (min-width: 1281px) {
   :root[data-kb-hud='side']:has(.kb-tb) {
-    --kb-window-width: min(var(--kb-window-max), calc(100vw - var(--kb-hud-side, 0px)));
-    --kb-window-left: max(var(--kb-hud-side, 0px), round(down, calc((100vw + var(--kb-hud-side, 0px) - var(--kb-window-max)) / 2), 1px));
+    --kb-window-width: min(var(--kb-window-max), calc(100vw - var(--kb-hud-side, 0px) - var(--kb-float-right, 0px)));
+    --kb-window-left: max(var(--kb-hud-side, 0px), min(round(down, calc((100vw + var(--kb-hud-side, 0px) - var(--kb-window-max)) / 2), 1px), calc(100vw - var(--kb-float-right, 0px) - var(--kb-window-max))));
   }
+}
+
+/* The hand fills the room, so it opens over a Lens that stands in it (40); the Lens is there again once it closes. */
+:root[data-kb-hud='side'][data-kb-float] .kb-hand-drawer.kb-glass-pane {
+  z-index: 41;
+}
+
+/* The bars end where a Lens beside the page begins, so no control of theirs is under it. */
+:root[data-kb-hud='side'] :is(.kb-titlebar, .kb-tb, .kb-new-bar) {
+  right: var(--kb-float-right, 0px);
 }
 
 /*

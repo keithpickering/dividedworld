@@ -159,25 +159,13 @@ const probe = (page: Page, className: string) => page.evaluate((name) => {
   return out;
 }, className);
 
-test('the new posts bar, a sheet, a modal, a float\'s sheet, the taskbar item, the vignette and the footer keep off the rail', async ({ page }) => {
+test('the new posts bar, a sheet, a modal, the taskbar item, the vignette and the footer keep off the rail', async ({ page }) => {
   await open(page);
   const edge = (await box(page, '.kb-hud')).right;
   for (const name of ['kb-new-bar', 'kb-sheet', 'kb-overlay', 'kb-vignette', 'kb-taskbar-item']) {
     expect((await probe(page, name)).left, name).toBeGreaterThanOrEqual(edge - 1);
   }
   expect((await probe(page, 'kb-sheet')).bottom).toBeCloseTo(A.height, 0);
-  await page.evaluate(() => document.documentElement.setAttribute('data-kb-float', 'sheet'));
-  const float = await page.evaluate(() => {
-    const e = document.createElement('div');
-    e.className = 'kb-glass kb-float';
-    Object.assign(e.style, { left: '0px', right: '0px', width: 'auto', maxWidth: 'none', bottom: '0px', height: '40px' });
-    document.body.appendChild(e);
-    const r = e.getBoundingClientRect();
-    e.remove();
-    return { left: r.left, right: r.right };
-  });
-  expect(float.left).toBeCloseTo(edge, 0);
-  expect(float.right).toBeCloseTo(A.width, 0);
   expect((await box(page, '.kb-footer')).left).toBeGreaterThanOrEqual(edge);
 });
 

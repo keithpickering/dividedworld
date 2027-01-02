@@ -127,3 +127,8 @@
 .kb-tb-recent:focus { outline: none; }
 .kb-tb-recent-opt, .kb-tb-recent-empty { padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 .kb-tb-recent-opt[aria-selected='true'] { background: var(--kb-meter-fill); color: var(--kb-tb-white); }
+
+/* A Lens beside the page (the side HUD) leaves the bar about a phone's width: it sheds what a phone's does, so no control of it runs under the Lens. */
+:root[data-kb-float='beside'][data-kb-room='narrow'] .kb-tb :is(.kb-tb-hide-sm, .kb-tb-grip, .kb-tb-addr-label) { display: none; }
+:root[data-kb-float='beside'][data-kb-room='narrow'] .kb-tb .kb-meter { width: 56px; }
+:root[data-kb-float='beside'][data-kb-room='narrow'] .kb-tb .kb-throbber { width: 32px; }

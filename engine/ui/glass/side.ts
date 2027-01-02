@@ -32,6 +32,37 @@ export function sideHudHere(size: number): boolean {
   return sideHud({ width: globalThis.innerWidth, height: globalThis.innerHeight, textSize: size });
 }
 
+/** The window right of the rail, less what a keyboard or a late note takes of it. */
+export interface SideRoom { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
+export interface SideLens { readonly at: 'beside' | 'over' | 'low'; readonly left: number; readonly top: number; readonly width: number; readonly height: number }
+
+/* The narrowest room, at 100% text, that holds a readable page beside a readable Lens; both grow with the text. */
+const BESIDE_FROM = 520;
+const BESIDE_SHARE = 0.47;
+const BESIDE_MIN = 280;
+const BESIDE_MAX = 360;
+const EDGE = 8;
+const OVER_LEFT = 16;
+/* A strip at the foot while a moment plays above it: its bar and a few lines. */
+const LOW_SHARE = 0.28;
+const LOW_MIN = 88;
+
+/** Where the Lens stands in the room: beside the page where it has the width, else over the room, or low in it while the page is what the reader watches. */
+export function sideLens(room: SideRoom, textSize: number, low: boolean): SideLens {
+  const w = room.right - room.left;
+  const h = room.bottom - room.top;
+  const tall = Math.max(0, h - 2 * EDGE);
+  if (w >= (BESIDE_FROM * textSize) / 100) {
+    const width = Math.min(BESIDE_MAX, Math.max(BESIDE_MIN, Math.round(w * BESIDE_SHARE)));
+    return { at: 'beside', left: room.right - EDGE - width, top: room.top + EDGE, width, height: tall };
+  }
+  const left = room.left + OVER_LEFT;
+  const width = Math.max(0, w - OVER_LEFT - EDGE);
+  if (!low) return { at: 'over', left, top: room.top + EDGE, width, height: tall };
+  const height = Math.max(LOW_MIN, Math.round(h * LOW_SHARE));
+  return { at: 'low', left, top: room.bottom - EDGE - height, width, height };
+}
+
 /* One resize listener and one watch of the root's text size behind every caller, put up with the first and taken down with the last. */
 const watchers = new Set<() => void>();
 const changed = (): void => { for (const w of [...watchers]) w(); };

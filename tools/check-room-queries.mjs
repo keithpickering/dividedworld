@@ -6,7 +6,7 @@
  * The narrow layout hangs on the root's `data-kb-room` (engine/ui/room.ts), which is the window's own answer to
  * `(max-width: 40em)` except beside the side HUD, where it is the room the rail leaves. A rule under a width query of its own
  * is right wherever no rail stands, and beside one draws the wide layout in a narrow room, with nothing failing. So a width
- * query at 40em, or at 40.0625em (where its inverse starts), is a fault in every stylesheet under engine/ui and instances,
+ * query at 40em, or at 40.0625em (where its inverse starts), or the same line in px (640px; 640.02px or 641px), is a fault in every stylesheet under engine/ui and instances,
  * however it is written: `max-width`, `min-width`, range syntax, negated, joined with other conditions, nested, or on an
  * `@import`. A `rem` in a query is the same length as an `em` and counts too. A `@container` query asks its own box and is
  * let through, as is any other width.
@@ -25,14 +25,15 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 /** The files the guard reads. */
 export const SHEET = /^(engine\/ui|instances)\/.*\.css$/;
 
-/** The narrow layout's line, and where its inverse starts, in em. */
+/** The narrow layout's line, and where its inverse starts: in em (a `rem` in a query is the same length), and in px. */
 const LINES = [40, 40.0625];
+const PX_LINES = [640, 640.02, 641];
 
 /** @param {string} prelude  an `@media` or `@import` rule's words, up to its brace or semicolon */
 function asksTheLine(prelude) {
   /* One condition at a time (the innermost brackets), so a height at 40em beside some width is not read as a width. */
   return (prelude.toLowerCase().match(/\([^()]*\)/g) ?? []).some((condition) =>
-    /width/.test(condition) && [...condition.matchAll(/(?<![\w.])(\d*\.?\d+)r?em(?![\w-])/g)].some((m) => LINES.includes(Number(m[1]))));
+    /width/.test(condition) && [...condition.matchAll(/(?<![\w.])(\d*\.?\d+)(r?em|px)(?![\w-])/g)].some((m) => (m[2] === 'px' ? PX_LINES : LINES).includes(Number(m[1]))));
 }
 
 /**
