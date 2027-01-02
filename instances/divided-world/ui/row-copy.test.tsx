@@ -63,3 +63,8 @@ test('a picture is drawn from only once it is in', () => {
   complete = true;
   expect(sourceOf(img)).toEqual({ image: img, w: 4, h: 3 });
 });
+
+test('a canvas with no height, or no width, has nothing to draw from', () => {
+  const sized = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height });
+  expect([sourceOf(sized(4, 0)), sourceOf(sized(0, 3)), sourceOf(sized(4, 3))?.h]).toEqual([null, null, 3]);
+});
