@@ -396,7 +396,7 @@ test('a hand-pressed link whose session another tab signed out leaves the claim 
 
 test('Send a code takes away what a trip came to, and gives up a trip still being begun', async () => {
   const { fake } = await world();
-  vi.spyOn(fake, 'finishProvider').mockResolvedValue({ ok: false, error: 'Signing in with Discord was canceled.' });
+  const finished = vi.spyOn(fake, 'finishProvider').mockResolvedValue({ ok: false, error: 'Signing in with Discord was canceled.' });
   open(fake);
   await press(DISCORD);
   await alerted('was canceled.');
@@ -416,8 +416,10 @@ test('Send a code takes away what a trip came to, and gives up a trip still bein
   await userEvent.type(screen.getByLabelText('Email address'), 'demo-player@example.test');
   await press('Send a code');
   await screen.findByLabelText('Code from the email', {}, WAIT);
+  finished.mockClear();
   await act(async () => { answer(); });
   await settle(1_000);
+  expect(finished).not.toHaveBeenCalled();
   expect(window.location.pathname).toBe('/sign-in');
   expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
 }, LIMIT);
