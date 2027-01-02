@@ -1122,6 +1122,8 @@ export interface Placement {
 /** What a character has done in public, counted. */
 export interface CharacterCounts {
   readonly posts: number;
+  /** The threads it started with an opening post; a spun one counts in `spins`. Posts counts the opening posts too. */
+  readonly threads: number;
   readonly spins: number;
   readonly cards: number;
 }
@@ -3114,6 +3116,8 @@ export interface ProfilePage {
   readonly acts: Awaited<ReturnType<KayfaApi['characterActs']>>;
   /** The card plays' target Acts and the Turns' Acts (`actsById`). */
   readonly targets: Awaited<ReturnType<KayfaApi['actsById']>>;
+  /** Thread id to its title now, for the opening posts among `acts`. */
+  readonly titles: Readonly<Record<Id, string>>;
   readonly seasons: readonly SeasonRecordRow[];
   readonly unread: number;
 }
@@ -3133,6 +3137,8 @@ export interface RecordPage {
   readonly acts: Awaited<ReturnType<KayfaApi['characterActs']>>;
   readonly windowFrom: number;
   readonly targets: Awaited<ReturnType<KayfaApi['actsById']>>;
+  /** Thread id to its title now, for the opening posts among `acts`. */
+  readonly titles: Readonly<Record<Id, string>>;
   readonly unread: number;
 }
 
@@ -3566,7 +3572,7 @@ export interface KayfaApi {
   /**
    * A page of a character's public Acts of those kinds, newest first, for its public record and a profile's latest rows.
    * It carries no total: a page is never counted (that would read the character's whole history on every view); a record's
-   * totals are `characterCounts` (posts, spins, cards).
+   * totals are `characterCounts` (posts, threads, spins, cards).
    */
   characterActs(id: Id, kinds: readonly ActKind[], page: { readonly offset: number; readonly limit: number }): Promise<readonly Act[]>;
   /** Every Act asked about, with an empty tally where none has been left. */

@@ -165,7 +165,7 @@
 
 /*
  * The record on a phone (the board look's Task 8, docs/research/2026-11-06-board-look/10-phone.html): each row's date stacks above its
- * words, where the When column broke every date in two, and the six kinds fit one row. The table's elements are blocks, its grid the gap
+ * words, where the When column broke every date in two, and the seven kinds wrap to two rows, never a sideways scroll (e2e/phone-board.spec.ts). The table's elements are blocks, its grid the gap
  * between rows, and the head stays for assistive tech, clipped.
  */
 :where(:root[data-kb-room='narrow']) .kb-record-table {
@@ -219,8 +219,7 @@
 }
 
 :where(:root[data-kb-room='narrow']) .kb-record-kinds {
-  flex-wrap: nowrap;
-  gap: 2px;
+  gap: 4px 2px;
 }
 
 :where(:root[data-kb-room='narrow']) .kb-button.kb-record-kind[data-kb-size='small'] {
@@ -429,14 +428,6 @@
 
 :where(:root[data-kb-room='narrow']) .kb-table.kb-modlog tbody > tr > td:last-child {
   margin-top: 2px;
-}
-
-/* At 320 the six kinds are wider than the page: they wrap to a second row, each still a whole 24px target, never a sideways scroll (e2e/phone-board.spec.ts). */
-@media (max-width: 22em) {
-  .kb-record-kinds {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
 }
 
 /*

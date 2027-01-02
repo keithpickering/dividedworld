@@ -61,7 +61,7 @@ test('the index\'s threads are on one line and its last post is on the next, at 
   }
 });
 
-test('a record row\'s date stacks above its words, and the six kinds fit one row, at 390', async ({ page }) => {
+test('a record row\'s date stacks above its words, and the seven kinds are on two rows at most, at 390', async ({ page }) => {
   await open(page, 'boards-10-record--record', '.kb-record-table td');
   const rows = await page.evaluate(() => [...document.querySelectorAll('.kb-record-table tbody tr')].map((r) => {
     const [when, what] = [...r.querySelectorAll('td')].map((c) => c.getBoundingClientRect());
@@ -73,19 +73,19 @@ test('a record row\'s date stacks above its words, and the six kinds fit one row
     expect(Math.abs(r.whenLeft - r.whatLeft)).toBeLessThanOrEqual(1);
   }
   const kinds = await page.evaluate(() => [...document.querySelectorAll('.kb-record-kind')].map((k) => Math.round(k.getBoundingClientRect().y)));
-  expect(kinds).toHaveLength(6);
-  expect(new Set(kinds).size).toBe(1);
+  expect(kinds).toHaveLength(7);
+  expect(new Set(kinds).size).toBeLessThanOrEqual(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-/** The record's six kinds are small Chrome buttons: each a 24px target (WCAG 2.5.8) on one line of words, the six on one row at 390 (two rows at 320, where they cannot fit one) and the page does not scroll sideways. */
+/** The record's seven kinds are small Chrome buttons: each a 24px target (WCAG 2.5.8) on one line of words and inside the window, on two rows at most, and the page does not scroll sideways. */
 for (const width of [320, 390]) {
-  test(`the record's six kinds are 24px targets on one row without sideways scroll at ${width}`, async ({ page }) => {
+  test(`the record's seven kinds are 24px targets on two rows at most without sideways scroll at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await open(page, 'boards-10-record--record', '.kb-record-kind');
     const kinds = await page.evaluate(() => [...document.querySelectorAll('.kb-record-kind')].map((k) => { const b = k.getBoundingClientRect(); return { y: Math.round(b.y), width: b.width, height: b.height, right: b.right }; }));
-    expect(kinds).toHaveLength(6);
-    expect(new Set(kinds.map((k) => k.y)).size, width === 390 ? 'one row' : 'at most two rows').toBeLessThanOrEqual(width === 390 ? 1 : 2);
+    expect(kinds).toHaveLength(7);
+    expect(new Set(kinds.map((k) => k.y)).size, 'at most two rows').toBeLessThanOrEqual(2);
     for (const k of kinds) {
       expect(k.height, 'a target at least 24px tall').toBeGreaterThanOrEqual(24);
       expect(k.height, `one line of words, not two (${Math.round(k.height)}px)`).toBeLessThan(32);

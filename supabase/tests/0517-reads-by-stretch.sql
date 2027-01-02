@@ -91,7 +91,7 @@ begin
 
     p := pg_temp.act(mask, 'post', at, '{"body": "veiled"}');
     x := pg_temp.act(h, 'card', off, '{"card": "sweetie"}', p);
-    insert into post_veils (play, post, veil, author, ends_at, post_kind) values (x, p, 'author', mask, now() + interval '1 day', 'post');
+    insert into post_veils (play, post, veil, author, ends_at, post_kind, post_opens) values (x, p, 'author', mask, now() + interval '1 day', 'post', false);
     perform pg_temp.want('my_veiled_posts', who, p::text);
 
     p := pg_temp.act(mask, 'post', off, '{"body": "played on"}');
