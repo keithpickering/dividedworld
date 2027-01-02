@@ -50,7 +50,7 @@ const KEY = 'kb-glass-back';
 let kept: BoardPlace | null = null;
 
 /** Less of a post than this below the window's fixed chrome (the title bar and toolbar, `--kb-toolbar-height`) is the post just read, not the one the reader is on. */
-const SLIVER = 18;
+export const SLIVER = 18;
 
 /**
  * The first post with more than a sliver still on screen: the one the reader is on. Where the view
