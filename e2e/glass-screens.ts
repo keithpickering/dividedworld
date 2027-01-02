@@ -102,6 +102,8 @@ export const PAGES: readonly Screen[] = [
     },
   },
   { name: 'Settings', board: '11-settings', path: '/settings' },
+  /* Where a provider sends the browser back, opened by a browser that began nothing: it says so. */
+  { name: 'Connect, with no trip', board: { none: 'plain glass on the account pages\' own look: no board draws it' }, path: '/connect' },
   /* The admin queue, with the form for how players reach the admins (AdminContact), read as an admin. */
   { name: 'The admin queue', board: '2026-11-05-backfill/37-admin-queue', path: '/admin/queue', asAdmin: true },
   /* The machine's admin page, read as an admin: the strip under its lead, the slots, one Save changes. */

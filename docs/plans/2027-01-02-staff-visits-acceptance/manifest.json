@@ -1,0 +1,195 @@
+{
+  "plan": "docs/plans/2027-01-02-staff-visits-plan.md",
+  "boundary": {
+    "1": [
+      "engine/rules/settle.ts",
+      "engine/rules/types.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "2": [
+      "supabase/migrations/1120_staff_reactions.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "3": [
+      "supabase/migrations/1120_staff_reactions.sql",
+      "supabase/migrations/1130_staff_reactions_due.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "4": [
+      "supabase/functions/summons/reactions.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "supabase/migrations/1130_staff_reactions_due.sql",
+      "supabase/migrations/1140_summons_lands_reactions.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "instances/divided-world/index.ts"
+    ],
+    "5": [
+      "engine/system/reactions.ts",
+      "engine/rules/types.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "6": [
+      "engine/system/browse.ts",
+      "engine/system/visit.ts",
+      "engine/system/reactions.ts",
+      "engine/system/duties.ts",
+      "engine/system/schema.ts",
+      "engine/rules/types.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "7": [
+      "supabase/migrations/1150_staff_visits.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "8": [
+      "supabase/functions/summons/core.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "engine/rules/instance.ts",
+      "engine/rules/types.ts",
+      "instances/divided-world/index.ts",
+      "supabase/migrations/1160_pool_reactions_setting.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "9": [
+      "supabase/functions/chatter/visit.ts",
+      "supabase/functions/chatter/core.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "engine/system/pool.ts",
+      "engine/rules/types.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "11": [
+      "supabase/functions/chatter/core.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "instances/divided-world/index.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/instances/divided-world/staff-votes.acceptance.test.ts",
+      "target": "instances/divided-world/staff-votes.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1120-staff-reactions.acceptance.sql",
+      "target": "supabase/tests/1120-staff-reactions.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1120-staff-reactions.holds.acceptance.sql",
+      "target": "supabase/tests/1120-staff-reactions.holds.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1130-staff-reactions-due.acceptance.sql",
+      "target": "supabase/tests/1130-staff-reactions-due.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/summons/reactions.ts",
+      "target": "supabase/functions/summons/reactions.ts",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/summons/land-reactions.acceptance.test.ts",
+      "target": "supabase/functions/summons/land-reactions.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1140-summons-lands-reactions.acceptance.sql",
+      "target": "supabase/tests/1140-summons-lands-reactions.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/reactions.ts",
+      "target": "engine/system/reactions.ts",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/reactions.acceptance.test.ts",
+      "target": "engine/system/reactions.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/browse.ts",
+      "target": "engine/system/browse.ts",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/visit.ts",
+      "target": "engine/system/visit.ts",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/browse.acceptance.test.ts",
+      "target": "engine/system/browse.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/visit.acceptance.test.ts",
+      "target": "engine/system/visit.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1150-staff-visits.acceptance.sql",
+      "target": "supabase/tests/1150-staff-visits.acceptance.sql",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/summons/turn-reactions.acceptance.test.ts",
+      "target": "supabase/functions/summons/turn-reactions.acceptance.test.ts",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/pool-reactions.acceptance.test.ts",
+      "target": "instances/divided-world/pool-reactions.acceptance.test.ts",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/1160-pool-reactions-setting.acceptance.sql",
+      "target": "supabase/tests/1160-pool-reactions-setting.acceptance.sql",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/chatter/visit.ts",
+      "target": "supabase/functions/chatter/visit.ts",
+      "task": "9",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/chatter/run-visit.acceptance.test.ts",
+      "target": "supabase/functions/chatter/run-visit.acceptance.test.ts",
+      "task": "9",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/chatter/round-visits.acceptance.test.ts",
+      "target": "supabase/functions/chatter/round-visits.acceptance.test.ts",
+      "task": "11",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/pool-reactions-on.acceptance.test.ts",
+      "target": "instances/divided-world/pool-reactions-on.acceptance.test.ts",
+      "task": "11",
+      "kind": "test"
+    }
+  ]
+}

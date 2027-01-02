@@ -5652,3 +5652,48 @@ describe('a sign-in that arrives behind the screen', () => {
     expect(rpcs).toContain('boot');
   }, 5_000);
 });
+
+describe('connected accounts', () => {
+  const connect = (reply: (body: Record<string, unknown>) => Response) => harness((r) => (r.url.pathname === '/functions/v1/connect' ? reply(r.body as Record<string, unknown>) : undefined));
+
+  it('posts each step to the connect function and answers in the screens\' words', async () => {
+    const h = connect((b) => b['action'] === 'begin' ? json({ url: 'https://discord.example/a', hold: 'h' })
+      : b['action'] === 'claim' ? json({ connected: 'discord' })
+        : b['action'] === 'disconnect' ? json({ disconnected: 'discord' })
+          : json((b['params'] as { state: string }).state === 'u' ? { unknown: { provider: 'atproto', claim: 'c' } } : { connected: 'discord' }));
+    expect(await h.api.beginProvider('atproto', { purpose: 'connect', handle: null })).toEqual({ ok: true, value: { url: 'https://discord.example/a', hold: 'h' } });
+    await h.api.beginProvider('discord', { purpose: 'sign-in' });
+    expect(await h.api.finishProvider('h', { state: 's', code: 'c' })).toEqual({ ok: true, value: { connected: 'discord' } });
+    expect(await h.api.finishProvider('h', { state: 'u' })).toEqual({ ok: true, value: { unknown: { provider: 'atproto', claim: 'c' } } });
+    expect(await h.api.claimProvider('c')).toEqual({ ok: true, value: { connected: 'discord' } });
+    expect(await h.api.disconnectProvider('discord')).toEqual({ ok: true, value: { disconnected: 'discord' } });
+    expect(h.log.map((r) => r.body)).toEqual([
+      { action: 'begin', provider: 'atproto', purpose: 'connect', handle: null },
+      { action: 'begin', provider: 'discord', purpose: 'sign-in' },
+      { action: 'finish', hold: 'h', params: { state: 's', code: 'c' } },
+      { action: 'finish', hold: 'h', params: { state: 'u' } },
+      { action: 'claim', claim: 'c' },
+      { action: 'disconnect', provider: 'discord' },
+    ]);
+  });
+
+  it('takes a refusal with its field, and a session as a code\'s is taken', async () => {
+    const h = connect(() => json({ error: 'Type your whole handle, such as name.bsky.social.', field: 'handle' }, 400));
+    expect(await h.api.beginProvider('atproto', { purpose: 'connect', handle: 'x' })).toEqual({ ok: false, field: 'handle', error: 'Type your whole handle, such as name.bsky.social.' });
+    const inside = harness((r) => (r.url.pathname === '/auth/v1/user' ? json(SESSION.user) : json({ session: SESSION, account: true })));
+    expect(await inside.api.finishProvider('h', {})).toEqual({ ok: true, value: { account: true } });
+    expect(inside.log.some((r) => r.url.pathname === '/auth/v1/user')).toBe(true);
+    const barred = connect(() => json({ error: 'barred', hint: 'kayfabb.barred' }, 403));
+    expect(await barred.api.finishProvider('h', {})).toEqual({ ok: true, value: { account: false, barred: { until: undefined } } });
+  });
+
+  it('reads the caller\'s connections through my_connections', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/my_connections') ? json([{ provider: 'discord', at: '2026-10-29T12:00:00+00:00' }]) : undefined));
+    expect(await h.api.myConnections()).toEqual([{ provider: 'discord', at: '2026-10-29T12:00:00+00:00' }]);
+  });
+
+  it('keeps a connection flag\'s provider as a word', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/admin_links') ? json({ flags: [{ id: 1, signal: 'connection', at: 't', evidence: { provider: 'discord' }, a: { account: 'x', characters: [] }, b: null }], more: false, known: [] }) : json({}, 404)));
+    expect((await h.api.linksPage())!.flags[0]).toMatchObject({ signal: 'connection', evidence: { provider: 'discord' } });
+  });
+});

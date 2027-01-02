@@ -15,6 +15,7 @@
  *
  * Glass, plain and out of character ("The fiction may lie; the log never does"). An admin's alone: a caller who has no page is told so.
  */
+import { PROVIDERS, type ProviderKey } from '../../rules/providers.ts';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { AllowedAddress, DecideOutcome, Id, KnownLink, LinkAccount, LinkFlag, LinksPage } from '../data/api.ts';
@@ -40,6 +41,11 @@ const ACCOUNT_OUTCOMES = [
 /** A flag's one sentence, from its signal and evidence. */
 export function flagSentence(flag: LinkFlag): string {
   const e = flag.evidence;
+  if (flag.signal === 'connection') {
+    const provider = String(e['provider']);
+    const name = Object.hasOwn(PROVIDERS, provider) ? PROVIDERS[provider as ProviderKey].name : 'outside';
+    return `Both accounts used the same ${name} account to sign in, or tried to.`;
+  }
   if (flag.signal === 'door' && flag.opened === false) return 'A login that has not opened its account yet asked, in a different spelling of its address, for a code.';
   if (flag.signal === 'door') return 'A different spelling of this account\'s address asked for a code.';
   if (flag.signal === 'network') return `Signed in from the same network ${e['sign_ins'] ?? 0} times in ${e['days'] ?? 0} days.`;

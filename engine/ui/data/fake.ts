@@ -22,6 +22,7 @@
  *  - A new character is active at once and writes no Act (0436); `seed.character(..., { debuted: false })` still makes a waiting character of any kind, which the server makes only for a staff persona.
  *  - A card's seeded settings are not drawn (a play carries no `seed`); a saved effect is kept as the post's author sent it, unchecked by the card's rules; and there is no check that a Turn's settlement is now due.
  */
+import { CONNECT_PATH, handleOf, PROVIDERS, type ProviderKey } from '../../rules/providers.ts';
 import { movesName } from '../../rules/moving-avatar.ts';
 import { isPost, type Instance, type Quadrant, type Settings, type Span } from '../../rules/types.ts';
 import { pollHeard, type LogBallot, type LogPlace, type LogPollClose, type Settled, type Unanswered } from './api.ts';
@@ -104,6 +105,10 @@ export interface LiveEvent {
 }
 
 export interface Seed {
+  /** What the provider answers from now; `{ subject: 'test-<provider>' }` unless set. */
+  provider(provider: ProviderKey, outcome: { readonly subject: string } | 'canceled' | 'down'): void;
+  /** An account's connection, already made. */
+  connection(account: Id, provider: ProviderKey, subject: string): void;
   /**
    * An account. `joinedAt` is when the account was opened (accounts.created_at); a seeded player was here before anything seeded, unless a
    * test says when they joined. `seasoned` makes its player a veteran of the forum: the welcome seen (at a fixed time, so a scene does not
@@ -493,6 +498,8 @@ interface SeedAct {
 }
 
 export interface Fake extends KayfaApi {
+  /** A test's read of what is connected to an account. */
+  connectionsOf(account: Id): readonly { provider: ProviderKey; subject: string }[];
   signInAs(account: Id | null): void;
   /** Holds a description of the picture at an address, as the `pictures` job would have written it. */
   describePicture(address: string, told: PictureWords): void;
@@ -651,7 +658,7 @@ const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 
  */
 type WriteName = { [K in keyof KayfaApi]: KayfaApi[K] extends (...a: never[]) => Promise<infer R> ? (R extends Answer<unknown> ? K : never) : never }[keyof KayfaApi] | 'markRead' | 'signOut';
 const WRITES: ReadonlySet<string> = new Set(Object.keys({
-  closeLinkFlag: true, removeKnownLink: true, allowDoorAddress: true, removeAllowedAddress: true, requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
+  closeLinkFlag: true, removeKnownLink: true, beginProvider: true, finishProvider: true, claimProvider: true, disconnectProvider: true, allowDoorAddress: true, removeAllowedAddress: true, requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
   holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
   moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
   setPreferences: true, closeCue: true, followCue: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
@@ -818,6 +825,26 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /* The pictures a test, a story or the dev server holds a description of, by address (`describePicture`). */
   const described = new Map<string, PictureWords>();
+
+  /* The connected accounts, as the `connect` function holds them (the connected accounts plan, Task 5): no provider is called, and a test says what each answers. */
+  const connections: { account: Id; provider: ProviderKey; subject: string; at: number }[] = [];
+  const outcomes = new Map<ProviderKey, { readonly subject: string } | 'canceled' | 'down'>();
+  /** By the hold: one trip to a provider, ten minutes, used once. */
+  const attempts = new Map<string, { state: string; provider: ProviderKey; purpose: 'sign-in' | 'connect'; account: Id | null; expiresAt: number }>();
+  const claims = new Map<string, { provider: ProviderKey; subject: string; expiresAt: number }>();
+  const UNFINISHED = 'That did not finish. Start again.';
+  const outcomeOf = (provider: ProviderKey) => outcomes.get(provider) ?? { subject: `test-${provider}` };
+  /** connect_account: the refusal for `held` or `full`, else the connection stands. */
+  const connectTo = (account: Id, provider: ProviderKey, subject: string): Answer<{ connected: ProviderKey }> => {
+    const name = PROVIDERS[provider].name;
+    const holder = connections.find((c) => c.provider === provider && c.subject === subject);
+    if (holder && holder.account !== account) return refuse(`That ${name} account is already connected to another account here.`);
+    if (!holder) {
+      if (connections.some((c) => c.account === account && c.provider === provider)) return refuse(`Your account already has a ${name} account connected. Disconnect it first.`);
+      connections.push({ account, provider, subject, at: now() });
+    }
+    return ok({ connected: provider });
+  };
   let session: { email: string | null; account: Id | null } = { email: null, account: null };
   const sessionListeners = new Set<(s: Session) => void>();
   /** Each account's bar (null `until` is a ban) and whether it has accepted the current code: a test sets them through the seed; an account has accepted by default. */
@@ -5639,6 +5666,52 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (digits !== TEST_CODE || !(byEmail.has(address) || logins.has(address))) return refuse('that code does not match, or it has expired: ask for a new one', 'code');
       return signInVerified(address);
     },
+    beginProvider(provider, o) {
+      const name = PROVIDERS[provider].name;
+      if (!options.instance.providers?.includes(provider)) return refuse(`${name} is not offered here`, 'provider');
+      if (provider === 'atproto' && typeof o.handle === 'string' && handleOf(o.handle) === null) return refuse('Type your whole handle, such as name.bsky.social.', 'handle');
+      if (o.purpose === 'connect' && session.account === null) return refuse('sign in to act');
+      const outcome = outcomeOf(provider);
+      if (outcome === 'down') return refuse(`${name} did not answer. Try again, or use your email.`);
+      const state = uuid();
+      const hold = uuid();
+      attempts.set(hold, { state, provider, purpose: o.purpose, account: o.purpose === 'connect' ? session.account : null, expiresAt: now() + 10 * 60_000 });
+      /* This site's own address, so the dev server and the e2e build walk the whole way. */
+      return ok({ url: `${CONNECT_PATH}?state=${state}&${outcome === 'canceled' ? 'error=access_denied' : `code=${uuid()}`}`, hold });
+    },
+    finishProvider(hold, params) {
+      const attempt = attempts.get(hold);
+      /* Another state leaves the attempt, as a stranger's hold leaves the row. */
+      if (!attempt || attempt.state !== params['state']) return refuse(UNFINISHED);
+      attempts.delete(hold);
+      if (attempt.expiresAt < now()) return refuse(UNFINISHED);
+      const { provider, purpose } = attempt;
+      const outcome = outcomeOf(provider);
+      const name = PROVIDERS[provider].name;
+      if (params['error'] !== undefined) return refuse(purpose === 'connect' ? `${name} was not connected, because it was canceled there.` : `Signing in with ${name} was canceled.`);
+      if (outcome === 'down') return refuse(`${name} did not answer. Try again, or use your email.`);
+      if (outcome === 'canceled' || !params['code']) return refuse(UNFINISHED);
+      if (purpose === 'connect') return session.account !== null && session.account === attempt.account ? connectTo(session.account, provider, outcome.subject) : refuse(UNFINISHED);
+      const holder = connections.find((c) => c.provider === provider && c.subject === outcome.subject);
+      if (holder) return signInVerified(accounts.get(holder.account)!.email);
+      const claim = uuid();
+      claims.set(claim, { provider, subject: outcome.subject, expiresAt: now() + 60 * 60_000 });
+      return ok({ unknown: { provider, claim } });
+    },
+    claimProvider(claim) {
+      if (session.account === null) return refuse('sign in to act');
+      const held = claims.get(claim);
+      claims.delete(claim);
+      if (!held || held.expiresAt < now()) return refuse('That did not finish. Connect it from Settings.');
+      return connectTo(session.account, held.provider, held.subject);
+    },
+    disconnectProvider(provider) {
+      if (session.account === null) return refuse('sign in to act');
+      const at = connections.findIndex((c) => c.account === session.account && c.provider === provider);
+      if (at >= 0) connections.splice(at, 1);
+      return ok({ disconnected: provider });
+    },
+    myConnections: () => connections.filter((c) => c.account === session.account).sort((a, b) => a.at - b.at).map((c) => ({ provider: c.provider, at: iso(c.at) })),
     verifyLink(tokenHash) {
       if (tokenHash !== TEST_LINK || lastAsked === null || !(byEmail.has(lastAsked) || logins.has(lastAsked))) return refuse('that link does not work, or it has expired: ask for a new code', 'link');
       return signInVerified(lastAsked);
@@ -7614,6 +7687,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }
 
   const seed: Seed = {
+    provider(provider, outcome) { outcomes.set(provider, outcome); },
+    connection(account, provider, subject) { connections.push({ account, provider, subject, at: now() }); },
     account(name, o) {
       const email = (o?.email ?? `${name.toLowerCase()}@example.test`).toLowerCase();
       const a = addAccount(email, o?.joinedAt ?? -Infinity);
@@ -8388,6 +8463,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     seed,
     marker: FAKE_BACKEND_MARKER,
+    connectionsOf: (account: Id) => connections.filter((c) => c.account === account).map(({ provider, subject }) => ({ provider, subject })),
   });
   /* A getter, which Object.assign would have read once and frozen. */
   Object.defineProperty(built, 'lastDoor', { get: () => lastDoorAsked, enumerable: true });

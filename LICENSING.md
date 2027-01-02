@@ -42,6 +42,10 @@ itself on `/license`, in every instance; Divided World's prose icons in `instanc
 its own choice, so its credits list them there. `tools/check-licenses.mjs` refuses a media file that none
 of them declares. Each instance's License & credits page, at `/license`, lists them for players.
 
+The Bluesky butterfly and the Discord symbol in `engine/ui/account/providers/` are the marks of Bluesky Social, PBC and
+of Discord Inc., downloaded from https://bsky.social/about/support/icons and https://discord.com/branding and used
+unmodified. They are their owners' and are not offered under our terms.
+
 Divided World's sounds were made with ElevenLabs and are used here under ElevenLabs' terms; they are not offered for
 reuse. Fan art that uses Nintendo's characters or marks does not license those, and the Snuckles image grants no rights
 in the Snuckles character.

@@ -1,0 +1,15 @@
+bg #5c94fc
+oval 16 96 40 16 #ffffff
+oval 196 118 44 16 #ffffff
+oval -20 140 100 90 #00a800
+oval 150 150 110 80 #00a800
+rect 0 190 256 34 #c84c0c
+rect 0 184 256 6 #00a800
+text 68 14 4 #ffd700 #b00000 SUPER
+text 65 66 3 #ffffff #b00000 WIGGLER
+text 92 104 3 #ffd700 #b00000 BROS
+put wiggler 99 150 1
+oval 90 144 5 7 #58b8ff
+text 160 6 1 #ffffff none DEMO NEXT WEEK!
+text 95 196 1 #ffffff none PRESS START
+text 35 210 1 #ffffff none (C) 2003 FANGAME. NOT OFFICIAL.

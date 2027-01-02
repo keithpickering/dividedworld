@@ -16,6 +16,7 @@
  * Times are ISO 8601 strings as the server sends them, except an estimate line's `at`, which is
  * epoch milliseconds as the estimate function sends it.
  */
+import type { ProviderKey } from '../../rules/providers.ts';
 import type { Attachment } from '../../rules/anchor.ts';
 import type { PoundWaits, Quadrant, Span } from '../../rules/types.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
@@ -1450,6 +1451,12 @@ export interface SignedIn {
   readonly account: boolean;
   readonly why?: string;
   readonly barred?: { readonly until: string | null | undefined };
+}
+
+/** One of the player's own connected accounts: the provider and when it was connected. Seen by its player alone. */
+export interface Connection {
+  readonly provider: ProviderKey;
+  readonly at: string;
 }
 
 export interface Session {
@@ -3286,10 +3293,10 @@ export interface AdminJobs {
 
 /** One account on the links page: its id and its characters' names, oldest first (an admin may see who is behind which mask here, and only here). */
 export interface LinkAccount { readonly account: Id; readonly characters: readonly string[] }
-/** An open flag: the signal that raised it, its evidence (`sign_ins` and `days`; `votes`, `of` and `days`; none for the door) and its pair; `b` is null for a door flag, which has one account. */
+/** An open flag: the signal that raised it, its evidence (`sign_ins` and `days`; `votes`, `of` and `days`; `provider` for a connection; none for the door) and its pair; `b` is null for a door flag, which has one account. */
 export interface LinkFlag {
-  readonly id: number; readonly signal: 'door' | 'network' | 'votes'; readonly at: string;
-  readonly evidence: Readonly<Record<string, number>>; readonly a: LinkAccount; readonly b: LinkAccount | null;
+  readonly id: number; readonly signal: 'door' | 'network' | 'votes' | 'connection'; readonly at: string;
+  readonly evidence: Readonly<Record<string, number | string>>; readonly a: LinkAccount; readonly b: LinkAccount | null;
   /** False for a door flag whose login has signed in and never opened its account (#2014): `a` then has no characters, and the flag can be dismissed or allowed, not marked or acted on. Absent means open. */
   readonly opened?: boolean;
 }
@@ -3370,6 +3377,17 @@ export interface KayfaApi {
   /** The link in the same email as the code: `tokenHash` is the `token_hash` the link carries, and a good one signs in exactly as the code does (the same `account`, the same `why`, the same `barred`); a link that does not work is refused with field `link`. */
   verifyLink(tokenHash: string): Promise<Answer<SignedIn>>;
   openAccount(invite: string | null): Promise<Answer<{ readonly opened: boolean }>>;
+  /**
+   * Starts a trip to a provider (the `connect` function): `url` is where to send the browser, and `hold` the secret this browser keeps
+   * for the way back. `handle` is what the player typed on Bluesky's step, absent or null where they typed none.
+   */
+  beginProvider(provider: ProviderKey, o: { readonly purpose: 'sign-in' | 'connect'; readonly handle?: string | null }): Promise<Answer<{ readonly url: string; readonly hold: string }>>;
+  /** Ends a trip with what the provider sent back: a sign-in, an account no one here holds (with the claim for it), or a connection. */
+  finishProvider(hold: string, params: Readonly<Record<string, string>>): Promise<Answer<SignedIn | { readonly unknown: { readonly provider: ProviderKey; readonly claim: string } } | { readonly connected: ProviderKey }>>;
+  claimProvider(claim: string): Promise<Answer<{ readonly connected: ProviderKey }>>;
+  disconnectProvider(provider: ProviderKey): Promise<Answer<{ readonly disconnected: ProviderKey }>>;
+  /** The caller's own connections, oldest first (my_connections). */
+  myConnections(): Promise<readonly Connection[]>;
   /** Ends this device's session alone; the player's other devices stay signed in. Rejects when this device still holds the session, so the screen says so (`SIGN_OUT_FAILED`) and stays; a server error that left nothing on the device resolves. */
   signOut(): Promise<void>;
   /** The signed-in account accepts the code of conduct at this version (accept_conduct). */
