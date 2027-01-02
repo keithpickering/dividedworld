@@ -7,14 +7,16 @@
  *   `early` or an `open` within that time shares it, so a rest followed by a press makes one read.
  * - `open()` never goes through the gate and never waits: it uses that answer, or starts the read at once, and sets `data` when it lands. The caller mounts its overlay only with `data`,
  *   so the entrance plays over finished content. While the read is out `busy` is true (the trigger is a `GlassButton busy`).
- * - `cancel()` (Escape does it while busy) aborts the read's signal, and nothing opens. It also clears `data`, so a caller's
- *   close is `cancel()`.
+ * - `cancel()` (Escape does it while busy, where the key is not meant for a text field or a dialog above the trigger) aborts the read's
+ *   signal, and nothing opens. It also clears `data`, so a caller's close is `cancel()`.
+ * - An `open` whose read has not answered in LOAD_LIMIT_MS has failed, as a page's load has: its signal is aborted, and a later answer is nothing.
  * - A read that fails sets `failed` until the next `open()`; the caller shows `PREPARED_FAILED` under the trigger.
  *
  * The answer of an `open` is not kept: the next open reads again, so an overlay reopened later never shows a stale one.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { readAhead } from '../ahead.ts';
+import { LOAD_LIMIT_MS, readAhead } from '../ahead.ts';
+import { pageEscape } from './keys.ts';
 
 /** The plain line under a trigger whose read failed. */
 export const PREPARED_FAILED = 'That didn’t load. Try again.';
@@ -42,6 +44,20 @@ interface Held<T> {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
+/** The `open` that is out. */
+interface Out<T> {
+  readonly give: (value: T | null) => void;
+  readonly limit: ReturnType<typeof setTimeout>;
+  /** What had focus as it began: the trigger, for a press. */
+  readonly from: Element | null;
+}
+
+/** Whether `target` is in a modal dialog that does not hold `from`: one opened over it, whose Escape is its own. */
+function inDialogOver(target: EventTarget | null, from: Element | null): boolean {
+  const dialog = target instanceof Element ? target.closest('[aria-modal="true"]') : null;
+  return dialog !== null && !dialog.contains(from);
+}
+
 /**
  * `read` gets the signal and, for a trigger that can open one of several things (a ghost mark on any post), the argument the trigger
  * passes to `early` and `open`; `keyOf` names what that argument reads, and a held answer for another key is not used.
@@ -55,13 +71,16 @@ export function usePrepared<T, A = void>(read: (signal: AbortSignal, arg: A) => 
   const keyer = useRef(keyOf);
   keyer.current = keyOf;
   const held = useRef<Held<T> | null>(null);
-  /* Which `open` is current: a cancel, or a newer open, makes an older one's answer nothing. */
-  const turn = useRef(0);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => { alive.current = false; turn.current += 1; if (held.current) { clearTimeout(held.current.timer); held.current.controller.abort(); held.current = null; } };
+  /* The current `open`: a cancel, a newer open or the unmount ends it with null, and its read's answer is then nothing. */
+  const out = useRef<Out<T> | null>(null);
+  const end = useCallback((value: T | null) => {
+    const was = out.current;
+    if (was === null) return;
+    out.current = null;
+    clearTimeout(was.limit);
+    was.give(value);
   }, []);
+  useEffect(() => () => { end(null); if (held.current) { clearTimeout(held.current.timer); held.current.controller.abort(); held.current = null; } }, [end]);
 
   const drop = useCallback((h: Held<T>, abort: boolean) => {
     clearTimeout(h.timer);
@@ -91,36 +110,44 @@ export function usePrepared<T, A = void>(read: (signal: AbortSignal, arg: A) => 
     return readAhead(() => { const p = start(arg).promise; p.catch(() => undefined); return p; });
   }, [start]);
 
-  const open = useCallback(async (arg: A): Promise<T | null> => {
-    const mine = ++turn.current;
+  const open = useCallback((arg: A): Promise<T | null> => {
+    end(null);
     setFailed(false);
     setBusy(true);
     const h = start(arg);
-    try {
-      const value = await h.promise;
-      if (!alive.current || turn.current !== mine) return null;
-      drop(h, false);
-      setData(value);
-      setBusy(false);
-      return value;
-    } catch {
-      if (alive.current && turn.current === mine) { setFailed(true); setBusy(false); }
-      return null;
-    }
-  }, [start, drop]);
+    return new Promise((give) => {
+      const land = (value: T) => {
+        if (out.current !== mine) return;
+        drop(h, false);
+        setData(value);
+        setBusy(false);
+        end(value);
+      };
+      const fail = () => {
+        if (out.current !== mine) return;
+        drop(h, true);
+        setFailed(true);
+        setBusy(false);
+        end(null);
+      };
+      const mine: Out<T> = { give, from: document.activeElement, limit: setTimeout(fail, LOAD_LIMIT_MS) };
+      out.current = mine;
+      h.promise.then(land, fail);
+    });
+  }, [start, drop, end]);
 
   const cancel = useCallback(() => {
-    turn.current += 1;
+    end(null);
     if (held.current) drop(held.current, true);
     setBusy(false);
     setData(null);
-  }, [drop]);
+  }, [drop, end]);
 
   useEffect(() => {
     if (!busy) return undefined;
     /* The Escape that cancels the wait is consumed: the same press does not also disarm a card or close a Lens. Captured at the window so it comes first. */
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (!pageEscape(e) || inDialogOver(e.target, out.current?.from ?? null)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       cancel();

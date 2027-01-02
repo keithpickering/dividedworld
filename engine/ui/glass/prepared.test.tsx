@@ -1,10 +1,10 @@
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { renderInWorld } from '../test-world.tsx';
 import { GlassButton } from './Button.tsx';
-import { readAhead, resetReadAhead } from '../ahead.ts';
+import { LOAD_LIMIT_MS, readAhead, resetReadAhead } from '../ahead.ts';
 import { PREPARED_FAILED, usePrepared, useRest } from './prepared.ts';
 
 interface Gate { readonly promise: Promise<string>; readonly resolve: (v: string) => void; readonly reject: (e: unknown) => void }
@@ -127,9 +127,10 @@ describe('usePrepared', () => {
     vi.useFakeTimers();
     const button = screen.getByRole('button', { name: 'Open it' });
     fireEvent.pointerEnter(button);
-    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+    /* Out longer than KEEP_MS in all, and less than LOAD_LIMIT_MS from the press. */
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
     fireEvent.click(button);
-    await act(async () => { await vi.advanceTimersByTimeAsync(40_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(19_000); });
     expect(signal?.aborted).toBe(false);
     await act(async () => { g.resolve('slow'); await g.promise; });
     expect(screen.getByRole('dialog', { name: 'The overlay' })).toHaveTextContent('slow');
@@ -391,5 +392,98 @@ describe('usePrepared reads ahead through the shared gate', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     await act(async () => { g.resolve('a'); await g.promise; await vi.advanceTimersByTimeAsync(0); });
     expect(b).not.toHaveBeenCalled();
+  });
+});
+
+/* Past the plan's acceptance (prepared-ends.acceptance.test.tsx): what ends an open besides its own 20 seconds. */
+describe('each open ends once, by itself', () => {
+  function hook() {
+    const gates: { readonly signal: AbortSignal; readonly key: string; readonly g: Gate }[] = [];
+    const read = (signal: AbortSignal, key: string) => { const g = gate(); gates.push({ signal, key, g }); return g.promise; };
+    const view = renderHook(() => usePrepared<string, string>(read, (key) => key));
+    const open = async (key: string) => {
+      const out = { gave: 'out' as string | null };
+      await act(async () => { void view.result.current.open(key).then((v) => { out.gave = v; }); });
+      return out;
+    };
+    return { gates, open, view };
+  }
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const state = (h: ReturnType<typeof hook>) => { const { data, busy, failed } = h.view.result.current; return { data, busy, failed }; };
+
+  test('a cancelled open gives null at once, and its 20 seconds end nothing after it', async () => {
+    vi.useFakeTimers();
+    const h = hook();
+    const first = await h.open('a');
+    await tick(5_000);
+    await act(async () => { h.view.result.current.cancel(); });
+    expect(first.gave).toBeNull();
+    await h.open('a');
+    await tick(LOAD_LIMIT_MS - 5_000);
+    expect(state(h)).toEqual({ data: null, busy: true, failed: false });
+    expect(h.gates[1]!.signal.aborted).toBe(false);
+    await tick(5_000);
+    expect(state(h)).toEqual({ data: null, busy: false, failed: true });
+  });
+
+  test('a cancel by itself is no failure, then or 20 seconds on', async () => {
+    vi.useFakeTimers();
+    const h = hook();
+    await h.open('a');
+    await act(async () => { h.view.result.current.cancel(); });
+    await tick(LOAD_LIMIT_MS);
+    expect(state(h)).toEqual({ data: null, busy: false, failed: false });
+  });
+
+  test('a newer open has 20 seconds of its own, and the older one gives null as it is replaced', async () => {
+    vi.useFakeTimers();
+    const h = hook();
+    const older = await h.open('a');
+    await tick(15_000);
+    const newer = await h.open('b');
+    expect(older.gave).toBeNull();
+    await tick(10_000);
+    expect(state(h)).toEqual({ data: null, busy: true, failed: false });
+    await act(async () => { h.gates[1]!.g.resolve('b is here'); });
+    expect(newer.gave).toBe('b is here');
+    expect(state(h)).toEqual({ data: 'b is here', busy: false, failed: false });
+  });
+
+  test('a refusal that comes after the 20 seconds does not touch the next open', async () => {
+    vi.useFakeTimers();
+    const h = hook();
+    await h.open('a');
+    await tick(LOAD_LIMIT_MS);
+    await h.open('a');
+    await act(async () => { h.gates[0]!.g.reject(new Error('late')); });
+    expect(state(h)).toEqual({ data: null, busy: true, failed: false });
+  });
+
+  test('an overlay that goes while its read is out gives null, aborts, and leaves no timer', async () => {
+    vi.useFakeTimers();
+    const h = hook();
+    const out = await h.open('a');
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => { h.view.unmount(); });
+    expect(out.gave).toBeNull();
+    expect(h.gates[0]!.signal.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('Escape inside a dialog opened over the one that holds the trigger is that dialog\'s', async () => {
+    const h = hook();
+    document.body.insertAdjacentHTML('beforeend', '<div aria-modal="true" id="under"><button>Open</button><div aria-modal="true" id="over"><button>Close</button></div></div>');
+    document.querySelector<HTMLElement>('#under > button')!.focus();
+    await h.open('a');
+    const heard = vi.fn();
+    document.addEventListener('keydown', heard);
+    fireEvent.keyDown(document.querySelector('#over button')!, { key: 'Escape' });
+    expect(state(h).busy).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.querySelector('#under > button')!, { key: 'Escape' });
+    expect(state(h).busy).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+    document.removeEventListener('keydown', heard);
+    document.querySelector('#under')!.remove();
   });
 });

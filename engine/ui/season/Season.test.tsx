@@ -9,7 +9,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { addressOf, useLocation } from '../router.tsx';
 import { SIGNED_OUT_DOC } from '../screen-docs.ts';
+import { attrs, BUSY, hold, REST } from '../test-wait.ts';
 import { buildWorld, holdReads, renderIn } from '../test-world.tsx';
+import { PREPARED_FAILED } from '../glass/prepared.ts';
 import { SEASON_NEWS_PAGE } from '../data/api.ts';
 import { firstWords, SeasonScreen } from './Season.tsx';
 import { LoadedSeason } from '../loaded.tsx';
@@ -570,6 +572,30 @@ describe('Show earlier news', () => {
     expect(entered.calls).toEqual([...rows()].slice(SEASON_NEWS_PAGE));
     expect(screen.queryByRole('button', { name: 'Show earlier news' })).toBeNull();
     expect(document.querySelector('[data-kb-entering]')).toBeNull();
+  });
+
+  test('refused, it says so beside the button, which is at rest with focus; the next press clears it', async () => {
+    const w = world();
+    const boot = await w.fake.boot();
+    const doc = (await w.fake.seasonPage('news', null, null, null))!;
+    if (doc.tab !== 'news') throw new Error('not news');
+    const boss = doc.news.find((n) => n.kind === 'bossArrived')!;
+    const full = { ...doc, news: Array.from({ length: SEASON_NEWS_PAGE }, (_, i) => ({ ...boss, act: `act-${i}`, at: new Date(Date.UTC(2026, 9, 28, 0, 40 - i)).toISOString() })) };
+    const news = hold(w.fake, 'seasonNews');
+    renderIn(w.fake, <SeasonScreen doc={full} />, { path: '/season?tab=news', boot });
+    const button = screen.getByRole('button', { name: 'Show earlier news' });
+    await userEvent.click(button);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await news.fail();
+    expect(screen.getByRole('alert')).toHaveTextContent(PREPARED_FAILED);
+    expect(button.parentElement).toContainElement(screen.getByRole('alert'));
+    expect(attrs(button)).toEqual(REST);
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(attrs(button)).toEqual(BUSY);
+    await news.answer([]);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

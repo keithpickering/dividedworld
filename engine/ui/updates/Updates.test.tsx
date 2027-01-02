@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { addressOf, useLocation } from '../router.tsx';
 import type { Instance } from '../../rules/types.ts';
+import { attrs, BUSY, hold, REST } from '../test-wait.ts';
+import { PREPARED_FAILED } from '../glass/prepared.ts';
 import { buildWorld, holdReads, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
 import { UpdateArticle } from './UpdateArticle.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
@@ -225,6 +227,26 @@ describe('the page', () => {
     await waitFor(() => expect(entered.calls).toHaveLength(5));
     expect(entered.calls).toEqual(within(nav).getAllByRole('listitem').slice(20));
     expect(nav.querySelector('[data-kb-entering]')).toBeNull();
+  });
+
+  test('Show earlier updates, refused, says so beside the button, which is at rest with focus; the next press clears it', async () => {
+    const w = world({ updates: 22 });
+    const older = hold(w.fake, 'updates');
+    show(w.fake);
+    const button = await screen.findByRole('button', { name: 'Show earlier updates' });
+    await userEvent.click(button);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await older.fail();
+    expect(screen.getByRole('alert')).toHaveTextContent(PREPARED_FAILED);
+    expect(button.parentElement).toContainElement(screen.getByRole('alert'));
+    expect(attrs(button)).toEqual(REST);
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(attrs(button)).toEqual(BUSY);
+    await older.answer();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(within(screen.getByRole('navigation', { name: 'All updates' })).getAllByRole('link')).toHaveLength(25);
   });
 });
 
