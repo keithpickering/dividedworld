@@ -1,0 +1,29 @@
+/** index.ts under Node for the two tests of it, with Deno's two calls stood in. `env` is read when index.ts loads (where it is, _shared/where.ts) and at each request. Not a test itself. */
+const keys = { SUPABASE_URL: 'https://p.example', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_s"}', SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_p"}' };
+
+export async function edge(env: Record<string, string>) {
+  Object.assign(env, keys);
+  let serve!: (request: Request) => Promise<Response>;
+  Object.assign(globalThis, { Deno: { serve: (handler: typeof serve) => { serve = handler; }, env: { get: (name: string) => env[name] } } });
+  await import('./index.ts');
+  const { chooseInstance } = await import('../_shared/instance.ts');
+  /** The settings rows as a seeded instance has them. */
+  const rows = { economy: chooseInstance(undefined).settings.economy };
+
+  /** One request, and every call index.ts made for it. */
+  return async function post(body: unknown, { method = 'POST', headers = {} }: { method?: string; headers?: Record<string, string> } = {}) {
+    const calls: { url: URL; headers: Headers; body: string }[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const sent = new Request(input, init);
+      const url = new URL(sent.url);
+      calls.push({ url, headers: sent.headers, body: await sent.text() });
+      const answers: Record<string, unknown> = { instance_settings: rows, connection_counted: true, begin_connection: null };
+      return new Response(JSON.stringify(answers[url.pathname.split('/').pop()!] ?? null));
+    }) as typeof globalThis.fetch;
+    try {
+      const response = await serve(new Request('https://p.example/functions/v1/connect', { method, headers, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) }));
+      return { status: response.status, text: await response.text(), calls };
+    } finally { globalThis.fetch = real; }
+  };
+}

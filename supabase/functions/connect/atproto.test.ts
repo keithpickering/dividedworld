@@ -301,3 +301,10 @@ test('only the class of what was thrown is logged, and nothing when a server did
   assert.deepEqual(await finish(net, out), NO);
   assert.deepEqual(lines, []);
 });
+
+test("a handle's own web address is fetched guarded: a host at a private address is never reached", async () => {
+  const net = network();
+  net.state.resolve = (host) => (host === 'nobody.test' ? ['10.0.0.1'] : ['93.184.216.34']);
+  assert.deepEqual(await net.adapter().begin({ input: 'nobody.test' }), GONE);
+  assert.deepEqual(net.hits.filter((h) => h.url.host === 'nobody.test'), []);
+});

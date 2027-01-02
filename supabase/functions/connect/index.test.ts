@@ -1,0 +1,49 @@
+/** The connect function's edge where its flag is lit: which adapters it makes, and what it says without Discord's secrets. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { edge } from './index-test-kit.ts';
+
+const env: Record<string, string> = { KAYFABB_WHERE: 'dev' };
+const post = await edge(env);
+const BEGIN = { action: 'begin', provider: 'discord', purpose: 'sign-in' };
+
+test('without both of Discord\'s secrets it is not working, in plain words, and atproto still is there', async () => {
+  for (const some of [{}, { DISCORD_CLIENT_ID: 'an-id' }, { DISCORD_CLIENT_SECRET: 'a-secret' }, { DISCORD_CLIENT_ID: 'an-id', DISCORD_CLIENT_SECRET: '' }]) {
+    delete env.DISCORD_CLIENT_ID;
+    delete env.DISCORD_CLIENT_SECRET;
+    Object.assign(env, some);
+    const { status, text } = await post(BEGIN);
+    assert.deepEqual([status, JSON.parse(text)], [503, { error: 'Signing in with Discord is not working right now. Use your email.' }], JSON.stringify(some));
+  }
+  // The adapter is looked for before the handle is read, so 400 and not 503 says atproto has one.
+  const atproto = await post({ action: 'begin', provider: 'atproto', purpose: 'sign-in', handle: 'name' });
+  assert.equal(atproto.status, 400);
+});
+
+test("with them, a trip to Discord that names the id and never the secret, counted under the account function's key", async () => {
+  Object.assign(env, { DISCORD_CLIENT_ID: 'an-id', DISCORD_CLIENT_SECRET: 'a-client-secret' });
+  const { status, text, calls } = await post(BEGIN, { headers: { 'cf-connecting-ip': '203.0.113.7' } });
+  assert.equal(status, 200, text);
+  const url = new URL(JSON.parse(text).url);
+  assert.deepEqual([url.host, url.searchParams.get('client_id')], ['discord.com', 'an-id']);
+  assert.ok(!text.includes('a-client-secret'));
+  assert.match(JSON.parse(text).hold, /^[A-Za-z0-9_-]{43}$/);
+  const { ipKey } = await import('../account/core.ts');
+  const counted = calls.find((c) => c.url.pathname.endsWith('connection_counted'))!;
+  assert.deepEqual(JSON.parse(counted.body), { ip_key: await ipKey('203.0.113.7', 'door-ip:sb_secret_s') });
+  assert.equal(counted.headers.get('apikey'), 'sb_secret_s');
+});
+
+test("the session is the Authorization header's, asked of the database with the publishable key", async () => {
+  const { status, calls } = await post({ ...BEGIN, purpose: 'connect' }, { headers: { Authorization: 'Bearer a-session' } });
+  assert.equal(status, 401);
+  const whoami = calls.find((c) => c.url.pathname.endsWith('whoami'))!;
+  assert.deepEqual([whoami.headers.get('apikey'), whoami.headers.get('Authorization')], ['sb_publishable_p', 'Bearer a-session']);
+});
+
+test('only a POST of at most 16 KB is taken', async () => {
+  assert.equal((await post(null, { method: 'OPTIONS' })).status, 204);
+  assert.equal((await post(null, { method: 'GET' })).status, 405);
+  const long = await post({ action: 'finish', hold: 'h'.repeat(16 * 1024) });
+  assert.deepEqual([long.status, long.calls], [413, []]);
+});
