@@ -170,7 +170,7 @@ describe('what is inert while it covers the room', () => {
     quote.className = 'kb-selection-quote';
     document.body.append(quote);
     await settle();
-    expect(later.hasAttribute('inert')).toBe(true);
+    expect(later.getAttribute('inert')).toBe('');
     expect(quote.hasAttribute('inert')).toBe(true);
     release();
     expect(inert(board)).toEqual(['kb-footer']);
@@ -187,8 +187,10 @@ describe('what is inert while it covers the room', () => {
     float.tabIndex = -1;
     holder.append(float);
     board.querySelector('a')!.focus();
+    const focus = vi.spyOn(float, 'focus');
     coverPage(float)();
     expect(document.activeElement).toBe(float);
+    expect(focus, 'and the page does not scroll for it').toHaveBeenCalledWith({ preventScroll: true });
     const hud = board.querySelector('button')!;
     hud.focus();
     coverPage(float)();
