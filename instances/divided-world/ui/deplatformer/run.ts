@@ -4,6 +4,7 @@
  * Pure: no DOM, clock or Math.random. The tower is the caller's, and a step changes its sinks and bridges as ever.
  */
 import { body, chance, into, knock, outOf, pose, R, STEP, step, TALL, topAt, type Body, type Did, type Jump, type Platform, type Tower, type Want } from './tower.ts';
+import { isTurner } from './turning.ts';
 import type { AdSpot, Item } from './deal.ts';
 
 export interface Tape { readonly platform: number; readonly lx: number; readonly lz: number; readonly w: number; readonly d: number }
@@ -68,11 +69,11 @@ const FALL = 5, HEARD = 0.5;
 const STRIDE = 1.25, LANDING_STRIDE = 0.9;
 /** An ad's window: how wide, thick and tall, how it is turned on its platform, how fast it slides and how high it bounces. */
 const AD = { w: 1.4, d: 0.3, h: 1.3, turn: -0.35, push: 3.7, hop: 8.5 };
-/** An ad slides off when its middle is this far past an edge. Only a body running this fast, this much into it, slides it. */
+/** An ad slides off when its middle is this far past an edge, and feet this little over its top still meet it. Only a body running this fast, this much into it, slides it. */
 const AD_EDGE = 0.05, AD_RUN = 0.5, AD_INTO = 0.15;
 /** One that is come down on from over this share of its height, falling this fast, shuts. */
 const AD_TOP = 0.5, AD_FALLING = -1;
-/** A closed one in this many (by `n`) opens another, at most so many in a climb, this far aside of the mirror of where it was. */
+/** A closed one in this many (by `n`) opens another, at most so many in a climb, this far aside of the mirror of where it was. Its `n` is this many more than the closed one's, so it opens none itself; two ads may share an `n`. */
 const OPENS = { every: 3, rest: 1, most: 3, aside: 0.15, n: 2 };
 /** How far past a tape's sides a body stands on it still: along and across. */
 const TAPE = { x: 0.35, z: 0.4 };
@@ -102,7 +103,7 @@ const BETWEEN = { 1: [5, 10], 2: [4, 8], 3: [3, 6] } as const;
 const CHAIR_SALT = 211, LOOSE_SALT = 307;
 
 type Loose = { age: number; x: number; y: number; z: number; vx: number; vy: number; vz: number };
-type Held = Item & { state: ItemState };
+type Reaction = Item & { state: ItemState };
 type Ad = { -readonly [K in keyof AdSpot]: AdSpot[K] } & { state: AdState };
 interface Flight { readonly platform: Platform; readonly lx: number; readonly lz: number; age: number }
 
@@ -110,12 +111,12 @@ const clamp = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 const across = (x: number, z: number) => Math.sqrt(x * x + z * z);
 const apart = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
 /** A roller and a turning block do not stay level. */
-const level = (p: Platform) => p.kind !== 'roll' && p.kind !== 'tick';
+const level = (p: Platform) => !isTurner(p);
 
 export function run(o: RunOptions): Run {
   const { tower, tapes = [], chairs = 0, wet, can } = o;
   const b: Body = body();
-  const items: Held[] = (o.items ?? []).map((item) => ({ ...item, state: 'there' }));
+  const items: Reaction[] = (o.items ?? []).map((item) => ({ ...item, state: 'there' }));
   const ads: Ad[] = (o.ads ?? []).map((ad) => ({ ...ad, state: 'up' }));
   /* What a reaction in the air is doing, and which may not yet be taken again. */
   const loose = new Map<number, Loose>();
@@ -141,7 +142,7 @@ export function run(o: RunOptions): Run {
 
   /* ---- reactions ---- */
 
-  const home = (item: Held): Spot => {
+  const home = (item: Reaction): Spot => {
     const q = pose(tower.platforms[item.platform]!, time());
     const [x, z] = outOf(q, item.lx, item.lz);
     return { x, y: q.y + FLOATS + Math.sin(time() * BOBS + item.platform) * BOB, z };
@@ -259,6 +260,7 @@ export function run(o: RunOptions): Run {
 
   /* ---- ads ---- */
 
+  /** High for one who holds jump, and a hop for one who does not, as `step` has it. */
   function bounce(): void {
     b.vy = AD.hop;
     b.on = null;
@@ -266,7 +268,7 @@ export function run(o: RunOptions): Run {
     b.held = true;
   }
 
-  /** One ad against the body: it is shut from above, or slid along by a run into it, and otherwise stands in the way. */
+  /** One ad against the body: it is shut from above, or slid along by a run into it, and otherwise stands in the way. One who is knocked goes through it. */
   function meet(ad: Ad, i: number, events: RunEvent[]): void {
     const p = tower.platforms[ad.platform]!;
     if (Math.abs(ad.lx) > p.w / 2 + AD_EDGE || Math.abs(ad.lz) > p.d / 2 + AD_EDGE) {

@@ -57,6 +57,52 @@ const thrown = (r: Run): Extract<Chair, { is: 'thrown' }> => {
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
 
 describe('a reaction', () => {
+  test('bobs, and not in step with the next platform\'s', () => {
+    const ps = [platform(0, 'slab', 3), platform(1, 'slab', 3, { a: Math.PI })];
+    const r = run({ tower: made(ps), items: [item(), item(0, { platform: 1 })] });
+    const heights = Array.from({ length: 360 }, () => { r.tick(STILL); return [r.spot(0).y, r.spot(1).y] as const; });
+    for (const i of [0, 1] as const) {
+      const its = heights.map((h) => h[i]);
+      assert.ok(Math.max(...its) - Math.min(...its) > 0.19, `${i} bobs by ${Math.max(...its) - Math.min(...its)}`);
+    }
+    assert.ok(heights.some(([a, b]) => Math.abs(a - b) > 0.05));
+  });
+  test('knocked loose by a hit or a fall flies higher than one let go', () => {
+    const p = platform(0, 'slab', 8);
+    const rises = (why: 'fall' | 'hit' | 'let go') => {
+      const r = run({ tower: made([p]), items: [item()], chairs: why === 'hit' ? 1 : 0 });
+      stand(r, p, 1.5);
+      touch(r, 0, p);
+      assert.equal(r.items[0]!.state, 'held');
+      if (why === 'let go') r.letGo(0);
+      else if (why === 'hit') until(r, 'hit', () => pin(r, p, 2));
+      else {
+        place(r, 0, 1, 12);
+        until(r, 'fall');
+      }
+      assert.equal(r.items[0]!.state, 'loose', why);
+      const from = r.spot(0).y;
+      ticks(r, 0.25);
+      return r.spot(0).y - from;
+    };
+    const gently = rises('let go');
+    for (const why of ['hit', 'fall'] as const) assert.ok(rises(why) > gently + 0.15, `${why}: ${rises(why)}, and ${gently}`);
+  });
+  test('comes loose to any side', () => {
+    const p = platform(0, 'slab', 3);
+    const r = run({ tower: made([p]), items: [item()] });
+    const ways: [number, number][] = [];
+    for (let n = 0; n < 12; n++) {
+      touch(r, 0, p);
+      const from = r.spot(0);
+      r.letGo(0);
+      ticks(r, 0.25);
+      ways.push([r.spot(0).x - from.x, r.spot(0).z - from.z]);
+      place(r, 0, 0, 12);
+      ticks(r, 5);
+    }
+    for (const i of [0, 1] as const) assert.ok(ways.some((w) => w[i] > 0.05) && ways.some((w) => w[i] < -0.05), JSON.stringify(ways));
+  });
   test('moves as its platform does', () => {
     for (const kind of ['slide', 'lift', 'spin'] as const) {
       const p = platform(0, kind, 5);
@@ -144,8 +190,8 @@ describe('what the caller hands in', () => {
 });
 
 describe('a landing', () => {
-  test('of exactly nothing from its highest says nothing, and of half a unit is a landing', () => {
-    for (const [height, n] of [[0.3, 0], [0.8, 1]] as const) {
+  test('from just under 0.5 up says nothing, and from just over it is a landing', () => {
+    for (const [height, n] of [[0.48, 0], [0.52, 1]] as const) {
       const r = start();
       place(r, 0, height, 12);
       assert.equal(of(ticks(r, 1), 'land').length, n, `from ${height}`);
@@ -173,6 +219,14 @@ describe('footfalls', () => {
     /* At 6.2 a second, a second and a half is 9.3: seven footfalls, or one either side. */
     const n = of(ticks(r, 1.5, { x: 1, z: 0, jump: false }), 'step').length;
     assert.ok(n >= 6 && n <= 8, `${n}`);
+  });
+  test('are not heard of one who slides on goop', () => {
+    const p = platform(0, 'slab', 3, { w: 16 });
+    const r = run({ tower: made([p]), wet: () => true });
+    stand(r, p, -3);
+    const events = ticks(r, 1.5, toward(r, p, 1));
+    assert.ok(into(pose(p, r.t), r.body.x, r.body.z)[0] > 0, 'it has gone a way');
+    assert.deepEqual(of(events, 'step'), []);
   });
 });
 
@@ -216,6 +270,35 @@ describe('tape', () => {
 });
 
 describe('an ad', () => {
+  /** A point by an ad at the middle, in its own turned frame: along its face, and out from it. */
+  const by = (along: number, out: number) => [along * Math.cos(0.35) - out * Math.sin(0.35), along * Math.sin(0.35) + out * Math.cos(0.35)] as const;
+  test('is in the way out to its turned end, and not past it', () => {
+    const p = platform(0, 'slab', 3);
+    for (const [along, out, meets] of [[1.05, 0, true], [1.2, 0, false], [0, 0.5, true], [0, 0.65, false]] as const) {
+      const r = run({ tower: made([p]), ads: [ad()] });
+      pin(r, p, ...by(along, out));
+      const { x, z } = r.body;
+      r.tick(STILL);
+      assert.equal(dist(r.body, { x, z }) > 0.01, meets, `${along} along, ${out} out`);
+    }
+  });
+  test('slides for one who runs into its end aslant', () => {
+    const p = platform(0, 'slab', 3);
+    const r = run({ tower: made([p]), ads: [ad()] });
+    pin(r, p, ...by(-1.1, -0.4));
+    /* Up to speed already, so that the end is met well before the corner. */
+    const { x: vx, z: vz } = toward(r, p, 2.1, 5.8);
+    const q = pose(p, r.t);
+    const [hx, hz] = outOf(q, 0.34, 0.94);
+    Object.assign(r.body, { vx: (hx - q.x) * 5, vz: (hz - q.z) * 5 });
+    assert.ok(of(ticks(r, 0.05, { x: vx, z: vz, jump: false }), 'shove').length > 2);
+  });
+  test('opened is numbered so that closing it opens no other', () => {
+    const r = start({ ads: [ad(1)] });
+    r.close(0);
+    assert.equal(r.ads[1]!.n, 3);
+    assert.deepEqual(r.close(1), [{ is: 'shut', ad: 1, opened: null }]);
+  });
   test('off its edge is gone: it does not shove, shut or come back', () => {
     const p = platform(0, 'slab', 3);
     const r = run({ tower: made([p]), ads: [ad(0, 2.9)] });
@@ -240,21 +323,25 @@ describe('an ad', () => {
     assert.equal(opened.filter((n) => n !== null).length, 3);
     assert.equal(r.ads.length, 9);
   });
-  test('pushes a body by no more than a little a step, and never off the platform it stands on', () => {
+  test('slides at 3.7 a second and no faster, and jerks no body about nor puts it off its platform', () => {
     const p = platform(0, 'slab', 3);
+    let fastest = 0;
     for (let way = 0; way < 16; way++) {
       const r = run({ tower: made([p]), ads: [ad()] });
       stand(r, p, -1.6);
       const want = toward(r, p, Math.cos((way / 16) * 2 * Math.PI) + 1, Math.sin((way / 16) * 2 * Math.PI));
       for (let i = 0; i < 40; i++) {
         const { x, z } = r.body;
+        const was = { x: r.ads[0]!.lx, z: r.ads[0]!.lz };
         r.tick(want);
+        fastest = Math.max(fastest, dist({ x: r.ads[0]!.lx, z: r.ads[0]!.lz }, was) / STEP);
         assert.ok(dist(r.body, { x, z }) < 0.1, `way ${way}, step ${i}: ${dist(r.body, { x, z })}`);
         const [lx, lz] = into(pose(p, r.t), r.body.x, r.body.z);
         assert.ok(Math.abs(lx) <= p.w / 2 + R && Math.abs(lz) <= p.d / 2 + R, `way ${way}, step ${i}`);
         assert.ok(Math.sqrt(r.body.x * r.body.x + r.body.z * r.body.z) >= COLUMN);
       }
     }
+    assert.ok(Math.abs(fastest - 3.7) < 0.01, `${fastest} a second at the fastest`);
   });
   test('above or below its platform is not met', () => {
     const p = platform(0, 'slab', 3);
@@ -262,7 +349,8 @@ describe('an ad', () => {
     const at = over(r, p, 0);
     for (const y of [at.y + 1.4, at.y - TALL - 0.1]) {
       place(r, at.x, y, at.z);
-      assert.deepEqual(of(r.tick(STILL), 'shove'), []);
+      r.tick(STILL);
+      assert.ok(dist(r.body, at) < 1e-9, `put aside from ${y}`);
       assert.equal(r.ads[0]!.state, 'up');
     }
   });
@@ -307,6 +395,20 @@ describe('chairs', () => {
     }
     assert.ok(Math.max(...heights) > 0.9, `it went down ${Math.max(...heights)}`);
     assert.ok(Math.max(...heights) <= 1 + 1e-9, `it went down ${Math.max(...heights)}`);
+  });
+  test('its mark stays 1 down where the block has gone altogether', () => {
+    const found = tower(1, 36).platforms.find((p) => p.kind === 'bridge')!;
+    const bridge: Platform = { ...found, id: 0, y: 5, blocks: found.blocks!.map((block) => ({ ...block })) };
+    const slab = platform(1, 'slab', 5, { a: bridge.a + Math.PI });
+    const r = run({ tower: made([bridge, slab]), chairs: 1 });
+    until(r, 'called', () => pin(r, slab));
+    until(r, 'thrown', () => pin(r, bridge));
+    for (let i = 0; i < 0.75 / STEP; i++) {
+      pin(r, bridge);
+      r.tick(STILL);
+    }
+    assert.ok(bridge.blocks!.some((block) => block.drop > 1.2), 'the block is gone');
+    assert.equal(thrown(r).mark.y, 4);
   });
   test('a hit throws the body out from the column', () => {
     const p = wide('slab');
