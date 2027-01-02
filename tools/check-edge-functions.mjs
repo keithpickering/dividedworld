@@ -37,9 +37,14 @@
  *   E8  a bare import (`from`, `import 'x'`, `import('x')`, types included) in a function's non-test `.ts` is a key
  *       of its folder's `deno.json` import map, as `npm:<package>@<version>[/<subpath>]` at the exact version
  *       package.json's `dependencies` has, so Node's tests run the code the deploy runs; every entry of the map is
- *       imported. An `npm:`, `jsr:` or `https:` specifier written in a `.ts` goes round the map, and `_shared` has no
+ *       imported (but E9's lock). An `npm:`, `jsr:` or `https:` specifier written in a `.ts` goes round the map, and `_shared` has no
  *       function and so no map. Every folder with a `.ts` is held, with an index.ts or not. Each folder is read
  *       against its own map, so an import it reaches through another folder's file is not followed.
+ *   E9  a function whose map names an npm: package has a `deno.lock` listing every package package-lock.json has under
+ *       those, at that version and integrity and no other (the map pins only the packages it names, so a deploy would
+ *       take the newest of the rest), and its map has `"deno.lock": "./deno.lock"`, the one thing that makes a
+ *       `--use-api` deploy upload the lock. The bundler finds it beside deno.json. `--write-locks` writes it again.
+ *       Whether the platform's own bundler reads it is not something a check here can see.
  * A `files` with no config.toml, or with no function, is a complaint too: a check over nothing has
  * nothing wrong in it.
  *
@@ -54,18 +59,20 @@
  *
  * `problems(files, { jobs, grace })` is pure: `jobs` and `grace` are the engine's job names and the instance's
  * grace keys (the CLI reads them with `readContext`), and `files` maps a repository path to its text (`supabase/config.toml`,
- * `package.json`, every `.ts` under `supabase/functions/`, each function folder's `deno.json` and every
- * `supabase/migrations/*.sql`), and it returns one string
+ * `package.json`, `package-lock.json`, every `.ts` under `supabase/functions/`, each function folder's `deno.json`
+ * and `deno.lock`, and every `supabase/migrations/*.sql`), and it returns one string
  * per complaint. The CLI reads the files from disk and exits 1 on any.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const CONFIG = 'supabase/config.toml';
 const FUNCTIONS = 'supabase/functions';
 const MIGRATIONS = 'supabase/migrations';
 const PACKAGE = 'package.json';
+const LOCKED = 'package-lock.json';
 const EXACT = /^\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?$/;
 
 /**
@@ -286,6 +293,82 @@ function json(text) {
   try { return JSON.parse(text); } catch { return undefined; }
 }
 
+/** Where `name` is installed as the package at `from` sees it: Node's walk up package-lock.json's paths. */
+function installed(packages, from, name) {
+  for (let at = from; ; at = at.slice(0, Math.max(0, at.lastIndexOf('/node_modules/')))) {
+    const found = `${at && `${at}/`}node_modules/${name}`;
+    if (found in packages) return found;
+    if (!at) return undefined;
+  }
+}
+
+/**
+ * The deno.lock (version 4) an import map's npm: packages ask for: every package package-lock.json has under them, at its
+ * version and with its integrity, so the bundler takes the tree the tests ran rather than whatever is newest that day.
+ * @param {Record<string,string>} imports @param {{ packages: Record<string, any> }} packageLock
+ */
+export function lockOf(imports, { packages }) {
+  const reqs = Object.values(imports).filter((t) => t.startsWith('npm:')).map((t) => {
+    const { name, subpath } = splitSpecifier(t.slice('npm:'.length));
+    return `npm:${name}${subpath.split('/')[0]}`;
+  });
+  const nameOf = (at) => at.split('node_modules/').at(-1);
+  const deps = new Map();
+  const queue = reqs.map((r) => installed(packages, '', r.slice('npm:'.length, r.lastIndexOf('@'))));
+  for (const at of queue) {
+    if (at === undefined || deps.has(at)) continue;
+    const { dependencies, optionalDependencies, peerDependencies } = packages[at];
+    const found = Object.keys({ ...dependencies, ...optionalDependencies, ...peerDependencies }).map((n) => installed(packages, at, n)).filter((d) => d !== undefined);
+    deps.set(at, found);
+    queue.push(...found);
+  }
+  // A dependency is named alone, unless the tree holds its package at two versions.
+  const versions = (name) => new Set([...deps.keys()].filter((at) => nameOf(at) === name).map((at) => packages[at].version)).size;
+  const dependency = (at) => (versions(nameOf(at)) > 1 ? `${nameOf(at)}@${packages[at].version}` : nameOf(at));
+  const npm = [...deps].map(([at, found]) => [`${nameOf(at)}@${packages[at].version}`, { integrity: packages[at].integrity, ...(found.length && { dependencies: found.map(dependency).sort() }) }]);
+  return {
+    version: '4',
+    specifiers: Object.fromEntries(reqs.sort().map((r) => [r, r.slice(r.lastIndexOf('@') + 1)])),
+    npm: Object.fromEntries(npm.sort(([a], [b]) => (a < b ? -1 : 1))),
+    workspace: { dependencies: reqs },
+  };
+}
+
+/** The one entry of an import map that is no import: a --use-api deploy uploads a map's local targets, and the lock only so. */
+const LOCK_ENTRY = ['deno.lock', './deno.lock'];
+
+/** E9, over every function folder whose map names an npm: package. @param {Record<string,string>} files @returns {string[]} */
+function lockProblems(files) {
+  const out = [];
+  const packageLock = json(files[LOCKED] ?? '');
+  for (const [path, text] of Object.entries(files)) {
+    if (!/^supabase\/functions\/[^/]+\/deno\.json$/.test(path)) continue;
+    const imports = json(text)?.imports ?? {};
+    if (!Object.values(imports).some((t) => String(t).startsWith('npm:'))) continue;
+    const lockPath = path.replace(/json$/, 'lock');
+    const [key, target] = LOCK_ENTRY;
+    if (imports[key] !== target) out.push(`${path}: E9 the map has no "${key}": "${target}" entry, without which the deploy leaves the lock behind`);
+    if (!(lockPath in files)) out.push(`${lockPath}: E9 no deno.lock, so a deploy takes the newest of every indirect package; node tools/check-edge-functions.mjs --write-locks`);
+    else if (!packageLock?.packages) out.push(`${LOCKED}: E9 is missing or not JSON, so ${lockPath} cannot be held to it`);
+    else {
+      const has = json(files[lockPath]);
+      if (has === undefined) {
+        out.push(`${lockPath}: E9 this file is not JSON`);
+        continue;
+      }
+      const want = lockOf(imports, packageLock);
+      const fix = 'node tools/check-edge-functions.mjs --write-locks';
+      for (const id of Object.keys(want.npm)) {
+        if (!has.npm?.[id]) out.push(`${lockPath}: E9 does not list ${id}, which package-lock.json has; ${fix}`);
+        else if (!isDeepStrictEqual(has.npm[id], want.npm[id])) out.push(`${lockPath}: E9 ${id}'s integrity or dependencies differs from package-lock.json; ${fix}`);
+      }
+      for (const id of Object.keys(has.npm ?? {})) if (!want.npm[id]) out.push(`${lockPath}: E9 lists ${id}, which package-lock.json does not have under these packages; ${fix}`);
+      for (const part of ['version', 'specifiers', 'workspace']) if (!isDeepStrictEqual(has[part], want[part])) out.push(`${lockPath}: E9 its ${part} differs from what deno.json asks; ${fix}`);
+    }
+  }
+  return out;
+}
+
 /** E8, over every folder under supabase/functions/. @param {Record<string,string>} files @returns {string[]} */
 function importProblems(files) {
   const out = [];
@@ -313,6 +396,7 @@ function importProblems(files) {
     }
     const used = new Set(imports.map(([, spec]) => spec));
     for (const [key, target] of map) {
+      if (key === LOCK_ENTRY[0] && target === LOCK_ENTRY[1]) continue;
       const { name, subpath } = splitSpecifier(key);
       const version = dependencies[name];
       if (!used.has(key)) out.push(`${path}: E8 nothing imports '${key}'; remove the entry`);
@@ -334,7 +418,7 @@ export function problems(files, context) {
   const { jobs, grace } = context;
   const out = [];
   const fns = functionsOf(files);
-  out.push(...importProblems(files));
+  out.push(...importProblems(files), ...lockProblems(files));
   if (!(CONFIG in files)) out.push(`${CONFIG}: is missing; with no tables, every function would deploy with the platform's JWT check on`);
   if (!fns.length) out.push(`${FUNCTIONS}: holds no function (a folder with an index.ts); a check over nothing has nothing wrong in it`);
 
@@ -388,20 +472,20 @@ export function problems(files, context) {
 }
 
 /**
- * config.toml, package.json, every `.ts` under supabase/functions/, each function folder's deno.json and every
- * migration, read from disk.
+ * config.toml, package.json and its lock, every `.ts` under supabase/functions/, each function folder's deno.json and
+ * deno.lock, and every migration, read from disk.
  * @returns {Record<string, string>}
  */
 export function readFiles(root = '.') {
   /** @type {Record<string, string>} */
   const files = {};
-  for (const f of [CONFIG, PACKAGE]) if (fs.existsSync(`${root}/${f}`)) files[f] = fs.readFileSync(`${root}/${f}`, 'utf8');
+  for (const f of [CONFIG, PACKAGE, LOCKED]) if (fs.existsSync(`${root}/${f}`)) files[f] = fs.readFileSync(`${root}/${f}`, 'utf8');
   /** @param {string} rel */
   const walk = (rel) => {
     for (const e of fs.readdirSync(`${root}/${rel}`, { withFileTypes: true })) {
       if (e.name === 'node_modules') continue;
       if (e.isDirectory()) walk(`${rel}/${e.name}`);
-      else if (e.name.endsWith('.ts') || (e.name === 'deno.json' && path.dirname(rel) === FUNCTIONS)) files[`${rel}/${e.name}`] = fs.readFileSync(`${root}/${rel}/${e.name}`, 'utf8');
+      else if (e.name.endsWith('.ts') || (/^deno\.(json|lock)$/.test(e.name) && path.dirname(rel) === FUNCTIONS)) files[`${rel}/${e.name}`] = fs.readFileSync(`${root}/${rel}/${e.name}`, 'utf8');
     }
   };
   if (fs.existsSync(`${root}/${FUNCTIONS}`)) walk(FUNCTIONS);
@@ -414,6 +498,14 @@ export function readFiles(root = '.') {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   const files = readFiles();
+  if (process.argv.includes('--write-locks')) {
+    for (const [p, text] of Object.entries(files)) {
+      if (!p.endsWith('/deno.json') || !json(text)?.imports?.[LOCK_ENTRY[0]]) continue;
+      const lockPath = p.replace(/json$/, 'lock');
+      files[lockPath] = `${JSON.stringify(lockOf(json(text).imports, json(files[LOCKED])), null, 2)}\n`;
+      fs.writeFileSync(lockPath, files[lockPath]);
+    }
+  }
   const found = problems(files, await readContext());
   for (const p of found) console.error(`  ${p}`);
   if (!found.length) {

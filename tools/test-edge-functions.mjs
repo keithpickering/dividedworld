@@ -12,7 +12,8 @@
  * The last case asserts the untouched real files pass, so a `problems()` that has gone quiet fails
  * here rather than reading as green.
  */
-import { graceOf, problems as check, readContext, readFiles } from './check-edge-functions.mjs';
+import fs from 'node:fs';
+import { graceOf, lockOf, problems as check, readContext, readFiles } from './check-edge-functions.mjs';
 
 const REAL = readFiles();
 const REAL_CONTEXT = await readContext();
@@ -26,6 +27,14 @@ const BASE = /^\s*\[functions\.conceal\]/m.test(REAL[CONFIG] ?? '')
 
 let failures = 0;
 
+/** The lock a deno.json asks for, or undefined where it is not JSON. */
+const lockFor = (json) => {
+  try {
+    return JSON.stringify(lockOf(JSON.parse(json).imports, JSON.parse(REAL['package-lock.json'])));
+  } catch {
+    return undefined;
+  }
+};
 /** The base with one file changed by `fn` over its text. */
 const change = (path, fn) => {
   if (!(path in BASE)) throw new Error(`${path} is not among the real files`);
@@ -240,10 +249,11 @@ red('an engine job whose schedule was removed', { ...BASE, [LATER]: `select cron
   const version = JSON.parse(REAL[PKG] ?? '{"dependencies":{}}').dependencies['@atproto/oauth-client'];
   const NAME = '@atproto/oauth-client';
   const USE = `import { OAuthClient } from '${NAME}';\n`;
-  const map = (imports) => JSON.stringify({ imports });
+  const map = (imports) => JSON.stringify({ imports: { ...imports, 'deno.lock': './deno.lock' } });
   const MAP = map({ [NAME]: `npm:${NAME}@${version}` });
-  const REST = Object.fromEntries(Object.entries(BASE).filter(([p]) => !p.startsWith('supabase/functions/connect/')));
-  const planted = (ts = USE, json = MAP, more = {}) => ({ ...REST, [`${DIR}/a.ts`]: ts, ...(json === null ? {} : { [`${DIR}/deno.json`]: json }), ...more });
+  // A planted function has the lock its own map asks for, so a case's complaint is the one it planted.
+  const lock = fs.readFileSync('supabase/functions/connect/deno.lock', 'utf8');
+  const planted = (ts = USE, json = MAP, more = {}) => ({ ...BASE, [`${DIR}/a.ts`]: ts, ...(json === null ? {} : { [`${DIR}/deno.json`]: json, [`${DIR}/deno.lock`]: lockFor(json) ?? lock }), ...more });
 
   quiet('a mapped bare import is whole', planted());
   red('a bare import with no map', planted(USE, null), /E8.*@atproto\/oauth-client.*no deno\.json/);
@@ -265,12 +275,38 @@ red('an engine job whose schedule was removed', { ...BASE, [LATER]: `select cron
   for (const direct of [`npm:${NAME}@${version}`, 'jsr:@std/path', 'https://esm.sh/zod']) {
     red(`a direct ${direct.split(':')[0]}: specifier`, planted(`${USE}import y from '${direct}';\n`), /E8.*goes round the import map/);
   }
-  red('a bare import in _shared', { ...REST, 'supabase/functions/_shared/planted.ts': USE }, /_shared\/planted\.ts: E8.*_shared has no import map/);
+  red('a bare import in _shared', { ...BASE, 'supabase/functions/_shared/planted.ts': USE }, /_shared\/planted\.ts: E8.*_shared has no import map/);
   red('a deno.json that is not JSON', planted(USE, '{ "imports": '), /planted\/deno\.json: E8 this file is not JSON/);
   quiet('relative and node: imports need no entry', planted(`${USE}import a from './b.ts';\nimport c from '../_shared/d.ts';\nimport fs from 'node:fs';\n`));
   quiet('an import in a comment or a string is none', planted(`${USE}// import z from 'zod';\n/* import('zod') */\nconst a = "import z from 'zod'";\nconst b = \`\nexport * from 'zod';\n\`;\nconst c = db.from('zod');\n`));
   quiet('an import in a test file or a test kit is not held', planted(USE, MAP, { [`${DIR}/a.test.ts`]: `import z from 'zod';\n`, [`${DIR}/a-test-kit.ts`]: `import z from 'zod';\n` }));
   red('an entry only a test uses is unused', planted('export {};\n', MAP, { [`${DIR}/a.test.ts`]: USE }), /E8.*nothing imports/);
+}
+
+/* ---- E9: a deploy takes the versions package-lock.json has, all the way down ---- */
+{
+  const DIR = 'supabase/functions/connect';
+  const MAP = `${DIR}/deno.json`;
+  const LOCK = `${DIR}/deno.lock`;
+  const locked = (fn) => {
+    const lock = JSON.parse(fs.readFileSync(LOCK, 'utf8'));
+    fn(lock);
+    return { ...BASE, [LOCK]: JSON.stringify(lock) };
+  };
+  const zod = Object.keys(JSON.parse(fs.readFileSync(LOCK, 'utf8')).npm).find((k) => k.startsWith('zod@'));
+
+  red('a function with packages and no lock', without(LOCK), /E9.*no deno\.lock/);
+  red('a lock the map does not send', change(MAP, (t) => t.replace(/,\s*"deno\.lock": "\.\/deno\.lock"/, '')), /E9.*"deno\.lock": "\.\/deno\.lock"/);
+  red('a package the lock leaves out', locked((l) => delete l.npm[zod]), /E9.*does not list zod@/);
+  red('a package the lock lists at another version', locked((l) => {
+    l.npm['zod@0.0.1'] = l.npm[zod];
+    delete l.npm[zod];
+  }), /E9.*lists zod@0\.0\.1, which/);
+  red('another tarball', locked((l) => (l.npm[zod].integrity = 'sha512-other')), /E9.*zod@.* differs/);
+  red('a specifier left behind', locked((l) => (l.specifiers = {})), /E9.*specifiers/);
+  red('a lock that is not JSON', { ...BASE, [LOCK]: '{' }, /E9.*not JSON/);
+  // Every copy under connect's packages: npm nests them, beside the root's zod 4.
+  red('package-lock.json moved on', change('package-lock.json', (t) => t.replaceAll(`"version": "${zod.slice(4)}"`, '"version": "3.99.0"')), /E9.*does not list zod@3\.99\.0/);
 }
 
 /* ---- the real files hold the shape ---- */
