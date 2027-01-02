@@ -12,7 +12,8 @@ ways out:** §5. **The layers:** §6. **The world:** the glass, plain and never 
 
 Flags: connected-accounts
 
-**Migration numbers** 1000 and 1010 are free as this is written; a build that finds one taken renumbers it.
+**Migration numbers** 1000 and 1010 are free as this is written; a build that finds one taken renumbers it. (Task 8's 1010 was built as
+1021: main took 1020 first.)
 
 **Words used here.** A provider is `atproto` or `discord`. A *connection* ties a provider's account (its `subject`: a DID
 or a Discord user id) to an account here. An *attempt* is one trip to a provider. A *claim* is a connection waiting for its
@@ -482,7 +483,7 @@ Lifts: connected-accounts
 **Files:**
 
 - `engine/flags.ts`: the entry goes, and every read of it.
-- `supabase/migrations/1010_connection_grants.sql`: `my_connections()` to `authenticated`.
+- `supabase/migrations/1021_connection_grants.sql`: `my_connections()` to `authenticated`.
 - `tools/client-metadata.mjs`, a Vite plugin in `web/vite.config.ts`: writes `/oauth-client-metadata.json` from
   `clientMetadata` and the instance's `mailTheme`, as JSON, in the build and the dev server. Nothing but the built file
   answers at that path: `netlify.toml`'s catch-all is not forced, and a test on the built site holds it. An instance with
@@ -508,10 +509,10 @@ Spec:
    emits one. Red on main.
 3. **Reachable as deployed.** With Vite's mode `production` (`vi.stubEnv('MODE', 'production')` before the app is
    imported), `/sign-in` has "Continue with Discord", and the demo player's Settings has "Connected accounts". Red on main.
-4. **The grant** (`supabase/tests/1010-connection-grants.acceptance.sql`): `authenticated` can call `my_connections()`; `anon`
+4. **The grant** (`supabase/tests/1021-connection-grants.acceptance.sql`): `authenticated` can call `my_connections()`; `anon`
    cannot; neither can call any other function of 1000. Red on main.
 
-Acceptance: `tools/client-metadata.acceptance.test.ts`, `web/src/App.connected-lift.acceptance.test.tsx`, `supabase/tests/1010-connection-grants.acceptance.sql`; by eye: the whole way in with each provider on the deployed site, after the release.
+Acceptance: `tools/client-metadata.acceptance.test.ts`, `web/src/App.connected-lift.acceptance.test.tsx`, `supabase/tests/1021-connection-grants.acceptance.sql`; by eye: the whole way in with each provider on the deployed site, after the release.
 
 ## Review focus
 
