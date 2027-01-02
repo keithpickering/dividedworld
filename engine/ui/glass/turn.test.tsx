@@ -347,7 +347,6 @@ describe('the watch', () => {
     expect(onPage[1].mock.calls.map(([type]) => type)).toEqual(['resize', 'scroll']);
     document.body.dispatchEvent(new Event('scroll'));
     expect(queued.size).toBe(0);
-    expect(queued.size).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
     scrolls = [];
     turn(844, 390);
@@ -630,6 +629,15 @@ describe('a focused text field', () => {
     turnTo([600, 50], 844, 390);
     /* Zoomed, the window's own 390 is the foot: 650 - 390. */
     expect(scrolls).toEqual([260]);
+  });
+
+  test('panned down by a keyboard, the room starts where the visual viewport does', () => {
+    const view = Object.assign(new EventTarget(), { scale: 1, offsetTop: 140, height: 250 });
+    vi.stubGlobal('visualViewport', view);
+    reading();
+    field([200, 50]);
+    turnTo([100, 20]);
+    expect(scrolls).toEqual([100 - 140]);
   });
 
   test('one in something fixed does not move the window', () => {
