@@ -54,7 +54,7 @@
  * A sign-in that has a session notes the network it came from (`note_network(login, key)`, the same key the count used),
  * whether or not its account opened; that is best effort, so its failure is logged and the sign-in answers as it would.
  */
-import { DatabaseError, UnreadableAnswer, said, type Db } from '../_shared/rpc.ts';
+import { BARRED_HINT, DatabaseError, TransportError, UnreadableAnswer, said, type Db } from '../_shared/rpc.ts';
 import { REFUSAL_HINT } from '../act/core.ts';
 import { Refused, characterClass, characterName, characterPronouns } from '../../../engine/rules/actions.ts';
 import { sameSitePath } from '../../../engine/rules/next.ts';
@@ -103,7 +103,8 @@ const NOT_AN_APPLICATION = 'is not an application';
 const NAME_TAKEN = 'that name is taken';
 const APPLICATIONS_CLOSED = 'registration is closed, so no applications are taken';
 const BAD_INVITE = 'that invite opens nothing';
-const BARRED = 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal';
+/** Said only once the address or the provider's account is proven, so it tells nothing to anyone else; plain, never "try again". The hint is the one the screens read as a bar. */
+export const BARRED_ANSWER: AccountAnswer = { status: 403, body: { error: 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal', hint: BARRED_HINT } };
 const NO_MATCH = 'that code does not match, or it has expired: ask for a new one';
 const NO_LINK = 'that link does not work, or it has expired: ask for a new code';
 
@@ -155,24 +156,45 @@ function redirect(site: string, create: boolean, next: unknown): string {
 
 type Deps = { auth: Auth; service: Db; player: (token: string) => Db; site: string } & DoorDeps;
 
-const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+export const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+export async function hmacHex(secret: string, text: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
+}
 
 /** `ip:` and the hex of HMAC-SHA-256(secret, ip), or null where there is no ip (or no key to make it with): the raw ip never leaves this function. */
 export async function ipKey(ip: string | null | undefined, secret: string | undefined): Promise<string | null> {
   if (typeof ip !== 'string' || ip === '' || secret === undefined || secret === '') return null;
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return `ip:${hex(await crypto.subtle.sign('HMAC', key, enc.encode(ip)))}`;
+  return `ip:${await hmacHex(secret, ip)}`;
+}
+
+/** A failure as a log may name it where its words can hold an address: a database's function and SQLSTATE, otherwise the error's class. */
+export function named(e: unknown): string {
+  if (e instanceof DatabaseError) return `${e.message.split(':')[0]} [${e.code}]`;
+  if (e instanceof TransportError) return e.message.split(':')[0]!;
+  return e instanceof Error ? e.constructor.name : typeof e;
 }
 
 /** After a session is had: note the network it signed in from. Best effort; a failure is logged and changes nothing. */
-async function noteNetwork(deps: Deps, session: Session): Promise<void> {
+async function noteNetwork(deps: SessionDeps, session: Session): Promise<void> {
   try {
     const key = await ipKey(deps.ip, deps.secret);
     if (key !== null) await deps.service.rpc('note_network', { login: session.user.id, key });
   } catch (e) {
-    console.error('note_network failed', e instanceof Error ? e.message : 'unknown');
+    console.error('note_network failed', named(e));
   }
+}
+
+type SessionDeps = { service: Db; player: (token: string) => Db; ip?: string | null; secret?: string };
+
+/** What follows a session, however it was proven. The network is noted after the account opens: note_network records nothing for a login with no account, and this sign-in may be the one that makes it. */
+export async function signedIn(deps: SessionDeps, session: Session): Promise<AccountAnswer> {
+  const done = await opened(deps, session).catch((e: unknown) => ({ failed: e }));
+  await noteNetwork(deps, session);
+  if ('failed' in done) throw done.failed;
+  return done;
 }
 
 /** The throwaway check: the answer where it stops the ask, null where it goes on. */
@@ -285,27 +307,17 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
       const digits = code(r);
       if (typeof digits !== 'string') return digits;
       const out = await deps.auth.verifyCode(address, digits);
-      /* Said only after a correct code, so it proves nothing to anyone who does not hold the address; plain, never "try again". The hint is the one the screens read as a bar. */
-      if ('refused' in out && out.refused === 'barred') return { status: 403, body: { error: BARRED, hint: 'kayfabb.barred' } };
+      if ('refused' in out && out.refused === 'barred') return BARRED_ANSWER;
       if ('refused' in out) return refused('code', NO_MATCH);
-      // After the account opens: note_network records nothing for a login with no account, and this sign-in is the one that makes it.
-      const done = await opened(deps, out.session).catch((e: unknown) => ({ failed: e }));
-      await noteNetwork(deps, out.session);
-      if ('failed' in done) throw done.failed;
-      return done;
+      return signedIn(deps, out.session);
     }
     case 'verifyLink': {
       const hash = tokenHash(r);
       if (typeof hash !== 'string') return hash;
       const out = await deps.auth.verifyLink(hash);
-      /* The same plain answer as a code's: a banned login following its emailed link lands on the bar, never "try again". */
-      if ('refused' in out && out.refused === 'barred') return { status: 403, body: { error: BARRED, hint: 'kayfabb.barred' } };
+      if ('refused' in out && out.refused === 'barred') return BARRED_ANSWER;
       if ('refused' in out) return refused('link', NO_LINK);
-      // After the account opens: note_network records nothing for a login with no account, and this sign-in is the one that makes it.
-      const done = await opened(deps, out.session).catch((e: unknown) => ({ failed: e }));
-      await noteNetwork(deps, out.session);
-      if ('failed' in done) throw done.failed;
-      return done;
+      return signedIn(deps, out.session);
     }
     default:
       return refused('action', 'the actions are requestCode, verifyCode and verifyLink');
@@ -342,18 +354,20 @@ export function logged(e: unknown): unknown {
   return e instanceof DatabaseError ? `${said(e)} [${e.code}]` : e;
 }
 
-export async function runAccount(deps: Deps & { clock: Clock }, request: unknown): Promise<AccountAnswer> {
-  const start = deps.clock.now();
-  let out: AccountAnswer;
-  try {
-    out = await answer(deps, request);
-  } catch (e) {
-    console.error('account failed', logged(e));
-    out = { status: 503, body: { error: ['verifyCode', 'verifyLink'].includes((request as Fields | null)?.action as string) ? 'signing in is not working right now; try again' : 'that could not be done right now; try again' } };
-  }
-  const took = deps.clock.now() - start;
-  await deps.clock.sleep(Math.max(1, Math.ceil(took / ANSWER_FLOOR_MS)) * ANSWER_FLOOR_MS - took);
+/** The answer held to a whole number of floors from now; `work` answers its own failures. */
+export async function floored(clock: Clock, work: () => Promise<AccountAnswer>): Promise<AccountAnswer> {
+  const start = clock.now();
+  const out = await work();
+  const took = clock.now() - start;
+  await clock.sleep(Math.max(1, Math.ceil(took / ANSWER_FLOOR_MS)) * ANSWER_FLOOR_MS - took);
   return out;
+}
+
+export function runAccount(deps: Deps & { clock: Clock }, request: unknown): Promise<AccountAnswer> {
+  return floored(deps.clock, () => answer(deps, request).catch((e: unknown) => {
+    console.error('account failed', logged(e));
+    return { status: 503, body: { error: ['verifyCode', 'verifyLink'].includes((request as Fields | null)?.action as string) ? 'signing in is not working right now; try again' : 'that could not be done right now; try again' } };
+  }));
 }
 
 /** The one address a trusted header carries: the last of a comma list (the one the nearest proxy wrote, not one the caller could have sent), trimmed; none where it is absent, empty or over 64 characters. */
