@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { altOf } from './picture-alt.ts';
 import { BbCode } from './render.tsx';
 import { coverPictures } from '../cards/judge.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
@@ -110,6 +111,10 @@ describe('when a description arrives', () => {
     await user.click(screen.getByRole('button'));
     expect(screen.getByRole('img', { name: SAID })).toBeTruthy();
   });
+});
+
+test('an address whose host cannot be read still has words', () => {
+  expect(altOf({ machine: null, src: 'https://1.2.3.999/a.png' })).toBe('Image from another site');
 });
 
 describe('a copy', () => {

@@ -12,7 +12,7 @@ import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
-import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const base: Instance = placeholderWorld(realInstance);
 const SLOT = '2026-11-07T10:00:00.000Z';

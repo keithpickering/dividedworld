@@ -12,7 +12,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
-import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const MON = 'placeholder-monitor';
 const BOSS = dividedWorld.system.firstBoss;

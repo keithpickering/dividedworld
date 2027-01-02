@@ -1901,6 +1901,23 @@ describe('signing in goes through the account function', () => {
     expect(await bare.api.session()).toEqual({ signedIn: false, account: null, bar: null, conductAccepted: true });
   });
 
+  it('asks what a machine says of pictures once signed in, and nothing before', async () => {
+    const told = { address: 'https://x.example/a.png', description: 'A cat.', motion: '', words: '' };
+    const h = harness((r) => {
+      if (r.url.pathname === '/functions/v1/account') return json({ session: SESSION, account: true });
+      if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
+      if (r.url.pathname.endsWith('/rpc/whoami')) return json(A);
+      if (r.url.pathname.endsWith('/rpc/conduct_accepted')) return json(true);
+      if (r.url.pathname.endsWith('/rpc/picture_words')) return json([told]);
+      return undefined;
+    });
+    expect(await h.api.pictureWords([told.address])).toEqual([]);
+    expect(h.to('rpc/picture_words')).toEqual([]);
+    await h.api.verifyCode('a@b.c', '123456');
+    expect(await h.api.pictureWords([told.address])).toEqual([told]);
+    expect(h.to('rpc/picture_words').map((r) => r.body)).toEqual([{ addresses: [told.address] }]);
+  });
+
   it('is signed out with no account call when there is no session', async () => {
     const h = harness(() => undefined);
     expect(await h.api.session()).toEqual({ signedIn: false, account: null, bar: null, conductAccepted: true });

@@ -10,7 +10,7 @@ import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts'
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
-import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 const BOSS = dividedWorld.system.firstBoss;

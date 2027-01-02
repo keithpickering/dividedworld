@@ -12,7 +12,7 @@ const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected } from '../_shared/models/index.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
-import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const MON = 'placeholder-monitor';
 const BOSS = 'placeholder-hype-man';

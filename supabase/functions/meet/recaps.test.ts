@@ -13,7 +13,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 import { RECAP_RULE, type DayRecord, type DiaryDay } from '../../../engine/system/recap.ts';
 import { repair } from '../../../engine/system/validate.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
-import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const world: Instance = placeholderWorld(realInstance);
 const H = 3_600_000;

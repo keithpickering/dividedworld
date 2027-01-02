@@ -12,7 +12,7 @@ import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts'
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import { placeholderMonitor } from '../../../instances/divided-world/system/fixtures/placeholder-monitor.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
-import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const dividedWorld: Instance = placeholderWorld(realInstance);
 const SLOT = '2026-11-07T10:00:00.000Z';

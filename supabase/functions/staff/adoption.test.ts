@@ -15,7 +15,7 @@ import { assertNeverAmplify } from '../_shared/test-never-amplify.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import { neverAmplify, personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';
-import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 mock.method(console, 'warn', () => {});
 mock.method(console, 'error', () => {});

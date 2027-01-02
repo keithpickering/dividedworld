@@ -10,7 +10,7 @@ import type { CompletionRequest, Models } from '../../../engine/system/model.ts'
 import { instance as shipped } from '../../../instances/divided-world/index.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 import { dividedWorld, SLOT, CLERK, HYPE, BOSS_NAME, SIGH, GENERAL, T1, T2, T3, fakeDb, result, fakeModels, normal, min, at, R1, reply, turnModels, SIGH_NOW, SIGH_LATER, sizeOf, POLL, PLAY, ORIGIN, CLERK_NOW, ruling, SIZE, clerkSized, LONG, U_REPLY, U_OPENING, longWords, mineOf, WROTE, quoting, PICK_QUOTE, dropped, GONE, refusing, deadlock, SPRINGS, heard, type World } from '../_shared/pool-test-kit.ts';
-import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const handle = ran(deployed);
 

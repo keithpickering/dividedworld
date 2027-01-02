@@ -19,7 +19,7 @@ import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../
 import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
 import type { DayRecord } from '../../../engine/system/recap.ts';
-import { toldOf, withPictures } from '../_shared/pictured-test-kit.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const H = 3_600_000;
 const DAY = 24 * H;
