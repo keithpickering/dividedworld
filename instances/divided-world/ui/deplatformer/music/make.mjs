@@ -5,8 +5,8 @@
  *
  * The folder is copied to a temporary one, where make-band.py cuts the band from takes/, and music.js plays song.js on it into an OfflineAudioContext in headless Chromium.
  * The tune is its opening, one whole round and the first bar of the round again; it loops from one bar into the first round to its end, so the loop is one round long and holds every
- * ringing tail. The seam is baked in as docs/research/2026-12-19-adflock-toys/music/cut.py bakes it: the end crossfades (equal power) into what comes just before the loop's start,
- * and both are 20 ms early, so no downbeat is in the fade. It prints what it wrote, and sounds.ts's `loopFrom` is the tune's.
+ * ringing tail. The seam is baked in as docs/research/2026-12-19-adflock-toys/music/cut.py bakes it, the end crossfading into what comes just before the loop's start, but evenly and
+ * not at equal power: the two are the same bar a round apart, and would swell. Both are 20 ms early, so no downbeat is in the fade. It prints what it wrote, and sounds.ts's `loopFrom` is the tune's.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -34,8 +34,8 @@ export function cutTune(channels, { rate, start, lead, round, seam }) {
   const cut = channels.map((x) => {
     const y = x.slice(from, end);
     for (let i = 0; i < f; i++) {
-      const t = (i / (f - 1)) * (Math.PI / 2);
-      y[y.length - f + i] = x[end - f + i] * Math.cos(t) + x[a - f + i] * Math.sin(t);
+      const t = i / (f - 1);
+      y[y.length - f + i] = x[end - f + i] * (1 - t) + x[a - f + i] * t;
     }
     return y;
   });

@@ -48,10 +48,18 @@ describe('the tune\'s cut', () => {
 
   test('ends on what comes just before the loop\'s start, so the wrap is continuous', () => {
     assert.ok(Math.abs(y.at(-1)! - x[0]![a - 1]!) < 1e-6);
-    /* The fade is equal power and leaves everything before it alone. */
+    /* The fade leaves everything before it alone. */
     const seam = Math.round(o.seam * o.rate), start = a - loopFrom, before = y.length - seam - 1;
     assert.equal(y[before], x[0]![start + before]);
   });
+});
+
+/* The two sides of the seam are the same bar a round apart, all but one signal: an equal-power fade would swell them by 3 dB at every wrap. */
+test('the tune is as loud across its seam as either side of it', () => {
+  const wave = Float32Array.from({ length: 3000 }, (_, i) => Math.sin((2 * Math.PI * i) / 40) * 0.5);
+  const { channels } = cutTune([wave], { rate: 1000, start: 0.05, lead: 0.3, round: 1.2, seam: 0.02 });
+  const from = Math.round(0.05 * 1000);
+  channels[0]!.forEach((v, i) => assert.ok(Math.abs(v - wave[from + i]!) < 1e-5, `sample ${i}: ${v}, not ${wave[from + i]}`));
 });
 
 test('the fanfare is cut from the song\'s start to where its tail has gone, with a short fade', () => {

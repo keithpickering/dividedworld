@@ -43,6 +43,7 @@ const CLIMB: readonly Step[] = [
 const ROUND_MS = (when(arrange().steps) - when(arrange().intro)) * 1000;
 /** The opening, heard once. */
 const OPENING_MS = when(arrange().intro) * 1000;
+/** The start of each loop's group: one of its own, since a loop ends whatever else is in its group. */
 const GROUP = 'deplatformer-story';
 
 /** Plays the climb, the tune twice round and the fanfare, until `stopped`. */
@@ -52,7 +53,7 @@ async function climb(sound: SoundPlay, stopped: AbortSignal, says: (words: strin
     stopped.addEventListener('abort', () => { cancel(); done(); }, { once: true });
   });
   const hold = async (key: string, ms: number) => {
-    const handle = sound.loop(key, { group: GROUP, id: `${GROUP}:${key}` });
+    const handle = sound.loop(key, { group: `${GROUP}:${key}`, id: `${GROUP}:${key}` });
     handle.setGain(1);
     await wait(ms);
     handle.stop(150);
@@ -96,7 +97,7 @@ function Board() {
     if (!loop) { void storyWork(sound.play(key)); return; }
     const on = loops.current.get(key);
     if (on) { on.stop(100); loops.current.delete(key); } else {
-      const handle = sound.loop(key, { group: GROUP, id: `${GROUP}:button:${key}` });
+      const handle = sound.loop(key, { group: `${GROUP}:button:${key}`, id: `${GROUP}:button:${key}` });
       handle.setGain(1);
       loops.current.set(key, handle);
     }
