@@ -22,7 +22,7 @@ Carries out `docs/plans/2027-01-02-staff-visits-design.md`. Its pack is `docs/pl
 gives what it gives now. PR 8 is finished behind a setting that is absent, and absent is off.
 
 **Every task** goes test first. No deployed database, bucket or connector is touched. A migration takes the next free number above main's newest when built; the numbers here start above
-those other plans have taken (1110 is the highest, in the staff drawings plan, in review as #3140). A function is changed from its newest definition: replay the migrations and read it with `pg_get_functiondef`. Every function added is `security definer` only where it must be, pins `search_path`
+those other plans have taken (1110 is the highest, in `docs/plans/2027-01-02-staff-drawings-plan.md`). A function is changed from its newest definition: replay the migrations and read it with `pg_get_functiondef`. Every function added is `security definer` only where it must be, pins `search_path`
 ending in `pg_temp`, is revoked from `public`, `anon` and `authenticated`, and is granted to `service_role` alone. Every table added has row level security on, with no policy and no grant to `anon` or `authenticated`.
 
 **Migrations and the release.** Migrations land before the edge functions deploy, so the functions already deployed must go on working with each one.
@@ -30,7 +30,7 @@ ending in `pg_temp`, is revoked from `public`, `anon` and `authenticated`, and i
 **Words.** A *visit* is a row of `staff_sessions`. A *post to spend* is a kept pick (`pool_kept_picks`) with no spend on its day. A *feeling* is one of the instance's reaction kinds that is not retired. A persona
 *holds a posting office* when it is Boss, Mod or member.
 
-**Beside the staff drawings plan (#3140).** Both change `onePick` and a summoned turn. Whichever lands second takes the other's as it finds it:
+**Beside the staff drawings plan** (`docs/plans/2027-01-02-staff-drawings-plan.md`). Both change `onePick` and a summoned turn. Whichever lands second takes the other's as it finds it:
 
 - Where drawings is on main first, the writing half Task 9 takes out of `onePick` keeps the drawing with the post, and the visit's thread call offers a picture as a pick does. `runVisit` then takes the `Studio` as an optional part of its input.
 - Where Task 11 lands first, drawings' PR 7 offers a picture in the visit too.
