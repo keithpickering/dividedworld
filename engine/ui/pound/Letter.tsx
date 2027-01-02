@@ -16,6 +16,7 @@ import { LOST_ANSWER, type Id, type PoundCursor, type PoundMask } from '../data/
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { FieldCount } from '../glass/FieldCount.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayer } from '../player.tsx';
 import { Link } from '../router.tsx';
@@ -24,7 +25,7 @@ import '../characters/characters.css';
 import './pound.css';
 
 const PUBLIC = 'One letter is chosen, or none. The ruling is public and may touch on what the letters said, so leave out anything you want kept private.';
-const UNREAD = 'That did not load. Check your connection and try again.';
+const UNREAD = 'That did not load. Check your connection.';
 
 export interface LetterProps {
   readonly character: Id;
@@ -65,7 +66,7 @@ function useFound(character: Id, mask: PoundMask | undefined) {
     );
     return () => { live = false; };
   }, [api, character, given, tries]);
-  return { found: given ? { name: mask.name, mask } : read, retry: useCallback(() => setTries((n) => n + 1), []) };
+  return { found: given ? { name: mask.name, mask } : read, retry: useCallback(() => { setRead(null); setTries((n) => n + 1); }, []) };
 }
 
 export function Letter({ character, onClose, mask, onSent, returnFocusTo }: LetterProps) {
@@ -161,57 +162,53 @@ function LetterBody({ character, found, retry, onClose, onSent }: { readonly cha
     <div ref={root} className="kb-letter">
       {/* Mounted before it holds anything, so what lands in it is read out. */}
       <div role="status">{view === 'blocked' && <p className="kb-letter-said">{blocked}{kept && ' What you wrote is still here, to copy.'}</p>}</div>
-      {view === 'loading' && <div className="kb-letter-loading" aria-busy="true" />}
-      {view === 'failed' && (
-        <>
-          <RefusalLine className="kb-letter-said">{UNREAD}</RefusalLine>
-          <div className="kb-glass-form-foot"><ButtonRow align="end"><GlassButton kind="secondary" onClick={retry}>Try again</GlassButton></ButtonRow></div>
-        </>
-      )}
-      {view === 'sent' && (
-        <>
-          <p className="kb-letter-said">Sent. The file closes {dayAndTime(sent!)}. An alert and your log will say what became of your letter.</p>
-          {close}
-        </>
-      )}
-      {view === 'blocked' && !kept && close}
-      {(view === 'form' || kept) && (
-        <form onSubmit={(e) => void submit(e)} noValidate>
-          {!kept && (
-            <div ref={classes} className="kb-letter-class">
-              <ClassCards legend="Its class, if you're chosen" value={cls} onChange={(c) => { setCls(c); if (missing === 'class') setMissing(null); }} />
-              <p className="kb-letter-line">No other player is told which class you pick.</p>
+      {/* One part through the wait, its failure and what lands, so Try again keeps its place and what lands takes its focus. */}
+      <Reading what="the letter form" busy={view === 'loading'} failed={view === 'failed' ? UNREAD : null} onRetry={retry} lines={12}>
+        {view === 'sent' && (
+          <>
+            <p className="kb-letter-said">Sent. The file closes {dayAndTime(sent!)}. An alert and your log will say what became of your letter.</p>
+            {close}
+          </>
+        )}
+        {view === 'blocked' && !kept && close}
+        {(view === 'form' || kept) && (
+          <form onSubmit={(e) => void submit(e)} noValidate>
+            {!kept && (
+              <div ref={classes} className="kb-letter-class">
+                <ClassCards legend="Its class, if you're chosen" value={cls} onChange={(c) => { setCls(c); if (missing === 'class') setMissing(null); }} />
+                <p className="kb-letter-line">No other player is told which class you pick.</p>
+              </div>
+            )}
+            <div>
+              <label className="kb-letter-label" htmlFor={`${ids}-body`}>Your letter</label>
+              <textarea
+                ref={box} id={`${ids}-body`} className="kb-mod-textarea" rows={5} value={body} readOnly={kept}
+                aria-describedby={`${ids}-count`} aria-invalid={missing === 'blank' || missing === 'long' ? 'true' : undefined}
+                onChange={(e) => { setBody(e.target.value); if (missing !== 'class') setMissing(null); }}
+              />
+              <FieldCount id={`${ids}-count`} text={body} max={LETTER_MAX} />
             </div>
-          )}
-          <div>
-            <label className="kb-letter-label" htmlFor={`${ids}-body`}>Your letter</label>
-            <textarea
-              ref={box} id={`${ids}-body`} className="kb-mod-textarea" rows={5} value={body} readOnly={kept}
-              aria-describedby={`${ids}-count`} aria-invalid={missing === 'blank' || missing === 'long' ? 'true' : undefined}
-              onChange={(e) => { setBody(e.target.value); if (missing !== 'class') setMissing(null); }}
-            />
-            <FieldCount id={`${ids}-count`} text={body} max={LETTER_MAX} />
-          </div>
-          {kept ? close : (
-            <>
-              <div className="kb-letter-terms">
-                <p>A letter costs {figure(instance.settings.pound.letterPrice)} Aura.</p>
-                <p>No other player sees who wrote it. You pay whether or not you're chosen.</p>
-                {giveUp && <p>If you're chosen, you can't give it up for {spanWords(giveUp)}.</p>}
-                <p>{PUBLIC}</p>
-                <p>{file === null ? `Your letter opens a file, which takes letters for ${spanWords({ unit: 'hour', count: instance.settings.pound.fileHours })}.` : `A file is open. It closes ${closes}.`}</p>
-              </div>
-              {problem !== null && <RefusalLine className="kb-letter-said">{problem}</RefusalLine>}
-              <div className="kb-glass-form-foot">
-                <ButtonRow align="end">
-                  <GlassButton kind="quiet" onClick={onClose}>Cancel</GlassButton>
-                  <GlassButton type="submit" kind="primary" busy={busy}>Send the letter</GlassButton>
-                </ButtonRow>
-              </div>
-            </>
-          )}
-        </form>
-      )}
+            {kept ? close : (
+              <>
+                <div className="kb-letter-terms">
+                  <p>A letter costs {figure(instance.settings.pound.letterPrice)} Aura.</p>
+                  <p>No other player sees who wrote it. You pay whether or not you're chosen.</p>
+                  {giveUp && <p>If you're chosen, you can't give it up for {spanWords(giveUp)}.</p>}
+                  <p>{PUBLIC}</p>
+                  <p>{file === null ? `Your letter opens a file, which takes letters for ${spanWords({ unit: 'hour', count: instance.settings.pound.fileHours })}.` : `A file is open. It closes ${closes}.`}</p>
+                </div>
+                {problem !== null && <RefusalLine className="kb-letter-said">{problem}</RefusalLine>}
+                <div className="kb-glass-form-foot">
+                  <ButtonRow align="end">
+                    <GlassButton kind="quiet" onClick={onClose}>Cancel</GlassButton>
+                    <GlassButton type="submit" kind="primary" busy={busy}>Send the letter</GlassButton>
+                  </ButtonRow>
+                </div>
+              </>
+            )}
+          </form>
+        )}
+      </Reading>
     </div>
   );
 }

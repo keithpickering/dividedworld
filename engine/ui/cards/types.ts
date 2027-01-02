@@ -541,6 +541,8 @@ export interface ConfigFormProps {
      * when it was refused or never answered: neither says that no gear is free, and the form names no copy as taken while it is either.
      */
     readonly wardrobe: readonly { readonly gear: string; readonly free: number }[] | 'reading' | 'failed';
+    /** Reads the wardrobe again after a failed read, which makes `wardrobe` `'reading'` once more. */
+    readonly onRetryWardrobe: () => void;
     /** Whether the caller holds any gear at all, free or worn, so a form that lists only the free can say why it lists none ("Gear your masks wear can't be wrapped"). False while the read is out or after it failed. Absent is false. */
     readonly heldGear?: boolean;
     readonly gift: Gift | null;

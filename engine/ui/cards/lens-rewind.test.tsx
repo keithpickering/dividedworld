@@ -327,7 +327,8 @@ describe('RewindPoints on its own', () => {
     const { w, held, read } = await stubbed();
     read.mockReturnValue(new Promise(() => {}));
     await host(w, held);
-    expect(await screen.findByText('Loading the moments…')).toHaveAttribute('aria-busy', 'true');
+    const status = await screen.findByText('Loading the moments.');
+    expect(status.closest('.kb-reading')).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('radio')).toBeNull();
   });
 
@@ -337,6 +338,18 @@ describe('RewindPoints on its own', () => {
     await host(w, held);
     expect(await screen.findByRole('alert')).toHaveTextContent(FAILED);
     expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  test('Try again after a failed read reads the moments again, and what lands takes focus', async () => {
+    const { w, held, moments, read } = await stubbed();
+    read.mockRejectedValueOnce(new Error('down')).mockResolvedValue(moments);
+    await host(w, held);
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    again.focus();
+    await userEvent.click(again);
+    expect(await screen.findAllByRole('radio')).toHaveLength(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toHaveClass('kb-reading'));
   });
 
   test('a re-read that fails says so and lets the choice go', async () => {
@@ -359,7 +372,7 @@ describe('RewindPoints on its own', () => {
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.getAllByRole('radio')[1]).toBeChecked();
-    expect(screen.queryByText('Loading the moments…')).toBeNull();
+    expect(screen.queryByText('Loading the moments.')).toBeNull();
     expect(configured()).toBe(JSON.stringify({ to: w.opener }));
   });
 
@@ -370,7 +383,7 @@ describe('RewindPoints on its own', () => {
     read.mockReturnValue(new Promise(() => {}));
     await userEvent.click(screen.getByRole('button', { name: 'other' }));
     expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.getByText('Loading the moments…')).toBeInTheDocument();
+    expect(await screen.findByText('Loading the moments.')).toBeInTheDocument();
   });
 
   test('a stale answer that arrives after a newer one is ignored', async () => {

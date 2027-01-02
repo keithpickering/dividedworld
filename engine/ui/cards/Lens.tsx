@@ -76,6 +76,7 @@ import { useCaughtFate, useSprungWords } from './sprung.ts';
 import { ReportLink, type ReportTo } from '../conduct/Report.tsx';
 import { APPEAL_KIND, AppealForm, REPORT_KIND, ReportForm, formName, useAppealRead, useReportRead, type LensForm } from './Forms.tsx';
 import { PREPARED_FAILED, usePrepared, useRest } from '../glass/prepared.ts';
+import { Reading } from '../glass/Reading.tsx';
 import { Spinner } from '../glass/Spinner.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { VISIT_KIND, markIcon, tabName, visitState } from './visit.ts';
@@ -1203,6 +1204,9 @@ const PreparedTab = forwardRef<HTMLButtonElement, {
   );
 });
 
+/* A form's failed read, said with Try again under it. */
+const FORM_FAILED = 'That didn’t load.';
+
 export function Lens({ open, store, post, plays, tallies, mine, compare, to, nameOf, author = null, faceOf, strip, onSpin, where = 'post', postAt, moments = true, then, visit, modPronouns = ENGINE_DEFAULT_PRONOUNS, form, onSpinAct, reportTo }: LensProps) {
   const { api, instance, settings, ui } = useKayfa();
   const here = usePlays(plays, post);
@@ -1234,7 +1238,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const onVisit = !onForm && card === VISIT_KIND && visit !== undefined;
   /*
    * A view that reads (Report, Appeal, the visit) shows once its read has landed (the glass-load design, section 4): the visit's tab,
-   * or a form's body and the spinner by its heading, is busy meanwhile, and a press on the visit's tab among others moves to it when
+   * or a form's body, with its meter in it, is busy meanwhile, and a press on the visit's tab among others moves to it when
    * the story is in. The panel is drawn from what was read.
    */
   const reportP = useReportRead();
@@ -1262,7 +1266,6 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       return took;
     });
   };
-  const waiting = onForm ? formP : onVisit ? visitP : null;
   /* The kind's plays are gone (a read of the page moved them): there is nothing to show. */
   useEffect(() => { if (card === null) store.close(); }, [card, store]);
   const view = useResolvedView(plays, post, open.card, nameOf, postAt, then);
@@ -1519,7 +1522,6 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       <DialogBar close={<CloseCross onClick={dismiss} />}>
         {onForm ? <>
           <h2 id={tabId(form.kind)} className="kb-lens-form-title kb-glass-display">{formName(form)}</h2>
-          {formP?.busy && <Spinner />}
         </> : <>
         <div className="kb-lens-tabstrip" data-kb-fade={fade}>
         <div ref={tabRow} className="kb-lens-tabs" role="tablist" aria-label={visit ? 'Visit and card kinds' : 'Card kinds'} onKeyDown={move}>
@@ -1547,7 +1549,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       </DialogBar>
       {/* Before the body: the body is the dialog's last child, which the frame's own checks lay their probes in. */}
       <div className="kb-lens-fade" aria-hidden="true" />
-      <div ref={body} className="kb-lens-body" {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1} {...(onForm ? { role: 'region', 'aria-busy': formP?.busy ? 'true' : undefined } : { role: 'tabpanel' })} id={panelId} aria-labelledby={gridOn ? allId : tabId(card)}>
+      <div ref={body} className="kb-lens-body" {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1} {...(onForm ? { role: 'region', ...waitAttrs(formP?.busy === true) } : { role: 'tabpanel' })} id={panelId} aria-labelledby={gridOn ? allId : tabId(card)}>
         {/* The fade at the body's top: it sticks to the scroll edge under the bar, and shows once the body is scrolled off its top. */}
         <div className="kb-lens-fade-top" aria-hidden="true" />
         {!gridOn && !onForm && <h2 className="kb-lens-title kb-glass-display">{name}</h2>}
@@ -1555,9 +1557,13 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         {/* The grid is the whole body while it shows: the Report foot link goes with the tab's sections, and is back with them. */}
         {gridOn ? <KindsGrid kinds={kinds} labelOf={labelOf} artOf={tabArtOf} billed={billed} counts={here.counts} now={now} keeping={keeping} onChoose={pick} /> : <>
         {/* refusal-line: the screen's own sentence, never server text */}
-        {(waiting ?? visitP).data === null && (waiting ?? visitP).failed && <p role="alert" className="kb-lens-line">{PREPARED_FAILED}</p>}
-        {onForm && form.kind === REPORT_KIND && reportP.data && <ReportForm post={form.post} seq={form.seq} ready={reportP.data} {...spinAnswer} />}
-        {onForm && form.kind === APPEAL_KIND && appealP.data && <AppealForm infraction={form.infraction} visit={form.visit} nameOf={nameOf} modPronouns={modPronouns} facts={appealP.data} {...spinAnswer} />}
+        {!onForm && visitP.data === null && visitP.failed && <p role="alert" className="kb-lens-line">{PREPARED_FAILED}</p>}
+        {onForm && (
+          <Reading what={form.kind === REPORT_KIND ? 'the report form' : 'the appeal'} busy={formP!.busy && formP!.data === null} failed={formP!.data === null && formP!.failed ? FORM_FAILED : null} onRetry={() => void formP!.open()} lines={8}>
+            {form.kind === REPORT_KIND && reportP.data && <ReportForm post={form.post} seq={form.seq} ready={reportP.data} {...spinAnswer} />}
+            {form.kind === APPEAL_KIND && appealP.data && <AppealForm infraction={form.infraction} visit={form.visit} nameOf={nameOf} modPronouns={modPronouns} facts={appealP.data} {...spinAnswer} />}
+          </Reading>
+        )}
         {onVisit && visitP.data && (
           <VisitPanel first={visitP.data}
             visit={visit.visit} thread={visit.thread} author={visit.author} nameOf={nameOf} modPronouns={modPronouns} tallies={tallies} mine={mine} onEnded={visit.onEnded} fall={fall === null ? null : { id: fall.id, caster: fall.caster! }} onFallSpent={(id) => { plays.setSpent([id]); }}

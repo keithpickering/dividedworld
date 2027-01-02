@@ -29,6 +29,7 @@ import { useKayfa } from '../context.tsx';
 import { backHref, boardPlace, returnState } from '../glass/back.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { asideOf, Blocks, DASH, type Fill } from '../guide/render.tsx';
 import { inlineText, parse, settingText } from '../guide/markdown.ts';
@@ -65,7 +66,7 @@ export function Welcome() {
   const { path } = useLocation();
   const boot = useBoot();
   /* The preferences are boot's (the page's start); none is read for them while boot has them. */
-  const { prefs, refusal, saved, change } = usePreferenceSaves(session.account, boot ? boot.preferences : undefined);
+  const { prefs, refusal, saved, change, readAgain } = usePreferenceSaves(session.account, boot ? boot.preferences : undefined);
   const setup = useId();
   /* The page the player came for, where the menu's Back to the board goes too, or the index. */
   const place = boardPlace();
@@ -104,20 +105,20 @@ export function Welcome() {
           <section className="kb-welcome-setup kb-acct" aria-labelledby={setup}>
             <h3 id={setup} className="kb-welcome-setup-title kb-glass-display">Before you start</h3>
             <p className="kb-welcome-setup-lede">How the board and the glass look and move.</p>
-            {prefs === null ? (
-              <div aria-busy={refusal === null || undefined}>{refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}</div>
-            ) : (
-              <>
-                <ThemeRow level={4} value={prefs} onChange={(theme) => change({ theme })} />
-                <MotionRow level={4} value={prefs.motion} onChange={(v) => change({ motion: v })} />
-                <TextSizeRow level={4} value={prefs.textSize} onChange={(v) => change({ textSize: v })} />
-                <EffectsRow level={4} value={prefs.effects} onChange={(v) => change({ effects: v })} />
-                <SoundRow level={4} bus="game" value={prefs.gameSound} volume={prefs.gameVolume} onChange={(v) => change({ gameSound: v })} onVolume={(v) => change({ gameVolume: v })} />
-                <SoundRow level={4} bus="interface" value={prefs.interfaceSound} volume={prefs.interfaceVolume} onChange={(v) => change({ interfaceSound: v })} onVolume={(v) => change({ interfaceVolume: v })} />
-                {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
-                <p role="status" className="kb-acct-note">{saved && !refusal ? 'Saved to your account.' : ''}</p>
-              </>
-            )}
+            <Reading what="your settings" busy={prefs === null && refusal === null} failed={prefs === null ? refusal : null} onRetry={readAgain} lines={14}>
+              {prefs !== null && (
+                <>
+                  <ThemeRow level={4} value={prefs} onChange={(theme) => change({ theme })} />
+                  <MotionRow level={4} value={prefs.motion} onChange={(v) => change({ motion: v })} />
+                  <TextSizeRow level={4} value={prefs.textSize} onChange={(v) => change({ textSize: v })} />
+                  <EffectsRow level={4} value={prefs.effects} onChange={(v) => change({ effects: v })} />
+                  <SoundRow level={4} bus="game" value={prefs.gameSound} volume={prefs.gameVolume} onChange={(v) => change({ gameSound: v })} onVolume={(v) => change({ gameVolume: v })} />
+                  <SoundRow level={4} bus="interface" value={prefs.interfaceSound} volume={prefs.interfaceVolume} onChange={(v) => change({ interfaceSound: v })} onVolume={(v) => change({ interfaceVolume: v })} />
+                  {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
+                  <p role="status" className="kb-acct-note">{saved && !refusal ? 'Saved to your account.' : ''}</p>
+                </>
+              )}
+            </Reading>
           </section>
 
           <div className="kb-welcome-go">
@@ -145,7 +146,7 @@ export function WelcomeScreen() {
   const { api } = useKayfa();
   const signedIn = useSignedIn(api);
   if (signedIn === false) return <div className="kb-welcome"><CalmRegion className="kb-welcome-empty"><PageTitle page="Welcome" /><SignInPrompt /></CalmRegion></div>;
-  if (signedIn === null) return <div className="kb-welcome" aria-busy="true" />;
+  if (signedIn === null) return <div className="kb-welcome"><Reading what="the welcome page" busy failed={null} lines={12} /></div>;
   return <Welcome />;
 }
 

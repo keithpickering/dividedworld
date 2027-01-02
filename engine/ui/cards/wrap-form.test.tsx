@@ -32,6 +32,7 @@ function BoxForm({ wrap }: ConfigFormProps) {
       <ul aria-label="Cards to give">{giftChoices(box, wrap.hand).filter((c) => c.give).map((c) => <li key={c.card.key}>{`Give ${c.card.name}`}</li>)}</ul>
       {wrap.wardrobe === 'reading' && <p>Reading your wardrobe.</p>}
       {wrap.wardrobe === 'failed' && <p>Your wardrobe could not be read.</p>}
+      {wrap.wardrobe === 'failed' && <button type="button" onClick={wrap.onRetryWardrobe}>Read the wardrobe again</button>}
       <ul aria-label="Gear to wrap">{(Array.isArray(wrap.wardrobe) ? wrap.wardrobe : []).map((w) => <li key={w.gear}><button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: w.gear })}>{`Give ${w.gear}, ${w.free} free`}</button></li>)}</ul>
       {Array.isArray(wrap.wardrobe) && wrap.wardrobe.length === 0 && <p>No gear is free.</p>}
       {wrap.heldGear === true && <p>Every listed copy is worn.</p>}
@@ -223,6 +224,17 @@ describe('the play form of a card that wraps another', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Give a cap you cannot' }));
     expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
     expect(within(dialog).queryByRole('status', { name: 'Cost' })?.textContent ?? '').not.toContain(gearNotFreeWords('Flat Cap'));
+  });
+
+  test('a wardrobe read that failed can be made again from the form', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    const real = w.fake.wardrobe.bind(w.fake);
+    vi.spyOn(w.fake, 'wardrobe').mockRejectedValueOnce(new Error('offline')).mockImplementation(real);
+    const dialog = await openForm(w, user);
+    await user.click(await within(dialog).findByRole('button', { name: 'Read the wardrobe again' }));
+    await waitFor(() => expect(within(dialog).getByText('No gear is free.')).toBeInTheDocument());
+    expect(within(dialog).queryByText('Your wardrobe could not be read.')).toBeNull();
   });
 
   test('a present on a staff post is refused before a gift is chosen, in the server\'s words, and a player\'s own post stays allowed', async () => {

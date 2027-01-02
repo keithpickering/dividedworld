@@ -471,7 +471,7 @@ describe('at Settings, moving between sections', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     await userEvent.click(leaveNow());
     await userEvent.click(screen.getByRole('button', { name: 'To Settings' }));
-    expect(document.querySelector('.kb-settings-section')).toHaveAttribute('aria-busy', 'true');
+    expect(document.querySelector('.kb-settings-section .kb-reading')).toHaveAttribute('aria-busy', 'true');
     await answer(answers[0]!.fail);
     expect(screen.getByRole('alert')).toHaveTextContent(FAILED);
   });

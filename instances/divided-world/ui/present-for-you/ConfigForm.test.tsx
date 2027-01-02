@@ -30,11 +30,11 @@ type Wardrobe = NonNullable<ConfigFormProps['wrap']>['wardrobe'];
 const CAPS: Wardrobe = [{ gear: 'baseball-cap', free: 2 }, { gear: 'baseball-cap-blue', free: 1 }];
 
 /** The play form's part: it holds the gift the form chooses, as the engine's play form does, and reports each choice. */
-function Host({ onGift, hand = HAND, gimmicks, wardrobe = [], heldGear, config, onChange = () => {}, random }: { readonly config?: Record<string, unknown>; readonly onChange?: (c: Readonly<Record<string, unknown>>) => void; readonly random?: () => number; readonly wardrobe?: Wardrobe; readonly heldGear?: boolean; readonly gimmicks?: ConfigFormProps['gimmicks']; readonly onGift: (gift: Gift | null) => void; readonly hand?: readonly CardRules[] }) {
+function Host({ onGift, onRetryWardrobe = () => {}, hand = HAND, gimmicks, wardrobe = [], heldGear, config, onChange = () => {}, random }: { readonly config?: Record<string, unknown>; readonly onChange?: (c: Readonly<Record<string, unknown>>) => void; readonly random?: () => number; readonly wardrobe?: Wardrobe; readonly heldGear?: boolean; readonly gimmicks?: ConfigFormProps['gimmicks']; readonly onGift: (gift: Gift | null) => void; readonly onRetryWardrobe?: () => void; readonly hand?: readonly CardRules[] }) {
   const [gift, setGift] = useState<Gift | null>(null);
-  return <ConfigForm config={config} onChange={onChange} {...(random ? { random } : {})} post={post} id="play" faceDown="no" {...(gimmicks ? { gimmicks } : {})} wrap={{ hand, wardrobe, ...(heldGear === undefined ? {} : { heldGear }), gift, onGift: (next) => { setGift(next); onGift(next); } }} />;
+  return <ConfigForm config={config} onChange={onChange} {...(random ? { random } : {})} post={post} id="play" faceDown="no" {...(gimmicks ? { gimmicks } : {})} wrap={{ hand, wardrobe, ...(heldGear === undefined ? {} : { heldGear }), gift, onGift: (next) => { setGift(next); onGift(next); }, onRetryWardrobe }} />;
 }
-const form = (onGift = vi.fn(), hand: readonly CardRules[] = HAND, gimmicks?: ConfigFormProps['gimmicks'], extra: { wardrobe?: Wardrobe; heldGear?: boolean } = {}) => ({ onGift, ...renderInWorld(<Host onGift={onGift} hand={hand} {...(gimmicks ? { gimmicks } : {})} {...extra} />, { instance, cards: cardsUi }) });
+const form = (onGift = vi.fn(), hand: readonly CardRules[] = HAND, gimmicks?: ConfigFormProps['gimmicks'], extra: { wardrobe?: Wardrobe; heldGear?: boolean; onRetryWardrobe?: () => void } = {}) => ({ onGift, ...renderInWorld(<Host onGift={onGift} hand={hand} {...(gimmicks ? { gimmicks } : {})} {...extra} />, { instance, cards: cardsUi }) });
 const panel = () => screen.getByRole('tabpanel');
 /** A tile in the open tab: one radio, named by the item's name. */
 const tile = (name: string) => within(panel()).getByRole('radio', { name });
@@ -197,14 +197,17 @@ describe('Present For You\'s play form', () => {
     expect(screen.getByRole('tab', { name: 'Your hand (0)' })).toHaveAttribute('aria-disabled', 'true');
   });
 
-  test('while the wardrobe is read its tab has no count and cannot open, and the form says so; a read that failed says how to try again; neither says nothing is free', () => {
+  test('while the wardrobe is read its tab has no count and cannot open, and the form says so; a read that failed offers Try again; neither says nothing is free', async () => {
     const { unmount } = form(vi.fn(), HAND, undefined, { wardrobe: 'reading' });
-    expect(screen.getByText('Reading your wardrobe…')).toBeInTheDocument();
+    expect(await screen.findByText('Loading your wardrobe.')).toHaveAttribute('role', 'status');
     expect(screen.getByRole('tab', { name: 'Your wardrobe' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByText('You hold nothing a present can hold.')).toBeNull();
     unmount();
-    form(vi.fn(), [], undefined, { wardrobe: 'failed' });
-    expect(screen.getByText("Your wardrobe couldn't be read. Close this and open it again to try again.")).toBeInTheDocument();
+    const onRetryWardrobe = vi.fn();
+    form(vi.fn(), [], undefined, { wardrobe: 'failed', onRetryWardrobe });
+    expect(screen.getByRole('alert')).toHaveTextContent(/^Your wardrobe couldn't be read\.$/u);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetryWardrobe).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('You hold nothing a present can hold.')).toBeNull();
     expect(screen.queryByRole('tablist')).toBeNull();
   });
@@ -213,7 +216,7 @@ describe('Present For You\'s play form', () => {
     form(vi.fn(), []);
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('tabpanel')).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('You hold nothing a present can hold.');
+    expect(screen.getByText('You hold nothing a present can hold.')).toHaveAttribute('role', 'status');
   });
 
   test('gear held but all worn is not listed, and the form says why; no gear held at all says nothing about worn gear', () => {

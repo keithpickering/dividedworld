@@ -30,6 +30,7 @@ import { useTakenName } from './takenName.ts';
 import './characters.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { PageTitle } from '../title.ts';
 
 /** The most characters of a name, as the server holds it. */
@@ -57,7 +58,7 @@ export function NewCharacter() {
   useClaim(source);
   const pendingFromMe = usePendingFrom(source);
 
-  if (signedIn === null || (signedIn && !loaded)) return <div className="kb-new-character" aria-busy="true" />;
+  if (signedIn === null || (signedIn && !loaded)) return <div className="kb-new-character"><Reading what="your characters" busy failed={null} lines={12} /></div>;
   if (!signedIn) return <div className="kb-new-character"><PageTitle page="New character" /><SignInPrompt /></div>;
 
   const active = characters.filter((c) => c.retiredAt === null && !waits(c)).length;

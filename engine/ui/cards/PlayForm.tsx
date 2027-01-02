@@ -196,6 +196,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const [gift, setGift] = useState<Gift | null>(back?.gift ?? null);
   /* The caller's own gear a present may hold, read once when the form opens for a wrapper: each item with its free copies (held, less every copy any of the account's masks wear). `'reading'` until the read answers, `'failed'` when it did not (`ConfigFormProps.wrap`). */
   const [wardrobe, setWardrobe] = useState<readonly { readonly gear: string; readonly free: number }[] | 'reading' | 'failed'>('reading');
+  /* Counts the form's Try again, which reads the wardrobe once more. */
+  const [wardrobeTry, setWardrobeTry] = useState(0);
   /* Whether the wardrobe holds any gear the form can list (a kind the instance lists), free or worn: a form that lists only the free says why it lists none when every copy is worn (`ConfigFormProps.wrap.heldGear`). */
   const [heldGear, setHeldGear] = useState(false);
   /* A Move on one's own post is played now or set face down; a set card is set, and nothing is asked. */
@@ -286,7 +288,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       if (live) setWardrobe(answer.ok ? answer.value.map((w) => ({ gear: w.gear, free: w.held - w.wornBy.length })).filter((w) => w.free > 0) : 'failed');
     }).catch(() => { if (live) setWardrobe('failed'); });
     return () => { live = false; };
-  }, [wraps, api, account]);
+  }, [wraps, api, account, wardrobeTry]);
   /* How the card is played (the card mechanic's design, section 1; the face-down Moves design, section 8). */
   const how = rules ? playOf(rules) : 'cast';
   /* Read on every render until Play is pressed (`still`): a play landing on the post meanwhile (live) changes what it can take. The plays that hold a place in the stack, as the server counts it: a spent fall holds its place, though it draws no layer. */
@@ -863,7 +865,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const Config = cardUi?.ConfigForm;
   /* A card that wraps another is given the player's hand (every card of it the rules know) and the means to choose the gift. */
   const wrap: ConfigFormProps['wrap'] = rules.wraps === true && !setting
-    ? { hand: giftHand(rules, player.cards.flatMap((h) => instance.cards.filter((c) => c.key === h.card).map((card) => ({ card, held: h.held })))), wardrobe, heldGear, gift, onGift: (next) => { setGift(next); setRefusal(null); } }
+    ? { hand: giftHand(rules, player.cards.flatMap((h) => instance.cards.filter((c) => c.key === h.card).map((card) => ({ card, held: h.held })))), wardrobe, heldGear, gift, onGift: (next) => { setGift(next); setRefusal(null); }, onRetryWardrobe: () => { setWardrobe('reading'); setWardrobeTry((n) => n + 1); } }
     : undefined;
   /* A card that cuts is given the Gimmicks it may end on its target: the store's live plays there (a post's own, or a character's, which the page reads above its posts), and the engine's `cuttable` says which. */
   /* A card that wraps one that cuts hands the box's form what the gift may end, for the gift's own form (the wrapped card is played at the open, but named here). */

@@ -235,7 +235,7 @@ describe('in place of the form', () => {
       const read = fake.poundPage.bind(fake);
       vi.spyOn(fake, 'poundPage').mockImplementation(async (b) => { await new Promise<void>((r) => { land = r; }); return read(b); });
     } });
-    const region = within(await screen.findByRole('dialog')).getByRole('status');
+    const region = (await screen.findByRole('dialog')).querySelector<HTMLElement>('.kb-letter > [role="status"]')!;
     expect(region).toBeEmptyDOMElement();
     land();
     await waitFor(() => expect(region).toHaveTextContent('The Pound is closed right now.'));

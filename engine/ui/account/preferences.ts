@@ -47,6 +47,8 @@ export interface SavedPreferences {
   readonly changeTips: (how: TipsChange) => void;
   /** The `restore` or `replay` still to be answered, for the account signed in now. */
   readonly tipsOut: 'restore' | 'replay' | null;
+  /** Reads the choices again after a failed read, clearing what was said of it. */
+  readonly readAgain: () => void;
   /** Say a refusal of the screen's own (something other than a preference went wrong). */
   readonly refuse: (text: string) => void;
 }
@@ -65,6 +67,9 @@ export function usePreferenceSaves(account: string | null, supplied?: Preference
   const [asking, setAsking] = useState<{ readonly account: string; readonly how: 'restore' | 'replay'; readonly mine: number } | null>(null);
   const tipsOut = asking && asking.account === account ? asking.how : null;
   const prefs = read?.account === account ? read.prefs : null;
+  /* Counts Try again, which reads them once more. */
+  const [attempt, setAttempt] = useState(0);
+  const readAgain = useCallback(() => { setRefusal(null); setAttempt((n) => n + 1); }, []);
   const refusal = refusalFor && refusalFor.account === account ? refusalFor.text : null;
   const saved = account !== null && savedFor === account;
   /* The choices as the page holds them now (before the server has answered), what the account last confirmed, and the saves in line. */
@@ -110,9 +115,9 @@ export function usePreferenceSaves(account: string | null, supplied?: Preference
       }
       return () => { live = false; };
     }
-    void api.preferences().then((p) => { if (live) { pagePreferences.set(account, p); take(p); } }, () => { if (live) setRefusal({ account, text: 'Your settings could not be read right now. Reload the page to try again.' }); });
+    void api.preferences().then((p) => { if (live) { pagePreferences.set(account, p); take(p); } }, () => { if (live) setRefusal({ account, text: 'Your settings could not be read right now.' }); });
     return () => { live = false; };
-  }, [api, account, supplied]);
+  }, [api, account, supplied, attempt]);
 
   /* Shows a value for the account and makes it the page's: every screen's copy follows. */
   const commit = useCallback((who: string, next: Preferences) => {
@@ -204,5 +209,5 @@ export function usePreferenceSaves(account: string | null, supplied?: Preference
 
   const refuse = useCallback((text: string) => { if (account !== null) setRefusal({ account, text }); }, [account]);
 
-  return { prefs, refusal, saved, change, changeTips, tipsOut, refuse };
+  return { prefs, refusal, saved, change, changeTips, tipsOut, refuse, readAgain };
 }

@@ -358,7 +358,7 @@
 
 /* Nothing said, nothing in the way: the invites' note and the saves' note are always on the page and say nothing most of the time, so their room goes when they do (board 33's rows stand where it draws them). */
 .kb-invites .kb-acct-note:empty,
-.kb-settings-section > .kb-acct-note:empty,
+.kb-settings-section > .kb-reading > .kb-acct-note:empty,
 .kb-connected > .kb-acct-note:empty {
   margin: 0;
 }

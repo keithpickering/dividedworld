@@ -163,13 +163,14 @@ describe('Settings on the glass\'s parts: what the faces say, and the phone\'s r
     vi.unstubAllGlobals();
   });
 
-  test('where the settings could not be read, the section is a busy pane that says so plainly', async () => {
+  test('where the settings could not be read, the section is a pane that says so plainly, with Try again, and is not busy', async () => {
     const w = world();
     w.fake.preferences = () => Promise.reject(new Error('down'));
     open(w.fake);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your settings could not be read right now. Reload the page to try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your settings could not be read right now.');
     const pane = document.querySelector('.kb-settings-section')!;
-    expect(pane).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(pane.querySelector('[aria-busy="true"]')).toBeNull();
     expect(pane).toHaveAttribute('data-kb-pane', 'pane');
   });
 });
