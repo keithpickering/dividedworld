@@ -1,0 +1,30 @@
+bg #5c94fc
+rect 0 0 256 20 #000000
+text 4 4 1 #ffffff none SCORE 000200  WORLD 1-1  TIME 300
+oval 30 70 40 16 #ffffff
+oval 200 80 40 16 #ffffff
+text 20 40 2 #ffffff #000000 SUPER WIGLER BROS
+rect 0 192 256 32 #c84c0c
+rect 0 188 256 4 #00a800
+rect 64 140 40 8 #c84c0c
+box 64 140 40 8 #000000
+rect 120 120 16 16 #fcb800
+box 120 120 16 16 #000000
+rect 220 160 24 32 #00a800
+rect 216 156 32 8 #00a800
+box 220 160 24 32 #000000
+sprite hero R=#e40000 S=#fcbcb0 B=#5c3000 U=#0000fc
+..RRRR..
+.RRRRRRR
+.BBSSSB.
+.BSSSSB.
+..SSSS..
+.UUUUUU.
+UUUUUUUU
+UUU..UUU
+BBB..BBB
+end
+put hero 120 174 2
+put wiggler 8 158 1
+put wiggler 150 158 1
+text 4 204 1 #ffffff none DEMO v0.1 pls dont laugh

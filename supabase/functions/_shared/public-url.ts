@@ -1,5 +1,6 @@
 /** Which addresses a stranger may have the server open: https on its usual port to a public name. */
-const PRIVATE = ['localhost', 'local', 'internal', 'lan', 'home.arpa'];
+/** Names that lead inside a network, which no public name ends in. */
+const PRIVATE = ['localhost', 'local', 'internal', 'lan', 'home.arpa', 'localdomain', 'svc', 'intranet', 'home', 'corp'];
 
 /**
  * The address as a URL, or null where it may not be opened. The parser has already lowercased the name and written any

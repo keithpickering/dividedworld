@@ -1,0 +1,29 @@
+Record, written 2027-01-02.
+
+# Can the light tier draw?
+
+Run while designing `docs/plans/2027-01-02-staff-drawings-design.md`. The pictures are `before-after.png`: the first try above, the
+fixed one below.
+
+**How.** The light tier was given `language-as-tried.md` and one of three asks: a level screenshot and a title screen for
+"Super Wiggler Bros", and a doodle of a character called Dry Bones Jr. It wrote the commands without seeing anything. A small
+script drew them, with the real Wiggler sheet cut into ready-made sprites. Then it was shown the picture once and asked to fix it.
+It ran as a subagent of a coding session, not through the staff's own call.
+
+| Picture | First try | Lines skipped | After one look | Lines skipped |
+|---|---|---|---|---|
+| Level | 30 lines | 0 | 70 lines | 0 |
+| Title screen | 15 lines | 0 | 24 lines | 1 |
+| Doodle | 15 lines | 0 | 19 lines | 0 |
+
+**What it showed.**
+
+- It writes the language with almost no mistakes. The one skipped line named a sprite and left out `put`.
+- The look helped all three: text moved off what it covered, gaps closed.
+- It said the skipped sprite was in the picture. So what a picture shows is read from the finished picture, never from the artist.
+- The same level asked for as SVG worked too, and looked like modern clip art.
+- In an earlier session it had a whole computer with a browser and an image library. It drew the same kind of picture in about two
+  minutes for $0.22. No staff function has a browser.
+
+**What it does not show.** One try each. Nothing was measured of cost or time in the staff's own call, and the font and the cut of
+the sprites were stand-ins.

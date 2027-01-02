@@ -12,41 +12,83 @@ export interface Look {
   readonly pictures: readonly { readonly type: string; readonly bytes: Uint8Array }[];
   readonly moving: null | { readonly frames: number; readonly ms: number };
   readonly decoded: number;
+  /**
+   * What looking cost, in pixels of a GIF decoded, whatever came of it: the frames decoded, those before a broken one
+   * too, and the pictures written. About 60,000,000 take a second of processor time.
+   */
+  readonly work: number;
 }
 
 export const LOOK = { frames: 8, long: 760, stillLong: 300, canvas: PIXELS, decoded: 50_000_000 } as const;
+/**
+ * The most bytes of pictures in one message. The provider refuses a picture over 10 MB of base64, which is a third more
+ * than its bytes, and what hardly packs costs the most to write.
+ */
+export const SENT = 7_500_000;
+/**
+ * What a PNG's pixel costs beside a GIF's, which has no filters to undo and is never half see-through; what a byte of
+ * its file can cost to unpack, where it holds more than its pixels need; and what starting a frame does.
+ */
+const PNG = { pixel: 8, byte: 7, frame: 12_000 } as const;
+/** The most pixels written for one film. Packing them can cost more than decoding did, and the provider shrinks a large picture anyway. */
+const WRITE = 8_000_000;
+/** What a byte written costs, beside the pixels it is packed from. */
+const WRITTEN = 3;
+
+interface Spent { work: number }
+const costs = (type: string, pixels: number, bytes: number) =>
+  (type === 'image/png' ? Math.max(pixels * PNG.pixel, bytes * PNG.byte) + PNG.frame : pixels);
 
 type Moves = Extract<Split, { kind: 'moves' }>;
 
 const WHITE = 0xffffffff;
 const total = (numbers: readonly number[]) => numbers.reduce((sum, n) => sum + n, 0);
 
-export async function lookAt(bytes: Uint8Array, type: string): Promise<Look> {
+/** `most` is the work the decoding may come to, where a run has less than LOOK.decoded left. */
+export async function lookAt(bytes: Uint8Array, type: string, most: number = LOOK.decoded): Promise<Look> {
+  const spent: Spent = { work: 0 };
   try {
     const split = splitMoving(bytes);
-    const look = split.kind === 'still' ? await still(bytes, type)
+    const look = split.kind === 'still' ? await still(bytes, type, most, spent)
       : split.kind === 'broken' || split.width * split.height > LOOK.canvas ? null
       : split.frames[0]!.type === 'image/webp' ? webp(split)
-      : await film(split);
-    if (look) return look;
+      : await film(split, most, spent);
+    if (look) return { ...look, ...spent };
   } catch {
-    /* A file that trips a decoder is one that cannot be decoded. */
+    /* A file that trips a decoder is one that cannot be decoded, and one that packs to too much is not sent this way. */
   }
-  return { pictures: [{ type, bytes }], moving: null, decoded: 0 };
+  return { pictures: [{ type, bytes }], moving: null, decoded: 0, ...spent };
 }
 
+type Seen = Omit<Look, 'work'>;
+
 /** A small GIF or PNG, enlarged so its pixels can be made out; null to send the file as it is. */
-async function still(bytes: Uint8Array, type: string): Promise<Look | null> {
+async function still(bytes: Uint8Array, type: string, most: number, spent: Spent): Promise<Seen | null> {
   if (type !== 'image/gif' && type !== 'image/png') return null;
-  const long = type === 'image/gif' ? Math.max(u16(bytes, 6), u16(bytes, 8)) : Math.max(be32(bytes, 16), be32(bytes, 20));
+  const [width, height] = type === 'image/gif' ? [u16(bytes, 6), u16(bytes, 8)] : [be32(bytes, 16), be32(bytes, 20)];
+  const long = Math.max(width, height);
   /* Judged from the header, so a picture that is big enough is never decoded. */
   if (!(long < LOOK.stillLong / 2)) return null;
+  const cost = costs(type, width * height, bytes.length);
+  if (cost > most) return null;
+  spent.work += cost;
   const picture = await decode(bytes, type);
-  const { width, height } = picture;
   const canvas = new Uint32Array(width * height).fill(WHITE);
   draw(canvas, width, picture, { x: 0, y: 0 }, true);
-  const png = await encodePng(new Uint8Array(canvas.buffer), width, height, Math.floor(LOOK.stillLong / long));
-  return { pictures: [{ type: 'image/png', bytes: png }], moving: null, decoded: width * height };
+  const pictures = [await write(canvas, width, height, Math.floor(LOOK.stillLong / long), spent)];
+  return { pictures, moving: null, decoded: width * height };
+}
+
+/** The canvas as a picture to send, its work counted whether or not it is too much to send. */
+async function write(canvas: Uint32Array, width: number, height: number, by: number, spent: Spent) {
+  spent.work += width * height * by * by;
+  let bytes: Uint8Array | undefined;
+  try {
+    bytes = await encodePng(new Uint8Array(canvas.buffer), width, height, by, SENT);
+  } finally {
+    spent.work += (bytes?.length ?? SENT) * WRITTEN;
+  }
+  return { type: 'image/png', bytes };
 }
 
 /** One that cannot be decoded is null, which trips whoever reads its size, and lookAt then sends the file as it is. */
@@ -64,40 +106,60 @@ function choose(lasts: readonly number[]): number[] {
   });
 }
 
+/** Every second one, which of evenly spaced ones are evenly spaced too. */
+const thinned = <T>(all: readonly T[]) => all.filter((_, i) => i % 2 === 0);
+/** Of pictures written here, one alone is never too many: `write` refuses it first. */
+const tooMany = (pictures: Look['pictures']) => total(pictures.map((p) => p.bytes.length)) > SENT;
+
 /** A moving WebP is not decoded here, so only its frames that are the whole picture can be sent. */
-function webp({ width, height, frames }: Moves): Look | null {
+function webp({ width, height, frames }: Moves): Seen | null {
   /* The reader has seen that each lies within the canvas, so one of its size starts at its corner. */
   const full = frames.filter((f) => f.width === width && f.height === height);
   if (full.length < 2) return null;
-  const pictures = choose(full.map((f) => f.ms)).map((i) => ({ type: 'image/webp', bytes: full[i]!.file }));
+  let pictures = choose(full.map((f) => f.ms)).map((i) => ({ type: 'image/webp', bytes: full[i]!.file }));
+  while (pictures.length > 1 && tooMany(pictures)) pictures = thinned(pictures);
+  if (pictures.length < 2) return null;
   return { pictures, moving: { frames: pictures.length, ms: total(frames.map((f) => f.ms)) }, decoded: 0 };
 }
 
-/** Puts a GIF's or APNG's frames together as a browser does, on white, and writes out the chosen ones. */
-async function film({ width, height, frames }: Moves): Promise<Look | null> {
+/** Puts a GIF's or APNG's frames together as a browser does, on white, and writes out the chosen ones. Null where only one could be shown. */
+async function film({ width, height, frames }: Moves, most: number, spent: Spent): Promise<Seen | null> {
   let decoded = 0;
+  let planned = 0;
   const shown: SplitFrame[] = [];
   for (const frame of frames) {
     /* A frame can be far bigger than its canvas, and decoding it costs its own size. */
-    const cost = Math.max(width * height, frame.width * frame.height);
-    if (decoded + cost > LOOK.decoded) break;
-    decoded += cost;
+    const pixels = Math.max(width * height, frame.width * frame.height);
+    const cost = costs(frame.type, pixels, frame.file.length);
+    if (planned + cost > most) break;
+    planned += cost;
+    decoded += pixels;
     shown.push(frame);
   }
-  const picks = choose(shown.map((f) => f.ms));
+  if (shown.length < 2) return null;
+  let picks = choose(shown.map((f) => f.ms));
   const by = Math.max(1, Math.floor(LOOK.long / Math.max(width, height)));
+  while (picks.length * width * height * by * by > WRITE) picks = thinned(picks);
   const canvas = new Uint32Array(width * height).fill(WHITE);
-  const pictures: { type: string; bytes: Uint8Array }[] = [];
+  /* What a frame that is taken back was drawn over: one copy, since a large one a frame would pile up faster than it is freed. */
+  let before: Uint32Array | undefined;
+  let pictures: { type: string; bytes: Uint8Array }[] = [];
   for (const [i, frame] of shown.entries()) {
+    spent.work += costs(frame.type, Math.max(width * height, frame.width * frame.height), frame.file.length);
     const image = await decode(frame.file, frame.type);
-    const before = frame.after === 'restore' ? canvas.slice() : null;
+    if (frame.after === 'restore') (before ??= new Uint32Array(canvas.length)).set(canvas);
     draw(canvas, width, image, frame, frame.over);
     if (picks[pictures.length] === i) {
-      const picture = { type: 'image/png', bytes: await encodePng(new Uint8Array(canvas.buffer), width, height, by) };
+      const picture = await write(canvas, width, height, by, spent);
       while (picks[pictures.length] === i) pictures.push(picture);
+      while (tooMany(pictures)) {
+        pictures = thinned(pictures);
+        picks = thinned(picks);
+      }
+      if (picks.length < 2) return null;
     }
     if (frame.after === 'clear') wipe(canvas, width, image, frame);
-    if (before) canvas.set(before);
+    if (frame.after === 'restore') canvas.set(before!);
   }
   return { pictures, moving: { frames: pictures.length, ms: total(shown.map((f) => f.ms)) }, decoded };
 }

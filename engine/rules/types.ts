@@ -545,6 +545,15 @@ export interface Settings {
    * (`docs/plans/2026-12-28-first-arrival-design.md`). 0, or left out, is off; a whole number from 0 to 10.
    */
   readonly warmConnections?: number;
+  /** The limits on describing pictures (`docs/plans/2027-01-01-picture-descriptions-plan.md`). Left out, none is described: SQL's picture_claim claims nothing. */
+  readonly pictures?: PictureSettings;
+}
+
+export interface PictureSettings {
+  /** The most a day's descriptions may cost, in dollars, from 0 to 100 with at most two decimals. A day is a UTC day. */
+  readonly dollarsPerDay: number;
+  /** The most pictures one character's posts may have tried in a day, a whole number from 1 to 1,000. By character, never by player. */
+  readonly perCharacterPerDay: number;
 }
 
 /**
@@ -1309,6 +1318,8 @@ export interface SystemContent {
   /** The instance's stock lines under a ruling; the engine's own (`ADOPTION_LINES`) where it gives none. */
   readonly adoptionLines?: AdoptionLines;
   readonly stockLines: StockLines;
+  /** One sentence about the pictures this community posts, told to the model that describes them; an instance that gives none tells it nothing. */
+  readonly picturesAre?: string;
   readonly feeds: readonly FeedSource[];
   /** Subjects never amplified (politics, real tragedies); a starting list admins edit. */
   readonly realWorld: readonly string[];

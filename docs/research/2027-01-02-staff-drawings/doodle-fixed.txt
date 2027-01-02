@@ -1,0 +1,19 @@
+bg #87ceeb
+oval 170 50 40 20 #ffffff
+oval 30 60 30 16 #ffffff
+rect 0 200 256 24 #33aa33
+poly #ffaa00 50 138 20 146 50 146
+poly #cc0000 60 120 190 120 200 140 50 140
+oval 100 90 50 34 #ccffff
+box 100 90 50 34 #000000
+rect 116 116 20 12 #0000ff
+oval 116 98 20 20 #ffcc99
+line 100 84 162 84 3 #333333
+line 130 84 130 90 2 #333333
+box 84 142 16 16 #000000
+box 160 142 16 16 #000000
+text 89 145 1 #000000 none ?
+text 165 145 1 #000000 none ?
+text 8 8 1 #000000 none johnny: flying car
+text 60 164 1 #000000 none no wheels lol
+text 150 186 1 #000000 none -coolguy2003

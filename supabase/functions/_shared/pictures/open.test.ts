@@ -24,6 +24,7 @@ const open = (answer: Parameters<typeof fake>[0]) => openPicture(ADDRESS, { fetc
 const PRIVATE = [
   '0177.0.0.1', '127.1', '0', '１２７.０.０.１', '%31%32%37.0.0.1', '127。0。0。1', '2852039166', '0xa9.0xfe.0xa9.0xfe',
   'metadata.google.internal', 'METADATA.GOOGLE.INTERNAL.', 'ＬＯＣＡＬＨＯＳＴ', 'home.arpa',
+  'localhost.localdomain', 'box.localdomain', 'api.default.svc', 'wiki.intranet', 'nas.home', 'git.corp.', 'GIT.CORP',
   '[fc00::1]', '[fd12:3456::1]', '[fe80::1]', '[::ffff:169.254.169.254]', '[64:ff9b::a9fe:a9fe]', '[::]',
   '127.0.0.1..', 'localhost..', 'box.internal..', 'a..example.com', '.example.com',
 ].map((host) => `https://${host}/a.gif`);
@@ -40,7 +41,7 @@ test('a private address in any writing is refused, first or as where a redirect 
 });
 
 test('a public name that only looks like a private one is opened', async () => {
-  for (const host of ['notlocalhost.com', 'a.wlan', 'box.notlocal', 'myhome.arpa', 'lan.example.com', '1.example.com', '1.2.3.4.example.com']) {
+  for (const host of ['notlocalhost.com', 'a.wlan', 'box.notlocal', 'myhome.arpa', 'my.athome', 'a.notcorp', 'svc.example.com', 'corp.example.com', 'home.example.com', 'lan.example.com', '1.example.com', '1.2.3.4.example.com']) {
     assert.equal((await openPicture(`https://${host}/a.gif`, { fetch: fake(gif).fetch })).ok, true, host);
   }
 });
