@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PRONOUN_PRESETS, type PronounSet } from '../../../engine/rules/pronouns.ts';
 import { readLines } from '../../../engine/system/read.ts';
-import { readContext, readOf, readingOf, type PoolRead } from './pool-read.ts';
+import { poolBodies, readContext, readOf, readingOf, type PoolRead } from './pool-read.ts';
 
 const NOW = Date.parse('2026-11-25T12:00:00Z');
 const DAY = 24 * 3_600_000;
@@ -10,7 +10,7 @@ const ago = (ms: number): string => new Date(NOW - ms).toISOString();
 const IT = PRONOUN_PRESETS.it as PronounSet;
 const HE = PRONOUN_PRESETS.he as PronounSet;
 
-const ctx = readContext({ cards: [{ key: 'whoops', name: 'Whoops!', seen: () => 'Wario played Whoops!.' }], reactions: [{ key: 'heart', emoji: '❤' }], settings: { postMaxLength: 20_000 } }, NOW);
+const ctx = { ...readContext({ cards: [{ key: 'whoops', name: 'Whoops!', seen: () => 'Wario played Whoops!.' }], reactions: [{ key: 'heart', emoji: '❤' }], settings: { postMaxLength: 20_000 } }, NOW), pictures: () => null };
 const post = (seq: number, o: Record<string, unknown> = {}) => ({ act: `a${seq}`, seq, at: ago(DAY), author: 'wario', name: 'Wario', pronouns: null, body: `Body ${seq}`, replyTo: null, quotes: [], ...o });
 const lines = (pr: PoolRead): string[] => readLines(readOf(pr, IT, [], 100_000, ctx));
 
@@ -64,7 +64,7 @@ test('pronouns: a null set takes the fallback, a given set is kept, for posts an
 });
 
 test('readingOf reaches a card\'s covers by key, and gives null for an unknown card or a back with no card', () => {
-  const cctx = readContext({ cards: [{ key: 'tape', name: 'Tape', covers: () => [{ from: 0, to: 2, words: 'Not' }] }, { key: 'plain', name: 'Plain' }], reactions: [], settings: { postMaxLength: 20_000 } }, NOW);
+  const cctx = { ...readContext({ cards: [{ key: 'tape', name: 'Tape', covers: () => [{ from: 0, to: 2, words: 'Not' }] }, { key: 'plain', name: 'Plain' }], reactions: [], settings: { postMaxLength: 20_000 } }, NOW), pictures: () => null };
   const reading = readingOf(1000, cctx);
   const p = { config: null, state: null, text: 'It was' };
   assert.deepEqual(reading.covers!('tape', p), [{ from: 0, to: 2, words: 'Not' }]);
@@ -76,11 +76,16 @@ test('readingOf reaches a card\'s covers by key, and gives null for an unknown c
 });
 
 test('readingOf bounds a covered read by the instance\'s post length limit', () => {
-  const tctx = readContext({ cards: [{ key: 'tape', name: 'Tape', covers: (p) => Array.from(p.text.matchAll(/abcd/g), (m) => ({ from: m.index, to: m.index + 4, words: '['.repeat(100) }) ) }], reactions: [], settings: { postMaxLength: 20_000 } }, NOW);
+  const tctx = { ...readContext({ cards: [{ key: 'tape', name: 'Tape', covers: (p) => Array.from(p.text.matchAll(/abcd/g), (m) => ({ from: m.index, to: m.index + 4, words: '['.repeat(100) }) ) }], reactions: [], settings: { postMaxLength: 20_000 } }, NOW), pictures: () => null };
   assert.equal(readingOf(1000, tctx).coveredMost, 20_000);
   const body = 'abcd '.repeat(4000);
   const play = { play: 'p', card: 'tape', at: ago(DAY), by: 'Wario', config: null, state: null, text: null, covered: null };
   const read = readOf({ title: 'T', self: null, posts: [post(1, { body, plays: [play] })] }, IT, ['a1'], 1000, tctx);
   assert.equal(read.posts.length, 1, 'the judged post is read whatever its size');
   assert.ok(read.posts[0]!.body.length <= 20_000, `${read.posts[0]!.body.length}`);
+});
+
+test('the words a read asks about hold the origin\'s, with every post\'s', () => {
+  assert.deepEqual(poolBodies({ title: 't', self: null, posts: [post(1), post(2)], origin: { post: post(9) } } as unknown as PoolRead), ['Body 1', 'Body 2', 'Body 9']);
+  assert.deepEqual(poolBodies({ title: 't', self: null, posts: [], origin: { post: null } } as unknown as PoolRead), []);
 });

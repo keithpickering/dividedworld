@@ -17,6 +17,7 @@ import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const SLOT = '2026-11-07T10:00:00.000Z';
 const NOW = Date.parse(SLOT);
@@ -831,4 +832,13 @@ test('never-amplify, an old voice\'s filing move: the persona asked is told the 
   const real = realStaff();
   await run(d, m, { ...real, system: { ...real.system, roster: real.system.roster.map((p) => (p.key === MON ? { ...p, voice: 'oldVoice' as const } : p)) } });
   assertNeverAmplify(m.chats);
+});
+
+test('a filing\'s read and its Mod\'s diary tell descriptions', async () => {
+  const d = fakeDb();
+  const m = fakeModels(() => ({ line: 'Seen.' }));
+  await run({ ...d, db: withPictures(d.db) }, m);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('pool_read')), said);
+  assert.ok(said.includes(toldOf('staff_diary')), said);
 });

@@ -36,6 +36,8 @@ import {
   namedPlays,
   ownActs,
   recapPrompt,
+  diaryBodies,
+  recordBodies,
   recapSchema,
   repairRecap,
   shownActs,
@@ -52,6 +54,7 @@ import {
 } from '../../../engine/system/recap.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
+import { picturesOf } from '../_shared/pictures/words.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { AnswerRejected, LEAST_ATTEMPT_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
@@ -230,7 +233,7 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
     const names = (id: string): string => { const f = face(id); return f ? taggedName(f.name, f.pronouns) : 'someone'; };
 
     const { system, message } = recapPrompt({
-      ...see,
+      ...see, pictures: await picturesOf(db, [...recordBodies(record), ...diaryBodies(diary)]),
       persona, office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, record, memory, diary, loose,
       stance: diary.at(-1) ?? null, history, notes, notesRead: settings.pool.notesRead, limits: settings.recap, names, word,
     });

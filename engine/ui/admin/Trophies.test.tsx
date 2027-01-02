@@ -376,6 +376,7 @@ describe('the trophies admin page', () => {
     await userEvent.click(within(list).getByRole('button', { name: 'Older failed awards' }));
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(52));
     expect(within(list).queryByRole('button', { name: 'Older failed awards' })).toBeNull();
+    await waitFor(() => expect(within(list).getByRole('status')).toHaveTextContent('Showing older failed awards.'));
   });
 
   test('a refused give says why and keeps its button', async () => {
@@ -401,6 +402,7 @@ describe('the trophies admin page', () => {
     await userEvent.click(within(await section('Recent awards')).getByRole('button', { name: 'Older awards' }));
     await waitFor(async () => expect(await rows()).toHaveLength(23));
     expect(within(await section('Recent awards')).queryByRole('button', { name: 'Older awards' })).toBeNull();
+    await waitFor(async () => expect(within(await section('Recent awards')).getByRole('status')).toHaveTextContent('Showing 20 more.'));
   });
 
   test('it has no axe violations', async () => {

@@ -163,6 +163,11 @@
   overflow-wrap: anywhere;
 }
 
+.kb-picture-words-said {
+  margin: 0.3em 0 0;
+  overflow-wrap: anywhere;
+}
+
 .kb-picture-words-one > textarea {
   display: block;
 }

@@ -4,7 +4,9 @@
  * relations: `staff_diary` and `staff_loose_ends` read `acts_public`, never an owner or a class. Nothing here is a rule of the game.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
-import type { DiaryDay, LooseEndFacts, SeeOptions } from '../../../engine/system/recap.ts';
+import { diaryBodies, type DiaryDay, type LooseEndFacts, type SeeOptions } from '../../../engine/system/recap.ts';
+import type { PictureWords } from '../../../engine/system/pictures.ts';
+import { picturesOf } from './pictures/words.ts';
 import type { Db } from './rpc.ts';
 
 /**
@@ -28,6 +30,8 @@ export interface DiaryReads {
   readonly looseEnds: readonly LooseEndFacts[];
   /** When its last recap was written (`staff_day_last`'s `at`): the notes it reads are the ones written after it. */
   readonly since: string | null;
+  /** What is known of the pictures in the words the diary quotes (`SeeOptions.pictures`). */
+  readonly pictures: (address: string) => PictureWords | null;
 }
 
 /** The diary reads for one persona at `now` (ms). */
@@ -38,7 +42,7 @@ export async function readDiary(db: Db, settings: Pick<Instance['settings'], 're
     db.rpc<LooseEndFacts[]>('staff_loose_ends', { of_staff: staff, at, days: settings.recap.looseEndDays }),
     db.rpc<{ until: string; at: string } | null>('staff_day_last', { of_staff: staff }),
   ]);
-  return { diary, looseEnds, since: last ? new Date(Date.parse(last.at)).toISOString() : null };
+  return { diary, looseEnds, since: last ? new Date(Date.parse(last.at)).toISOString() : null, pictures: await picturesOf(db, diaryBodies(diary)) };
 }
 
 /** The notes a persona wrote since its last recap, newest `notesRead` of them, oldest first. */

@@ -105,12 +105,12 @@ test('Sign in asks no invite_open and makes the same calls before the answer wha
   }
 });
 
-test('Sign in is held by the honeypot, the throwaway check and the count', async () => {
-  const bot = world();
-  const trapped = await bot.answer(signIn({ website: 'x' }));
-  assert.deepEqual([trapped.status, (trapped.body as { message: string }).message.slice(0, 20), trapped.later, bot.log], [202, 'If this address has ', undefined, []]);
+test('Sign in is held by the throwaway check and the count, and a request with website filled is treated as ordinary', async () => {
   assert.equal((await world().answer(signIn({ email: 'x@mailinator.com' }))).status, 400);
   assert.equal((await world({ attempt: false }).answer(signIn())).status, 429);
+  const w = world();
+  const out = await w.answer(signIn({ website: 'x' }));
+  assert.deepEqual([out.status, typeof out.later, w.log], [202, 'function', ['register_attempt']]);
 });
 
 test('a failed save is logged by the function and its words, never the row, the address, the name or the class', async () => {

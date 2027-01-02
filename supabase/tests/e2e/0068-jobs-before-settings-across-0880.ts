@@ -29,13 +29,15 @@ test('a project with no settings is emptied of what its jobs left, and they leav
 
     psqlOn(db.url, `begin;\n${insideOne(db.remaining)}\ncommit;`);
     assert.equal(counts(db.url), '0|0', 'the migration leaves neither');
-    runJobs(db.url);
+    // Every job scheduled by then, those of a later migration (1005's) too.
+    const scheduled = runJobs(db.url);
+    assert.ok(jobs.every((job) => scheduled.includes(job)), 'no job is lost');
     assert.equal(counts(db.url), '0|0', 'nor do the jobs after it');
 
     psqlOn(db.url, `insert into settings (key, value) values ('warmConnections', '0')`);
-    assert.equal(psqlOn(db.url, `select string_agg(job, ',' order by job) from job_runs where last_ok_at is null`), jobs.join(','), 'the settings begin a row for every scheduled job');
+    assert.equal(psqlOn(db.url, `select string_agg(job, ',' order by job) from job_runs where last_ok_at is null`), scheduled.join(','), 'the settings begin a row for every scheduled job');
     runJobs(db.url);
-    assert.equal(recorded(db.url), jobs.join(','), 'and each job records its run from then on');
+    assert.equal(recorded(db.url), scheduled.join(','), 'and each job records its run from then on');
     assert.equal(psqlOn(db.url, 'select last_run is not null and run_began is null from landed_check'), 't', 'the log check keeps its record, and its run ended');
     assert.equal(psqlOn(db.url, `select claim_job_run('kayfabb-mail', gen_random_uuid(), 150)`), 't', 'a run may claim its job');
   } finally {
@@ -47,8 +49,9 @@ test('an instance that has settings keeps its jobs\' rows and the log check\'s r
   const db = databaseBefore('0880');
   try {
     psqlOn(db.url, `insert into settings (key, value) values ('warmConnections', '0')`);
-    runJobs(db.url);
-    const rows = () => psqlOn(db.url, `select (select jsonb_agg(to_jsonb(r) order by r.job) from job_runs r)::text || (select to_jsonb(c) from landed_check c)::text`);
+    const jobs = runJobs(db.url);
+    // The rows of the jobs it had: a job a later migration schedules begins a row of its own.
+    const rows = () => psqlOn(db.url, `select (select jsonb_agg(to_jsonb(r) order by r.job) from job_runs r where r.job = any ('{${jobs.join(',')}}'))::text || (select to_jsonb(c) from landed_check c)::text`);
     const held = rows();
     assert.match(held, /kayfabb-search-rebuild/);
     psqlOn(db.url, `begin;\n${insideOne(db.remaining)}\ncommit;`);

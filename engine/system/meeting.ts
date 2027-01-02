@@ -32,6 +32,7 @@ import { careerText, type Career } from './career.ts';
 import { MEETING_DEMAND_KINDS, demandKind, demandProblems } from './demands.ts';
 import { PROFILE_MOST, type Memory } from './memory.ts';
 import { FEELING_MOST, ITEM_MOST, REASON_MOST, type WordAnswer, diaryLines, looseEndLines, stanceLine, type DiaryDay, type LooseEndFacts, type SeeOptions } from './recap.ts';
+import { hasPictureNote, PICTURE_WORDS } from './pictures.ts';
 import { PREDICATES, readParam, ruleConflict, type RuleInForce } from '../rules/predicates.ts';
 import { ASKABLE_MOVE_KINDS, ROLE, UUID, isRoleRef, machineLimits, moveKind, moveParamsProblems, orbs, readBlankOptionals, type MachineLimits, type TrophyFacts } from './moves.ts';
 import { BEAT_WHY, BUNDLE_WORDS, DUE_WHY, RECAP_MOST, announceRepair, beatsText, dependencyOrder, fillBundle, leadInText, ownRoles, plotText, pushOf, type AftermathFile, type PlannedAnnouncement, type PlannedBundle, type PlannedPart, type PlotRead, type ShownBeat } from './beats.ts';
@@ -607,6 +608,12 @@ function howYouAnswer(f: PromptFacts, offered: boolean): string {
   ].join(' ');
 }
 
+/** The Boss's own last day, and what a picture's note is where that day quotes one. */
+function diaryBlock(day: DiaryDay, see: SeeOptions): string[] {
+  const block = ['Your last diary entry, your own, written with your recap:', ...diaryLines([day], see), stanceLine(day, see)].join('\n');
+  return hasPictureNote(block) ? [block, PICTURE_WORDS] : [block];
+}
+
 /**
  * The system prompt: the Boss's persona (set in the boss office's frame by `personaPrompt`), then what this meeting allows. The
  * numbers are the engine's, the words about them too; a persona that wants a different voice for them has the persona.
@@ -645,7 +652,7 @@ export function meetingSystemPrompt(f: PromptFacts): string {
     personaPrompt(f.system, f.boss, 'boss'),
     selfPronounLine(f.bossPronouns),
     career.length ? ['Your career, as plain facts (newest first; your memory holds how you feel about it, and these hold what happened):', ...career.map((c) => `- ${c}`)].join('\n') : 'You have held no office before.',
-    ...(f.day && see ? [['Your last diary entry, your own, written with your recap:', ...diaryLines([f.day], see), stanceLine(f.day, see)].join('\n')] : []),
+    ...(f.day && see ? diaryBlock(f.day, see) : []),
     ...((f.looseEnds ?? []).length && see ? [['Your loose ends, things you left open and have carried:', ...looseEndLines(f.looseEnds ?? [], see.now)].join('\n')] : []),
     [
       'This meeting.',

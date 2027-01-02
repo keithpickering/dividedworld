@@ -21,8 +21,8 @@ import { BBCODE_TAGS } from '../bbcode/parse.ts';
 import type { PronounSet } from '../rules/pronouns.ts';
 import type { AdoptionLines } from '../rules/types.ts';
 import { cutAtSentence } from './chatter.ts';
-import { excerpt, EXCERPT_WORDS } from './excerpt.ts';
-import { hasPictureNote, PICTURE_WORDS, pictureNotes } from './pictures.ts';
+import { excerpt, EXCERPT_WORDS, noteExcerpt } from './excerpt.ts';
+import { hasPictureNote, PICTURE_WORDS, type PictureWords } from './pictures.ts';
 import { clip, oneLine, tag } from './judgment.ts';
 import type { Trim } from './validate.ts';
 
@@ -55,6 +55,8 @@ export interface AdoptionInput {
     readonly posts: readonly string[];
   };
   readonly letters: readonly { readonly letter: string; readonly body: string }[];
+  /** What a machine said of each picture of the character's posts. */
+  readonly pictures?: (address: string) => PictureWords | null;
 }
 
 /** What `placement` may say: `nobody`, or a letter's number, counted from 1 in the order given. */
@@ -62,7 +64,7 @@ const placements = (i: Pick<AdoptionInput, 'letters'>): string[] => ['nobody', .
 
 /** The system prompt, the message and the schema of the agency's call. */
 export function adoptionPrompt(i: AdoptionInput): { readonly system: string; readonly message: string; readonly schema: Record<string, unknown> } {
-  const posts = i.character.posts.map((p) => excerpt(pictureNotes(p), SHOWN_MOST)).filter((p) => p !== '');
+  const posts = i.character.posts.map((p) => noteExcerpt(p, SHOWN_MOST, false, i.pictures)).filter((p) => p !== '');
   const system = [
     i.selfPrompt,
     [

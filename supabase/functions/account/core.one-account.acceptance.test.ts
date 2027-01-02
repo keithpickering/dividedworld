@@ -109,36 +109,6 @@ test('[holds] step 1: an address that is no address is refused 400 on the email,
   assert.equal(w.calls('register_attempt').length, 0);
 });
 
-test('step 2: a request with the honeypot filled answers exactly as an ordinary request does, sends nothing, counts nothing and has no later', async () => {
-  const ordinary = await world().answer(ask(UNKNOWN));
-  for (const website of ['http://spam.example', ' ', 'x']) {
-    const w = world({ ip: IP, secret: SECRET, variants: [UNKNOWN] });
-    const out = await w.answer(ask(UNKNOWN, { website }));
-    assert.equal(out.status, 202, `website ${JSON.stringify(website)}`);
-    assert.deepEqual(out.body, ordinary.body);
-    assert.equal(out.later, undefined, 'a honeypot answer has no later');
-    assert.equal(w.calls('register_attempt').length, 0, 'a honeypot ask was counted');
-    assert.equal(w.log.some((l) => l.startsWith('auth:') || l.startsWith('sendVariant:') || l === 'rpc:door_check'), false, `something was sent or checked: ${w.log.join(', ')}`);
-    assert.equal(out.took, ANSWER_FLOOR_MS);
-  }
-});
-
-test('step 2: the honeypot comes after the address check and before the throwaway check', async () => {
-  const bad = await world().answer(ask('not an email', { website: 'x' }));
-  assert.equal(bad.status, 400);
-  const throwaway = await world().answer(ask(THROWAWAY, { website: 'x' }));
-  assert.equal(throwaway.status, 202, 'a honeypot on a throwaway address answers the ordinary 202, not the refusal');
-  assert.equal(throwaway.later, undefined);
-});
-
-test('step 2: an empty honeypot is no honeypot, and the request goes on to be counted and sent', async () => {
-  const w = world({ ip: IP, secret: SECRET });
-  const out = await w.answer(asked(UNKNOWN, { website: '' }));
-  assert.equal(out.status, 202);
-  assert.equal(w.calls('register_attempt').length, 1);
-  assert.equal(typeof out.later, 'function');
-});
-
 test('step 3: a throwaway address is refused 400 on the email in the Spec\'s words, counted nowhere, and held to the floor', async () => {
   for (const door of [undefined, { ipHeader: null, perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true }]) {
     const w = world({ door, ip: IP, secret: SECRET });
@@ -317,9 +287,8 @@ test('a variant and an ordinary address answer the same, in the same time, and d
   assert.equal(plain.log.some((l) => l === `auth:requestCode:${UNKNOWN}`), true);
 });
 
-test('the throwaway refusal, the honeypot, the time check and the limit hold the floor and say the same for an address with a login and one without', async () => {
+test('the throwaway refusal, the time check and the limit hold the floor and say the same for an address with a login and one without', async () => {
   const cases: [string, Options, Record<string, unknown>, number, boolean][] = [
-    ['honeypot', {}, { website: 'x' }, 202, true],
     ['limit', { attempt: () => false }, {}, 429, false],
     ['too soon', {}, { shownFor: 100 }, 202, true],
   ];

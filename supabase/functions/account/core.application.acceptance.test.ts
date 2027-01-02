@@ -216,13 +216,6 @@ test('6. The door still stands', async () => {
   assert.deepEqual(ordinary.body, { message: RECEIVED });
   assert.equal(good.saved().length, 1);
 
-  const bot = world();
-  const trapped = await bot.answer(form({ website: 'http://spam.example' }));
-  assert.deepEqual([trapped.status, trapped.body, trapped.took], [ordinary.status, ordinary.body, ordinary.took]);
-  assert.equal(trapped.later, undefined);
-  assert.equal(bot.calls('register_attempt').length, 0, 'the honeypot ask was counted');
-  assert.deepEqual(bot.saved(), []);
-
   const slow = { ipHeader: null, perIp: 10, perAddress: 3, minSeconds: 10, throwaway: true };
   for (const [door, shownFor] of [[undefined, 1999], [undefined, undefined], [slow, 9999]] as const) {
     const w = world({ door });

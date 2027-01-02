@@ -12,6 +12,7 @@ import { OLD_VOICE_POST_TOKENS, RUN_BUDGET_MS } from './core.ts';
 import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
+import { toldOf, withPictures } from '../_shared/test-pictured.ts';
 
 const base: Instance = placeholderWorld(realInstance);
 const SLOT = '2026-11-07T10:00:00.000Z';
@@ -264,4 +265,13 @@ test('never-amplify, the concession: the persona asked is told the never-amplify
   const m = fakeModels();
   await run(d, m, realStaff({ [MON]: 'coolguy' }));
   assertNeverAmplify(m.chats);
+});
+
+test('a concession\'s read and its Mod\'s diary tell descriptions', async () => {
+  const d = fakeDb();
+  const m = fakeModels();
+  await run({ ...d, db: withPictures(d.db) }, m);
+  const said = JSON.stringify(m.chats);
+  assert.ok(said.includes(toldOf('pool_read')), said);
+  assert.ok(said.includes(toldOf('staff_diary')), said);
 });

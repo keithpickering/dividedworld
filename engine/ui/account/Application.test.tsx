@@ -345,9 +345,9 @@ describe('the dialog', () => {
     await submit();
     await codeField();
     expect(asked.mock.calls[0]![5]!.class).toBe(other.value);
-    /* No `next` where there is nowhere to go on to, and the field no player sees is sent empty. */
+    /* No `next` where there is nowhere to go on to, and the door carries the time alone. */
     expect(asked.mock.calls[0]![2]).toBeNull();
-    expect(asked.mock.calls[0]![4]).toMatchObject({ website: '' });
+    expect(asked.mock.calls[0]![4]).toStrictEqual({ shownFor: expect.any(Number) });
   }, LIMIT);
 
   test('the browser\'s Back closes it, and the answers stand', async () => {
@@ -582,16 +582,15 @@ describe('an emailed link at /register, set aside or refused', () => {
 describe('the time on the page, as the application sends it (the one-account door)', () => {
   const LEAST = DEFAULT_DOOR.minSeconds * 1000;
 
-  test('the ask carries how long the form was open, in whole milliseconds, and the hidden field\'s value', async () => {
-    const { fake, container } = open();
+  test('the ask carries how long the form was open, in whole milliseconds, and nothing else', async () => {
+    const { fake } = open();
     await fill();
-    fireEvent.change(container.querySelector('input[name="kb_xq7"]')!, { target: { value: 'filled by a bot' } });
     waited();
     await submit();
     await codeField();
     expect(Number.isInteger(fake.lastDoor!.shownFor)).toBe(true);
     expect(fake.lastDoor!.shownFor).toBeGreaterThanOrEqual(0);
-    expect(fake.lastDoor!.website).toBe('filled by a bot');
+    expect(fake.lastDoor).toStrictEqual({ shownFor: expect.any(Number) });
   }, LIMIT);
 
   test('a form open 5000 ms before it is sent says at least 5000', async () => {

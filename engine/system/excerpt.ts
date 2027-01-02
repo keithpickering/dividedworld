@@ -8,7 +8,7 @@
  *
  * Names, titles and other strings that are not a post keep the cut they have.
  */
-import { noteAcross } from './pictures.ts';
+import { excerptNotes, noteAcross, notesIn, withoutNotes, type PictureWords } from './pictures.ts';
 import { cutAtWord } from './validate.ts';
 
 export const EXCERPT_WORDS = 'An excerpt that ends in … was shortened by the game for space; its author wrote more.';
@@ -21,4 +21,15 @@ export function excerpt(text: string, most: number, cut = false): string {
   const note = noteAcross(line, words.length);
   if (note === null) return `${words}…`;
   return `${note.from === 0 || note.to <= most ? line.slice(0, note.to) : line.slice(0, note.from).trimEnd()}…`;
+}
+
+/**
+ * A post's words as an excerpt, its pictures noted (pictures.ts). A machine's description is told only where it fits beside them: where its note would run past the excerpt, be cut out of it or
+ * leave less of the player's own words in it, the excerpt is the one with the short note.
+ */
+export function noteExcerpt(text: string, most: number, cut: boolean, wordsFor?: (address: string) => PictureWords | null): string {
+  const plain = excerpt(excerptNotes(text, cut), most, cut);
+  if (wordsFor === undefined) return plain;
+  const told = excerpt(excerptNotes(text, cut, wordsFor), most, cut);
+  return told.length <= most + 1 && notesIn(told) >= notesIn(plain) && withoutNotes(told).length >= withoutNotes(plain).length ? told : plain;
 }

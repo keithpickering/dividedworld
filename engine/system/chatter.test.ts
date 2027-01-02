@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS, readThread, type ReadCandidate, type ReadPost, type ThreadReadResult } from './read.ts';
-import { PICTURE_WORDS } from './pictures.ts';
+import { PICTURE_WORDS, pictureNotes } from './pictures.ts';
 import { testSystem } from '../rules/test-system.ts';
 import { parse } from '../bbcode/parse.ts';
 import { PITCH_PREMISE, PITCH_RULE, pitchSchema, repairPitch, chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, SOURCE_LINE_MOST, sourceLine, withSourceLine, type OfferedCard, type RepairFacts, type ChatterInput } from './chatter.ts';
@@ -1438,6 +1438,15 @@ test('a pitch prompt with a source url says the board adds the link, once, and n
     assert.ok(!system.includes('at most 1500 characters'));
     assert.ok(chatterPrompt(mk({ length: LEN, limits: { ...lim, postMaxLength: 200 } })).system.includes('never more than 200 characters'));
     assert.ok(chatterPrompt(mk({ length: { usual: 'lots', most: 5000 }, limits: { ...lim, postMaxLength: 20_000 } })).system.includes(`never more than ${CHATTER_WORDS_MOST} characters`));
+  });
+
+  test('how long the post it answers is leaves out what a machine said of its picture', () => {
+    const body = '[img]https://i.example.com/a.gif[/img]';
+    const described = pictureNotes(body, () => ({ description: 'A caterpillar. '.repeat(30), motion: '', words: '' }));
+    const post = { ...rpost('p1', 1, described), unnoted: body };
+    const i = mk({ length: LEN, read: rread([post] as never, ['p1']) });
+    const said = chatterPrompt(i);
+    assert.ok(`${said.system}\n${said.message}`.includes(roomLine(pictureNotes(body).length)));
   });
 
   test('an opening post (start, spin, pitch) keeps the engine\'s line and adds the usual size on the same line', () => {

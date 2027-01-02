@@ -39,7 +39,7 @@ function world(options: { mode?: 'open' | 'invite' | 'closed' } = {}) {
   const player = (token: string): Db => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`player(${token}):${fn}:${JSON.stringify(args)}`); return { account: 'u1', opened: true } as T; } });
   const answer = async (request: unknown) => {
     const start = now;
-    // A person has had the form open a while unless the case says otherwise (the door's time check, step 6).
+    // A person has had the form open a while unless the case says otherwise (the door's time check, step 5).
     const asked = typeof request === 'object' && request !== null && (request as { action?: unknown }).action === 'requestCode' && !('shownFor' in request) ? { ...request, shownFor: 5_000 } : request;
     const out = await runAccount({ auth, service, player, clock, site: SITE, classes: ['alpha', 'beta'], sendNoAccount: async (a) => { calls.push(`noAccount:${a}`); } }, asked);
     return { ...out, took: now - start };
@@ -65,7 +65,7 @@ test('asking for a code answers the same, in the same time, for an address with 
 
 test('Sign in answers one sentence in every registration mode, whatever the request carries, with no word of an invite', async () => {
   for (const mode of ['open', 'invite', 'closed'] as const) {
-    for (const extra of [{}, { website: 'http://spam.example' }, { shownFor: 0 }, { invite: INVITE }, { invite: 'not a code' }, { invite: 'x'.repeat(65) }]) {
+    for (const extra of [{}, { shownFor: 0 }, { invite: INVITE }, { invite: 'not a code' }, { invite: 'x'.repeat(65) }]) {
       const out = await world({ mode }).answer({ action: 'requestCode', email: UNKNOWN, ...extra });
       assert.deepEqual([out.status, out.body], [202, { message: SIGN_IN }], `${mode} ${JSON.stringify(extra)}`);
     }
@@ -444,6 +444,66 @@ test('a variant and a stranger answer alike (status, body, floor); only the late
   try { await assert.doesNotReject(() => variant.later!()); } finally { console.error = log; }
   assert.deepEqual(w.sent, [UNKNOWN]);
   assert.equal(errors.length, 1, 'the failed send is logged');
+});
+
+/** A world for the door's own emails: `counted` is what `door_email_counted` answers (an Error is thrown instead), and `found` what `door_check` says. */
+function doorEmails(found: 'none' | 'variant', counted: unknown, senders = true) {
+  const sent: string[] = [];
+  const service: Db = {
+    rpc: async <T>(fn: string) => {
+      if (fn === 'register_attempt') return true as T;
+      if (fn === 'door_check') return found as T;
+      if (fn === 'door_email_counted') {
+        if (counted instanceof Error) throw counted;
+        return counted as T;
+      }
+      return null as T;
+    },
+  };
+  const send = async (a: string) => { sent.push(a); };
+  const later = async () => {
+    const out = await runAccount({ auth: noAuth, service, player: () => service, clock: { now: () => 0, sleep: async () => {} }, site: SITE, ...(senders ? { sendVariant: send, sendNoAccount: send } : {}) }, { action: 'requestCode', email: UNKNOWN, shownFor: 5_000 });
+    const written: string[] = [];
+    const real = { log: console.log, warn: console.warn, error: console.error };
+    for (const method of ['log', 'warn', 'error'] as const) console[method] = (...a: unknown[]) => { written.push(a.join(' ')); };
+    try { await out.later!(); } finally { Object.assign(console, real); }
+    return written;
+  };
+  return { later, sent };
+}
+
+const DOOR_EMAILS = [['none', 'no-account'], ['variant', 'variant']] as const;
+
+test('a count that says false sends neither of the door\'s emails, and logs which one was not sent, without the address', async () => {
+  for (const [found, which] of DOOR_EMAILS) {
+    const w = doorEmails(found, false);
+    const written = await w.later();
+    assert.deepEqual(w.sent, [], which);
+    assert.equal(written.length, 1, which);
+    assert.ok(written[0]!.includes(`the ${which} email was not sent`), written[0]);
+    assert.ok(!written[0]!.includes(UNKNOWN), written[0]);
+  }
+});
+
+test('a count that answers neither true nor false sends', async () => {
+  for (const [found, which] of DOOR_EMAILS) {
+    const w = doorEmails(found, null);
+    await w.later();
+    assert.deepEqual(w.sent, [UNKNOWN], which);
+  }
+});
+
+test('with no sender handed in, nothing is sent and nothing is logged as a failure', async () => {
+  for (const [found, which] of DOOR_EMAILS) assert.deepEqual(await doorEmails(found, true, false).later(), [], which);
+});
+
+test('a count that throws sends nothing, and is logged with the address it quotes replaced', async () => {
+  for (const [found, which] of DOOR_EMAILS) {
+    const w = doorEmails(found, new Error(`no count for ${UNKNOWN.toUpperCase()}`));
+    const written = await w.later();
+    assert.deepEqual(w.sent, [], which);
+    assert.deepEqual(written, [`the ${which} email failed no count for (the address)`]);
+  }
 });
 
 test('a sign-in notes the network after its session is had, even where the account does not open; a throw is logged and the answer is unchanged', async () => {

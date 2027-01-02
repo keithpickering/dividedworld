@@ -17,7 +17,7 @@ import { quoteNorm, quoteSource, quoteWords } from '../bbcode/quoted.ts';
 import { taggedName, type PronounSet } from '../rules/pronouns.ts';
 import type { Cover, CoverPlay, SeenPlay } from '../rules/cards.ts';
 import { coveredBody } from './cover.ts';
-import { PICTURE_WORDS, pictureNotes } from './pictures.ts';
+import { PICTURE_WORDS, pictureNotes, type PictureWords } from './pictures.ts';
 import { originLine, playLine, pollLines, reactionLine, rewoundLine, type Extras, type ReadOrigin, type ReadOriginPost, type ReadPlay, type ReadPoll, type Reactions } from './extras.ts';
 import type { ShownPost } from './shown.ts';
 import { amountWords, ago } from './when.ts';
@@ -63,6 +63,8 @@ export interface ReadOptions {
   readonly cardName?: (key: string) => string | undefined;
   readonly groupName?: (key: string) => string | undefined;
   readonly reactionName?: (kind: string) => string;
+  /** What a machine said of each picture (`picturesOf`); absent, every picture is noted as one nothing is known of. */
+  readonly pictures?: (address: string) => PictureWords | null;
 }
 
 /** `self`: the persona's character id. `must`: the answered replies, or the judged post, oldest first. */
@@ -182,13 +184,13 @@ export function originBlock(origin: ReadOrigin, o: ReadOptions): string[] {
   const who = post.pronouns === null || post.pronouns === undefined ? name : taggedName(name, post.pronouns);
   const where = post.seq === null || post.seq === undefined ? `the Updates post "${post.title}"` : `post #${post.seq} in "${post.title}"`;
   const x = extraLines(post, o);
-  return [...out, `${who} [origin, ${where}]`, ...x.before, pictureNotes(coverRead(post.body, post.plays, o)), ...x.after];
+  return [...out, `${who} [origin, ${where}]`, ...x.before, pictureNotes(coverRead(post.body, post.plays, o), o.pictures), ...x.after];
 }
 
 /** The post an origin's lines show, as its writer and words are shown; null where they show none. An Updates post has a name and no writer. */
-export function shownOrigin(origin: ReadOrigin, o: Pick<ReadOptions, 'covers' | 'coveredMost'>): ShownPost | null {
+export function shownOrigin(origin: ReadOrigin, o: Pick<ReadOptions, 'covers' | 'coveredMost' | 'pictures'>): ShownPost | null {
   const post = origin.post;
-  return post === null ? null : { author: post.author, name: post.name, pronouns: post.pronouns ?? null, body: pictureNotes(coverRead(post.body, post.plays, o)) };
+  return post === null ? null : { author: post.author, name: post.name, pronouns: post.pronouns ?? null, body: pictureNotes(coverRead(post.body, post.plays, o), o.pictures) };
 }
 
 /** A body as the board shows it: covered by its plays (`o.covers`). Reading only: the quote comparison (`sourceOf`) and every rule check keep the post's own words. */
@@ -211,8 +213,8 @@ export function readThread(all: readonly ReadCandidate[], focus: ReadFocus, o: R
   const read = new Map<string, string>(cands.map((c) => [c.act, coverRead(c.body, c.plays, o)]));
   // Pictures are noted last, so that a quote is compared with the words its post holds, and sizes are counted with the notes in.
   const marked = new Map<string, string>(cands.map((c) => [c.act, markWith(read.get(c.act)!, lower, focus.self)]));
-  const bodies = new Map<string, string>(cands.map((c) => [c.act, pictureNotes(marked.get(c.act)!)]));
-  const thirds = new Map<string, string>(cands.map((c) => [c.act, focus.self === null ? bodies.get(c.act)! : pictureNotes(markWith(read.get(c.act)!, lower, null))]));
+  const bodies = new Map<string, string>(cands.map((c) => [c.act, pictureNotes(marked.get(c.act)!, o.pictures)]));
+  const thirds = new Map<string, string>(cands.map((c) => [c.act, focus.self === null ? bodies.get(c.act)! : pictureNotes(markWith(read.get(c.act)!, lower, null), o.pictures)]));
   const extras = new Map<string, { before: string[]; after: string[] }>(cands.map((c) => [c.act, extraLines(c, o)]));
   const opener = cands.reduce<ReadCandidate | undefined>((m, c) => (m === undefined || c.seq < m.seq ? c : m), undefined);
   const originLines = o.origin === null || opener === undefined ? [] : originBlock(o.origin, o);

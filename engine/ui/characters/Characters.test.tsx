@@ -1661,7 +1661,7 @@ describe('a write that landed while its refresh is still out', () => {
     return () => release();
   };
 
-  test('a Turn cannot be cancelled and sent again: Cancel is disabled and Esc does nothing', async () => {
+  test('a Turn cannot be cancelled and sent again: Cancel is held and Esc does nothing', async () => {
     const w = world();
     const turn = vi.spyOn(w.fake, 'turn');
     open(w);
@@ -1673,7 +1673,8 @@ describe('a write that landed while its refresh is still out', () => {
     const release = hang(w);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(turn).toHaveBeenCalledTimes(1));
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).not.toHaveAttribute('disabled');
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('dialog', { name: 'Turn Pipewrench' })).toBeInTheDocument();
     release();
