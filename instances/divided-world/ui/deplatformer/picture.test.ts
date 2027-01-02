@@ -281,6 +281,14 @@ describe('what it points at', () => {
     assert.ok(css.includes(written), css);
   });
 
+  test('reads a url that is written with a CSS escape by its code', async () => {
+    answers = { '/a b.png': 'no', '/a%20b.png': 'AB' };
+    sheets = [sheet([style('p', 'background-image: url("/a\\20 b.png"); mask-image: url("data:image/svg+xml,<svg\\a width=\\"1\\"/>")')])];
+    const css = await cssOf(rowOf('<p>words</p>'));
+    assert.ok(css.includes(`base64,${b64('AB')}`), css);
+    assert.ok(css.includes('url("data:image/svg+xml,<svg\\a width=\\"1\\"/>")'), css);
+  });
+
   test('fetches for a custom property only where something asks for it', async () => {
     answers = { '/asked.png': 'A', '/unasked.png': 'U', '/own-unasked.png': 'O' };
     sheets = [sheet([style('.kb-thread', '--asked: url("/asked.png"); --unasked: url("/unasked.png");'), style('p', 'background: var(--asked)')])];
@@ -423,7 +431,7 @@ describe('state a clone loses', () => {
     assert.match(doc.querySelector('.scrolled > span')!.getAttribute('style')!, /top: -20px/);
   });
 
-  test('a picture of a canvas is at most twice the size it stands at, and a box scrolled across is', async () => {
+  test('a picture of a canvas is at most twice the size it stands at, and a box scrolled across shows where it was scrolled to', async () => {
     const row = rowOf('<canvas width="400" height="200"></canvas><div class="across"><span>in</span></div><iframe class="none" src="/f"></iframe><p inert="">still words</p>');
     const canvas = row.querySelector('canvas')!;
     Object.defineProperties(canvas, { offsetWidth: { value: 50 }, offsetHeight: { value: 25 } });

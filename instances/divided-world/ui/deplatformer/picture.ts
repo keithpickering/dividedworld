@@ -91,7 +91,9 @@ function dataOf(url: string): Promise<string | null> {
 /* CSS text. */
 
 const URLS = /url\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^)"'\s]*))\s*\)/gi;
-const urlIn = (m: RegExpMatchArray): string => (m[1] ?? m[2] ?? m[3] ?? '').replace(/\\(.)/g, '$1');
+const urlIn = (m: RegExpMatchArray): string => (m[1] ?? m[2] ?? m[3] ?? '').replace(/\\(?:([\da-f]{1,6})\s?|(.))/gi, (_, code: string | undefined, as: string) => (code ? String.fromCodePoint(Math.min(parseInt(code, 16), 0x10FFFF)) : as));
+/** A url as CSS writes one: what would end the string, or break its line, escaped. */
+const written = (url: string): string => `url("${url.replace(/["\\]/g, '\\$&').replace(/\n/g, '\\a ')}")`;
 /** Nothing, where a picture was: an image that paints nothing, so that a mask that cannot be had hides what it would have cut and not the whole of a solid box. */
 const NOTHING = 'linear-gradient(#0000,#0000)';
 
@@ -99,7 +101,7 @@ const NOTHING = 'linear-gradient(#0000,#0000)';
 const wholeUrls = (css: string, base: string): string => css.replace(URLS, (...m) => {
   const url = urlIn(m as unknown as RegExpMatchArray);
   if (url === '' || url.startsWith('#') || url.startsWith('data:')) return m[0] as string;
-  try { return `url("${new URL(url, base).href.replace(/["\\]/g, '\\$&')}")`; } catch { return m[0] as string; }
+  try { return written(new URL(url, base).href); } catch { return m[0] as string; }
 });
 
 /** Viewport units as px of the window: in the SVG they would be the row's. */
@@ -113,7 +115,7 @@ function inPx(css: string): string {
 async function inlined(css: string): Promise<string> {
   const urls = [...new Set([...css.matchAll(URLS)].map(urlIn))];
   const data = new Map(await Promise.all(urls.map(async (url) => [url, url.startsWith('#') || url === '' ? null : await dataOf(url)] as const)));
-  return css.replace(URLS, (...m) => { const d = data.get(urlIn(m as unknown as RegExpMatchArray)); return d ? `url("${d.replace(/["\\]/g, '\\$&')}")` : NOTHING; });
+  return css.replace(URLS, (...m) => { const d = data.get(urlIn(m as unknown as RegExpMatchArray)); return d ? written(d) : NOTHING; });
 }
 
 /* The page's rules. */
