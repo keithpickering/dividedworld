@@ -90,10 +90,10 @@ test('two asked for at once hold one context at a time, and no context is made w
   let come!: (image: null) => void;
   const slow: SceneEnv = { ...env, load: () => new Promise((done) => { come = done; }) };
   const both = Promise.all([titleOf(options({ wearing: { author: 'slow', climber: null } }), slow), titleOf(options(), env)]);
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(100);
   expect(count.made).toBe(1);
   come(null);
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(100);
   expect((await both).every((c) => c instanceof HTMLCanvasElement)).toBe(true);
   expect(count.most).toBe(1);
 });
@@ -101,10 +101,52 @@ test('two asked for at once hold one context at a time, and no context is made w
 test('two with nothing to wait for hold one context at a time', async () => {
   const { env, count } = counting();
   const both = Promise.all([titleOf(options(), env), titleOf(options(), env)]);
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(100);
   await both;
   expect(count.made).toBe(2);
   expect(count.most).toBe(1);
+});
+
+test('a page of towers is painted before the first is drawn and between each two', async () => {
+  const { env } = counting();
+  const order: string[] = [];
+  const noting: SceneEnv = { ...env, renderer: () => { order.push('draw'); return env.renderer(); } };
+  /* What is set in a frame and runs after it runs once the frame is painted. */
+  const paint = () => { requestAnimationFrame(() => { if (order.at(-1) !== 'paint') order.push('paint'); paint(); }); };
+  paint();
+  /* One after another, as the Twenty story asks, and all at once, as a thread's covers do. */
+  for (let i = 0; i < 3; i++) {
+    const one = titleOf(options(), noting);
+    await vi.advanceTimersByTimeAsync(100);
+    await one;
+  }
+  const all = Promise.all([titleOf(options(), noting), titleOf(options(), noting), titleOf(options(), noting)]);
+  await vi.advanceTimersByTimeAsync(300);
+  await all;
+  expect(order.slice(0, 12)).toEqual(Array.from({ length: 6 }, () => ['paint', 'draw']).flat());
+});
+
+test('the picture is drawn after the frame, not in it', async () => {
+  const { env, count } = counting();
+  let frame: FrameRequestCallback = () => {};
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => { frame = f; return 1; });
+  void titleOf(options(), env);
+  await vi.advanceTimersByTimeAsync(0);
+  frame(0);
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  expect(count.made).toBe(0);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(count.made).toBe(1);
+});
+
+test('a page that is given no frames still gets its titles', async () => {
+  const { env, count } = counting();
+  vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1);
+  const got: unknown[] = [];
+  for (let i = 0; i < 2; i++) void titleOf(options(), env).then((c) => { got.push(c); });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(got).toEqual([expect.any(HTMLCanvasElement), expect.any(HTMLCanvasElement)]);
+  expect(count.made).toBe(2);
 });
 
 test('a title taken back is told of no avatar that comes later, and ends though the page is hidden', async () => {

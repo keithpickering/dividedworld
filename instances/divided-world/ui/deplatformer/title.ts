@@ -72,11 +72,26 @@ export function named(x: Pen, by: string, w: number, h: number): void {
   x.fillText(line, w / 2, top + size * 1.12, w - 24);
 }
 
-/** One title is drawn at a time, so that a page of towers never holds more than the one context. */
+/** A frame that does not come (the page is hidden, or covered by another window) is waited for this long. */
+const NO_FRAME = 250;
+
+/**
+ * The page has painted since this was asked, or has had `NO_FRAME` to. The timer set in the frame runs after that frame is painted;
+ * the other one stands in for a frame that never comes.
+ */
+const painted = (): Promise<void> => new Promise((done) => {
+  window.setTimeout(done, NO_FRAME);
+  requestAnimationFrame(() => { window.setTimeout(done); });
+});
+
+/**
+ * One title is drawn at a time, so that a page of towers never holds more than the one context. Each is a long piece of work, so the
+ * page is let paint and answer its reader before each: twenty in one go held it for 7 to 18 seconds with no graphics card (#3169).
+ */
 let queue: Promise<unknown> = Promise.resolve();
 
 function inTurn<T>(job: () => Promise<T>): Promise<T> {
-  const done = queue.then(job);
+  const done = queue.then(painted).then(job);
   /* One that throws is its caller's to hear of, and the next goes on. */
   queue = done.catch(() => {});
   return done;
