@@ -1,4 +1,4 @@
-/* A character's public profile and its public record. A phone (40em and under) folds to one column. */
+/* A character's public profile and its public record. A narrow room (../room.ts) folds to one column. */
 /* world: board */
 
 .kb-profile,
@@ -163,177 +163,175 @@
   text-decoration: none;
 }
 
-@media (max-width: 40em) {
-  /*
-   * The record on a phone (the board look's Task 8, docs/research/2026-11-06-board-look/10-phone.html): each row's date stacks above its
-   * words, where the When column broke every date in two, and the six kinds fit one row. The table's elements are blocks, its grid the gap
-   * between rows, and the head stays for assistive tech, clipped.
-   */
-  .kb-record-table {
-    display: grid;
-    gap: 1px;
-    padding: 1px;
-    width: auto;
-  }
+/*
+ * The record on a phone (the board look's Task 8, docs/research/2026-11-06-board-look/10-phone.html): each row's date stacks above its
+ * words, where the When column broke every date in two, and the six kinds fit one row. The table's elements are blocks, its grid the gap
+ * between rows, and the head stays for assistive tech, clipped.
+ */
+:where(:root[data-kb-room='narrow']) .kb-record-table {
+  display: grid;
+  gap: 1px;
+  padding: 1px;
+  width: auto;
+}
 
-  .kb-record-table tbody {
-    display: grid;
-    gap: 1px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-record-table tbody {
+  display: grid;
+  gap: 1px;
+}
 
-  /* The heads stay for assistive tech: the exact declarations of base.css's .kb-visually-hidden, once, for the record's and the profile's heads and lead labels. */
-  .kb-record-table thead,
-  .kb-table.kb-record-table thead th,
-  .kb-table.kb-about thead th,
-  .kb-table.kb-about tr[data-kb-lead-row] > th {
-    display: block;
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
+/* The heads stay for assistive tech: the exact declarations of base.css's .kb-visually-hidden, once, for the record's and the profile's heads and lead labels. */
+:where(:root[data-kb-room='narrow']) .kb-record-table thead,
+:where(:root[data-kb-room='narrow']) .kb-table.kb-record-table thead th,
+:where(:root[data-kb-room='narrow']) .kb-table.kb-about thead th,
+:where(:root[data-kb-room='narrow']) .kb-table.kb-about tr[data-kb-lead-row] > th {
+  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 
-  .kb-record-table tbody > tr {
-    display: block;
-    padding: 8px 10px;
-    background: var(--kb-row-1);
-  }
+:where(:root[data-kb-room='narrow']) .kb-record-table tbody > tr {
+  display: block;
+  padding: 8px 10px;
+  background: var(--kb-row-1);
+}
 
-  .kb-record-table tbody > tr:nth-child(even) {
-    background: var(--kb-row-2);
-  }
+:where(:root[data-kb-room='narrow']) .kb-record-table tbody > tr:nth-child(even) {
+  background: var(--kb-row-2);
+}
 
-  .kb-table.kb-record-table tbody > tr > td {
-    display: block;
-    padding: 0;
-    background: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-record-table tbody > tr > td {
+  display: block;
+  padding: 0;
+  background: none;
+}
 
-  .kb-table.kb-record-table tbody > tr > td:first-child {
-    margin-bottom: 2px;
-    color: var(--kb-muted);
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-record-table tbody > tr > td:first-child {
+  margin-bottom: 2px;
+  color: var(--kb-muted);
+}
 
-  .kb-record-kinds {
-    flex-wrap: nowrap;
-    gap: 2px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-record-kinds {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
 
-  .kb-button.kb-record-kind[data-kb-size='small'] {
-    flex: 0 0 auto;
-    white-space: nowrap;
-    padding-inline: 4px;
-    gap: 0;
-    font-size: 11.25px;
-    letter-spacing: 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-button.kb-record-kind[data-kb-size='small'] {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding-inline: 4px;
+  gap: 0;
+  font-size: 11.25px;
+  letter-spacing: 0;
+}
 
-  .kb-profile-avatar {
-    flex-basis: 5em;
-    width: 5em;
-  }
+:where(:root[data-kb-room='narrow']) .kb-profile-avatar {
+  flex-basis: 5em;
+  width: 5em;
+}
 
-  /*
-   * The profile on a phone (docs/research/2026-11-06-board-look/10-phone.html, its first screen): the avatar beside the rank and the title, then each fact a
-   * label and its words in two columns, the signature under them. The table is a grid of its cells (its rows are contents, and the roles are attributes, as the
-   * record's are); the band stays for assistive tech, clipped, and the Title and Rank labels, which the board draws no label for, too. The rank stands over
-   * the title as the board draws them, whatever order the rows are in.
-   */
-  .kb-table.kb-about {
-    display: grid;
-    grid-template-columns: 112px 1fr;
-    grid-template-rows: auto 1fr;
-    gap: 1px;
-    padding: 1px;
-    width: auto;
-  }
+/*
+ * The profile on a phone (docs/research/2026-11-06-board-look/10-phone.html, its first screen): the avatar beside the rank and the title, then each fact a
+ * label and its words in two columns, the signature under them. The table is a grid of its cells (its rows are contents, and the roles are attributes, as the
+ * record's are); the band stays for assistive tech, clipped, and the Title and Rank labels, which the board draws no label for, too. The rank stands over
+ * the title as the board draws them, whatever order the rows are in.
+ */
+:where(:root[data-kb-room='narrow']) .kb-table.kb-about {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  grid-template-rows: auto 1fr;
+  gap: 1px;
+  padding: 1px;
+  width: auto;
+}
 
-  .kb-about thead,
-  .kb-about tbody,
-  .kb-about tr {
-    display: contents;
-  }
+:where(:root[data-kb-room='narrow']) .kb-about thead,
+:where(:root[data-kb-room='narrow']) .kb-about tbody,
+:where(:root[data-kb-room='narrow']) .kb-about tr {
+  display: contents;
+}
 
-  .kb-about .kb-about-avatar {
-    grid-column: 1;
-    grid-row: 1 / span var(--kb-about-lead);
-    box-sizing: border-box;
-    width: auto;
-    padding: 8px;
-    background: var(--kb-row-1);
-  }
+:where(:root[data-kb-room='narrow']) .kb-about .kb-about-avatar {
+  grid-column: 1;
+  grid-row: 1 / span var(--kb-about-lead);
+  box-sizing: border-box;
+  width: auto;
+  padding: 8px;
+  background: var(--kb-row-1);
+}
 
-  .kb-about[data-kb-lead='0'] .kb-about-avatar {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
+:where(:root[data-kb-room='narrow']) .kb-about[data-kb-lead='0'] .kb-about-avatar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
 
-  .kb-about .kb-profile-avatar {
-    flex-basis: 76px;
-    width: 76px;
-    height: 152px;
-    aspect-ratio: auto;
-  }
+:where(:root[data-kb-room='narrow']) .kb-about .kb-profile-avatar {
+  flex-basis: 76px;
+  width: 76px;
+  height: 152px;
+  aspect-ratio: auto;
+}
 
-  /* The box is 1:2 for a square or an initial; a portrait's takes its own shape, as above. */
-  .kb-about .kb-profile-avatar[data-kb-slot="portrait"] {
-    height: auto;
-    align-self: start;
-  }
+/* The box is 1:2 for a square or an initial; a portrait's takes its own shape, as above. */
+:where(:root[data-kb-room='narrow']) .kb-about .kb-profile-avatar[data-kb-slot="portrait"] {
+  height: auto;
+  align-self: start;
+}
 
-  .kb-table.kb-about tr[data-kb-lead-row] > td:not(.kb-about-avatar) {
-    grid-column: 2;
-    align-self: stretch;
-    padding: 8px;
-    background: var(--kb-row-1);
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-about tr[data-kb-lead-row] > td:not(.kb-about-avatar) {
+  grid-column: 2;
+  align-self: stretch;
+  padding: 8px;
+  background: var(--kb-row-1);
+}
 
-  .kb-about tr[data-kb-fact='rank'] > td {
-    order: -1;
-  }
+:where(:root[data-kb-room='narrow']) .kb-about tr[data-kb-fact='rank'] > td {
+  order: -1;
+}
 
-  .kb-about[data-kb-lead='2'] tr[data-kb-fact='rank'] > td {
-    margin-bottom: -1px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-about[data-kb-lead='2'] tr[data-kb-fact='rank'] > td {
+  margin-bottom: -1px;
+}
 
-  .kb-about tr[data-kb-fact='title'] > td {
-    color: var(--kb-muted);
-    font-size: var(--kb-size-small);
-  }
+:where(:root[data-kb-room='narrow']) .kb-about tr[data-kb-fact='title'] > td {
+  color: var(--kb-muted);
+  font-size: var(--kb-size-small);
+}
 
-  .kb-about-rank {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-  }
+:where(:root[data-kb-room='narrow']) .kb-about-rank {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
 
-  .kb-table.kb-about th.kb-about-label:not([data-kb-lead-row] > th) {
-    grid-column: 1;
-    display: flex;
-    align-items: center;
-    width: auto;
-    padding: 6px 8px;
-    font-size: var(--kb-size-fine);
-    text-align: left;
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-about th.kb-about-label:not([data-kb-lead-row] > th) {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  width: auto;
+  padding: 6px 8px;
+  font-size: var(--kb-size-fine);
+  text-align: left;
+}
 
-  .kb-table.kb-about td.kb-about-value:not([data-kb-lead-row] > td) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 0.3em;
-    padding: 6px 8px;
-    font-size: var(--kb-size-small);
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-about td.kb-about-value:not([data-kb-lead-row] > td) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.3em;
+  padding: 6px 8px;
+  font-size: var(--kb-size-small);
+}
 
-  .kb-table.kb-about td.kb-about-sig {
-    grid-column: 1 / -1;
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-about td.kb-about-sig {
+  grid-column: 1 / -1;
 }
 
 /*
@@ -379,60 +377,58 @@
   margin: 0.4em 0 0;
 }
 
-@media (max-width: 40em) {
-  /*
-   * The moderation log on a phone (docs/research/2026-11-06-board-look/15-phone.html): the band stays, the heads are clipped for assistive tech, and each
-   * row is one block, its date over what it did and how it ended under it, muted.
-   */
-  .kb-modlog,
-  .kb-modlog thead,
-  .kb-modlog tbody,
-  .kb-modlog tr {
-    display: block;
-  }
+/*
+ * The moderation log on a phone (docs/research/2026-11-06-board-look/15-phone.html): the band stays, the heads are clipped for assistive tech, and each
+ * row is one block, its date over what it did and how it ended under it, muted.
+ */
+:where(:root[data-kb-room='narrow']) .kb-modlog,
+:where(:root[data-kb-room='narrow']) .kb-modlog thead,
+:where(:root[data-kb-room='narrow']) .kb-modlog tbody,
+:where(:root[data-kb-room='narrow']) .kb-modlog tr {
+  display: block;
+}
 
-  .kb-modlog {
-    padding: 1px;
-    width: auto;
-  }
+:where(:root[data-kb-room='narrow']) .kb-modlog {
+  padding: 1px;
+  width: auto;
+}
 
-  .kb-table.kb-modlog thead th {
-    display: block;
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-modlog thead th {
+  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 
-  .kb-modlog tbody > tr {
-    margin-top: 1px;
-    padding: 8px 10px;
-    background: var(--kb-row-1);
-  }
+:where(:root[data-kb-room='narrow']) .kb-modlog tbody > tr {
+  margin-top: 1px;
+  padding: 8px 10px;
+  background: var(--kb-row-1);
+}
 
-  .kb-modlog tbody > tr:nth-child(even) {
-    background: var(--kb-row-2);
-  }
+:where(:root[data-kb-room='narrow']) .kb-modlog tbody > tr:nth-child(even) {
+  background: var(--kb-row-2);
+}
 
-  .kb-table.kb-modlog tbody > tr > td {
-    display: block;
-    padding: 0;
-    background: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-modlog tbody > tr > td {
+  display: block;
+  padding: 0;
+  background: none;
+}
 
-  .kb-table.kb-modlog tbody > tr > td:first-child {
-    margin-bottom: 2px;
-    color: var(--kb-muted);
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-modlog tbody > tr > td:first-child {
+  margin-bottom: 2px;
+  color: var(--kb-muted);
+}
 
-  .kb-table.kb-modlog tbody > tr > td:last-child {
-    margin-top: 2px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-table.kb-modlog tbody > tr > td:last-child {
+  margin-top: 2px;
 }
 
 /* At 320 the six kinds are wider than the page: they wrap to a second row, each still a whole 24px target, never a sideways scroll (e2e/phone-board.spec.ts). */
@@ -520,26 +516,24 @@
   cursor: pointer;
 }
 
-@media (max-width: 40em) {
-  /* On a phone the column is one box wide, so a 4x sprite (64px) fits and the name keeps its room at 200% text. A
-     sprite is 16 pixels a side at most, so a belt's sprite fits that box at the full scale; a smooth belt is shrunk to
-     the box's width and stands on its floor. */
-  .kb-table.kb-trophies td.kb-trophy-badge {
-    width: calc(16px * var(--kb-trophy-scale));
-    min-width: calc(16px * var(--kb-trophy-scale));
-    padding: 8px 4px;
-  }
+/* On a phone the column is one box wide, so a 4x sprite (64px) fits and the name keeps its room at 200% text. A
+   sprite is 16 pixels a side at most, so a belt's sprite fits that box at the full scale; a smooth belt is shrunk to
+   the box's width and stands on its floor. */
+:where(:root[data-kb-room='narrow']) .kb-table.kb-trophies td.kb-trophy-badge {
+  width: calc(16px * var(--kb-trophy-scale));
+  min-width: calc(16px * var(--kb-trophy-scale));
+  padding: 8px 4px;
+}
 
-  .kb-trophies .kb-trophy-belt {
-    max-width: calc(16px * var(--kb-trophy-scale));
-    object-position: center bottom;
-  }
+:where(:root[data-kb-room='narrow']) .kb-trophies .kb-trophy-belt {
+  max-width: calc(16px * var(--kb-trophy-scale));
+  object-position: center bottom;
+}
 
-  .kb-lineage .kb-lineage-span {
-    width: auto;
-  }
+:where(:root[data-kb-room='narrow']) .kb-lineage .kb-lineage-span {
+  width: auto;
+}
 
-  .kb-lineage .kb-lineage-by {
-    white-space: normal;
-  }
+:where(:root[data-kb-room='narrow']) .kb-lineage .kb-lineage-by {
+  white-space: normal;
 }

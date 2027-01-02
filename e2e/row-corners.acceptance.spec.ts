@@ -42,7 +42,7 @@ const BR = (d: number): Pt => ({ fx: 1, dx: d, fy: 1, dy: d });
 
 async function hits(page: Page, width: number, markup: string, rowId: string, points: Pt[], radius: string): Promise<boolean[]> {
   await page.setViewportSize({ width, height: 900 });
-  await page.setContent(`<!doctype html><style>${sheet}${radius}[data-kb-post-row]{position:relative}</style><body>${markup}</body>`);
+  await page.setContent(`<!doctype html><html data-kb-room="${width <= 640 ? 'narrow' : 'wide'}"><style>${sheet}${radius}[data-kb-post-row]{position:relative}</style><body>${markup}</body>`);
   return page.evaluate(([id, pts]) => {
     const row = document.getElementById(id as string)!;
     const layerEl = row.querySelector('#layer')!;

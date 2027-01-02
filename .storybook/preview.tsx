@@ -20,6 +20,7 @@ import '../engine/ui/glass/contrast.css';
 import '../instances/divided-world/ui/vending/vending.css';
 import { stageSound } from '../engine/ui/audio/sound.ts';
 import { applyGlass, installGlassFonts } from '../engine/ui/glass/index.ts';
+import { watchRoom } from '../engine/ui/room.ts';
 import { boardSwitch } from '../engine/ui/glass/board.ts';
 import { createFake } from '../engine/ui/data/fake.ts';
 import { KayfaProvider } from '../engine/ui/context.tsx';
@@ -39,6 +40,8 @@ const fallbackSettings = { ...compiled, poundWaits: instance.settings.poundWaits
 /* The instance's glass, as the app puts it on the page. */
 applyGlass(document.documentElement, instanceUi.glass, 'standard');
 installGlassFonts(document, instanceUi.glass);
+/* The root's mark the narrow layout hangs on, as the app keeps it. */
+watchRoom();
 
 /*
  * What the stories draw from. Storybook proper and the story tests: a fresh source on one fixed seed for each story mounted (`withWorld`),

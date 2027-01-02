@@ -38,21 +38,19 @@
 }
 
 /* A phone: the hidden column head is still the frame's first child, so the first post is the one after it. */
-@media (max-width: 40em) {
-  .kb-acts > .kb-acts-head + .kb-act[data-kb-fold] > .kb-fold-bar {
-    border-top-left-radius: var(--kb-acts-corner-left);
-    border-top-right-radius: var(--kb-acts-corner);
-  }
+:where(:root[data-kb-room='narrow']) .kb-acts > .kb-acts-head + .kb-act[data-kb-fold] > .kb-fold-bar {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
 
-  .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid {
-    --kb-row-corner-tl: 0px;
-    --kb-row-corner-tr: 0px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid {
+  --kb-row-corner-tl: 0px;
+  --kb-row-corner-tr: 0px;
+}
 
-  .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid > * {
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid > * {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .kb-acts > .kb-act[data-kb-fold="folded"]:last-child > .kb-fold-bar {
@@ -172,15 +170,13 @@
 }
 
 /* On a phone the name gives way before the toggle's words do. */
-@media (max-width: 40em) {
-  .kb-fold-name {
-    flex: 0 1 auto;
-  }
+:where(:root[data-kb-room='narrow']) .kb-fold-name {
+  flex: 0 1 auto;
+}
 
-  .kb-fold-toggle,
-  .kb-fold-words {
-    flex: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-fold-toggle,
+:where(:root[data-kb-room='narrow']) .kb-fold-words {
+  flex: none;
 }
 
 /* `.kb-act-grid` sets its own display, which would win over the attribute: a folded row is gone from the layout, the tab order and the accessibility tree. */

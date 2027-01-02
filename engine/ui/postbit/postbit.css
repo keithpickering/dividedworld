@@ -1,7 +1,7 @@
 /*
  * The postbit. Side by side (the default on a wide screen): the name, the title and the rank over
  * a tall avatar slot, 1:2, as the Main board draws it, then the counts. Stacked: a band with a
- * square avatar beside the text, above the post. A phone (40em and under) is always the side markup,
+ * square avatar beside the text, above the post. A narrow room (../room.ts) is always the side markup,
  * whatever the reader chose: the whole portrait in a 3.6em slot beside the text, which reads name,
  * rank, title, group. Percentages and em throughout.
  *
@@ -227,79 +227,75 @@
 /*
  * A portrait is any shape from 1:1 to 1:2, whatever the player cropped. The slot is 1:2 only until the
  * picture loads, so nothing jumps far; then the picture's own shape sets the height, and the picture fills
- * it, so nothing is cropped. The slot's own shape is set again in the wide and phone blocks, below, where each sets its width.
+ * it, so nothing is cropped. The slot's own shape is set again in the wide and narrow rules, below, where each sets its width.
  */
-@media not all and (max-width: 40em) {
-  /*
-   * Side by side, the rank sits above the avatar (order 0, ahead of it), the group directly under the avatar, and the warn meter and counts
-   * follow the group (order 4, above). Wide windows only: a phone keeps its own order (below).
-   */
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-rank {
-    order: 0;
-  }
-
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-group {
-    order: 3;
-  }
-
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] {
-    aspect-ratio: auto;
-  }
+/*
+ * Side by side, the rank sits above the avatar (order 0, ahead of it), the group directly under the avatar, and the warn meter and counts
+ * follow the group (order 4, above). Where the page is wide only: a narrow one keeps its own order (below).
+ */
+:where(:root[data-kb-room='wide']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-rank {
+  order: 0;
 }
 
-@media (max-width: 40em) {
-  /*
-   * The portrait's slot is the tall slot here too: 3.6em wide (half the right column's height), at the shape the portrait was cut, so at most
-   * 7.2em tall. The picture is the portrait file and fills the slot, and gear reaches past its edges as on a wide screen (the text keeps its
-   * ground, above). A square in a tall slot with no portrait, and the square slot, keep 3.2em (the avatar rule below).
-   */
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] {
-    flex: 0 0 3.6em;
-    width: 3.6em;
-    max-width: none;
-    aspect-ratio: auto;
-  }
+:where(:root[data-kb-room='wide']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-group {
+  order: 3;
+}
 
-  /* The avatar is taller than the text beside it, so the row starts at the top. */
-  .kb-postbit[data-kb-postbit="side"] {
-    flex-direction: row;
-    align-items: flex-start;
-    gap: 0.6em;
-    /* Room for a piece standing above the slot (--kb-overhang, in slot widths, set by Postbit); 3.6em is the slot's width in ems. */
-    padding-top: calc(var(--kb-overhang, 0) * 3.6em);
-  }
+:where(:root[data-kb-room='wide']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] {
+  aspect-ratio: auto;
+}
 
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-text {
-    display: flex;
-  }
+/*
+ * The portrait's slot is the tall slot here too: 3.6em wide (half the right column's height), at the shape the portrait was cut, so at most
+ * 7.2em tall. The picture is the portrait file and fills the slot, and gear reaches past its edges as on a wide screen (the text keeps its
+ * ground, above). A square in a tall slot with no portrait, and the square slot, keep 3.2em (the avatar rule below).
+ */
+:where(:root[data-kb-room='narrow']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] {
+  flex: 0 0 3.6em;
+  width: 3.6em;
+  max-width: none;
+  aspect-ratio: auto;
+}
 
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar {
-    order: 0;
-    flex: 0 0 3.2em;
-    width: 3.2em;
-    aspect-ratio: 1;
-  }
+/* The avatar is taller than the text beside it, so the row starts at the top. */
+:where(:root[data-kb-room='narrow']) .kb-postbit[data-kb-postbit="side"] {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.6em;
+  /* Room for a piece standing above the slot (--kb-overhang, in slot widths, set by Postbit); 3.6em is the slot's width in ems. */
+  padding-top: calc(var(--kb-overhang, 0) * 3.6em);
+}
 
-  /* The text reads name, rank, title, group, then the warn meter. The marks strip is out of the flow and takes no order. */
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-name {
-    order: 0;
-  }
+:where(:root[data-kb-room='narrow']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-text {
+  display: flex;
+}
 
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-rank {
-    order: 1;
-  }
+:where(:root[data-kb-room='narrow']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar {
+  order: 0;
+  flex: 0 0 3.2em;
+  width: 3.2em;
+  aspect-ratio: 1;
+}
 
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-title {
-    order: 2;
-  }
+/* The text reads name, rank, title, group, then the warn meter. The marks strip is out of the flow and takes no order. */
+:where(:root[data-kb-room='narrow']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-name {
+  order: 0;
+}
 
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-group {
-    order: 3;
-  }
+:where(:root[data-kb-room='narrow']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-rank {
+  order: 1;
+}
 
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-warn {
-    order: 4;
-  }
+:where(:root[data-kb-room='narrow']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-title {
+  order: 2;
+}
+
+:where(:root[data-kb-room='narrow']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-group {
+  order: 3;
+}
+
+:where(:root[data-kb-room='narrow']) .kb-postbit[data-kb-postbit="side"] .kb-postbit-warn {
+  order: 4;
 }
 
 .kb-signature {

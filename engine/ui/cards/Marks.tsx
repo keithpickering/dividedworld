@@ -14,7 +14,7 @@
  * Billing puts the spent kinds last (spent-marks design, section 4), so live cards fill the strip before "+N". Spent
  * is judged at a post's first billing in this page's life, so a clock passing, on a re-read or a catch-up, never moves
  * a mark; a kind that goes spent while the page is open keeps its place.
- * Past four marks on a desktop, or three under the thread's 40em, the rest are one "+N" mark that opens the first kind
+ * Past four marks on a desktop, or three where the page is narrow, the rest are one "+N" mark that opens the first kind
  * it hides. While a card is armed and can land on the post, the strip ends in the ghost mark (PlayActions.tsx).
  *
  * A mark of a card that has a cue (`CardUi.cue`), in a post's date row, registers with the page's cue store (Cue.tsx, cues.ts): while the post is

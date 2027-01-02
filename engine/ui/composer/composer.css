@@ -240,22 +240,20 @@
  * tighter than at a desk and wrap onto a second row where they must (never squeezed, never scrolling the page), and the box drops the keyboard hint: a phone has no Ctrl or Command key. The hint stays the box's
  * description for assistive tech (`aria-describedby` reads a hidden element's words).
  */
-@media (max-width: 40em) {
-  .kb-toolbar {
-    flex-wrap: wrap;
-    gap: 3px;
-  }
+:where(:root[data-kb-room='narrow']) .kb-toolbar {
+  flex-wrap: wrap;
+  gap: 3px;
+}
 
-  .kb-toolbar .kb-button.kb-toolbar-button {
-    min-width: 0;
-    flex: 0 0 auto;
-    padding-inline: 5px;
-    letter-spacing: 0.02em;
-  }
+:where(:root[data-kb-room='narrow']) .kb-toolbar .kb-button.kb-toolbar-button {
+  min-width: 0;
+  flex: 0 0 auto;
+  padding-inline: 5px;
+  letter-spacing: 0.02em;
+}
 
-  .kb-editor-hint {
-    display: none;
-  }
+:where(:root[data-kb-room='narrow']) .kb-editor-hint {
+  display: none;
 }
 
 /* The note a banned mask's composer says (ban.ts), and a locked-out one's (lockout.ts): plain words over the box, in the same notice the composer's other notes use. */

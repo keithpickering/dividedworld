@@ -108,6 +108,8 @@ export const STEPS = [
   'node tools/check-board-button.mjs',
   'node tools/test-overlay-parts.mjs',
   'node tools/check-overlay-parts.mjs',
+  'node tools/test-room-queries.mjs',
+  'node tools/check-room-queries.mjs',
   'node tools/test-story-picks.mjs',
   'node tools/check-story-picks.mjs',
   'node tools/test-story-moves.mjs',

@@ -1,12 +1,12 @@
 /**
- * The window's width, as the stylesheets' breakpoints read it, for the few places that draw different words by it (a date on a phone drops
- * its year; a post's marks are fewer in the narrow thread), and whether the device's main pointer is a finger. A screen with no
- * `matchMedia` is wide and its pointer is not coarse.
+ * Whether the page is narrow, as the stylesheets draw it, for the few places that draw different words by it (a date on a phone drops
+ * its year; a post's marks are fewer in the narrow thread); whether the Lens is a sheet; and whether the device's main pointer is a
+ * finger. Narrow is the room's answer (room.ts) while a watch keeps it, and the window's own media query where none does (a test's
+ * document). A screen with no `matchMedia` is wide and its pointer is not coarse.
  */
 import { useSyncExternalStore } from 'react';
+import { NARROW, onRoom, watchedNarrow } from './room.ts';
 
-/** The thread's narrow width (thread.css's 40em, where a post is stacked): a post's marks are fewer there. */
-const NARROW = '(max-width: 40em)';
 /** The Lens is a sheet up to a tablet's width (64em, 1024px) and a dock at the right above it: below that the thread's column, narrowed by the dock, would be too narrow to read. */
 const SHEET = '(max-width: 64em)';
 /** A device whose main pointer is a finger, which usually has no keyboard. */
@@ -30,11 +30,17 @@ const watching = (query: string) => (changed: () => void) => {
   set.add(changed);
   return () => { set.delete(changed); };
 };
-const watchNarrow = watching(NARROW);
+const watchQueryNarrow = watching(NARROW);
+/* Both of what `useNarrow` may answer from, since a watch can start or stop after a caller subscribed. */
+const watchNarrow = (changed: () => void) => {
+  const offQuery = watchQueryNarrow(changed);
+  const offRoom = onRoom(changed);
+  return () => { offQuery(); offRoom(); };
+};
 const watchSheet = watching(SHEET);
 const watchCoarse = watching(COARSE);
-/** Whether the window is at the thread's narrow width; a screen with no `matchMedia` is wide. */
-export const useNarrow = (): boolean => useSyncExternalStore(watchNarrow, () => queryOf(NARROW)?.matches ?? false, () => false);
+/** Whether the page is narrow, where a post is stacked (the root's `data-kb-room`). */
+export const useNarrow = (): boolean => useSyncExternalStore(watchNarrow, () => watchedNarrow() ?? queryOf(NARROW)?.matches ?? false, () => false);
 /** Whether the Lens is a sheet in this window (a tablet's width or less); a screen with no `matchMedia` is wide. */
 export const useSheet = (): boolean => useSyncExternalStore(watchSheet, () => queryOf(SHEET)?.matches ?? false, () => false);
 /** Whether the device's main pointer is a finger; a screen with no `matchMedia` is not coarse. */

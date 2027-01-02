@@ -17,6 +17,7 @@ import type { CardUi } from '../cards/types.ts';
 import { renderIn } from '../test-world.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { roomRules } from '../test-room-css.ts';
 
 const DAY = 86_400_000;
 beforeEach(() => { localStorage.clear(); Element.prototype.scrollIntoView = vi.fn(); });
@@ -360,7 +361,10 @@ describe('the board\'s stylesheet', () => {
   test('draws no color of its own, takes its ink from the post\'s tokens, and puts each option\'s bar and count on its own line on a phone', () => {
     const css = readFileSync(join(process.cwd(), 'engine/ui/polls/poll.css'), 'utf8');
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb|hsl/u);
-    expect(css).toMatch(/@media \(max-width: 40em\)/u);
+    /* On a phone each option's bar takes the whole row under its label, and its count the row under that. */
+    const phone = roomRules(css.replace(/\/\*[\s\S]*?\*\//gu, ''), 'narrow');
+    expect(phone).toMatch(/\.kb-poll-barcell \{[^}]*grid-column:\s*1 \/ 3/u);
+    expect(phone).toMatch(/\.kb-poll-count \{[^}]*grid-column:\s*3/u);
     expect(css).toMatch(/\.kb-poll-bar/u);
   });
 });
