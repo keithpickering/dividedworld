@@ -1,8 +1,9 @@
 /**
  * Whose sign-in the emailed link was, where its panel used it by itself (LinkPanel.tsx) and the session took the panel away before the two
  * addresses were compared: an account that has not agreed to the code of conduct, a login with no account, or an answer that came after the
- * player had gone on. The gate (OpenAccount.tsx) stands this in place of every page. The address asked for goes straight on; any other, or
- * one that cannot be read, is said, with Continue and "Not you? Sign out" (docs/plans/2026-12-29-one-move-in-design.md, section 4).
+ * player had gone on. So too for a link the player pressed while a provider's account waits to be connected, which has no address to be
+ * compared with. The gate (OpenAccount.tsx) stands this in place of every page. The address asked for goes straight on; any other, or one
+ * that cannot be read, is said, with Continue and "Not you? Sign out" (docs/plans/2026-12-29-one-move-in-design.md, section 4).
  */
 import { useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';

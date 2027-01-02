@@ -24,8 +24,8 @@ import { askedFor, deviceStorage, forgetAsked, sameAddress } from './asked.ts';
 import { addressSignedIn } from './WhoseSignIn.tsx';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
-import { markClaim } from './providers/waiting.ts';
-import { answeredLate, clearUnchecked, setUnchecked, setWhy, useSession } from './session.ts';
+import { markClaim, waitingKept } from './providers/waiting.ts';
+import { answeredLate, clearUnchecked, NOT_ASKED, setUnchecked, setWhy, useSession } from './session.ts';
 
 type Props = {
   readonly tokenHash: string;
@@ -56,9 +56,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   const latest = useRef(session);
   latest.current = session;
   const mounted = useRef(true);
-  /* Signed in by a press made here while signed out, under the line that says what waits: leaving the notice, as the code of conduct makes it, goes on as Continue does. */
-  const byHand = useRef(false);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; if (byHand.current) markClaim(api); }; }, [api]);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [address, setAddress] = useState<string | null>(null);
   /* The address could not be read: the states then say their sentence without it. */
   const [unread, setUnread] = useState(false);
@@ -109,8 +107,12 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     if (busy || continuing) return;
     setBusy(true);
     setLost(false);
-    /* The gate compares the address where the session takes this panel away first (WhoseSignIn.tsx). */
-    if (asked.current !== null) setUnchecked(asked.current);
+    /*
+     * The gate compares the address where the session takes this panel away first (WhoseSignIn.tsx). A link the player presses may be anybody's,
+     * so with a provider's account waiting to be connected it is the gate's too, and its address always said.
+     */
+    const check = asked.current ?? (waitingKept(api) !== null ? NOT_ASKED : null);
+    if (check !== null) setUnchecked(check);
     /* Marked before the answer: it changes the session, and the screen may start afresh before this function resumes. */
     markPressed(true);
     free();
@@ -125,14 +127,12 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       else if (!r.value.account) setWhy(r.value.why ?? null);
       /* The player took the way out, or the screen started afresh: what is here now is not this press's to change. */
       if (!mounted.current) {
-        if (r.ok && !r.value.barred && asked.current !== null) answeredLate(asked.current, await addressSignedIn(api));
-        else if (r.ok && r.value.account && !r.value.barred && !wasSignedIn) markClaim(api);
+        if (r.ok && !r.value.barred && check !== null) answeredLate(check, await addressSignedIn(api));
         return;
       }
       if (!r.ok) { free(); markPressed(false); onRefused(r.error); return; }
       if (r.value.barred) { free(); markPressed(false); onBarred(r.value.barred); return; }
       if (!r.value.account) { free(); markPressed(false); onAside(); return; }
-      byHand.current = asked.current === null && !wasSignedIn;
       let read: string | null = null;
       if (asked.current !== null) {
         read = await addressSignedIn(api);
@@ -183,7 +183,6 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     return () => { clearTimeout(tick); document.removeEventListener('visibilitychange', start); };
   }, [api, phase]);
   const signOut = async () => {
-    byHand.current = false;
     /* The hand is cleared first: signing out changes the account, the screen may start afresh before this call answers, and it must not start in the signed-in phase of a link whose session is gone. The screen's own link is set aside after, so its move on to `next` does not run while the account is still there. */
     hand?.hold(null, '');
     setStillIn(false);

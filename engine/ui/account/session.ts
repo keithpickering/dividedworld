@@ -25,6 +25,8 @@ export function useWhy(): string | null {
  * the sign-in screen away before the two are compared: the gate (OpenAccount.tsx) then compares them, before any page it would show.
  */
 let unchecked: string | null = null;
+/** In place of the address asked for, where the player pressed a link this browser knows no address for: it is no address's, so whose it is is always said. */
+export const NOT_ASKED = '';
 export function setUnchecked(asked: string | null): void {
   if (asked !== null) wentOn = undefined;
   unchecked = asked;

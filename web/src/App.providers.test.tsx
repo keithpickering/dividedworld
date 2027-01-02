@@ -330,20 +330,6 @@ for (const accepted of [true, false]) {
   }, LIMIT);
 }
 
-test('a link pressed by hand, whose panel the code of conduct takes away, connects what waited', async () => {
-  const { fake, demo } = await world();
-  open(fake);
-  await press(DISCORD);
-  await unknown();
-  await fake.requestCode('demo-player@example.test', null, null);
-  cleanup();
-  fake.seed.unaccepted(demo.me);
-  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
-  await shows('Your Discord account will be connected once you sign in.');
-  await press('Sign in');
-  await waitFor(() => expect(fake.connectionsOf(demo.me)).toHaveLength(1), WAIT);
-}, LIMIT);
-
 test('a link that answers after its panel is set aside connects what waited where its address is the one asked for', async () => {
   for (const [address, held] of [['demo-player@example.test', 1], ['someone-else@example.test', 0]] as const) {
     const { fake, demo } = await world();
@@ -431,6 +417,68 @@ async function linkByHand(fake: Fake): Promise<void> {
   open(fake, `/sign-in#token_hash=${TEST_LINK}`);
 }
 const leaveTo = (path: string) => act(() => { window.history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); });
+
+/*
+ * Every way out of a link pressed by hand, which anybody may have sent: what waited is connected only once the address it signed in has been
+ * shown and Continue pressed, on the panel or at the gate.
+ */
+const WAYS_OUT: readonly { readonly way: string; readonly accepted?: false; readonly go: (answer: () => Promise<void>) => Promise<void> }[] = [
+  { way: 'the code of conduct takes the panel away', accepted: false, go: async (answer) => { await answer(); } },
+  { way: 'Use a code instead, before the answer', go: async (answer) => { await press('Use a code instead'); await answer(); } },
+  { way: 'another page, before the answer', go: async (answer) => { leaveTo('/guide'); await settle(); await answer(); } },
+  { way: 'the Register link, from the notice', go: async (answer) => { await answer(); await shows('You are signed in as'); await userEvent.click(screen.getAllByRole('link', { name: 'Register' })[0]!); } },
+  { way: 'another page, from the notice', go: async (answer) => { await answer(); await shows('You are signed in as'); leaveTo('/guide'); } },
+];
+for (const { way, accepted, go } of WAYS_OUT) {
+  test(`a link pressed by hand connects what waited only after Continue: ${way}`, async () => {
+    const { fake, demo } = await world();
+    open(fake);
+    await press(DISCORD);
+    await unknown();
+    await fake.requestCode('demo-player@example.test', null, null);
+    cleanup();
+    if (accepted === false) fake.seed.unaccepted(demo.me);
+    let late: () => void = () => {};
+    const real = fake.verifyLink.bind(fake);
+    const used = vi.spyOn(fake, 'verifyLink').mockImplementation(async (h) => { await new Promise<void>((done) => { late = done; }); return real(h); });
+    const sent = vi.spyOn(fake, 'claimProvider');
+    open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+    await shows('Your Discord account will be connected once you sign in.');
+    await press('Sign in');
+    await waitFor(() => expect(used).toHaveBeenCalled(), WAIT);
+    await go(() => act(async () => { late(); }));
+    await settle(1_000);
+    expect(sent).not.toHaveBeenCalled();
+    expect(waitingKept(fake)).toMatchObject({ marked: false });
+    await shows('You are signed in as demo-player@example.test.');
+    await press('Continue');
+    await waitFor(() => expect(fake.connectionsOf(demo.me)).toHaveLength(1), WAIT);
+  }, LIMIT);
+}
+
+test('a link pressed by hand for a login with no account says whose it is before an account is opened with it', async () => {
+  const { fake } = await world('invite');
+  fake.seed.login('stranger@example.test');
+  writeWaiting(fake, 'c1', 'discord');
+  await fake.requestCode('stranger@example.test', null, null);
+  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+  await press('Sign in');
+  await shows('You are signed in as stranger@example.test.');
+  expect(screen.queryByRole('button', { name: 'Open the account' })).toBeNull();
+  await press('Continue');
+  await screen.findByRole('button', { name: 'Open the account' }, WAIT);
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+}, LIMIT);
+
+test('with nothing waiting, a link pressed by hand goes to the code of conduct as it always did', async () => {
+  const { fake, demo } = await world();
+  fake.seed.unaccepted(demo.me);
+  await fake.requestCode('demo-player@example.test', null, null);
+  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+  await press('Sign in');
+  await settle(1_000);
+  expect(words(document.body)).not.toContain('You are signed in as');
+}, LIMIT);
 
 test('a hand-pressed link refused, or for a login with no account, after the player left leaves the claim unmarked', async () => {
   for (const answer of [{ ok: false, error: 'That link is used up.' }, { ok: true, value: { account: null, why: null } }] as const) {
