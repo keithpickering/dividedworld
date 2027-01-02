@@ -315,6 +315,23 @@ describe('the float in the side layout', () => {
     expect(scroll).toHaveBeenCalledTimes(2);
   });
 
+  test('turned upright, the room it had beside is given back before the sheet measures how far to scroll', async () => {
+    const s = stage();
+    /* Narrowed by that room, the page would draw the post much lower. */
+    s.post.getBoundingClientRect = () => rectOf(root.style.getPropertyValue('--kb-float-right') === '348px'
+      ? { left: 130, right: 480, top: 1900, bottom: 2100 } : { left: 130, right: 480, top: 900, bottom: 1100 })();
+    render(shown(s, { sheet: true, keep: s.post }));
+    await frame();
+    expect(float()).toBe('beside');
+    scroll.mockClear();
+    windowOf(390, 844);
+    act(() => { root.removeAttribute('data-kb-hud'); });
+    await frame();
+    expect(float()).toBe('sheet');
+    /* The sheet is empty here and stands on the window's foot: the post's foot is brought 8 above it. */
+    expect(scroll.mock.calls).toEqual([[0, 1100 - (844 - 8)]]);
+  });
+
   test('a `sheet` that turns with the room changes nothing here', async () => {
     const s = stage({ post: { top: 300, bottom: 500 } });
     const view = render(shown(s, { keep: s.post }));

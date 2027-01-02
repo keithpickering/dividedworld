@@ -156,7 +156,8 @@ export function backHref(place: Pick<BoardPlace, 'href' | 'post'> | null): strin
 /** How long a page is given to grow tall enough, and how long it may hold one height, in ms. */
 const MOST_MS = 10_000;
 const SETTLED_MS = 1000;
-const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+/** A reader's own hand on the page, at which a scroll being brought back or held is theirs (turn.ts too). */
+export const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 /** The pages a scroll is being brought back on now, one entry per restore that is out (restoringOn). */
 const restoring: string[] = [];
