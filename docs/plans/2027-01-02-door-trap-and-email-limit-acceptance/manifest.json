@@ -1,0 +1,51 @@
+{
+  "plan": "docs/plans/2027-01-02-door-trap-and-email-limit-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/functions/account/core.ts",
+      "web/src/App.tsx",
+      "web/src/demo.ts",
+      "web/src/data/settings.ts",
+      "engine/ui/data/fake.ts",
+      "instances/divided-world/index.ts",
+      "instances/divided-world/ui/index.ts"
+    ],
+    "2": [
+      "supabase/migrations/1006_door_email_limit.sql",
+      "supabase/functions/account/core.ts",
+      "supabase/tests/setup/fixtures.sql"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/functions/account/core.door-trap.acceptance.test.ts",
+      "target": "supabase/functions/account/core.door-trap.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/App.door-trap.acceptance.test.tsx",
+      "target": "web/src/App.door-trap.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/1006_door_email_limit.sql",
+      "target": "supabase/migrations/1006_door_email_limit.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/1006-door-email-limit.acceptance.sql",
+      "target": "supabase/tests/1006-door-email-limit.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/account/core.door-emails.acceptance.test.ts",
+      "target": "supabase/functions/account/core.door-emails.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    }
+  ]
+}
