@@ -1537,6 +1537,7 @@ describe('the panel\'s online status', () => {
     expect(select).toHaveValue('shown');
     expect(screen.getByTestId('hud')).toHaveTextContent('Hidden: none');
     expect(within(row('Pipewrench')).getByText(/A hidden character isn't listed in Who is online or Users browsing\.$/u)).toBeInTheDocument();
+    expect(within(row('Pipewrench')).getByRole('combobox', { name: 'Online status' })).toHaveAccessibleDescription("A hidden character isn't listed in Who is online or Users browsing.");
     await userEvent.selectOptions(select, 'hidden');
     await waitFor(() => expect(hide).toHaveBeenCalledWith(w.pipe, true));
     await waitFor(() => expect(select).toHaveValue('hidden'));
