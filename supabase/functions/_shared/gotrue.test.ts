@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gotrue } from './gotrue.ts';
+import { AuthFailure, gotrue } from './gotrue.ts';
 
 const recorder = (respond: (url: string, body: unknown) => Response) => {
   const calls: { url: string; body: unknown; apikey: string | null; authorization: string | null }[] = [];
@@ -168,4 +168,43 @@ test('the secret key reaches no log, no error and no answer, whatever Auth or th
   assert.ok(seen.includes(JSON.stringify('auth otp refused')) && seen.includes(JSON.stringify('auth otp did not answer')), 'the refusals were logged');
   assert.ok(seen.some((s) => String(s).includes('sb_publishable_p')), 'the search does find a key that is repeated');
   assert.deepEqual(seen.filter((s) => String(s).includes(secret)), []);
+});
+
+const linked = (more: Record<string, unknown> = {}) => new Response(JSON.stringify({ id: 'u', verification_type: 'magiclink', hashed_token: 'pkce_hash', ...more }));
+const answering = (link: () => Response, verify: () => Response) => recorder((url) => (url.endsWith('generate_link') ? link() : verify()));
+const sessionOf = () => new Response(JSON.stringify(session));
+
+test('a session is had only for the login asked for, whatever the verify answers', async () => {
+  for (const user of [{ id: 'other' }, undefined]) {
+    const { fetch } = answering(linked, () => new Response(JSON.stringify({ ...session, user })));
+    await assert.rejects(gotrue({ ...opts, fetch }).sessionFor('u', 'a@b.c'), { message: 'auth verify answered 200' });
+  }
+});
+
+test('a link that does not answer is asked once more, and then throws', async () => {
+  for (const first of [() => new Response('', { status: 502 }), () => { throw new TypeError('reset'); }]) {
+    let n = 0;
+    const { calls, fetch } = answering(() => (++n === 1 ? first() : linked()), sessionOf);
+    assert.deepEqual(await gotrue({ ...opts, fetch }).sessionFor('u', 'a@b.c'), { session });
+    assert.equal(calls.length, 3);
+  }
+  const down = answering(() => new Response('', { status: 503 }), sessionOf);
+  await assert.rejects(gotrue({ ...opts, fetch: down.fetch }).sessionFor('u', 'a@b.c'), { message: 'auth admin/generate_link answered 503' });
+  assert.equal(down.calls.length, 2);
+  const limited = answering(() => new Response('{"error_code":"over_request_rate_limit"}', { status: 429 }), sessionOf);
+  await assert.rejects(gotrue({ ...opts, fetch: limited.fetch }).sessionFor('u', 'a@b.c'), { message: 'auth admin/generate_link answered 429 over_request_rate_limit' });
+  assert.equal(limited.calls.length, 1);
+  const bare = answering(() => linked({ hashed_token: 5 }), sessionOf);
+  await assert.rejects(gotrue({ ...opts, fetch: bare.fetch }).sessionFor('u', 'a@b.c'), AuthFailure);
+  assert.equal(bare.calls.length, 1);
+});
+
+test("what fetch throws never leaves sessionFor, not even as a cause, and a code that is no code is left out", async () => {
+  const thrower = (async () => { throw new TypeError('invalid header value sb_secret_s'); }) as unknown as typeof globalThis.fetch;
+  const verifyThrows = (async (url: string) => (url.endsWith('generate_link') ? linked() : thrower(url))) as unknown as typeof globalThis.fetch;
+  for (const [fetch, message] of [[thrower, 'auth admin/generate_link did not answer'], [verifyThrows, 'auth verify did not answer']] as const) {
+    await assert.rejects(gotrue({ ...opts, fetch }).sessionFor('u', 'a@b.c'), (e: Error) => e instanceof AuthFailure && e.message === message && e.cause === undefined);
+  }
+  const odd = answering(linked, () => new Response('{"error_code":"a@b.c said no"}', { status: 422 }));
+  await assert.rejects(gotrue({ ...opts, fetch: odd.fetch }).sessionFor('u', 'a@b.c'), { message: 'auth verify answered 422' });
 });
