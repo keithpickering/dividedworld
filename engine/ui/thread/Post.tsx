@@ -453,11 +453,13 @@ const PostArticle = memo(function PostArticle({ act, person, own: author, layout
   const momentRun = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.run(shownMoment) : 0), () => 0);
   /* While the Lens shows a moment of a play on this post, the row is the moment's (its fold, covers and fills are those of the plays it drew); Back to now returns it to the live one. */
   const inMoment = useMomentRow(keptMoment ?? null, momentRun, shownMoment ?? undefined);
-  const { fold, cover, fill } = usePostRow({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, order: ui.rowOrder, article: ref, ...inMoment });
+  /* Whether the post's effects are drawn (`PostEffects`, which `Body` leaves out for a post being edited, a hidden one and one whose quotes are being concealed). */
+  const drawsEffects = (act.kind === 'post' || act.kind === 'spin') && !editing && act.hidden !== true && act.concealing !== true;
+  const { fold, cover, fill } = usePostRow({ plays, actId: act.id, act: drawsEffects ? act : null, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, order: ui.rowOrder, article: ref, ...inMoment });
   const { folding } = fold;
   /* The row's one logic, held for the post: its tiles draw from it, and so does a card that draws the reactions (`CardUi.drawsReactions`), whose live play leaves the row one line. */
   const ownerOf = useOwnerOf();
-  const loose = useLooseReactions({ plays, actId: act.id, eligible: (act.kind === 'post' || act.kind === 'spin') && !editing && act.hidden !== true && act.concealing !== true, cards: ui.cards });
+  const loose = useLooseReactions({ plays, actId: act.id, eligible: drawsEffects, cards: ui.cards });
   const { actingCharacters: acting } = usePlayer();
   const own = useMyHidden(act.id, act.character !== null && acting.some((c) => c.id === act.character), act.hidden === true);
   const canEdit = act.hidden !== true || own != null;

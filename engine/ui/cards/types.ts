@@ -22,10 +22,14 @@ import type { CueGesture } from './cue-gestures.ts';
  */
 /**
  * A post's covers for this reader (`CardUi.coversRow`; held by thread/cover.tsx, which re-exports it). `total` is the number of live covering plays on the post's own reach;
- * `shut` is how many are still shut for this reader, from `total` down to 0; `open` opens the outermost shut one (the latest play this reader has not opened) and `encore` shuts every one again. The page's memory alone.
+ * `shut` is how many are still shut for this reader, from `total` down to 0; `open` opens the outermost shut one (the latest play this reader has not opened). The page's memory alone.
  * It lives here, not in cover.tsx, since this file is compiled without JSX.
  */
-export interface RowCover { readonly shut: number; readonly total: number; readonly open: () => void; readonly encore: () => void }
+export interface RowCover {
+  readonly shut: number; readonly total: number; readonly open: () => void;
+  /** Shuts every cover again, or with a play's id that one alone. */
+  readonly encore: (play?: Id) => void;
+}
 
 /** What a card's `Cover` is given: this card's covering plays on the post that are still shut for this reader, latest (outermost) first, so `plays[0]` is the one to draw and `plays[1]`, if any, the next under it; the reader's state of all the post's covers; and the post. */
 export interface CoverProps {
@@ -40,6 +44,10 @@ export interface CoverProps {
   readonly settling: (busy: boolean) => void;
   /** Release the reader from a play for good, as `EffectProps.release` does, and show it at once. Given by the engine; absent only in a test that draws a cover alone. */
   readonly release?: EffectProps['release'];
+  /** The post's reactions row, as logic, as `EffectProps.reactions` is: a press here is a press there. Given on a live post in its thread. Absent where the place has no reactions row (the ORIGIN box, the front door), in a moment, and for a cover from a rewind's picture. */
+  readonly reactions?: ReactionDeck;
+  /** Every other play drawn on the post now, for a cover that shows what the post wears: the board's, the thread's, the author's, then the post's own, each in the order `PostEffects` draws them. One from beyond the post carries its `reach`. This card's own plays and a card set face down are not in it; another card that covers the row is. A play that is over is not, except one of a card that keeps (`CardRules.keeps`) where it still falls on this post. A moment's are the moment's. */
+  readonly wearing?: readonly CardPlay[];
   /**
    * True when the cover stands over a post shown in a moment (As it landed): it keeps and sends nothing of the reader's (its `release` refuses), and its sounds play as on a live post
    * (docs/plans/2026-11-16-playable-moments-design.md section 8). Absent on a live post.

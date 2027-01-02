@@ -17,9 +17,29 @@ import { overInkZ, ROW_Z_BASE, rowZ, useCovered } from './cover.tsx';
 import { rowOf } from '../cards/body.ts';
 import { LoadedThread } from '../loaded.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
+import { momentStore, momentTime, useWearing } from '../cards/Effects.tsx';
+import { createPlays, type Plays } from '../cards/plays.ts';
+import type { Act } from '../data/api.ts';
+import type { CardPlay } from '../cards/types.ts';
 
 /* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
 vi.mock('../cards/Landing.tsx', () => ({ Landing: () => null }));
+
+/* Counted for what a post with no cover costs: its row's draws by its number, and the times anything asked what a post wears or for its deck. */
+const drawnRows = new Map<number, number>();
+let asks = 0;
+vi.mock('./fold.tsx', async (original) => {
+  const actual = await original<typeof import('./fold.tsx')>();
+  return { ...actual, FoldedRow: (props: Parameters<typeof actual.FoldedRow>[0]) => { drawnRows.set(props.bar.seq, (drawnRows.get(props.bar.seq) ?? 0) + 1); return actual.FoldedRow(props); } };
+});
+vi.mock('../cards/Effects.tsx', async (original) => {
+  const actual = await original<typeof import('../cards/Effects.tsx')>();
+  return { ...actual, useWearing: (asked: Parameters<typeof actual.useWearing>[0]) => { asks += 1; return actual.useWearing(asked); } };
+});
+vi.mock('../reactions/Reactions.tsx', async (original) => {
+  const actual = await original<typeof import('../reactions/Reactions.tsx')>();
+  return { ...actual, useRowDeck: (post: string) => { asks += 1; return actual.useRowDeck(post); } };
+});
 
 const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
   key, name: key, alignment: 'pepperoni', rarity: 'rare', reaches: ['post'], playPrice: () => 0, validateConfig: (c) => ok(c ?? {}),
@@ -29,7 +49,7 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
 const here = path.dirname(fileURLToPath(import.meta.url));
 const instance: Instance = {
   ...testInstance,
-  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('slow-load', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx2', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx', { lasts: { unit: 'day', count: 1 } }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } }), rules('slow', { lasts: { unit: 'day', count: 1 } }), rules('leaver-cover', { lasts: { unit: 'day', count: 1 } }), rules('leaver-fill', { lasts: { unit: 'day', count: 1 } })],
+  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('slow-load', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx2', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx', { lasts: { unit: 'day', count: 1 } }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } }), rules('slow', { lasts: { unit: 'day', count: 1 } }), rules('leaver-cover', { lasts: { unit: 'day', count: 1 } }), rules('leaver-fill', { lasts: { unit: 'day', count: 1 } }), rules('glow', { lasts: { unit: 'day', count: 1 }, reaches: ['thread'] }), rules('clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } })],
 };
 
 /* The cover says how many are shut and opens one; the effect says what it was given and shuts them all again. */
@@ -43,7 +63,8 @@ const CoverB = ({ cover }: CoverProps) => (
 );
 const Curtain = ({ cover, covered, children }: EffectProps) => (
   <div data-testid="fx-curtain" data-covered={String(covered)} data-cover={cover ? `${cover.shut}/${cover.total}` : 'none'}>
-    <button type="button" onClick={cover?.encore}>encore</button>
+    {/* Handed straight to the button, as a card may: the press calls it with an event, which it reads as no id. */}
+    <button type="button" onClick={cover?.encore as unknown as () => void}>encore</button>
     {children}
   </div>
 );
@@ -706,3 +727,235 @@ describe('the next shut cover, under the one the reader is at (#2396)', () => {
     expect(Number(grid(second).style.getPropertyValue('--kb-over-z'))).toBeLessThan(Number(beneath(second)[0]!.style.zIndex));
   });
 });
+
+/* A cover that records what it is given, by post and whether it stands in a moment. */
+const given = new Map<string, CoverProps>();
+const Spy = (p: CoverProps) => {
+  given.set(`${p.post}:${p.moment ? 'moment' : 'live'}`, p);
+  return <div data-testid="spy"><button type="button" onClick={p.cover.open}>open spy</button></div>;
+};
+const spied: CardUi[] = [...cards.map((c) => (c.key === 'cover-card' ? { ...c, Cover: Spy } : c)), ...['glow', 'clock'].map((key): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => key, Effect: Probe }))];
+const look = (w: ReturnType<typeof world>, thread: string = w.thread) => renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, cards: spied, instance, rowOrder: ['cover-card', 'cover-b'] });
+const live = (post: string) => given.get(`${post}:live`);
+const worn = (post: string) => live(post)?.wearing?.map((p) => p.id);
+const post2 = () => screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+const advance = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+
+describe('shutting covers again by a play\'s id', () => {
+  test('an id of no opened play changes nothing', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    look(w);
+    await post2();
+    await waitFor(() => expect(live(w.ids[1]!)).toBeDefined());
+    await act(async () => { live(w.ids[1]!)!.cover.open(); });
+    const cover = live(w.ids[1]!)!.cover;
+    expect(cover.shut).toBe(1);
+    await act(async () => { (cover.encore as (play?: string) => void)('nope'); });
+    expect(live(w.ids[1]!)!.cover).toBe(cover);
+  });
+});
+
+describe('what a cover is told the post wears', () => {
+  beforeEach(() => { given.clear(); });
+
+  test('is the same list while it holds the same plays, and a new one when a play lands; an empty one stays the same', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[2]!, 'cover-card');
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'probe');
+    look(w);
+    await waitFor(() => expect(worn(w.ids[1]!)).toHaveLength(1));
+    const [first, empty] = [live(w.ids[1]!)!.wearing, live(w.ids[2]!)!.wearing];
+    expect(empty).toEqual([]);
+    await act(async () => { live(w.ids[2]!)!.reactions!.press('fire'); });
+    await act(async () => { w.fake.seed.card(w.spritey, w.ids[1]!, 'probe', { live: true, message: 'x' }); });
+    expect(worn(w.ids[1]!)).toHaveLength(2);
+    expect(live(w.ids[1]!)!.wearing).not.toBe(first);
+    expect(live(w.ids[2]!)!.wearing).toBe(empty);
+    const now = live(w.ids[1]!)!.wearing;
+    await act(async () => { live(w.ids[1]!)!.cover.open(); (live(w.ids[1]!)!.cover.encore as () => void)(); });
+    expect(live(w.ids[1]!)!.wearing).toBe(now);
+  });
+
+  test('drops a post\'s own play and a thread\'s when its end passes with the page open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const w = world();
+      w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+      const own = w.fake.seed.card(w.spritey, w.ids[1]!, 'probe', { ends: new Date(w.fake.clock.now() + 2500).toISOString() });
+      const far = w.fake.seed.reach(w.spritey, 'thread', w.thread, 'glow', { ends: w.fake.clock.now() + 5000 });
+      look(w);
+      await waitFor(() => expect(worn(w.ids[1]!)).toEqual([far, own]));
+      w.fake.clock.advance(3000);
+      await advance(3000);
+      expect(worn(w.ids[1]!)).toEqual([far]);
+      w.fake.clock.advance(3000);
+      await advance(3000);
+      expect(worn(w.ids[1]!)).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('draws its own caller again at the end of a post\'s own play, where nothing else draws the page', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const w = world();
+      w.fake.seed.card(w.spritey, w.ids[1]!, 'probe', { ends: new Date(w.fake.clock.now() + 60_000).toISOString() });
+      const page = (await w.fake.threadPage(w.thread, {}, 20, ['probe']))!;
+      const plays = createPlays();
+      plays.add(page.plays);
+      const post = page.acts.find((a) => a.id === w.ids[1]!)!;
+      let told: readonly CardPlay[] = [];
+      const Ask = () => { told = useWearing({ plays, post, board: null, card: 'cover-card' }); return null; };
+      renderIn(w.fake, <Ask />, { instance, cards });
+      await advance(0);
+      expect(told).toHaveLength(1);
+      w.fake.clock.advance(61_000);
+      await advance(61_000);
+      expect(told).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('holds no opened play that only lingers', async () => {
+    const w = world();
+    const id = w.fake.seed.card(w.spritey, w.ids[1]!, 'probe');
+    const page = (await w.fake.threadPage(w.thread, {}, 20, ['probe']))!;
+    const plays = createPlays();
+    plays.add(page.plays);
+    const post = page.acts.find((a) => a.id === w.ids[1]!)!;
+    let told: readonly CardPlay[] = [];
+    const Ask = () => { told = useWearing({ plays, post, board: null, card: 'cover-card' }); return null; };
+    renderIn(w.fake, <Ask />, { instance, cards: cards.map((c) => (c.key === 'probe' ? { ...c, lingers: () => true } : c)) });
+    await waitFor(() => expect(told.map((p) => p.id)).toEqual([id]));
+    await act(async () => { plays.setOpened([id]); });
+    expect(told).toEqual([]);
+  });
+
+  test.each(['instant', 'spent'] as const)('holds no play that is over because it is %s, on the post or beyond it', async (how) => {
+    const w = world();
+    const [mark, over] = [w.fake.seed.card(w.spritey, w.ids[1]!, 'probe'), w.fake.seed.card(w.spritey, w.ids[1]!, 'bare')];
+    const [far, farOver] = [w.fake.seed.reach(w.spritey, 'thread', w.thread, 'glow'), w.fake.seed.reach(w.spritey, 'thread', w.thread, 'bare')];
+    const page = (await w.fake.threadPage(w.thread, {}, 20, ['probe']))!;
+    const store = createPlays();
+    store.add(page.plays);
+    /* The store as it holds them, with these two plays over. */
+    const held = new Map<object, ReturnType<Plays['get']>>();
+    const plays: Plays = { ...store, get: (id) => {
+      const here = store.get(id);
+      if (!held.has(here)) held.set(here, { ...here, plays: here.plays.map((p) => (p.id === over || p.id === farOver ? { ...p, [how]: true } as CardPlay : p)) });
+      return held.get(here)!;
+    } };
+    const post = page.acts.find((a) => a.id === w.ids[1]!)!;
+    let told: readonly CardPlay[] = [];
+    const Ask = () => { told = useWearing({ plays, post, board: null, card: 'cover-card' }); return null; };
+    renderIn(w.fake, <Ask />, { instance, cards });
+    await waitFor(() => expect(told.map((p) => p.id)).toEqual([far, mark]));
+  });
+
+  test('is empty on a hidden post, which draws no effects', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'probe');
+    w.fake.seed.hide(w.ids[1]!, 'hide');
+    look(w);
+    await waitFor(() => expect(live(w.ids[1]!)).toBeDefined());
+    expect(worn(w.ids[1]!)).toEqual([]);
+  });
+
+  test('under a rewind with a picture is the plays above, then the picture\'s, then those played since, and none the rewind hides', async () => {
+    const w = world();
+    const kim = w.fake.seed.account('kim');
+    const ring = w.fake.seed.character(kim, 'Ring', 'face');
+    w.fake.seed.cards(kim, { clock: 1 });
+    const edit = async (words: string) => { w.fake.signInAs(w.other); expect((await w.fake.edit(w.ids[2]!, w.spritey, words)).ok).toBe(true); return (await w.fake.history(w.ids[2]!)).at(-1)!; };
+    w.fake.clock.advance(60_000);
+    const before = w.fake.seed.card(ring, w.ids[2]!, 'probe');
+    /* Past the edit grace, so that the edit is a version of its own. */
+    w.fake.clock.advance(60 * 60_000);
+    w.fake.clock.advance(60_000);
+    const point = await edit('second');
+    w.fake.clock.advance(60_000);
+    w.fake.seed.card(ring, w.ids[2]!, 'bare');
+    await edit('third');
+    w.fake.clock.advance(60_000);
+    w.fake.signInAs(kim);
+    const played = await w.fake.playCard('clock', ring, w.ids[2]!, { to: point.id }, '');
+    if (!played.ok) throw new Error(played.error);
+    w.fake.clock.advance(60_000);
+    const far = w.fake.seed.reach(ring, 'thread', w.thread, 'glow');
+    w.fake.clock.advance(60_000);
+    const since = w.fake.seed.card(ring, w.ids[2]!, 'releaser');
+    w.fake.seed.card(ring, w.ids[2]!, 'cover-card');
+    w.fake.signInAs(w.me);
+    look(w);
+    await waitFor(() => expect(worn(w.ids[2]!)).toEqual([far, before, played.value.id, since]));
+  });
+
+  test('a moment\'s list is judged at the moment\'s time, and holds its own play on a character', async () => {
+    const w = world();
+    const mark = w.fake.seed.card(w.spritey, w.ids[1]!, 'probe', { ends: new Date(w.fake.clock.now() + 5 * 60_000).toISOString() });
+    w.fake.clock.advance(60_000);
+    const hat = w.fake.seed.reach(w.spritey, 'character', w.pipe, 'bare', { post: w.ids[1]! });
+    w.fake.clock.advance(60 * 60_000);
+    const moment = (await w.fake.playMoment(hat))!;
+    const momentCards = cards;
+    let told: readonly CardPlay[] = [];
+    let store: Plays | null = null;
+    const Ask = () => { store ??= momentStore(moment, instance.cards, momentCards); told = useWearing({ plays: store, post: moment.version as Act, board: null, card: 'cover-card', at: momentTime(moment) }); return null; };
+    renderIn(w.fake, <Ask />, { instance, cards: momentCards });
+    await waitFor(() => expect(told.map((p) => p.id)).toEqual([hat, mark]));
+  });
+
+  test('a live ORIGIN box\'s cover is told what the origin post wears', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[2]!, 'cover-card');
+    const mark = w.fake.seed.card(w.spritey, w.ids[2]!, 'probe');
+    const made = await w.fake.spin(w.ids[2]!, w.pipe, 'Spun', 'Spun from it.');
+    if (!made.ok) throw new Error(made.error);
+    look(w, made.value.thread.id);
+    await waitFor(() => expect(worn(w.ids[2]!)).toEqual([mark]));
+    expect(live(w.ids[2]!)!.reactions).toBeUndefined();
+  });
+});
+
+describe('a post with no cover', () => {
+  /* Its row's draws (`drawnRows`) and its effect's are as they were before the row read anything for a cover, and nothing is read for one: a post with no cover pays nothing. */
+  test('is drawn no more often than before the row gave a cover anything, and reads neither what it wears nor its deck', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    drawnRows.clear();
+    asks = 0;
+    let effects = 0;
+    const Counted = ({ post, children }: EffectProps) => { if (post.seq === 3) effects += 1; return <div>{children}</div>; };
+    try {
+      const w = world();
+      w.fake.seed.card(w.pipe, w.ids[2]!, 'probe');
+      renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, cards: cards.map((c) => (c.key === 'probe' || c.key === 'glow' ? { ...c, Effect: Counted } : c)).concat({ key: 'glow', art, summary: 'x', lasts: () => 'x', effect: () => 'glow', Effect: Counted }), instance });
+      const third = await screen.findByRole('article', { name: /^Post 3 by Spritey$/u });
+      const seen: Record<string, { readonly row: number; readonly effects: number }> = {};
+      const note = async (at: string) => { await advance(8000); seen[at] = { row: drawnRows.get(3) ?? 0, effects }; };
+      await note('open');
+      await userEvent.click(within(third).getByRole('button', { name: 'React' }));
+      await userEvent.click(within(await screen.findByRole('dialog', { name: /^React to / })).getByRole('button', { name: /^Tea, / }));
+      await note('reacted');
+      await act(async () => { w.fake.seed.reach(w.spritey, 'thread', w.thread, 'glow', { live: true }); });
+      await note('thread');
+      await act(async () => { w.fake.seed.reach(w.spritey, 'character', w.spritey, 'probe', { post: w.ids[2]!, live: true }); });
+      await note('author');
+      await act(async () => { w.fake.seed.card(w.pipe, w.ids[2]!, 'probe', { live: true }); });
+      await note('itself');
+      for (const [at, most] of Object.entries(MOST)) {
+        expect(seen[at]!.row, `row draws, ${at}`).toBeLessThanOrEqual(most.row);
+        expect(seen[at]!.effects, `effect draws, ${at}`).toBeLessThanOrEqual(most.effects);
+      }
+      expect(asks, 'with no cover on the page').toBe(0);
+      await act(async () => { w.fake.seed.card(w.pipe, w.ids[1]!, 'cover-card', { live: true }); });
+      await advance(0);
+      expect(asks, 'with one').toBeGreaterThan(0);
+    } finally { vi.useRealTimers(); }
+  });
+});
+const MOST = {
+  open: { row: 2, effects: 2 }, reacted: { row: 2, effects: 2 }, thread: { row: 2, effects: 4 },
+  author: { row: 3, effects: 7 }, itself: { row: 4, effects: 10 },
+};

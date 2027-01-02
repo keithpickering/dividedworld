@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
-import type { CardUi, EffectProps } from '../cards/types.ts';
+import type { CardUi, CoverProps, EffectProps } from '../cards/types.ts';
 import { ReactionRowScope, useReactionDeck } from '../reactions/Reactions.tsx';
 import { createMine } from '../reactions/mine.ts';
 import { createTallies } from './tallies.ts';
@@ -20,7 +20,21 @@ const rules = (key: string): CardRules => ({
   key, name: key, alignment: 'pepperoni', rarity: 'rare', reaches: ['post'], playPrice: () => 0, validateConfig: (c) => ok(c ?? {}),
   canApply: (t, e, _c, now) => landsOn({ key, reaches: ['post'] }, t, e, now), lasts: { unit: 'day', count: 1 },
 });
-const instance: Instance = { ...testInstance, cards: [...testInstance.cards, rules('loose'), rules('plain')] };
+const instance: Instance = { ...testInstance, cards: [...testInstance.cards, rules('loose'), rules('plain'), rules('lid'), rules('jar')] };
+
+/* Covers of two cards that record the deck each was last given. */
+const decks = new Map<string, CoverProps['reactions']>();
+const worn = new Map<string, CoverProps['wearing']>();
+const Lid = ({ plays, cover, reactions, wearing }: CoverProps) => {
+  decks.set(plays[0]!.card, reactions);
+  worn.set(plays[0]!.card, wearing);
+  return (
+    <div data-testid={`cover-${plays[0]!.card}`}>
+      <button type="button" onClick={cover.open}>open {plays[0]!.card}</button>
+      <button type="button" onClick={(e) => reactions?.picker.open(e.currentTarget)}>pick on {plays[0]!.card}</button>
+    </div>
+  );
+};
 
 /** An effect with a press button and a picker button that use the deck it is given. */
 let deck: EffectProps['reactions'];
@@ -40,6 +54,8 @@ const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'T
 const cards: CardUi[] = [
   { key: 'loose', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'loose', Effect: Loose, drawsReactions: true },
   { key: 'plain', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'plain', Effect: Plain },
+  { key: 'lid', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'lid', Effect: Plain, Cover: Lid, coversRow: true },
+  { key: 'jar', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'jar', Effect: Plain, Cover: Lid, coversRow: true },
 ];
 const LINE = "This post's reactions are loose inside it.";
 
@@ -355,5 +371,41 @@ describe('the scope that holds a post\'s row', () => {
     act(() => { flip(false); });
     expect(screen.getByTestId('words')).toBe(words);
     expect(words.isConnected).toBe(true);
+  });
+});
+
+describe('a card that covers the row', () => {
+  beforeEach(() => { decks.clear(); });
+  const ready = (card: string) => waitFor(() => expect(decks.get(card)?.canReact).toBe(true));
+
+  test('its cover, and the cover under it, are given the post\'s deck though no card draws the reactions, the same while nothing of the row changes', async () => {
+    const w = world();
+    w.fake.seed.card(w.pipe, w.ids[2]!, 'jar');
+    w.fake.seed.card(w.pipe, w.ids[2]!, 'lid');
+    const far = w.fake.seed.reach(w.pipe, 'thread', w.thread, 'plain');
+    w.fake.seed.admin(w.me);
+    open(w);
+    const article = await post3();
+    await ready('lid');
+    await ready('jar');
+    await waitFor(() => expect(worn.get('lid')!.map((p) => p.id)).toContain(far));
+    const deck = decks.get('lid');
+    /* The end of a play on the thread draws the cover again, with less to wear, and is nothing to the row. */
+    await act(async () => { expect((await w.fake.reverseCard(far)).ok).toBe(true); });
+    await waitFor(() => expect(worn.get('lid')!.map((p) => p.id)).not.toContain(far));
+    expect(decks.get('lid')).toBe(deck);
+    expect(within(article).queryByText(LINE)).toBeNull();
+    expect(within(article).getByRole('list', { name: 'Reactions' })).toBeInTheDocument();
+  });
+
+  test('the picker a cover opens is drawn, outside what the cover makes inert', async () => {
+    const w = world();
+    w.fake.seed.card(w.pipe, w.ids[2]!, 'lid');
+    open(w);
+    const article = await post3();
+    await ready('lid');
+    act(() => { fireEvent.click(within(article).getByRole('button', { name: 'pick on lid' })); });
+    const dialog = await screen.findByRole('dialog', { name: /^React to / });
+    expect(dialog.closest('[inert]')).toBeNull();
   });
 });

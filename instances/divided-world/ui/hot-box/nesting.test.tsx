@@ -133,7 +133,7 @@ type Page = ReturnType<typeof mount>;
 function RowPost({ plays }: { readonly plays: Plays }) {
   const { ui } = useKayfa();
   const article = useRef<HTMLElement>(null);
-  const { fold, cover, fill } = usePostRow({ plays, actId: post.id, eligible: true, now: Date.now(), cards: ui.cards, order: ui.rowOrder, article });
+  const { fold, cover, fill } = usePostRow({ plays, actId: post.id, act: null, eligible: true, now: Date.now(), cards: ui.cards, order: ui.rowOrder, article });
   return (
     <article ref={article}>
       <FoldedRow fold={fold} cover={cover} fill={fill} id="row" bar={{ person: undefined, name: 'Someone', spoken: 'someone', seq: 1, marks: null }}>

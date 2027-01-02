@@ -65,7 +65,7 @@ function Alone({ plays, on }: { readonly plays: Plays; readonly on: (s: string) 
   const article = useRef<HTMLElement>(null);
   const args = { plays, actId: 'p1', eligible: true, now: NOW, cards };
   const fold = useRowFolding({ ...args, article });
-  const cover = useRowCovering({ ...args, grid: fold.grid, post: 'p1', order, release: useReleaseEffect(plays) });
+  const cover = useRowCovering({ ...args, act: null, grid: fold.grid, post: 'p1', order, release: useReleaseEffect(plays) });
   const fill = useRowFilling({ ...args, order, covering: cover });
   on(said(fold, cover, fill));
   return <article ref={article} />;
@@ -73,7 +73,7 @@ function Alone({ plays, on }: { readonly plays: Plays; readonly on: (s: string) 
 
 function Together({ plays, on, className }: { readonly plays: Plays; readonly on: (s: string) => void; readonly className?: string }) {
   const article = useRef<HTMLElement>(null);
-  const { fold, cover, fill } = usePostRow({ plays, actId: 'p1', eligible: true, now: NOW, cards, order, article });
+  const { fold, cover, fill } = usePostRow({ plays, actId: 'p1', act: null, eligible: true, now: NOW, cards, order, article });
   on(said(fold, cover, fill));
   return (
     <article ref={article}>

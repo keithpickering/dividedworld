@@ -55,7 +55,7 @@ import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Mome
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playedBy, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, useNearWalls, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, playOver, livePlays, localKindsOf, nextEnd, playedBy, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, useNearWalls, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { useBrought, useBroughtPiece, useBroughtStore, type BroughtStore } from './brought.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
@@ -93,6 +93,87 @@ export { SAMPLE };
 const NO_FILLS: readonly ReactNode[] = [];
 
 /**
+ * The plays drawn on a post, layer by layer, as `PostEffects` draws them and as a card's `Cover` is told of them (`useWearing`), gathered in one place so the two cannot disagree. A null `post` is one that draws no effects,
+ * and has none. `canPresent` is whether the place can show "The present" over a rewind. `at` is a fixed time at which everything is judged instead of the clock: a moment's.
+ */
+function useDrawnPlays({ plays, post, board, canPresent, at }: { readonly plays: Plays; readonly post: Act | null; readonly board: Id | null; readonly canPresent: boolean; readonly at?: number }) {
+  const { api, ui, instance } = useKayfa();
+  const { session } = usePlayer();
+  const id = post?.id ?? '';
+  const here = usePlays(plays, id);
+  /* The plays that arrived live and have not yet landed on this post: not drawn yet, though still plays for everything that reads them for what they are (`useLanding.ts`). */
+  const { withheld: notYet } = usePostLanding(plays, id);
+  /*
+   * A live rewind (Time Machine design, 4.2): the post's words are the version it names, and the plays drawn are those it lets show (`rewoundOf`). A hidden play is not ended, only not drawn here, so
+   * everything that reads the post's plays for what they are (tails, drives, the count) still does. Nothing is drawn until the rewind's view is in the store.
+   */
+  const rewound = useRewound(plays, id);
+  /* Return to present (design, 4.5): the Lens shows this post as it is now, the newest words and every play but the rewind's own, framed "The present". */
+  const lens = useLensStore();
+  const shownPresent = useShownPresent(lens);
+  const presenting = rewound !== null && canPresent && shownPresent === rewound.rewind.play;
+  const hidden = useMemo(() => hiddenByRewind(rewound, presenting), [rewound, presenting]);
+  /*
+   * A rewind with a picture draws the cards as they stood at its point, as a moment draws them (`MomentEffect`): the picture's plays a rewind can draw (`playsInMoment`), a takeover among them, from the states the
+   * picture holds, less any ended or refunded since. `PostEffects` nests them with the live wraps in one order, and they are left out of the live post layer. A card a rewind cannot draw
+   * (a wall or a drive whose layer holds no past) stays in the live layer. None while the present is shown.
+   */
+  const picture = rewound && !presenting ? rewound.picture : null;
+  const drawing = picture === null ? null : momentDrawing(picture, instance.cards, ui.cards, true);
+  const pastPlays = useMemo(() => (drawing === null ? NO_PLAYS : withHandedOut(drawing.parts.drawn.filter((p) => rewound!.past.has(p.id)), playedBy(here.plays, Date.parse(rewound!.rewind.at)))), [drawing, rewound, here.plays]);
+  const pastIds = useMemo(() => new Set(pastPlays.map((p) => p.id)), [pastPlays]);
+  const onBoard = usePlays(plays, board ?? '');
+  const onThread = usePlays(plays, post?.thread ?? '');
+  const onAuthor = usePlays(plays, post?.character ?? '');
+  /* A post signed by the stand-in under a rewind takes no card on its author, as under a live veil, where the post's character is the stand-in: its postbit has no mark for one. */
+  const signedOver = picture !== null && rewindStandIn(rewound!, instance.cards) !== null;
+  const landed = useMemo(() => drawnNow(here.plays, notYet), [here.plays, notYet]);
+  /* The layers above the post, each its own reach's plays still live, redrawn at the soonest end (useUntil). */
+  const above = [
+    { reach: 'board' as const, drawn: board === null ? [] : onBoard.plays, of: onBoard },
+    { reach: 'thread' as const, drawn: onThread.plays, of: onThread },
+    { reach: 'character' as const, drawn: (post?.character ?? null) === null || signedOver ? [] : onAuthor.plays, of: onAuthor },
+  ].map((l) => ({ ...l, drawn: l.drawn.filter((p) => p.reach === l.reach) }));
+  /* A moment is judged at its own time, and waits for nothing. */
+  const clock = useUntil(at === undefined ? above.flatMap((l) => l.drawn) : NO_PLAYS);
+  const now = at ?? clock;
+  /*
+   * A play a trap caught does nothing, and a card back draws no effect: neither wraps the post (the card mechanic's design, section 4). The thread's and the author's plays are
+   * those that fall on this post (`playsFallingOn`): up now, or of a card that keeps and written while the post was up, so a week-long play still lights a post written inside it.
+   */
+  const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
+  /* The post's plays with the sign's count (`withHandedOut`), so a refunded cast arriving live redraws the sign, once it has landed: the count changes with the drawing and not before it. Only the post layer handed to Effects reads it; `PostEffects`' moment, tails and drives reads use `here.plays`, which carry no count. */
+  const counted = useMemo(() => withHandedOut(here.plays, landed), [here.plays, landed]);
+  /* An opened play whose card says its effect still has something to show this reader (an author's reveal of what a box held) stays on the post's layer until it has shown it. */
+  const lingering = (p: CardPlay): boolean => p.opened === true && !p.reversed && !p.caught && !p.cut && !p.untaken && !p.faceDown && !p.reach && ui.cards.find((c) => c.key === p.card)?.lingers?.(api, session.account, p) === true;
+  const layers = [
+    ...above.map((l) => ({ reach: l.reach as Reach, acting: (l.reach === 'thread' || l.reach === 'character' ? playsFallingOn(l.drawn, { createdAt: post?.createdAt ?? '' }, keeping, now) : livePlays(l.drawn, now)).filter((p) => (rewound === null || presenting || rewound.shows(p)) && !notYet.has(p.id)), of: l.of })),
+    { reach: 'post' as Reach, acting: counted.filter((p) => (actsOnPost(p) || lingering(p)) && !hidden.has(p.id) && !pastIds.has(p.id) && !notYet.has(p.id)), of: here },
+  ];
+  return { lens, here, notYet, rewound, presenting, picture, drawing, pastPlays, pastIds, now, landed, keeping, layers };
+}
+
+const NONE_WORN: readonly CardPlay[] = Object.freeze([]);
+
+/**
+ * The plays a cover of `card` is told its post wears (`CoverProps.wearing`): those drawn on the post (`useDrawnPlays`), the layers above it, then a rewind's picture's, then the post's own, as they nest. Its own card's are left
+ * out, and so is a live play that is over (`playOver`), though `PostEffects` still draws some: an opened one that only lingers, one on the post whose end has passed. A picture's are as they stood. The same array while it holds the same plays.
+ */
+export function useWearing({ plays, post, board, card, at }: { readonly plays: Plays; readonly post: Act | null; readonly board: Id | null; readonly card: string; readonly at?: number }): readonly CardPlay[] {
+  const { api } = useKayfa();
+  const { layers, pastPlays, keeping } = useDrawnPlays({ plays, post, board, canPresent: true, ...(at === undefined ? {} : { at }) });
+  const own = layers.at(-1)!.acting;
+  /* Drawn again when the soonest of the post's own ends passes with the page open. */
+  useUntil(at === undefined ? own : NO_PLAYS);
+  const time = at ?? api.now();
+  const up = (p: CardPlay): boolean => !playOver(p, time, keeping);
+  const worn = post === null ? NONE_WORN : [...layers.slice(0, -1).flatMap((l) => l.acting).filter(up), ...pastPlays, ...own.filter(up)].filter((p) => p.card !== card);
+  const last = useRef(NONE_WORN);
+  if (worn.length !== last.current.length || worn.some((p, i) => p !== last.current[i])) last.current = worn.length === 0 ? NONE_WORN : worn;
+  return last.current;
+}
+
+/**
  * Wraps a post's words in the effect of each card played on it, and in the effects of the live plays above it (the card mechanic's
  * design, section 7): the layers in the order the board's, the thread's, the author's, then the post's own, as a card's rules see them
  * (effectsOnTarget), nested as `nestOrder` says (a card that writes innermost, then every takeover, then every card that covers the row outermost). A play beyond a post stops
@@ -118,28 +199,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const { api, ui, instance } = useKayfa();
   const { actingCharacters, writingCharacters, characters, hudCharacter, wallet, refresh, session } = usePlayer();
   const play = usePlay();
-  const here = usePlays(plays, post.id);
-  /* The plays that arrived live and have not yet landed on this post: not drawn yet, though still plays for everything below that reads them for what they are (`useLanding.ts`). */
-  const { withheld: notYet } = usePostLanding(plays, post.id);
-  /*
-   * A live rewind (Time Machine design, 4.2): the post's words are the version it names, and the plays drawn are those it lets show (`rewoundOf`). A hidden play is not ended, only not drawn here, so
-   * everything below that reads the post's plays for what they are (tails, drives, the count) still does. Nothing is drawn until the rewind's view is in the store.
-   */
-  const rewound = useRewound(plays, post.id);
-  /* Return to present (design, 4.5): the Lens shows this post as it is now, the newest words and every play but the rewind's own, framed "The present". */
-  const lens = useLensStore();
-  const shownPresent = useShownPresent(lens);
-  const presenting = rewound !== null && bodyOf !== undefined && shownPresent === rewound.rewind.play;
-  const hidden = useMemo(() => hiddenByRewind(rewound, presenting), [rewound, presenting]);
-  /*
-   * A rewind with a picture draws the cards as they stood at its point, as a moment draws them (`MomentEffect`): the picture's plays a rewind can draw (`playsInMoment`), a takeover among them, from the states the
-   * picture holds, less any ended or refunded since. They are nested with the live wraps below in one order, and left out of the live post layer. A card a rewind cannot draw
-   * (a wall or a drive whose layer holds no past) stays in the live layer. None while the present is shown.
-   */
-  const picture = rewound && !presenting ? rewound.picture : null;
-  const drawing = picture === null ? null : momentDrawing(picture, instance.cards, ui.cards, true);
-  const pastPlays = useMemo(() => (drawing === null ? NO_PLAYS : withHandedOut(drawing.parts.drawn.filter((p) => rewound!.past.has(p.id)), playedBy(here.plays, Date.parse(rewound!.rewind.at)))), [drawing, rewound, here.plays]);
-  const pastIds = useMemo(() => new Set(pastPlays.map((p) => p.id)), [pastPlays]);
+  const { lens, here, notYet, rewound, presenting, picture, drawing, pastPlays, pastIds, now, landed, layers } = useDrawnPlays({ plays, post, board, canPresent: bodyOf !== undefined });
   /*
    * The takeovers drawn from the picture hold this reader as on a live post, and are let go of for the rest of the rewind together (`useRewoundRelease`, release.ts): a release of the rewind's own play holds every one of them released, and
    * until then each is held released by the page as its own box is checked.
@@ -209,9 +269,6 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const drawn = currentVersion(liveRows);
   const written = useMemo(() => resolveWritten(liveRows, versionsOf(liveRows), drawn, 'current'), [liveRows, drawn]);
   const moment = useShownMoment(lens);
-  const onBoard = usePlays(plays, board ?? '');
-  const onThread = usePlays(plays, post.thread);
-  const onAuthor = usePlays(plays, post.character ?? '');
   /*
    * The character of the reader's that wrote the post, if any: the only one a state is saved as. Retired or not, since the
    * post's player answers for what is on it (#85); casting and releasing stay with the masks that can act. A post under an author veil is drawn
@@ -220,10 +277,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const owner = useOwnerOf();
   const author = writingCharacters.find((c) => c.id === owner(post)) ?? null;
   /* The totals a blind play withholds, judged as the reactions row judges them (`useTotalsWithheld`): an effect is given the post's counts only where the row shows them. */
-  const landed = useMemo(() => drawnNow(here.plays, notYet), [here.plays, notYet]);
   const { withheld } = useTotalsWithheld(plays, post.id, owner(post));
-  /* A post signed by the stand-in under a rewind takes no card on its author, as under a live veil, where the post's character is the stand-in: its postbit has no mark for one. */
-  const signedOver = picture !== null && rewindStandIn(rewound!, instance.cards) !== null;
   const localKinds = useMemo(() => localKindsOf(landed, instance.cards), [landed, instance.cards]);
   const staged = useStaged();
   /* The post's ink registry, one for all its effects (claims.ts). */
@@ -314,14 +368,6 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const release = useReleaseEffect(plays);
   const { give, lines: giftLines, hearing } = useGifts(played, staged);
   const moreGifts = useCallback<EffectProps['moreGifts']>((drive) => driveStore(api).more(drive), [api]);
-  /* The layers above the post, each its own reach's plays still live, redrawn at the soonest end (useUntil). */
-  const above = [
-    { reach: 'board' as const, drawn: board === null ? [] : onBoard.plays, of: onBoard },
-    { reach: 'thread' as const, drawn: onThread.plays, of: onThread },
-    { reach: 'character' as const, drawn: post.character === null || signedOver ? [] : onAuthor.plays, of: onAuthor },
-  ].map((l) => ({ ...l, drawn: l.drawn.filter((p) => p.reach === l.reach) }));
-  const now = useUntil(above.flatMap((l) => l.drawn));
-
   /* A picture's effect says its view on the post as a live one does, unless a live wrap of the same card is drawn, which speaks instead. */
   const liveKeys = useRef<ReadonlySet<string>>(new Set());
   const pastView = useCallback((card: string, view: CardView | null) => { if (!liveKeys.current.has(card)) plays.setView(post.id, card, view); }, [plays, post.id]);
@@ -338,19 +384,6 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     return () => settles.set('rewind-view', false);
   }, [settles, awaiting]);
 
-  /*
-   * A play a trap caught does nothing, and a card back draws no effect: neither wraps the post (the card mechanic's design, section 4). The thread's and the author's plays are
-   * those that fall on this post (`playsFallingOn`): up now, or of a card that keeps and written while the post was up, so a week-long play still lights a post written inside it.
-   */
-  const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
-  /* The post's plays with the sign's count (`withHandedOut`), so a refunded cast arriving live redraws the sign, once it has landed: the count changes with the drawing and not before it. Only the post layer handed to Effects reads it; the moment, tails and drives reads below use `here.plays`, which carry no count. */
-  const counted = useMemo(() => withHandedOut(here.plays, landed), [here.plays, landed]);
-  /* An opened play whose card says its effect still has something to show this reader (an author's reveal of what a box held) stays on the post's layer until it has shown it. */
-  const lingering = (p: CardPlay): boolean => p.opened === true && !p.reversed && !p.caught && !p.cut && !p.untaken && !p.faceDown && !p.reach && ui.cards.find((c) => c.key === p.card)?.lingers?.(api, session.account, p) === true;
-  const layers = [
-    ...above.map((l) => ({ reach: l.reach as Reach, acting: (l.reach === 'thread' || l.reach === 'character' ? playsFallingOn(l.drawn, post, keeping, now) : livePlays(l.drawn, now)).filter((p) => (rewound === null || presenting || rewound.shows(p)) && !notYet.has(p.id)), of: l.of })),
-    { reach: 'post' as Reach, acting: counted.filter((p) => (actsOnPost(p) || lingering(p)) && !hidden.has(p.id) && !pastIds.has(p.id) && !notYet.has(p.id)), of: here },
-  ];
   /*
    * A play's moment shown here (As it landed): it replaces the post's words and every effect inside the takeovers, which keep wrapping
    * it, so a held post stays held. Nothing the reader does reaches the live effects while it shows: they are not drawn.
@@ -451,7 +484,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    * unmount cleanups ahead of its mounts), and Back to now is the same turned about.
    */
   /* The present is the post itself, framed: its words and every play but the rewind's own inside the takeovers, as a moment's frame holds them, with a press back to the rewind. */
-  const rewindPlay = presenting ? here.plays.find((p) => p.id === rewound.rewind.play) : undefined;
+  const rewindPlay = presenting ? here.plays.find((p) => p.id === rewound!.rewind.play) : undefined;
   if (rewindPlay) {
     const inner = wrapIn(plain(wrapIn(wrapIn(words, redraws, 0), within, redraws.length)), rest, redraws.length + within.length);
     const shown = (
