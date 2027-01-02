@@ -49,13 +49,13 @@ interface Out<T> {
   readonly give: (value: T | null) => void;
   readonly limit: ReturnType<typeof setTimeout>;
   /** What had focus as it began: the trigger, for a press. */
-  readonly from: Element | null;
+  readonly focused: Element | null;
 }
 
-/** Whether `target` is in a modal dialog that does not hold `from`: one opened over it, whose Escape is its own. */
-function inDialogOver(target: EventTarget | null, from: Element | null): boolean {
+/** Whether `target` is in a modal dialog that does not hold `focused`: one opened over it, whose Escape is its own. */
+function inDialogOver(target: EventTarget | null, focused: Element | null): boolean {
   const dialog = target instanceof Element ? target.closest('[aria-modal="true"]') : null;
-  return dialog !== null && !dialog.contains(from);
+  return dialog !== null && !dialog.contains(focused);
 }
 
 /**
@@ -130,7 +130,7 @@ export function usePrepared<T, A = void>(read: (signal: AbortSignal, arg: A) => 
         setBusy(false);
         end(null);
       };
-      const mine: Out<T> = { give, from: document.activeElement, limit: setTimeout(fail, LOAD_LIMIT_MS) };
+      const mine: Out<T> = { give, focused: document.activeElement, limit: setTimeout(fail, LOAD_LIMIT_MS) };
       out.current = mine;
       h.promise.then(land, fail);
     });
@@ -147,7 +147,7 @@ export function usePrepared<T, A = void>(read: (signal: AbortSignal, arg: A) => 
     if (!busy) return undefined;
     /* The Escape that cancels the wait is consumed: the same press does not also disarm a card or close a Lens. Captured at the window so it comes first. */
     const onKey = (e: KeyboardEvent) => {
-      if (!pageEscape(e) || inDialogOver(e.target, out.current?.from ?? null)) return;
+      if (!pageEscape(e) || inDialogOver(e.target, out.current?.focused ?? null)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       cancel();
