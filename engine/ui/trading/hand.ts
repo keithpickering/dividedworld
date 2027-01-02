@@ -3,7 +3,7 @@
  * trade; a gear is held less the copies a character wears; a sealed pack is one by one) and, for the tray, how many copies of each gear are worn. The cards are the player's own hand (`usePlayer`), which every post, take
  * and withdrawal reads again, so the gear and the packs are read again with it, and `loaded` is true once both have answered for the hand as it is now. A read that fails leaves `failed` set and the holdings empty: nothing is invented, and a screen says it could not look.
  */
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { playOf } from '../../rules/cards.ts';
 import type { Holdings } from '../../rules/trades.ts';
 import { useKayfa } from '../context.tsx';
@@ -21,6 +21,8 @@ export interface Hand {
   /** Whether the gear and the packs have been read. */
   readonly loaded: boolean;
   readonly failed: boolean;
+  /** Reads the gear and the packs again after a read that failed. */
+  readonly retry: () => void;
 }
 
 const EMPTY: Holdings = { cards: [], gear: [], packs: [] };
@@ -40,6 +42,9 @@ function useHandRead(enabled: boolean): Hand {
   const player = usePlayer();
   const signedIn = player.session.signedIn;
   const [gear, setGear] = useState<{ readonly of: unknown; readonly items: readonly WardrobeItem[] | null; readonly packs: readonly SealedPack[] } | null>(null);
+  /* Counts Try again, which reads once more. */
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => { setGear(null); setAttempt((n) => n + 1); }, []);
   useEffect(() => {
     if (!signedIn || !enabled) return undefined;
     let live = true;
@@ -48,10 +53,10 @@ function useHandRead(enabled: boolean): Hand {
       () => { if (live) setGear({ of: player.cards, items: null, packs: [] }); },
     );
     return () => { live = false; };
-  }, [api, signedIn, enabled, player.cards]);
+  }, [api, signedIn, enabled, player.cards, attempt]);
 
   return useMemo<Hand>(() => {
-    if (!signedIn) return { holdings: EMPTY, worn: {}, gearHeld: [], packs: [], loaded: false, failed: false };
+    if (!signedIn) return { holdings: EMPTY, worn: {}, gearHeld: [], packs: [], loaded: false, failed: false, retry };
     const read = gear !== null && gear.of === player.cards;
     const sealed = gear?.packs ?? [];
     const worn: Record<string, number> = {};
@@ -75,6 +80,7 @@ function useHandRead(enabled: boolean): Hand {
       packs: sealed,
       loaded: read,
       failed: read && gear?.items === null,
+      retry,
     };
-  }, [signedIn, gear, player.cards, instance]);
+  }, [signedIn, gear, player.cards, instance, retry]);
 }

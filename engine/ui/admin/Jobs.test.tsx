@@ -357,7 +357,7 @@ describe('the jobs page', () => {
     const fake = healthy();
     vi.spyOn(fake, 'adminJobs').mockRejectedValueOnce(new Error('offline'));
     open(fake);
-    expect(await screen.findByRole('alert')).toHaveTextContent('The jobs could not be read. Reload the page to try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The jobs could not be read.');
     expect(screen.queryByText(/stopped/iu)).toBeNull();
   });
 

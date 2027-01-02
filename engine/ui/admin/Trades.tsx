@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePress } from '../glass/press.tsx';
 import { waitsLit } from '../wait.ts';
@@ -25,6 +26,8 @@ export function TradesScreen() {
   const [offers, setOffers] = useState<readonly TradeOffer[] | null>(null);
   const [next, setNext] = useState<TradeCursor | null>(null);
   const [failed, setFailed] = useState(false);
+  /* Counts Try again on the admin check. */
+  const [attempt, setAttempt] = useState(0);
   /* The offer Close is asking about, the offer being closed, the line a close ended with, and the refusal of the last try. */
   const [asking, setAsking] = useState<Id | null>(null);
   const [busy, setBusy] = useState<Id | null>(null);
@@ -44,7 +47,7 @@ export function TradesScreen() {
     let live = true;
     void api.isAdmin().then((a) => { if (live) setAdmin(a); }, () => { if (live) setAdmin('unknown'); });
     return () => { live = false; };
-  }, [api]);
+  }, [api, attempt]);
 
   /* `canFill` is off: every open offer is listed, whether or not any reader could fill it, in pages of the cursor's. */
   const read = useCallback(async (before: TradeCursor | null) => {
@@ -76,17 +79,7 @@ export function TradesScreen() {
     }
   };
 
-  if (admin === null) return <div className="kb-trades" aria-busy="true" />;
-  if (admin === 'unknown') {
-    return (
-      <div className="kb-trades">
-        <PageHead title="Trades" />
-        {/* refusal-line: the screen's own sentence, never server text */}
-        <CalmRegion as="p" className="kb-trades-lead" role="alert">The page could not check whether you are an admin. Reload it to try again.</CalmRegion>
-      </div>
-    );
-  }
-  if (!admin) {
+  if (admin === false) {
     return (
       <div className="kb-trades">
         <PageHead title="Trades" />
@@ -97,14 +90,26 @@ export function TradesScreen() {
 
   const { items, wanted } = tradeWords({ instance, ui });
   const at = utcDay;
+  /* The admin check and the first page are one wait, and one tree through it and after, so Try again keeps its place. */
+  const checked = admin === true;
+  const unread = offers === null;
+  const broken = admin === 'unknown' ? 'The page could not check whether you are an admin.' : failed && unread ? 'The offers could not be read.' : null;
+  const readAgain = () => {
+    if (admin === 'unknown') { setAdmin(null); setAttempt((n) => n + 1); return; }
+    setFailed(false);
+    void read(null);
+  };
   return (
     <div className="kb-trades">
       <PageHead title="Trades" />
-      <CalmRegion as="p" className="kb-trades-lead">Every open offer on the Trading Post. Closing one sends what it gives back to the player who posted it.</CalmRegion>
-      <AdminPages current="trades" />
+      {checked && <CalmRegion as="p" className="kb-trades-lead">Every open offer on the Trading Post. Closing one sends what it gives back to the player who posted it.</CalmRegion>}
+      {checked && <AdminPages current="trades" />}
       <div role="status" tabIndex={-1} ref={status} className="kb-trades-status">{said}</div>
+      {/* More offers that could not be read leave those on show, with the sentence beside them. */}
       {/* refusal-line: the screen's own sentence, never server text */}
-      {failed && <CalmRegion as="p" className="kb-trades-note" role="alert">The offers could not be read. Reload the page to try again.</CalmRegion>}
+      {failed && !unread && <CalmRegion as="p" className="kb-trades-note" role="alert">The offers could not be read. Reload the page to try again.</CalmRegion>}
+      <CalmRegion calm={unread}>
+      <Reading what="the open offers" busy={unread && broken === null} failed={broken} onRetry={readAgain} lines={8}>
       {offers === null ? null : offers.length === 0 ? (
         <CalmRegion as="p" className="kb-trades-note">No offers are open.</CalmRegion>
       ) : (
@@ -144,6 +149,8 @@ export function TradesScreen() {
           {next !== null && <ButtonRow><GlassButton size="s" busy={waitsLit() && more.out !== null} onClick={() => void more.run('more', () => read(next))}>Show more offers</GlassButton></ButtonRow>}
         </CalmRegion>
       )}
+      </Reading>
+      </CalmRegion>
     </div>
   );
 }

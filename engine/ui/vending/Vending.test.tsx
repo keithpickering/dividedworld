@@ -229,7 +229,8 @@ describe('the machine as the Vending board draws it', () => {
     openStocked(fake);
     const retry = await screen.findByRole('button', { name: 'Try again' });
     expect(retry.closest('.kb-vending-front')).not.toBeNull();
-    expect(retry).toHaveAttribute('data-kb-over');
+    /* Said on what holds it (glass/parts.css), since the button is the reading part's own. */
+    expect(retry.closest('[data-kb-over]')).not.toBeNull();
   });
 
   test('the picked slot is a frame in its card\'s color, drawn by the engine at the frame weight on the slot\'s own pseudo-element', async () => {
@@ -776,10 +777,23 @@ describe('the machine\'s slots, from the machine', () => {
     await screen.findByRole('group', { name: 'Shop' });
     expect(screen.queryByText(/slots? empty/u)).toBeNull();
     expect(screen.queryByRole('img', { name: /^Empty slot/u })).toBeNull();
-    expect(document.querySelector('.kb-vending-slots')).toHaveAttribute('aria-busy', 'true');
+    /* The wait is the meter in the machine's front, said to a screen reader: no blank places. */
+    const part = document.querySelector('.kb-vending-front > .kb-reading')!;
+    expect(part).toHaveAttribute('aria-busy', 'true');
+    await waitFor(() => expect(within(part as HTMLElement).getByRole('status')).toHaveTextContent('Loading the machine.'));
+    expect(part.querySelector('.kb-spinner')).not.toBeNull();
+    expect(document.querySelector('.kb-vending-cell')).toBeNull();
     await act(async () => { answer(await real()); });
     expect(await screen.findByText('2 slots empty')).toBeInTheDocument();
-    expect(document.querySelector('.kb-vending-slots')).not.toHaveAttribute('aria-busy');
+    expect(part).not.toHaveAttribute('aria-busy');
+  });
+
+  test('while the player is still being read, the page says it is loading and draws no machine', async () => {
+    const fake = stockedWorld(562);
+    vi.spyOn(fake, 'myCharacters').mockImplementation(() => new Promise(() => {}));
+    openStocked(fake);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Loading the Vending Machine.'));
+    expect(screen.queryByRole('group', { name: 'Shop' })).toBeNull();
   });
 
   test('a machine that cannot be read says so plainly, draws no slot and no price, and Try again reads it again', async () => {
@@ -790,8 +804,11 @@ describe('the machine\'s slots, from the machine', () => {
     expect(screen.queryByRole('button', { name: /^Buy / })).toBeNull();
     expect(screen.queryByText(/slots? empty/u)).toBeNull();
     read.mockRestore();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const again = screen.getByRole('button', { name: 'Try again' });
+    again.focus();
+    fireEvent.click(again);
     expect(await screen.findByRole('button', { name: BOOSTER })).toBeInTheDocument();
+    expect(document.activeElement).toHaveClass('kb-reading');
     expect(screen.queryByText('The machine can\'t be read right now.')).toBeNull();
   });
 

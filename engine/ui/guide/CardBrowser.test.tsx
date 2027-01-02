@@ -122,7 +122,11 @@ describe('On sale while the machine is read', () => {
 
   test('while the machine is being read, the page draws no list, does not say no card matches, and says it is checking', async () => {
     open('?sale=1', crowd, (fake) => { vi.spyOn(fake, 'machine').mockImplementation(() => new Promise(() => {})); });
-    await waitFor(() => expect(notes()).toContain('Checking what the machine sells.'));
+    await waitFor(() => expect(notes()).toContain('Loading what the machine sells.'));
+    expect(document.querySelector('.kb-reading')).toHaveAttribute('aria-busy', 'true');
+    expect(document.querySelector('.kb-reading .kb-spinner')).not.toBeNull();
+    /* No count is said before the machine has answered: "0 of 40 cards" would be false. */
+    expect(notes().join(' ')).not.toMatch(/of \d+ cards/u);
     expect(screen.queryByRole('list', { name: 'The cards' })).not.toBeInTheDocument();
     expect(screen.queryByText('No card matches.')).not.toBeInTheDocument();
     expect(none()).toBe(0);

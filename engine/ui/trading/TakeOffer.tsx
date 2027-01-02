@@ -20,6 +20,7 @@ import { endOf, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { RefusalLine, sentence as refused, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { Stepper, notWholeSentence, typedCount } from '../glass/Stepper.tsx';
 import { usePlayer } from '../player.tsx';
@@ -93,6 +94,9 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusT
   /* The hand as it was at the press, which stands while the press is unanswered. */
   const [atPress, setAtPress] = useState<Hand | null>(null);
   const hand = waiting || busy ? atPress ?? live : live;
+  /* Whether the hand has been read whole while this dialog was open: a read after that keeps what is on show, and says beside it if it failed. */
+  const [seen, setSeen] = useState(false);
+  if (!seen && hand.loaded && !hand.failed) setSeen(true);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
@@ -115,7 +119,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusT
     const picks = lines.map((l) => l.picks);
     const short = lines.filter((l) => l.short > 0);
     const wrongCount = lines.find((l) => l.bad !== null)?.bad ?? null;
-    const unread = h.failed ? 'What you hold could not be read. Close this and open the offer again.' : !h.loaded ? 'Looking at what you hold.' : null;
+    const unread = h.failed ? 'What you hold could not be read.' : !h.loaded ? 'Looking at what you hold.' : null;
     const problem = unread ?? wrongCount ?? picksProblem(offer.want, picks, h.holdings, names.catalog.name);
     const reason = unread !== null || wrongCount !== null ? problem : short.length > 0 ? sentence(`You are missing: ${names.wanted(short.map((l) => ({ ...l.line, n: l.short })))}`) : problem;
     return { lines, picks, short, problem, reason };
@@ -194,8 +198,8 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusT
               <h3 className="kb-trade-side-label">You give</h3>
               <span className="kb-trade-half-note">your picks</span>
             </div>
-            {!hand.loaded && <p className="kb-trade-note" aria-busy="true">Looking at what you hold.</p>}
-            {hand.failed && <RefusalLine className="kb-trade-failure">What you hold could not be read. Close this and open the offer again.</RefusalLine>}
+            {seen && hand.failed && <RefusalLine className="kb-trade-failure">What you hold could not be read. Close this and open the offer again.</RefusalLine>}
+            <Reading what="what you hold" busy={!seen && !hand.loaded && hand.gearHeld.length + hand.packs.length === 0} failed={!seen && hand.failed ? 'What you hold could not be read.' : null} onRetry={hand.retry} lines={offer.want.length * 4}>
             {lines.map((l, i) => {
               const exactStack = 'exact' in l.line && l.line.exact.item !== 'pack';
               const headId = `${id}-line-${i}`;
@@ -243,6 +247,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusT
                 </div>
               );
             })}
+            </Reading>
           </div>
         </div>
         {blocked && reason !== null && <p id={`${id}-reason`} className={short.length > 0 ? 'kb-trade-hint kb-take-short' : 'kb-trade-hint'}>{reason}</p>}

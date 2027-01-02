@@ -53,11 +53,12 @@ describe('the trades admin page', () => {
   test('the status line is there before anything is said, and holds the words once it is', async () => {
     const { fake } = await world();
     open(fake);
-    const status = await screen.findByRole('status');
+    await screen.findByRole('button', { name: CLOSE });
+    const status = document.querySelector('.kb-trades-status')!;
     expect(status).toHaveTextContent('');
     await userEvent.click(screen.getByRole('button', { name: CLOSE }));
     await userEvent.click(screen.getByRole('button', { name: CLOSE_IT }));
-    await waitFor(() => expect(screen.getByRole('status')).toBe(status));
+    await waitFor(() => expect(document.querySelector('.kb-trades-status')).toBe(status));
     expect(status).toHaveTextContent('Offer closed.');
   });
 
@@ -65,7 +66,7 @@ describe('the trades admin page', () => {
     const { fake } = await world();
     vi.spyOn(fake, 'isAdmin').mockRejectedValue(new Error('down'));
     open(fake);
-    expect(await screen.findByText('The page could not check whether you are an admin. Reload it to try again.')).toBeInTheDocument();
+    expect(await screen.findByText('The page could not check whether you are an admin.')).toBeInTheDocument();
     expect(screen.queryByText('The trades page is for admins.')).toBeNull();
   });
 
@@ -103,7 +104,7 @@ describe('the trades admin page', () => {
     await waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
     expect(closed).toHaveBeenCalledWith(offer);
     expect(await screen.findByText('Offer closed.')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveFocus();
+    expect(document.querySelector('.kb-trades-status')).toHaveFocus();
     expect(screen.queryByRole('table', { name: 'Open offers' })).toBeNull();
     expect((await fake.tradingPage('open', null, false, null)).rows).toEqual([]);
   });

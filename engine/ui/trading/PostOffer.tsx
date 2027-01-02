@@ -26,6 +26,7 @@ import { Stepper, notWholeSentence, typedCount } from '../glass/Stepper.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { Overlay } from '../glass/Overlay.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { shortDate, shortTime } from '../postbit/dates.ts';
 import { usePlayer } from '../player.tsx';
@@ -125,6 +126,9 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
     };
   };
   const hand = waiting || busy ? atPress ?? live : withChosen(live);
+  /* Whether the hand has been read whole while this dialog was open: a read after that keeps what is on show, and says beside it if it failed. */
+  const [seen, setSeen] = useState(false);
+  if (!seen && hand.loaded && !hand.failed) setSeen(true);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const wantList = useRef<HTMLOListElement>(null);
@@ -192,7 +196,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
 
   const atCap = openMost !== null && open >= openMost;
   const capped = atCap ? `You have ${open} of ${openMost} offers open. Withdraw one on the Mine tab, or wait for one to end.` : null;
-  const unread = (h: Hand): string | null => (h.failed ? 'What you hold could not be read. Close this and open the composer again.' : !h.loaded ? 'Looking at what you hold.' : null);
+  const unread = (h: Hand): string | null => (h.failed ? 'What you hold could not be read.' : !h.loaded ? 'Looking at what you hold.' : null);
   /* A full book does not keep a press that may be there to learn the offer was posted. */
   const problem = unread(hand) ?? (waiting ? null : capped) ?? overProblem ?? offerProblem(giveLines, wantLines, trading, names.catalog);
   const blocked = problem !== null;
@@ -278,9 +282,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
               <h3 id={`${id}-give`} className="kb-trade-side-label">You give</h3>
               <span className="kb-trade-half-note">{chosen}</span>
             </div>
-            {!hand.loaded && <p className="kb-trade-note" aria-busy="true">Looking at what you hold.</p>}
-            {hand.failed && <RefusalLine className="kb-trade-failure">What you hold could not be read. Close this and open the composer again.</RefusalLine>}
-            {hand.loaded && cards.length + gearTiles.length + packTiles.length === 0 && <p className="kb-trade-note">You hold nothing you can offer.</p>}
+            {seen && hand.failed && <RefusalLine className="kb-trade-failure">What you hold could not be read. Close this and open the composer again.</RefusalLine>}
             {cards.length > 0 && (
               <>
                 <h4 className="kb-trade-kind">Cards</h4>
@@ -300,6 +302,9 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
                 </ul>
               </>
             )}
+            {/* The cards are the player's own and stand already; the gear and the sealed packs are this read. */}
+            <Reading what="what you hold" busy={!seen && !hand.loaded && hand.gearHeld.length + hand.packs.length === 0} failed={!seen && hand.failed ? 'What you hold could not be read.' : null} onRetry={hand.retry}>
+            {hand.loaded && cards.length + gearTiles.length + packTiles.length === 0 && <p className="kb-trade-note">You hold nothing you can offer.</p>}
             {gearTiles.length > 0 && (
               <>
                 <h4 className="kb-trade-kind">Gear</h4>
@@ -341,6 +346,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
                 </ul>
               </>
             )}
+            </Reading>
           </div>
 
           <div role="group" aria-labelledby={`${id}-want`} className="kb-trade-half">

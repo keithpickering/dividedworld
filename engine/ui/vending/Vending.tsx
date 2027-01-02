@@ -64,6 +64,7 @@ import { backHref, boardPlace } from '../glass/back.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { Pane } from '../glass/Pane.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { Orbs } from '../orbs/Orbs.tsx';
 import { cascade, CASCADE_BEAT_MS } from '../orbs/fill.ts';
 import { usePlayer } from '../player.tsx';
@@ -277,17 +278,11 @@ function Machine({ items, askable, status, picked, onPick, onAbout, onBuy, busy,
       <div className="kb-vending-body" aria-hidden="true" data-kb-art />
       <div className="kb-vending-marquee" aria-hidden="true" data-kb-art data-kb-enter="figure"><span className="kb-vending-sign" style={{ '--kb-sign-chars': sign.length } as CSSProperties}>{sign}</span></div>
 
-      <div className="kb-vending-front">
-        {status === 'failed' ? (
-          <div className="kb-vending-unread">
-            <p>The machine can&apos;t be read right now.</p>
-            <GlassButton size="s" data-kb-over="" onClick={retry}>Try again</GlassButton>
-          </div>
-        ) : (
-          <div className="kb-vending-slots" aria-busy={status === 'loading' ? 'true' : undefined}>
-            {status === 'loading'
-              ? Array.from({ length: MIN_SLOTS }, (_, i) => <div key={i} className="kb-vending-cell kb-vending-cell--waiting" aria-hidden="true" />)
-              : Array.from({ length: total }, (_, i) => {
+      {/* Over the machine's drawn body the Try again keeps an opaque face (`data-kb-over`), as the slots' controls do. */}
+      <div className="kb-vending-front" {...(status === 'ready' ? {} : { 'data-kb-over': '' })}>
+        <Reading what="the machine" busy={status === 'loading'} failed={status === 'failed' ? 'The machine can\'t be read right now.' : null} onRetry={retry} lines={12}>
+          <div className="kb-vending-slots">
+            {Array.from({ length: total }, (_, i) => {
                 const it = items[i];
                 const code = codeOf(i);
                 if (!it) {
@@ -345,7 +340,7 @@ function Machine({ items, askable, status, picked, onPick, onAbout, onBuy, busy,
                 );
               })}
           </div>
-        )}
+        </Reading>
       </div>
 
       <div className="kb-vending-panel">
@@ -584,7 +579,15 @@ export function Vending() {
   const older = outcome !== null && unanswered.some((k) => standing(outcome.text, true, purchaseOf(k)) === null);
   const line: Outcome | null = (older ? null : outcome) ?? (waiting && !busy ? { tone: 'refusal', text: SAFE_AGAIN } : null);
 
-  if (!player.sessionKnown || (player.session.signedIn && !player.loaded)) return <div className="kb-vending" aria-busy="true" />;
+  if (!player.sessionKnown || (player.session.signedIn && !player.loaded)) {
+    return (
+      <div className="kb-vending">
+        <CalmRegion className="kb-vending-wait">
+          <Reading what="the Vending Machine" busy failed={null} lines={12} />
+        </CalmRegion>
+      </div>
+    );
+  }
   if (!player.session.signedIn) {
     return (
       <div className="kb-vending">

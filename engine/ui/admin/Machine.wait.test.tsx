@@ -131,7 +131,7 @@ describe('dark: the save and the unpins wait apart, as they did', () => {
     await press('Save changes');
     for (const name of ['Save changes', ...INNER, ...ENDS]) expect([name, attrs(button(name))]).toEqual([name, DEAD]);
     for (const name of [UNPIN_A, UNPIN_B]) expect([name, attrs(button(name))]).toEqual([name, REST]);
-    expect(screen.getByRole('status')).toHaveTextContent('Saving…');
+    expect(document.querySelector('.kb-machine-status')!).toHaveTextContent('Saving…');
     await press(UNPIN_A);
     expect(unpin.spy).toHaveBeenCalledTimes(1);
   });

@@ -138,7 +138,7 @@ describe('a hand that could not be read', () => {
     vi.spyOn(p.fake, 'wardrobe').mockResolvedValue({ ok: false, error: 'no' });
     take(p, offer);
     const d = await dialog();
-    await waitFor(() => expect(takeButton(d)).toHaveAccessibleDescription('What you hold could not be read. Close this and open the offer again.'));
+    await waitFor(() => expect(takeButton(d)).toHaveAccessibleDescription('What you hold could not be read.'));
   });
 });
 

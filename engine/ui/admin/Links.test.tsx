@@ -251,7 +251,7 @@ describe('more states', () => {
     const fake = buildWorld();
     vi.spyOn(fake, 'linksPage').mockRejectedValue(new Error('down'));
     renderIn(fake, <LinksScreen />, { path: '/admin/links' });
-    expect(await screen.findByRole('alert')).toHaveTextContent('The page could not be read. Reload it to try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The page could not be read.');
   });
 
   test('a refused Remove and a refused Mark as known link are said, and nothing leaves', async () => {
@@ -302,7 +302,7 @@ describe('a second person at the door', () => {
     await userEvent.type(within(door).getByRole('textbox', { name: FIELD }), ' New.Person+x@Example.org ');
     await userEvent.click(within(door).getByRole('button', { name: ALLOW }));
     expect(allow).toHaveBeenCalledWith(1, 'New.Person+x@Example.org');
-    expect(await screen.findByRole('status')).toHaveTextContent('Allowed new.person+x@example.org. Make their login in Auth, or tell them to ask for a code again.');
+    expect(document.querySelector('.kb-write-update-status')!).toHaveTextContent('Allowed new.person+x@example.org. Make their login in Auth, or tell them to ask for a code again.');
     await waitFor(() => expect(screen.queryByText('A different spelling', { exact: false })).toBeNull());
     const heading = screen.getByRole('heading', { name: 'Allowed addresses' });
     expect(heading).toHaveFocus();
@@ -335,7 +335,7 @@ describe('a second person at the door', () => {
     await userEvent.click(button);
     expect(remove).toHaveBeenCalledWith(9);
     expect(await within(section).findByText('No allowed addresses are waiting.')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Removed the allowed address. It is held at the door again, as any other spelling is.');
+    expect(document.querySelector('.kb-write-update-status')!).toHaveTextContent('Removed the allowed address. It is held at the door again, as any other spelling is.');
     expect(heading).toHaveFocus();
   });
 

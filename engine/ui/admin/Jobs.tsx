@@ -19,6 +19,7 @@ import { useEffect, useState } from 'react';
 import { JOBS, LOG_CHECK_NIGHTS, jobHealth, type JobHealth, type JobSpec } from '../../rules/jobs.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Reading } from '../glass/Reading.tsx';
 import { useKayfa } from '../context.tsx';
 import type { AdminJob, AdminJobs } from '../data/api.ts';
 import { shortTime } from '../postbit/dates.ts';
@@ -123,6 +124,8 @@ export function JobsScreen() {
   /* undefined while the read is out; null is the server's answer for a caller who is not an admin. */
   const [read, setRead] = useState<AdminJobs | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
+  /* Counts Try again, which reads once more. */
+  const [attempt, setAttempt] = useState(0);
   /* A minute's tick while the page is open, so a job that goes late in the meantime reads Stopped without a reload. The read itself is not repeated. */
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -143,10 +146,9 @@ export function JobsScreen() {
       () => { if (live) setFailed(true); },
     );
     return () => { live = false; };
-  }, [admin, api]);
+  }, [admin, api, attempt]);
 
-  if (admin === null) return <div className="kb-jobs" aria-busy="true" />;
-  if (!admin || read === null) {
+  if (admin === false || read === null) {
     return (
       <div className="kb-jobs">
         <PageHead title="Jobs" />
@@ -154,23 +156,13 @@ export function JobsScreen() {
       </div>
     );
   }
-  if (failed) {
-    return (
-      <div className="kb-jobs">
-        <PageHead title="Jobs" />
-        <AdminPages current="jobs" />
-        {/* refusal-line: the screen's own sentence, never server text */}
-        <CalmRegion as="p" className="kb-jobs-note" role="alert">The jobs could not be read. Reload the page to try again.</CalmRegion>
-      </div>
-    );
-  }
-  if (read === undefined) return <div className="kb-jobs" aria-busy="true" />;
-
+  /* The admin check and the read are one wait, and one tree through it and after, so Try again keeps its place. */
+  const unread = read === undefined;
   const at = new Date(api.now());
-  const health = jobHealth(read.jobs, {}, at);
+  const health = read === undefined ? [] : jobHealth(read.jobs, {}, at);
   const stoppedCount = health.filter((h) => h.stopped).length;
   const shown = (iso: string): string => shortTime(iso, api.now());
-  const rows = JOBS.map((spec, i) => ({ spec, h: health[i]!, job: read.jobs.find((j) => j.job === spec.name) }))
+  const rows = read === undefined ? [] : JOBS.map((spec, i) => ({ spec, h: health[i]!, job: read.jobs.find((j) => j.job === spec.name) }))
     .sort((a, b) => Number(b.h.stopped) - Number(a.h.stopped) || a.spec.name.localeCompare(b.spec.name));
   const lead = stoppedCount === 0
     ? `All ${JOBS.length} jobs are running.`
@@ -179,9 +171,12 @@ export function JobsScreen() {
   return (
     <div className="kb-jobs">
       <PageHead title="Jobs" />
-      <CalmRegion as="p" className="kb-jobs-lead">{lead}</CalmRegion>
-      <CalmRegion as="p" className="kb-jobs-note">This page only reads: a stopped job is fixed in Supabase.</CalmRegion>
-      <AdminPages current="jobs" />
+      {!unread && <CalmRegion as="p" className="kb-jobs-lead">{lead}</CalmRegion>}
+      {!unread && <CalmRegion as="p" className="kb-jobs-note">This page only reads: a stopped job is fixed in Supabase.</CalmRegion>}
+      {admin && <AdminPages current="jobs" />}
+      <CalmRegion calm={unread}>
+      <Reading what="the jobs" busy={unread && !failed} failed={failed ? 'The jobs could not be read.' : null} onRetry={() => { setFailed(false); setAttempt((n) => n + 1); }} lines={24}>
+      {read !== undefined && (
       <CalmRegion as="section" aria-label="The jobs" className="kb-jobs-calm">
         <table className="kb-jobs-table">
           <thead>
@@ -190,7 +185,7 @@ export function JobsScreen() {
           {rows.map(({ spec, h, job }) => {
             const find = spec.name === 'kayfabb-log-check' ? findWords(job, shown) : null;
             const behind = behindWords(job);
-            const why = h.stopped ? diagnose(spec, h, job, read.vault, shown, api.now()) : null;
+            const why = h.stopped ? diagnose(spec, h, job, read!.vault, shown, api.now()) : null;
             return (
               <tbody key={spec.name} data-kb-stopped={h.stopped ? '' : undefined}>
                 <tr>
@@ -210,6 +205,9 @@ export function JobsScreen() {
             );
           })}
         </table>
+      </CalmRegion>
+      )}
+      </Reading>
       </CalmRegion>
     </div>
   );
