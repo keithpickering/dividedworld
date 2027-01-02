@@ -31,6 +31,7 @@ import { ContactScreen } from './contact/Contact.tsx';
 import { ConductScreen } from './conduct/Conduct.tsx';
 import { LicenseScreen } from './license/License.tsx';
 import { SettingsScreen } from './account/Settings.tsx';
+import { ConnectScreen } from './account/Connect.tsx';
 import { AccountDoor } from './account/Application.tsx';
 import { Vending } from './vending/Vending.tsx';
 import { TradingScreen } from './trading/TradingPost.tsx';
@@ -109,7 +110,7 @@ function useGlassEnv(): GlassEnv {
 const direct = <P,>(Component: GlassScreen<P>['Component']): GlassScreen<P> => ({ Component, preload: () => Promise.resolve() });
 
 const SCREENS: GlassScreens = {
-  signIn: direct(AccountDoor), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
+  signIn: direct(AccountDoor), connect: direct(ConnectScreen), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
   settings: direct(SettingsScreen), season: direct(SeasonScreen), vending: direct(Vending), trading: direct(TradingScreen), pound: direct(PoundScreen), alerts: direct(AlertsScreen), updates: direct(UpdatesScreen),
   guide: direct(Guide), cards: direct(CardBrowser), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), links: direct(LinksScreen), trades: direct(TradesScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
   settlement: direct(SettlementScreen),
@@ -128,6 +129,7 @@ const CONTACT = ['/contact'];
 const CONDUCT = ['/conduct'];
 const LICENSE = ['/license'];
 const SETTINGS = ['/settings'];
+const CONNECT = ['/connect'];
 const ALERTS = ['/alerts'];
 const TRADING = ['/trading'];
 const POUND = ['/pound'];
@@ -145,6 +147,8 @@ export function LoadedContact() { return <Glass paths={CONTACT} />; }
 export function LoadedConduct() { return <Glass paths={CONDUCT} />; }
 export function LoadedLicense() { return <Glass paths={LICENSE} />; }
 export function LoadedSettings() { return <Glass paths={SETTINGS} />; }
+/** Where a provider sends the browser back, at `/connect`. */
+export function LoadedConnect() { return <Glass paths={CONNECT} />; }
 export function LoadedAlerts() { return <Glass paths={ALERTS} />; }
 /** The Trading Post at `/trading`; its tab is `?tab=`. */
 export function LoadedTrading() { return <Glass paths={TRADING} />; }

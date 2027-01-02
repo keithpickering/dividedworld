@@ -132,6 +132,8 @@ test('a canvas is written as an RGB PNG, each pixel a block', async () => {
   const raw = zlib.inflateSync(out.subarray(41, 41 + view.getUint32(33)));
   const row = (a: number, b: number) => [0, ...[a, a, a, b, b, b].flatMap((v) => [v, v + 1, v + 2])];
   const same = [2, ...Array<number>(18).fill(0)];
+  /* The length first: the difference between two long lists takes gigabytes to describe. */
+  assert.equal(raw.length, 6 * 19);
   assert.deepEqual([...raw], [...row(1, 4), ...same, ...same, ...row(7, 10), ...same, ...same]);
 });
 
@@ -144,4 +146,11 @@ test('a canvas of many rows comes back as it went in', async () => {
     for (let y = 0; y < 400; y++) for (let x = 0; x < 300; x++) back.set(got!.rgba.subarray((y * by * 300 * by + x * by) * 4, (y * by * 300 * by + x * by) * 4 + 4), (y * 300 + x) * 4);
     assert.ok(Buffer.from(back).equals(Buffer.from(canvas)), `by ${by}`);
   }
+});
+
+test('a picture is refused once its whole file passes the most it may be, and one of just that size is not', async () => {
+  const canvas = new Uint8Array(64 * 64 * 4).map((_, i) => (i * i * 31) >> 3);
+  const whole = (await encodePng(canvas, 64, 64, 1)).length;
+  assert.equal((await encodePng(canvas, 64, 64, 1, whole)).length, whole);
+  await assert.rejects(encodePng(canvas, 64, 64, 1, whole - 1), RangeError);
 });

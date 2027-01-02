@@ -999,7 +999,7 @@ describe('Settings is drawn from its route\'s document', () => {
     const w = world();
     await w.fake.createInvite();
     const boot = await w.fake.boot();
-    const doc = { invites: await w.fake.invites(), address: await w.fake.signInAddress() };
+    const doc = { invites: await w.fake.invites(), address: await w.fake.signInAddress(), connections: [] };
     const read = holdReads(w.fake, ['session']);
     renderIn(w.fake, <SettingsScreen doc={doc} />, { path: '/settings?section=account', boot });
     expect(screen.getByRole('heading', { level: 2, name: 'Account' })).toBeInTheDocument();
