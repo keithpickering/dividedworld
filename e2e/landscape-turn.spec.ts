@@ -100,6 +100,21 @@ for (const anchoring of ['auto', 'none']) {
   });
 }
 
+test('a Lens on a post far down a page keeps that post in view, turned upright, where the browser does not anchor the scroll', async ({ page }) => {
+  await open(page, A);
+  await go(page, `${await threadPath(page)}?page=1`);
+  await expect(page.locator('#post-19')).toBeAttached();
+  await page.addStyleTag({ content: ':root { overflow-anchor: none; }' });
+  await standAt(page, '#post-19', 20);
+  await page.locator('#post-19').getByRole('button', { name: 'Report', exact: true }).press('Enter');
+  await expect(page.locator('.kb-float')).toBeVisible();
+  await rest(page);
+  for (const to of [UPRIGHT, A, UPRIGHT]) {
+    await turn(page, to);
+    await clearOfLens(page, 'post-19');
+  }
+});
+
 test('words typed in the Report form survive the turn both ways, focus stays, and the field is in view', async ({ page }) => {
   await open(page, A);
   await page.locator('#post-42').getByRole('button', { name: 'Report', exact: true }).press('Enter');

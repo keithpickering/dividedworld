@@ -489,6 +489,14 @@ describe('a focused text field', () => {
     expect(el.scrollIntoView).toHaveBeenCalled();
   });
 
+  test('needs no kept place: one on a page reached with no scroll is brought into view too', () => {
+    reading();
+    window.history.pushState(null, '', '/t/2');
+    field(() => [900, 50]);
+    turn();
+    expect(scrolls).toEqual([106]);
+  });
+
   test('is held though another scrolls the window, and left once it has gone', () => {
     reading();
     const el = field(() => [1500 - y, 50]);

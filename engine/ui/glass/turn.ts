@@ -138,12 +138,14 @@ function bring(field: HTMLElement): void {
 
 /** The root's side mark has changed: puts the reader's place back, if it was a turn of the window that changed it. */
 export function turned(): void {
-  if (!kept || kept.path !== window.location.pathname || !resized(kept) || restoringOn(kept.path)) return;
+  const path = window.location.pathname;
+  if (!kept || !resized(kept) || restoringOn(path)) return;
   letGo?.();
   const field = isEditable(document.activeElement) ? document.activeElement as HTMLElement : null;
-  const at = kept.at;
+  /* A place kept on another page is none here; a field is brought into view without one. */
+  const at = kept.path === path ? kept.at : null;
   if (!field && !at) return;
-  kept = { ...kept, width: window.innerWidth, height: window.innerHeight };
+  kept = { path, width: window.innerWidth, height: window.innerHeight, at };
   wait();
 
   const address = window.location.href;

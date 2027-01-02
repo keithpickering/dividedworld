@@ -313,7 +313,8 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
       /* Unplaced for the measuring, what scrolls inside the box (the box, the Lens's body down, its tab row across) is as tall and as wide as its content and cannot be scrolled, so where each was scrolled to, down and across, is put back after. */
       const scrolled = [b, ...b.querySelectorAll<HTMLElement>('*')].filter((el) => el.scrollTop > 0 || el.scrollLeft > 0).map((el) => [el, el.scrollTop, el.scrollLeft] as const);
       /* Turned upright, the page is still narrowed by the room this had beside it: that is given back first, or the scroll is measured from a column that is about to widen. */
-      if (last === 'beside' && !side) withdrawRoom();
+      const upright = last === 'beside' && !side;
+      if (upright) withdrawRoom();
       const placed = placeFloat(w, b, target, latest.current.sheet, latest.current.keep?.() ?? null, low, hosted);
       for (const [el, top, left] of scrolled) { el.scrollTop = top; el.scrollLeft = left; }
       /* The page gives up the room, and where that moved the post (a narrower column is a taller one) it is brought back into the window. */
@@ -335,7 +336,8 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
        * for a scroll, which would fight a reader scrolling the page.
        */
       if (placed.at === 'sheet' || placed.at === 'low') {
-        const moves = placed.at === 'low' ? placed.over !== 0 : placed.over > 0;
+        /* Turned upright, the widening column may have carried the mark off above the window, and then the scroll is back as well as on. */
+        const moves = placed.at === 'low' || (upright && target.getBoundingClientRect().top < toolbarHeight()) ? placed.over !== 0 : placed.over > 0;
         if (placed.sheetHeight !== lastSheetHeight && moves && typeof window.scrollBy === 'function') window.scrollBy(0, placed.over);
         lastSheetHeight = placed.sheetHeight;
       } else lastSheetHeight = null;
