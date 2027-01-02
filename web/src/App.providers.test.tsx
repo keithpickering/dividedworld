@@ -329,3 +329,20 @@ test('the line stands over a link on a closed Register too, since the link still
   open(fake, `/register#token_hash=${TEST_LINK}`);
   await shows('Your Discord account will be connected once you sign in.');
 }, LIMIT);
+
+test('a hand-pressed link whose session another tab signed out leaves the claim unmarked', async () => {
+  const { fake } = await world();
+  open(fake);
+  await press(DISCORD);
+  await unknown();
+  await fake.requestCode('demo-player@example.test', null, null);
+  cleanup();
+  open(fake, `/sign-in#token_hash=${TEST_LINK}`);
+  await press('Sign in');
+  await shows('You are signed in as demo-player@example.test.');
+  await act(async () => { await fake.signOut(); });
+  await settle();
+  act(() => { window.history.pushState(null, '', '/contact'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await settle(1_000);
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+}, LIMIT);
