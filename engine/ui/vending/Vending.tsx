@@ -280,7 +280,7 @@ function Machine({ items, askable, status, picked, onPick, onAbout, onBuy, busy,
 
       {/* Over the machine's drawn body the Try again keeps an opaque face (`data-kb-over`), as the slots' controls do. */}
       <div className="kb-vending-front" {...(status === 'ready' ? {} : { 'data-kb-over': '' })}>
-        <Reading what="the machine" busy={status === 'loading'} failed={status === 'failed' ? 'The machine can\'t be read right now.' : null} onRetry={retry} lines={12}>
+        <Reading what="the machine" busy={status === 'loading'} failed={status === 'failed' ? 'The machine can\'t be read right now.' : null} onRetry={retry} lines={24}>
           <div className="kb-vending-slots">
             {Array.from({ length: total }, (_, i) => {
                 const it = items[i];

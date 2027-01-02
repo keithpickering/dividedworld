@@ -224,7 +224,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
       <Pane as="section" className="kb-settings-section" aria-labelledby={`kb-settings-${section}`}>
         <h2 id={`kb-settings-${section}`} className="kb-acct-section-title kb-glass-display">{SECTIONS.find((x) => x.key === section)!.label}</h2>
         {prefs === null && signOut.refusal && <RefusalLine className="kb-acct-refusal">{signOut.refusal}</RefusalLine>}
-        <Reading what="your settings" busy={prefs === null && refusal === null} failed={prefs === null ? refusal : null} onRetry={readAgain} lines={10}>
+        <Reading what="your settings" busy={prefs === null && refusal === null} failed={prefs === null ? refusal : null} onRetry={readAgain} lines={20}>
           {prefs !== null && inside(prefs)}
         </Reading>
       </Pane>

@@ -102,6 +102,7 @@
 .kb-reading[data-kb-held] {
   display: flex;
   flex-direction: column;
+  gap: var(--kb-glass-space-s);
   min-height: calc(var(--kb-reading-lines) * 1lh);
 }
 
