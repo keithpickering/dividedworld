@@ -412,7 +412,7 @@ test('9. Finish, refused: canceled says which was meant', async () => {
 test('9. Finish, refused: failed and no answer', async () => {
   for (const purpose of ['sign-in', 'connect'] as const) {
     assert.deepEqual(await refusedBy('failed', purpose), { status: 400, error: UNFINISHED });
-    assert.deepEqual(await refusedBy('noAnswer', purpose), { status: 503, error: 'Discord did not answer. Try again, or use your email.' });
+    assert.deepEqual(await refusedBy('noAnswer', purpose), { status: 503, error: purpose === 'connect' ? 'Discord did not answer. Try again.' : 'Discord did not answer. Try again, or use your email.' });
   }
 });
 

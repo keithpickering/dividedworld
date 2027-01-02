@@ -451,6 +451,11 @@
   margin-top: var(--kb-glass-space-m);
 }
 
+/* The open-account form's ways out stand under its press by the gap two buttons side by side have. */
+.kb-open-account > .kb-button-row ~ .kb-button-row {
+  margin-top: var(--kb-glass-control-gap);
+}
+
 /* ---- the door: Sign in, Register's emailed link and the application's glass (the backfill design, section 2; boards 14 and 18) ---- */
 
 /* The form in a 680px column, and the other ways in as an aside in the right column, 126px off it as the boards draw them. */

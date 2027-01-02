@@ -31,11 +31,11 @@ create function pg_temp.flags(x uuid, y uuid) returns integer language sql as $$
   select count(*)::integer from link_flags f where f.signal = 'connection' and f.a = least(x, y) and f.b = greatest(x, y)
 $$;
 
--- my_connections is nobody's to call, the service's neither.
+-- my_connections is a signed-in player's alone (1021): not a visitor's, nor the service's.
 do $$
 declare r text;
 begin
-  foreach r in array array['anon', 'authenticated', 'service_role'] loop
+  foreach r in array array['anon', 'service_role'] loop
     perform pg_temp.expect(not has_function_privilege(r, 'public.my_connections()', 'execute'), r || ' can call my_connections');
   end loop;
   perform pg_temp.expect((select p.proacl is not null and not exists (select 1 from aclexplode(p.proacl) g where g.grantee = 0)

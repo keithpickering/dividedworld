@@ -29,8 +29,13 @@
  * functions paint. The app imports the instance itself, so web/vite.config.ts hands it an empty module in their place, and this is
  * what notices if that stops working. A file is found by its row of the most different letters, which no other text holds.
  *
+ * Last, one file that must be there: `oauth-client-metadata.json`, the public file an atproto app is known by, which
+ * web/vite.config.ts writes (tools/client-metadata.mjs). For each instance whose `providers` hold atproto it is read from
+ * the build: it parses and its `client_id` is the instance's own site and that path, and no redirect in netlify.toml is
+ * forced over the path, so nothing but the built file answers there (a forced `/*` would answer with the app's page).
+ *
  * The detection is exported and takes the directory, so tools/test-web-bundle.mjs drives it red
- * over scratch folders without building anything.
+ * over scratch folders without building anything. (The client metadata check takes the netlify.toml text too.)
  */
 
 import fs from 'node:fs';
@@ -101,9 +106,62 @@ export function bundleFaults(dir, instancesRoot = path.join(repoRoot, 'instances
   return { files, carrying, calendar, sprites };
 }
 
-function main() {
+const METADATA = 'oauth-client-metadata.json';
+
+/**
+ * What each instance under `instancesRoot` that offers atproto wants built: `[{ instance, clientId }]`, read from its
+ * `providers` and its mail theme's `site`. An instance with neither file is a scratch folder and wants nothing.
+ */
+export async function metadataWants(instancesRoot = path.join(repoRoot, 'instances')) {
+  const wants = [];
+  if (!fs.existsSync(instancesRoot)) return wants;
+  for (const entry of fs.readdirSync(instancesRoot, { withFileTypes: true })) {
+    const index = path.join(instancesRoot, entry.name, 'index.ts');
+    const mail = path.join(instancesRoot, entry.name, 'mail', 'index.ts');
+    if (!entry.isDirectory() || !fs.existsSync(index) || !fs.existsSync(mail)) continue;
+    const { instance } = await import(pathToFileURL(index).href);
+    if (!instance.providers?.includes('atproto')) continue;
+    const { mailTheme } = await import(pathToFileURL(mail).href);
+    wants.push({ instance: entry.name, clientId: `${new URL(mailTheme.site).origin}/${METADATA}` });
+  }
+  return wants;
+}
+
+/** The `from` of each forced redirect in netlify.toml's text. */
+function forcedRedirects(toml) {
+  return toml.replace(/^\s*#.*$/gm, '').split(/^(?=\s*\[)/m)
+    .filter((block) => /^\s*\[\[redirects\]\]/.test(block) && /^\s*force\s*=\s*true\b/m.test(block))
+    .map((block) => /^\s*from\s*=\s*"([^"]*)"/m.exec(block)?.[1] ?? '');
+}
+
+/** What is wrong with the metadata file in a build, each a sentence; none where no instance wants it. */
+export function metadataFaults(dir, wants, toml) {
+  if (!wants.length) return [];
+  const faults = [];
+  const over = forcedRedirects(toml).filter((from) => (from.endsWith('*') ? `/${METADATA}`.startsWith(from.slice(0, -1)) : from === `/${METADATA}`));
+  for (const from of over) faults.push(`netlify.toml: the redirect from "${from}" is forced, so it answers in place of the built /${METADATA}`);
+  const file = path.join(dir, METADATA);
+  for (const { instance, clientId } of wants) {
+    if (!fs.existsSync(file)) {
+      faults.push(`${METADATA} is not built, and instances/${instance} offers atproto`);
+      continue;
+    }
+    let given;
+    try {
+      given = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      faults.push(`${METADATA} is not JSON`);
+      continue;
+    }
+    if (given?.client_id !== clientId) faults.push(`${METADATA}: its client_id is ${JSON.stringify(given?.client_id)}, and instances/${instance} is at ${clientId}`);
+  }
+  return faults;
+}
+
+async function main() {
   const dir = path.resolve(process.argv[2] ?? path.join(repoRoot, 'web', 'dist'));
-  const { files, carrying, calendar, sprites } = bundleFaults(dir, process.argv[3] ? path.resolve(process.argv[3]) : undefined);
+  const instances = process.argv[3] ? path.resolve(process.argv[3]) : undefined;
+  const { files, carrying, calendar, sprites } = bundleFaults(dir, instances);
   if (files.length === 0) {
     console.error(`  web-bundle: nothing built: ${dir} is missing or empty, so there is no bundle to check (run npm run build:web first)`);
     process.exit(1);
@@ -126,9 +184,15 @@ function main() {
     console.error('  web/vite.config.ts gives the app an empty module in their place: see serverOnlyDrawing there, and the path it names.');
     process.exit(1);
   }
-  console.log(`  web-bundle: ${files.length} file(s) read, none carries ${MARKER}, an instance's calendar or its staff's sprites`);
+  const metadata = metadataFaults(dir, await metadataWants(instances), fs.readFileSync(path.join(repoRoot, 'netlify.toml'), 'utf8'));
+  if (metadata.length) {
+    console.error(`  web-bundle: ${metadata.length} fault(s) in the client metadata file of ${dir}:`);
+    for (const fault of metadata) console.error(`    ${fault}`);
+    process.exit(1);
+  }
+  console.log(`  web-bundle: ${files.length} file(s) read, none carries ${MARKER}, an instance's calendar or its staff's sprites, and the client metadata file is as it should be`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
+  await main();
 }

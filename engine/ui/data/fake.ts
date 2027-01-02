@@ -833,6 +833,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const attempts = new Map<string, { state: string; provider: ProviderKey; purpose: 'sign-in' | 'connect'; account: Id | null; expiresAt: number }>();
   const claims = new Map<string, { provider: ProviderKey; subject: string; expiresAt: number }>();
   const UNFINISHED = 'That did not finish. Start again.';
+  const silent = (name: string, purpose: 'sign-in' | 'connect') => `${name} did not answer. ${purpose === 'connect' ? 'Try again.' : 'Try again, or use your email.'}`;
   const outcomeOf = (provider: ProviderKey) => outcomes.get(provider) ?? { subject: `test-${provider}` };
   /** connect_account: the refusal for `held` or `full`, else the connection stands. */
   const connectTo = (account: Id, provider: ProviderKey, subject: string): Answer<{ connected: ProviderKey }> => {
@@ -5674,7 +5675,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (provider === 'atproto' && typeof o.handle === 'string' && handleOf(o.handle) === null) return refuse('Type your whole handle, such as name.bsky.social.', 'handle');
       if (o.purpose === 'connect' && session.account === null) return refuse('sign in to act');
       const outcome = outcomeOf(provider);
-      if (outcome === 'down') return refuse(`${name} did not answer. Try again, or use your email.`);
+      if (outcome === 'down') return refuse(silent(name, o.purpose));
       const state = uuid();
       const hold = uuid();
       attempts.set(hold, { state, provider, purpose: o.purpose, account: o.purpose === 'connect' ? session.account : null, expiresAt: now() + 10 * 60_000 });
@@ -5691,7 +5692,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const outcome = outcomeOf(provider);
       const name = PROVIDERS[provider].name;
       if (params['error'] !== undefined) return refuse(purpose === 'connect' ? `${name} was not connected, because it was canceled there.` : `Signing in with ${name} was canceled.`);
-      if (outcome === 'down') return refuse(`${name} did not answer. Try again, or use your email.`);
+      if (outcome === 'down') return refuse(silent(name, purpose));
       if (outcome === 'canceled' || !params['code']) return refuse(UNFINISHED);
       if (purpose === 'connect') return session.account !== null && session.account === attempt.account ? connectTo(session.account, provider, outcome.subject) : refuse(UNFINISHED);
       const holder = connections.find((c) => c.provider === provider && c.subject === outcome.subject);
@@ -5700,8 +5701,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       claims.set(claim, { provider, subject: outcome.subject, expiresAt: now() + 60 * 60_000 });
       return ok({ unknown: { provider, claim } });
     },
-    claimProvider(claim) {
+    claimProvider(claim, account) {
       if (session.account === null) return refuse('sign in to act');
+      if (account !== session.account) return refuse('Another account is signed in here now.', 'account');
       const held = claims.get(claim);
       claims.delete(claim);
       if (!held || held.expiresAt < now()) return refuse('That did not finish. Connect it from Settings.');

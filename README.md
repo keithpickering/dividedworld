@@ -260,6 +260,39 @@ rest as secrets, under **Edge Functions > Secrets** or with the CLI:
   stable when the service key rotates. Changing the key in use resets the hourly per-IP counts and the sign-in network
   keys.
 
+#### Connected accounts: Bluesky / atproto and Discord
+
+A player may connect either one and sign in with it. The emailed code always works beside them. The `connect` function
+runs both, and which are offered is the instance's `providers` list (`instances/divided-world/index.ts`). `<site>` below
+is the site's own address, `https://dw.gripe` for Divided World, as its mail theme holds it (`site` in
+`instances/divided-world/mail/index.ts`).
+
+**Discord** needs an app of the instance's own:
+
+1. At Discord's developer portal, https://discord.com/developers/applications, make an application. It needs no bot.
+2. Under **OAuth2**, add the redirect `<site>/connect`, exactly. The only scope asked for is `identify`.
+3. Save its client ID and client secret as the function secrets `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`. They
+   apply at once, with no deploy. Without both, Discord's button answers "Signing in with Discord is not working right
+   now. Use your email." and everything else works.
+
+**Bluesky / atproto** needs the site's final address and nothing else: no account, no secret. The app is known by a file
+the build writes at `<site>/oauth-client-metadata.json`, and that address is its id. Changing the address later changes
+the app's id (and needs the new redirect in Discord's app too). Players keep their connections, since an account's DID
+does not change.
+
+**Turning one off:**
+
+- Discord, at once: delete either secret. Its button stays and says it is not working.
+- Either one, with its button gone: take it out of `providers` and release. People already connected still see
+  Disconnect in Settings while the list holds another provider; with the list empty, Settings shows no Connected
+  accounts at all. Their email code always works.
+
+**Moving to a new project**: give the new one the same `DOOR_IP_SECRET` if the admins' flag about a Discord or Bluesky
+account moving between accounts here is to keep working for imported connections. It helps those made while it was set: the
+key is otherwise made from the project's own secret key, and setting it later does not change what is already kept. A
+fingerprint made with another key matches nothing on the new project. That loses those flags and nothing else: the
+connections still sign in.
+
 #### The old voice's server
 
 The old voice is a 2019–2021 base model on raw completion, run on a server of the instance's own

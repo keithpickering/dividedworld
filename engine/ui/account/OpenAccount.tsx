@@ -4,7 +4,7 @@
  * on: an invite while the instance asks for one, or the wait while registration is closed. It
  * always offers the way out too: sign out, or use another address ("No player is ever stuck").
  */
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CONTACT_PATH } from '../contact/Contact.tsx';
 import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER, SIGN_OUT_FAILED } from '../data/api.ts';
@@ -16,7 +16,7 @@ import { WhoseSignIn } from './WhoseSignIn.tsx';
 import './account.css';
 import { usePlayer, usePlayerIfAny } from '../player.tsx';
 import { useLanding } from './landing.ts';
-import { waitingKept } from './providers/waiting.ts';
+import { useWaiting } from './providers/waiting.ts';
 import { addressSignedIn, goOnNamed } from './said.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Accept } from '../conduct/Accept.tsx';
@@ -35,6 +35,19 @@ export function OpenAccount() {
   const landing = useLanding();
   const player = usePlayerIfAny();
   const closed = settings.registrationMode === 'closed';
+  /*
+   * Whose account this would open, said on the form while a provider's account waits, since opening it connects that: after a reload nothing
+   * else here says. Null while it is read, or where it cannot be. Read again as the page hears a session.
+   */
+  const [address, setAddress] = useState<string | null>(null);
+  const heard = player?.heard;
+  const waits = useWaiting(api) !== null;
+  useEffect(() => {
+    if (!waits) return;
+    let live = true;
+    void addressSignedIn(api).then((read) => { if (live) setAddress(read); });
+    return () => { live = false; };
+  }, [api, heard, waits]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -42,12 +55,12 @@ export function OpenAccount() {
     setOut('open');
     setRefusal(null);
     const landed = landing.press();
-    /* Whose account this press opens: the session may be another's by the time it answers. */
-    const whose = waitingKept(api) === null ? null : addressSignedIn(api);
+    /* The address the form showed as it was pressed: the session may be another's by the time it answers. */
+    const named = address ?? undefined;
     try {
       const r = await api.openAccount(invite.trim() === '' ? null : invite.trim());
       if (!r.ok) setRefusal(`${r.error}${closed ? '' : '; open the account with another invite'}`);
-      else if (r.value.opened) { void Promise.resolve(whose).then((named) => goOnNamed(api, named)); landed(); }
+      else if (r.value.opened) { void goOnNamed(api, named); landed(); }
       /* Opened: the session listener moves every screen on; there is nothing more to do here. */
     } catch {
       setRefusal(LOST_ANSWER);
@@ -75,6 +88,7 @@ export function OpenAccount() {
   return (
     <form className="kb-open-account" aria-labelledby="kb-open-account-title" onSubmit={(e) => void submit(e)}>
       <h2 id="kb-open-account-title" className="kb-acct-section-title kb-glass-display">You are signed in, with no account yet</h2>
+      {waits && address !== null && <p className="kb-acct-text">You are signed in as {address}.</p>}
       {why && <p className="kb-acct-notice">{why}</p>}
       {closed ? (
         <p className="kb-acct-text">Registration is closed. When an admin opens it, your next sign-in opens your account.</p>

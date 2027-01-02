@@ -1,5 +1,5 @@
 /**
- * The connect screens past what the plan's acceptance tests hold: the deployed build is dark, a trip is finished once, a lost or
+ * The connect screens past what the plan's acceptance tests hold: a trip is finished once, a lost or
  * refused answer ends in a sentence, and no control is left pending or loses focus.
  */
 import { StrictMode } from 'react';
@@ -254,33 +254,6 @@ test('connections that could not be read are said so, and the rest of the sectio
   await waitFor(async () => expect(words(await row())).toContain('Your connected accounts could not be read right now. Reload the page to try again.'), WAIT);
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
 });
-
-test('deployed, there is no row, nothing is asked for, and /connect is no page', async () => {
-  vi.resetModules();
-  vi.doMock('../../engine/ui/where.ts', () => ({ WHERE: 'deployed', whereOf: () => 'deployed' }));
-  const lib = await import('@testing-library/react');
-  const { App: Dark } = await import('./App.tsx');
-  const fakes = await import('../../engine/ui/data/fake.ts');
-  const demos = await import('./demo.ts');
-  const { instance: fresh } = await import('../../instances/divided-world/index.ts');
-  const { fallbackSettings: base } = await import('./data/settings.ts');
-  const fake = fakes.createFake({ instance: fresh, settings: base });
-  fake.signInAs(demos.seedDemo(fake).me);
-  const read = vi.spyOn(fake, 'myConnections');
-  window.history.pushState(null, '', SETTINGS);
-  lib.render(<Dark api={fake} />);
-  expect(await lib.screen.findByText('demo-player@example.test', {}, WAIT)).toBeInTheDocument();
-  await settle();
-  expect(lib.screen.queryByRole('group', { name: 'Connected accounts' })).toBeNull();
-  expect(read).not.toHaveBeenCalled();
-  lib.cleanup();
-  window.history.pushState(null, '', '/connect?state=x&code=y');
-  lib.render(<Dark api={fake} />);
-  await lib.waitFor(() => expect(document.body.textContent).toContain("There is no page at this address."), WAIT);
-  expect(document.body.textContent).not.toContain('That did not finish.');
-  lib.cleanup();
-  vi.doUnmock('../../engine/ui/where.ts');
-}, 60_000);
 
 test('a provider disconnected here comes back where a fresh read still shows it', async () => {
   const { fake, demo } = world();

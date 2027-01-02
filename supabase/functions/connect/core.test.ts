@@ -107,6 +107,28 @@ test('a provider that has lost its adapter since the attempt began says it is no
   assert.deepEqual(await w.ask(FINISH), { status: 503, body: { error: 'Signing in with Discord is not working right now. Use your email.' } });
 });
 
+test('a claim named for an account is taken only under that account, and refused before it is spent', async () => {
+  const claimed = { claim_connection: { provider: 'discord', outcome: 'connected' } };
+  const elsewhere = { status: 400, body: { field: 'account', error: 'Another account is signed in here now.' } };
+  for (const account of ['B', '', 'a', 5, null, false, ['A'], { id: 'A' }]) {
+    const w = world({ answers: claimed });
+    assert.deepEqual(await w.ask({ action: 'claim', claim: 'c', account }, 'b'), elsewhere, JSON.stringify(account));
+    assert.deepEqual(w.names(), ['whoami']);
+  }
+  const w = world({ answers: claimed });
+  assert.deepEqual(await w.ask({ action: 'claim', claim: 'c', account: 'A' }, 'b'), { status: 200, body: { connected: 'discord' } });
+  assert.deepEqual(w.names(), ['whoami', 'claim_connection']);
+  assert.deepEqual(await world().ask({ action: 'claim', claim: 'c', account: 'A' }), SIGN_IN);
+});
+
+test('a begin with no network address is not limited, is warned of in words that name nothing, and goes on', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  const w = world();
+  assert.equal((await w.ask(BEGIN)).status, 200);
+  assert.deepEqual(w.calls[0], ['connection_counted', { ip_key: null }]);
+  assert.deepEqual(warned.mock.calls.map((c) => c.arguments), [['connect: no IP key: the address limit is not counted for this ask']]);
+});
+
 test('a barred account is refused a connection as a barred code is', async () => {
   const barred = new DatabaseError('connect_account: barred', 'P0001', 400, 'this account is barred', 'kayfabb.barred');
   const answer = { status: 403, body: { error: 'this account is barred', hint: 'kayfabb.barred' } };
@@ -178,6 +200,18 @@ async function pastTheLimit(t: TestContext, ask: () => Promise<unknown>, reached
   await done;
   return out;
 }
+
+test('someone signed in who is connecting one is not told to use their email', async () => {
+  const connecting = { ...BEGIN, purpose: 'connect' };
+  const down = { begin: async () => ({ refused: 'noAnswer' as const }), finish: async () => ({ refused: 'noAnswer' as const }) };
+  const attempt = { take_connection: { provider: 'discord', purpose: 'connect', account: 'A', data: 'd' } };
+  const says = async (o: Parameters<typeof world>[0], body: unknown, status: number, error: string) => assert.deepEqual(await world(o).ask(body, 'b'), { status, body: { error } });
+  await says({ adapter: down }, connecting, 503, 'Discord did not answer. Try again.');
+  await says({ adapter: down, answers: attempt }, FINISH, 503, 'Discord did not answer. Try again.');
+  await says({ adapters: {} }, connecting, 503, 'Connecting Discord is not working right now.');
+  await says({ adapters: {}, answers: attempt }, FINISH, 503, 'Connecting Discord is not working right now.');
+  await says({ answers: { connection_counted: false } }, connecting, 429, 'Too many tries from here. Try again within the hour.');
+});
 
 const silent = { status: 503, body: { error: 'Discord did not answer. Try again, or use your email.' } };
 for (const step of ['begin', 'finish'] as const) {

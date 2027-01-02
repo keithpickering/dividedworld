@@ -112,7 +112,7 @@ describe("the client's trips to a provider, against the function", () => {
   it('connects from Settings, claims, and disconnects, as the signed-in player', async () => {
     const w = await world({ session: true });
     expect(await w.trip('connect')).toEqual({ ok: true, value: { connected: 'discord' } });
-    expect(await w.api.claimProvider('a-claim')).toEqual({ ok: true, value: { connected: 'discord' } });
+    expect(await w.api.claimProvider('a-claim', USER.id)).toEqual({ ok: true, value: { connected: 'discord' } });
     expect(await w.api.disconnectProvider('discord')).toEqual({ ok: true, value: { disconnected: 'discord' } });
   });
 
@@ -128,7 +128,7 @@ describe("the client's trips to a provider, against the function", () => {
     expect(await (await world({ session: true, outcome: 'held' })).trip('connect')).toEqual(refusal('That Discord account is already connected to another account here.'));
     const signedOut = await world();
     expect(await signedOut.api.beginProvider('discord', { purpose: 'connect' })).toEqual(refusal('Sign in first.'));
-    expect(await signedOut.api.claimProvider('a-claim')).toEqual(refusal('Sign in first.'));
+    expect(await signedOut.api.claimProvider('a-claim', USER.id)).toEqual(refusal('Sign in first.'));
     expect(await signedOut.api.disconnectProvider('discord')).toEqual(refusal('Sign in first.'));
     expect(await (await world({ counted: false })).api.beginProvider('discord', { purpose: 'sign-in' })).toEqual(refusal('Too many tries from here. Try again within the hour, or use your email.'));
     expect(await (await world({ lit: false })).api.beginProvider('discord', { purpose: 'sign-in' })).toEqual(refusal('This is not open.'));

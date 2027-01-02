@@ -1,10 +1,12 @@
-/** The connect function's edge where its flag is lit: which adapters it makes, and what it says without Discord's secrets. */
+/** The connect function's edge: which adapters it makes and with what, and what it says without Discord's secrets. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWER_FLOOR_MS } from '../account/core.ts';
+import { ANSWER_FLOOR_MS, ipKey } from '../account/core.ts';
+import { mailTheme } from '../_shared/instance.ts';
 import { edge } from './index-test-kit.ts';
+import { serverMetadata } from './test-network.ts';
 
-const env: Record<string, string> = { KAYFABB_WHERE: 'dev' };
+const env: Record<string, string> = {};
 const post = await edge(env);
 const BEGIN = { action: 'begin', provider: 'discord', purpose: 'sign-in' };
 
@@ -29,7 +31,6 @@ test("with them, a trip to Discord that names the id and never the secret, count
   assert.deepEqual([url.host, url.searchParams.get('client_id')], ['discord.com', 'an-id']);
   assert.ok(!text.includes('a-client-secret'));
   assert.match(JSON.parse(text).hold, /^[A-Za-z0-9_-]{43}$/);
-  const { ipKey } = await import('../account/core.ts');
   const counted = calls.find((c) => c.url.pathname.endsWith('connection_counted'))!;
   assert.deepEqual(JSON.parse(counted.body), { ip_key: await ipKey('203.0.113.7', 'door-ip:sb_secret_s') });
   assert.equal(counted.headers.get('apikey'), 'sb_secret_s');
@@ -83,5 +84,62 @@ test('the instance is the one KAYFABB_PROFILE names: for one there is not, no se
   try {
     const { status, calls } = await post({ action: 'begin', provider: 'atproto', purpose: 'sign-in', handle: 'name' });
     assert.deepEqual([status, calls, said.mock.callCount()], [400, [], 1]);
+    assert.match(String(said.mock.calls[0]!.arguments[0]), /^connect: the settings could not be read/);
   } finally { delete env.KAYFABB_PROFILE; }
+});
+
+/** What cloudflare-dns.com answers for any name: one address, as an A record. */
+const dns = (address: string) => ({ Status: 0, Answer: [{ name: 'x', type: 1, TTL: 60, data: address }] });
+const ATPROTO = { action: 'begin', provider: 'atproto', purpose: 'sign-in', handle: 'https://pds.example.com' };
+
+test('as deployed, with KAYFABB_WHERE unset, a trip begins', async () => {
+  Object.assign(env, { DISCORD_CLIENT_ID: 'an-id', DISCORD_CLIENT_SECRET: 'a-client-secret' });
+  assert.equal(env.KAYFABB_WHERE, undefined);
+  const { status, text } = await post(BEGIN);
+  assert.equal(status, 200, text);
+});
+
+test('a server whose DNS answer is a private address is never called', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const { status, calls } = await post(ATPROTO, { answers: { 'dns-query': dns('10.0.0.1') } });
+  assert.deepEqual(calls.filter((c) => c.url.host === 'pds.example.com'), []);
+  assert.ok(calls.some((c) => c.url.host === 'cloudflare-dns.com' && c.url.searchParams.get('name') === 'pds.example.com'));
+  assert.equal(status, 503);
+});
+
+test("atproto is given the instance's own site", async () => {
+  const pushed = JSON.stringify({ request_uri: 'urn:ietf:params:oauth:request_uri:1', expires_in: 60 });
+  const { status, text, calls } = await post(ATPROTO, { answers: {
+    'dns-query': dns('93.184.216.34'),
+    'oauth-protected-resource': { resource: 'https://pds.example.com', authorization_servers: ['https://auth.example.com'] },
+    'oauth-authorization-server': serverMetadata('auth.example.com'),
+    par: new Response(pushed, { status: 201, headers: { 'content-type': 'application/json' } }),
+  } });
+  assert.equal(status, 200, text);
+  const sent = calls.find((c) => c.url.pathname === '/oauth/par')!.body;
+  const given = sent.startsWith('{') ? JSON.parse(sent) : Object.fromEntries(new URLSearchParams(sent));
+  assert.deepEqual([given.client_id, given.redirect_uri], [`${mailTheme.site}/oauth-client-metadata.json`, `${mailTheme.site}/connect`]);
+});
+
+test("a connected account's session is a link made with the secret key and checked with the publishable one", async () => {
+  Object.assign(env, { DISCORD_CLIENT_ID: 'an-id', DISCORD_CLIENT_SECRET: 'a-client-secret' });
+  const { status, text, calls } = await post({ action: 'finish', hold: 'a-hold', params: { state: 'a-state', code: 'a-code' } }, { answers: {
+    take_connection: { provider: 'discord', purpose: 'sign-in', account: null, data: 'a-verifier' },
+    token: { access_token: 'a-token' }, '@me': { id: '1' },
+    connection_login: { login: 'L', email: 'a@example.test' },
+    generate_link: { id: 'L', verification_type: 'magiclink', hashed_token: 'a-hash' },
+    verify: { access_token: 't', refresh_token: 'r', expires_in: 3600, user: { id: 'L' } },
+  } });
+  assert.equal(status, 200, text);
+  const key = (path: string) => calls.find((c) => c.url.pathname.endsWith(path))!.headers.get('apikey');
+  assert.deepEqual([key('/admin/generate_link'), key('/verify')], ['sb_secret_s', 'sb_publishable_p']);
+});
+
+test('where DOOR_IP_SECRET is set, a network is counted under it', async () => {
+  env.DOOR_IP_SECRET = 'a-door-secret';
+  try {
+    const { calls } = await post(BEGIN, { headers: { 'cf-connecting-ip': '203.0.113.7' } });
+    const counted = calls.find((c) => c.url.pathname.endsWith('connection_counted'))!;
+    assert.deepEqual(JSON.parse(counted.body), { ip_key: await ipKey('203.0.113.7', 'a-door-secret') });
+  } finally { delete env.DOOR_IP_SECRET; }
 });

@@ -3,7 +3,6 @@
  * names them to splashPlugin, which writes them into the splash script), so the splash tells a board path from a glass one by the same
  * list. CLAUDE.md, "Two lists that must agree are one list". It imports no screen, so the build config can read it.
  */
-import { connectsLit } from '../../engine/ui/account/providers/lit.ts';
 import type { GlassSurface } from '../../engine/ui/glass/index.ts';
 
 /**
@@ -19,8 +18,8 @@ export const GLASS: Readonly<Record<string, GlassSurface>> = {
   '/settings': 'settings',
   '/sign-in': 'account',
   '/register': 'account',
-  /* Where a provider sends the browser back. Dark, the address is no page, on the board as any other. */
-  ...(connectsLit() ? { '/connect': 'account' as const } : {}),
+  /* Where a provider sends the browser back. */
+  '/connect': 'account',
   '/season': 'rankings',
   /* The old addresses are glass too, so a move to the season page stays on the glass. */
   '/rankings': 'rankings',

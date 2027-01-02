@@ -12,7 +12,8 @@ ways out:** §5. **The layers:** §6. **The world:** the glass, plain and never 
 
 Flags: connected-accounts
 
-**Migration numbers** 1000 and 1010 are free as this is written; a build that finds one taken renumbers it.
+**Migration numbers** 1000 and 1010 are free as this is written; a build that finds one taken renumbers it. (Task 8's 1010 was built as
+1021: main took 1020 first.)
 
 **Words used here.** A provider is `atproto` or `discord`. A *connection* ties a provider's account (its `subject`: a DID
 or a Discord user id) to an account here. An *attempt* is one trip to a provider. A *claim* is a connection waiting for its
@@ -245,8 +246,8 @@ Spec: for the site `https://board.test`, the id `app-id` and the secret `app-sec
    and a `code_challenge` that is the base64url SHA-256 of the verifier sent later. Two begins share no `state` and no
    challenge, each `state` at least 22 characters. Nothing is fetched, `input` is ignored, and the secret is in neither `url`
    nor `data`. Red on main.
-2. **Finish.** `POST https://discord.com/api/oauth2/token`, form-encoded, with the grant type, code, `redirect_uri`, verifier,
-   id and secret; then `GET https://discord.com/api/users/@me` with the bearer token. `{ id: '80351110224678912', … }` gives
+2. **Finish.** `POST https://discord.com/api/v10/oauth2/token`, form-encoded, with the grant type, code, `redirect_uri`, verifier,
+   id and secret; then `GET https://discord.com/api/v10/users/@me` with the bearer token. `{ id: '80351110224678912', … }` gives
    `{ subject: '80351110224678912' }`. Red on main.
 3. **What goes wrong.** `error: 'access_denied'` is `canceled` and fetches nothing; any other `error`, no `code`, a 400 from
    the token endpoint, and an `id` that is not 1 to 20 digits are `failed`; a 5xx, a 429 or a rejected fetch is `noAnswer`.
@@ -321,7 +322,8 @@ down every call, a virtual clock. `lit` is true unless a case says otherwise. Ev
 9. **Finish, refused.** A `take_connection` of null (another browser, used, or lapsed) is 400 "That did not finish. Start
    again.", and no adapter is asked. `canceled`: 400 "Discord was not connected, because it was canceled there." where the
    purpose is to connect, and "Signing in with Discord was canceled." where it is to sign in. `failed`: 400 "That did not
-   finish. Start again.". `noAnswer`: 503, as in case 3. In none is a session made or a claim held. Red on main.
+   finish. Start again.". `noAnswer`: 503, as in case 3 to sign in, and "Discord did not answer. Try again." to connect, since
+   someone connecting is signed in already; the other two refusals of case 3 leave email out there too. In none is a session made or a claim held. Red on main.
 10. **Claim.** `{ action: 'claim', claim }` with a bearer whose `whoami` is an account: 200 `{ connected: 'discord' }` for
     `connected` and `same`; `held` and `full` as in case 8; null from the database, 400 "That did not finish. Connect it from
     Settings.". With no account, 401 and the claim is not spent. Red on main.
@@ -399,7 +401,7 @@ gives this one it). A button is named by the provider's `label`, and a sentence 
 6. **Held by another.** The subject seeded to another account: back at Settings, an alert "That Discord account is already
    connected to another account here.", and nothing connected. Red on main.
 7. **Canceled, down.** With `'canceled'`, Settings with the alert "Discord was not connected, because it was canceled there.".
-   With `'down'`, the press's own alert "Discord did not answer. Try again, or use your email.", on the page it was pressed
+   With `'down'`, the press's own alert "Discord did not answer. Try again.", on the page it was pressed
    on. Red on main.
 8. **A trip this browser did not begin.** `/connect?state=x&code=y`: "That did not finish. Start again.", a link to Settings in
    the page, and `finishProvider` is not called. Signed out, the same words and a link to Sign in. Red on main.
@@ -482,7 +484,7 @@ Lifts: connected-accounts
 **Files:**
 
 - `engine/flags.ts`: the entry goes, and every read of it.
-- `supabase/migrations/1010_connection_grants.sql`: `my_connections()` to `authenticated`.
+- `supabase/migrations/1021_connection_grants.sql`: `my_connections()` to `authenticated`.
 - `tools/client-metadata.mjs`, a Vite plugin in `web/vite.config.ts`: writes `/oauth-client-metadata.json` from
   `clientMetadata` and the instance's `mailTheme`, as JSON, in the build and the dev server. Nothing but the built file
   answers at that path: `netlify.toml`'s catch-all is not forced, and a test on the built site holds it. An instance with
@@ -508,10 +510,10 @@ Spec:
    emits one. Red on main.
 3. **Reachable as deployed.** With Vite's mode `production` (`vi.stubEnv('MODE', 'production')` before the app is
    imported), `/sign-in` has "Continue with Discord", and the demo player's Settings has "Connected accounts". Red on main.
-4. **The grant** (`supabase/tests/1010-connection-grants.acceptance.sql`): `authenticated` can call `my_connections()`; `anon`
+4. **The grant** (`supabase/tests/1021-connection-grants.acceptance.sql`): `authenticated` can call `my_connections()`; `anon`
    cannot; neither can call any other function of 1000. Red on main.
 
-Acceptance: `tools/client-metadata.acceptance.test.ts`, `web/src/App.connected-lift.acceptance.test.tsx`, `supabase/tests/1010-connection-grants.acceptance.sql`; by eye: the whole way in with each provider on the deployed site, after the release.
+Acceptance: `tools/client-metadata.acceptance.test.ts`, `web/src/App.connected-lift.acceptance.test.tsx`, `supabase/tests/1021-connection-grants.acceptance.sql`; by eye: the whole way in with each provider on the deployed site, after the release.
 
 ## Review focus
 

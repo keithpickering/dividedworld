@@ -3390,7 +3390,8 @@ export interface KayfaApi {
   beginProvider(provider: ProviderKey, o: { readonly purpose: 'sign-in' | 'connect'; readonly handle?: string | null }): Promise<Answer<{ readonly url: string; readonly hold: string }>>;
   /** Ends a trip with what the provider sent back: a sign-in, an account no one here holds (with the claim for it), or a connection. */
   finishProvider(hold: string, params: Readonly<Record<string, string>>): Promise<Answer<SignedIn | { readonly unknown: { readonly provider: ProviderKey; readonly claim: string } } | { readonly connected: ProviderKey }>>;
-  claimProvider(claim: string): Promise<Answer<{ readonly connected: ProviderKey }>>;
+  /** Connects a claim's provider account to `account`, the one it waits for. A session of another is refused with field `account`, and the claim is not spent. */
+  claimProvider(claim: string, account: Id): Promise<Answer<{ readonly connected: ProviderKey }>>;
   disconnectProvider(provider: ProviderKey): Promise<Answer<{ readonly disconnected: ProviderKey }>>;
   /** The caller's own connections, oldest first (my_connections). */
   myConnections(): Promise<readonly Connection[]>;

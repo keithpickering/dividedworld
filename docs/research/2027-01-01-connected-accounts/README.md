@@ -19,3 +19,7 @@ registration open, each on a desktop (`-desktop`) and a phone (`-phone`): Sign i
 contrast (`built-signin-high-contrast-*.webp`, `built-register-high-contrast-*.webp`). High contrast is an account's
 setting, which a signed-out visitor has no way to set, so those were made by putting it on the page with the app's own
 function.
+
+Added 2027-01-02 with the plan's Task 8, for the by-eye checks still open, over the demo world at twice the pixels: Register with registration by
+invite, where the buttons stand between the opening words and the Invite field (`built-register-invite-*.webp`), and the form that
+opens an account, naming the address while a provider's account waits to be connected (`built-open-account-waiting-*.webp`).

@@ -68,6 +68,16 @@ test('a sign-in nobody holds is claimed by a signed-in account, and then signs i
   assert.deepEqual(asked, [{ login: account, email: emailOf(account) }]);
 });
 
+test("a claim named for one account, sent with another's session, connects nobody and is still there for the one it names", async () => {
+  const named = made('e2e-connect-named');
+  const other = made('e2e-connect-bystander');
+  const { claim } = (await ask((await begin('discord'))('5151'))).body.unknown;
+  assert.deepEqual(await ask({ action: 'claim', claim, account: named }, other), { status: 400, body: { field: 'account', error: 'Another account is signed in here now.' } });
+  assert.equal(connections(other) + connections(named), '');
+  assert.deepEqual(await ask({ action: 'claim', claim, account: named }, named), { status: 200, body: { connected: 'discord' } });
+  assert.equal(connections(named), 'discord 5151');
+});
+
 test('connecting from Settings, and disconnecting, each mail the account; another may not take what is held', async () => {
   const account = made('e2e-connect-settings');
   const other = made('e2e-connect-other');

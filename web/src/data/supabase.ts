@@ -1762,8 +1762,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (isObject(unknown)) return { ok: true, value: { unknown: { provider: String(unknown['provider']) as ProviderKey, claim: String(unknown['claim']) } } };
       return signedIn(a);
     },
-    async claimProvider(claim) {
-      const a = await edge('connect', { action: 'claim', claim }, LOST);
+    async claimProvider(claim, account) {
+      const a = await edge('connect', { action: 'claim', claim, account }, LOST);
       return a.ok ? { ok: true, value: { connected: String(a.value['connected']) as ProviderKey } } : a;
     },
     async disconnectProvider(provider) {

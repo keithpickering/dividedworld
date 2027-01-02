@@ -1,11 +1,11 @@
 /** Signing in and registering with a provider past what the plan's acceptance cases hold: the other ways a trip ends, and where the keyboard goes. */
 import { StrictMode } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LOAD_LIMIT_MS } from '../../engine/ui/ahead.ts';
 import { forgetWaiting, waitingKept, writeWaiting } from '../../engine/ui/account/providers/waiting.ts';
-import { clearUnchecked } from '../../engine/ui/account/session.ts';
+import { clearUnchecked, useUnchecked } from '../../engine/ui/account/session.ts';
 import { LOST_ANSWER } from '../../engine/ui/data/api.ts';
 import { createFake, TEST_CODE, TEST_LINK, type Fake } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
@@ -263,7 +263,7 @@ test('an account opened with an invite, by a login that had none, is connected',
   await userEvent.click(screen.getByRole('button', { name: /^Sign in$/u }));
   await userEvent.type(await screen.findByLabelText('Invite', {}, WAIT), invite);
   await press('Open the account');
-  await waitFor(() => expect(claimed).toHaveBeenCalledWith('unused'), WAIT);
+  await waitFor(() => expect(claimed).toHaveBeenCalledWith('unused', expect.any(String)), WAIT);
 }, LIMIT);
 
 test('with nothing waiting an account is opened with no read of its address', async () => {
@@ -541,6 +541,8 @@ test('over a session, a link that signs in another account names that one, and c
   await answer(() => { fake.signInAs(stranger); return { ok: true, value: { account: true } } as Answer; });
   await shows('You are signed in as stranger@example.test.');
   await settle();
+  /* The panel itself asks: the gate is left alone for an account that has agreed to the code. */
+  expect(renderHook(() => useUnchecked()).result.current).toBeNull();
   leaveTo('/guide');
   await settle(1_000);
   expect(sent).not.toHaveBeenCalled();
@@ -619,7 +621,7 @@ for (const how of ['Continue', 'a code', 'an account opened'] as const) {
       const stranger = fake.seed.account('stranger', { email: 'stranger@example.test', seasoned: true });
       const as: (string | null)[] = [];
       const real = fake.claimProvider.bind(fake);
-      vi.spyOn(fake, 'claimProvider').mockImplementation(async (claim) => { as.push((await fake.session()).account); return real(claim); });
+      vi.spyOn(fake, 'claimProvider').mockImplementation(async (claim, account) => { as.push((await fake.session()).account); return real(claim, account); });
       const boot = fake.boot.bind(fake);
       let ready: () => void = () => {};
       const held = new Promise<void>((done) => { ready = done; });
@@ -826,3 +828,92 @@ test('while one provider is asked, the other button is held', async () => {
   expect(other).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'Your handle' })).toBeNull();
 }, LIMIT);
+
+test('over a session, a pressed link for an account yet to agree to the code says whose it is, and connects after Continue and agreeing', async () => {
+  const { fake, stranger, sent, answer } = await overMine();
+  fake.seed.unaccepted(stranger);
+  await answer(() => { fake.signInAs(stranger); return { ok: true, value: { account: true } } as Answer; });
+  await shows('You are signed in as stranger@example.test.');
+  expect(words(document.body)).not.toContain('You are signed in as demo-player@example.test.');
+  expect(sent).not.toHaveBeenCalled();
+  await press('Continue');
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'I am 18 or older.' }, WAIT));
+  await press('I agree');
+  await waitFor(() => expect(sent).toHaveBeenCalledWith('c1', stranger), WAIT);
+  expect(sent).toHaveBeenCalledTimes(1);
+}, LIMIT);
+
+/** A login with no account, signed in, with a claim waiting, at a page loaded since. */
+async function noAccountYet(): Promise<{ fake: Fake }> {
+  const { fake, demo } = await world('invite');
+  fake.seed.login('new@example.test');
+  const invite = await inviteOf(fake, demo.me);
+  await fake.requestCode('new@example.test', null, null);
+  await fake.verifyCode('new@example.test', TEST_CODE);
+  writeWaiting(fake, 'c1', 'discord');
+  open(fake);
+  await userEvent.type(await screen.findByLabelText('Invite', {}, WAIT), invite);
+  return { fake };
+}
+
+test('the open-account form says the address, and opening the account connects what waited', async () => {
+  const claimed = vi.fn(async () => ({ ok: true as const, value: { connected: 'discord' as const } }));
+  const { fake } = await noAccountYet();
+  vi.spyOn(fake, 'claimProvider').mockImplementation(claimed);
+  await shows('You are signed in as new@example.test.');
+  await press('Open the account');
+  await waitFor(() => expect(claimed).toHaveBeenCalled(), WAIT);
+}, LIMIT);
+
+test('opened before the address could be read, the gate says whose it is first', async () => {
+  const { fake, demo } = await world('invite');
+  fake.seed.login('new@example.test');
+  const invite = await inviteOf(fake, demo.me);
+  await fake.requestCode('new@example.test', null, null);
+  await fake.verifyCode('new@example.test', TEST_CODE);
+  writeWaiting(fake, 'c1', 'discord');
+  const claimed = vi.spyOn(fake, 'claimProvider');
+  vi.spyOn(fake, 'signInAddress').mockReturnValueOnce(new Promise<never>(() => {}));
+  open(fake);
+  await userEvent.type(await screen.findByLabelText('Invite', {}, WAIT), invite);
+  expect(words(document.body)).not.toContain('You are signed in as');
+  await press('Open the account');
+  await shows('You are signed in as new@example.test.');
+  await settle();
+  expect(claimed).not.toHaveBeenCalled();
+  expect(waitingKept(fake)).toMatchObject({ marked: false });
+}, LIMIT);
+
+test('the form a used-up link leaves over a session offers no provider', async () => {
+  const { fake, demo } = await world();
+  fake.signInAs(demo.me);
+  open(fake, '/sign-in#token_hash=a-link-of-nobodys');
+  await press('Sign in with the link');
+  await screen.findByRole('button', { name: 'Stay signed in' }, WAIT);
+  await screen.findByRole('button', { name: 'Send a code' }, WAIT);
+  expect(screen.queryByRole('button', { name: DISCORD })).toBeNull();
+}, LIMIT);
+
+/* A session from another tab before the provider's answer comes back as nobody's (acceptance case 14), and one this page has not heard of. */
+for (const [how, comes] of [
+  ['heard', (f: Fake, me: string) => { f.signInAs(me); }],
+  ['not heard of by this page', (f: Fake, me: string) => { const real = f.session.bind(f); vi.spyOn(f, 'session').mockImplementation(async () => ({ ...(await real()), signedIn: true, account: me })); }],
+] as const) {
+  test(`a session there before the answer, ${how}, writes no claim`, async () => {
+    const { fake, demo } = await world();
+    const finish = fake.finishProvider.bind(fake);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((done) => { release = done; });
+    const answers: ReturnType<Fake['finishProvider']>[] = [];
+    vi.spyOn(fake, 'finishProvider').mockImplementation(async (...a) => { const r = finish(...a); answers.push(r); await gate; return r; });
+    open(fake);
+    await press(DISCORD);
+    await waitFor(() => expect(answers).toHaveLength(1), WAIT);
+    expect(await answers[0]!).toMatchObject({ ok: true, value: { unknown: {} } });
+    await act(async () => { comes(fake, demo.me); });
+    await settle();
+    await act(async () => { release(); });
+    await settle(1_000);
+    expect(localStorage.getItem('kb-connect-waiting')).toBeNull();
+  }, LIMIT);
+}
