@@ -15,6 +15,7 @@ import { WhoseSignIn } from './WhoseSignIn.tsx';
 import './account.css';
 import { usePlayer, usePlayerIfAny } from '../player.tsx';
 import { useLanding } from './landing.ts';
+import { markClaim } from './providers/waiting.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Accept } from '../conduct/Accept.tsx';
 import { Barred } from './Barred.tsx';
@@ -41,7 +42,7 @@ export function OpenAccount() {
     try {
       const r = await api.openAccount(invite.trim() === '' ? null : invite.trim());
       if (!r.ok) setRefusal(`${r.error}${closed ? '' : '; open the account with another invite'}`);
-      else if (r.value.opened) landed();
+      else if (r.value.opened) { markClaim(api); landed(); }
       /* Opened: the session listener moves every screen on; there is nothing more to do here. */
     } catch {
       setRefusal(LOST_ANSWER);

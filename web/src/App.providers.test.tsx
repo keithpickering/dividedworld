@@ -1,0 +1,245 @@
+/** Signing in and registering with a provider past what the plan's acceptance cases hold: the other ways a trip ends, and where the keyboard goes. */
+import { StrictMode } from 'react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { LOAD_LIMIT_MS } from '../../engine/ui/ahead.ts';
+import { forgetWaiting, waitingKept, writeWaiting } from '../../engine/ui/account/providers/waiting.ts';
+import { LOST_ANSWER } from '../../engine/ui/data/api.ts';
+import { createFake, TEST_CODE, type Fake } from '../../engine/ui/data/fake.ts';
+import { instance } from '../../instances/divided-world/index.ts';
+import { App } from './App.tsx';
+import { fallbackSettings } from './data/settings.ts';
+import { seedDemo, type Demo } from './demo.ts';
+
+const WAIT = { timeout: 4_000 };
+const LIMIT = 60_000;
+const DISCORD = 'Continue with Discord';
+const UNKNOWN = 'No account here uses this Discord account yet';
+const WAITING = 'Your Discord account will be connected once you enter the code.';
+const NOT_FINISHED = 'That did not finish. Start again.';
+
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.history.pushState(null, '', '/'); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+const settle = (ms = 300) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const words = (el: Element) => (el.textContent ?? '').replace(/\s+/gu, ' ').trim();
+const shows = (part: string) => waitFor(() => expect(words(document.body)).toContain(part), WAIT);
+const alerted = (part: string) => waitFor(() => expect(screen.queryAllByRole('alert').map(words).join('|')).toContain(part), WAIT);
+const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }, WAIT));
+
+async function world(mode: 'open' | 'invite' = 'open'): Promise<{ fake: Fake; demo: Demo }> {
+  const fake = createFake({ instance, settings: { ...fallbackSettings, registrationMode: mode } });
+  const demo = seedDemo(fake);
+  await fake.signOut();
+  return { fake, demo };
+}
+function open(fake: Fake, path = '/sign-in', strict = false): void {
+  window.history.pushState(null, '', path);
+  render(strict ? <StrictMode><App api={fake} /></StrictMode> : <App api={fake} />);
+}
+const unknown = () => screen.findByRole('heading', { name: UNKNOWN }, WAIT);
+const here = () => window.location.pathname + window.location.search;
+
+test('the unknown page takes the keyboard to its heading, once even under StrictMode, and its address holds nothing sent', async () => {
+  const { fake } = await world();
+  const finished = vi.spyOn(fake, 'finishProvider');
+  open(fake, '/sign-in?next=/settings', true);
+  await press(DISCORD);
+  await waitFor(async () => expect(await unknown()).toHaveFocus(), WAIT);
+  expect(finished).toHaveBeenCalledTimes(1);
+  expect(here()).toBe('/connect?next=%2Fsettings');
+  expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+}, LIMIT);
+
+test('/connect reloaded, or come back to, while the claim waits says the same; once dropped, that it did not finish', async () => {
+  const { fake } = await world();
+  writeWaiting(fake, 'c1', 'discord');
+  open(fake, '/connect?next=/settings');
+  await unknown();
+  expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', '/register?next=%2Fsettings');
+  expect(screen.getByRole('link', { name: 'I already have an account' })).toHaveAttribute('href', '/sign-in?next=%2Fsettings');
+  await userEvent.click(screen.getByRole('link', { name: 'I already have an account' }));
+  await shows(WAITING);
+  act(() => { window.history.back(); });
+  await unknown();
+  act(() => { forgetWaiting(fake); });
+  await shows(NOT_FINISHED);
+  expect(screen.queryByRole('heading', { name: UNKNOWN })).toBeNull();
+}, LIMIT);
+
+test('a trip from Register goes back to its own address', async () => {
+  const { fake } = await world();
+  open(fake, '/register?invite=abc&next=/settings');
+  await press(DISCORD);
+  await shows(WAITING);
+  expect(here()).toBe('/register?invite=abc&next=%2Fsettings');
+}, LIMIT);
+
+for (const [how, answer] of [
+  ['throws', (f: Fake) => vi.spyOn(f, 'finishProvider').mockRejectedValue(new Error('lost'))],
+  ['never answers', (f: Fake) => {
+    vi.spyOn(f, 'finishProvider').mockReturnValue(new Promise<never>(() => {}));
+    const real = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => real(fn, ms === LOAD_LIMIT_MS ? 500 : ms)) as typeof setTimeout);
+  }],
+] as const) {
+  test(`a finish that ${how} is said on the page the trip began on`, async () => {
+    const { fake } = await world();
+    open(fake, '/register?next=/settings');
+    const button = await screen.findByRole('button', { name: DISCORD }, WAIT);
+    answer(fake);
+    await userEvent.click(button);
+    await alerted(LOST_ANSWER.slice(1));
+    expect(here()).toBe('/register?next=%2Fsettings');
+    expect(waitingKept(fake)).toBeNull();
+  }, LIMIT);
+}
+
+test('a finish answered after the player left moves nobody, and what it brought still waits', async () => {
+  const { fake } = await world();
+  let answer: () => void = () => {};
+  const real = fake.finishProvider.bind(fake);
+  const finished = vi.spyOn(fake, 'finishProvider').mockImplementation(async (...a) => { const r = await real(...a); await new Promise<void>((done) => { answer = done; }); return r; });
+  open(fake);
+  await press(DISCORD);
+  await waitFor(() => expect(finished).toHaveBeenCalled(), WAIT);
+  await settle();
+  act(() => { window.history.pushState(null, '', '/contact'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await settle();
+  await act(async () => { answer(); });
+  await settle();
+  expect(window.location.pathname).toBe('/contact');
+  expect(waitingKept(fake)).toMatchObject({ provider: 'discord', marked: false });
+}, LIMIT);
+
+test('a session that cannot be read afresh is judged by the one this page heard', async () => {
+  const { fake } = await world();
+  const real = fake.finishProvider.bind(fake);
+  vi.spyOn(fake, 'finishProvider').mockImplementation(async (...a) => { const r = await real(...a); vi.spyOn(fake, 'session').mockRejectedValue(new Error('x')); return r; });
+  open(fake);
+  await press(DISCORD);
+  await unknown();
+  expect(waitingKept(fake)).not.toBeNull();
+}, LIMIT);
+
+test('what the provider said back reaches no page', async () => {
+  const { fake } = await world();
+  open(fake);
+  const real = fake.beginProvider.bind(fake);
+  vi.spyOn(fake, 'beginProvider').mockImplementation(async (...a) => {
+    const r = await real(...a);
+    return r.ok ? { ok: true, value: { ...r.value, url: r.value.url.replace(/code=[^&]+/u, 'error=access_denied&error_description=SECRET-WORDS') } } : r;
+  });
+  const logged = [vi.spyOn(console, 'log'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'error')];
+  await press(DISCORD);
+  await alerted('Signing in with Discord was canceled.');
+  expect(document.body.innerHTML + here()).not.toContain('SECRET-WORDS');
+  for (const spy of logged) expect(JSON.stringify(spy.mock.calls)).not.toContain('SECRET-WORDS');
+}, LIMIT);
+
+test('the address is cleared where URLSearchParams has no size, as before Safari 17', async () => {
+  const { fake } = await world();
+  const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, 'size')!;
+  Object.defineProperty(URLSearchParams.prototype, 'size', { configurable: true, get: () => undefined });
+  try {
+    open(fake);
+    await press(DISCORD);
+    await unknown();
+    await waitFor(() => expect(here()).toBe('/connect'), WAIT);
+    expect(window.location.search).toBe('');
+  } finally {
+    Object.defineProperty(URLSearchParams.prototype, 'size', size);
+  }
+}, LIMIT);
+
+test('a trip leaves nothing of itself in the browser', async () => {
+  const { fake } = await world();
+  open(fake);
+  await press(DISCORD);
+  await unknown();
+  expect(localStorage.getItem('kb-connect-trip')).toBeNull();
+}, LIMIT);
+
+test("Don't connect it leaves the keyboard on the first provider button, and at the code on the code", async () => {
+  const { fake } = await world();
+  writeWaiting(fake, 'c1', 'discord');
+  open(fake);
+  await press("Don't connect it");
+  expect(screen.getByRole('button', { name: 'Continue with Bluesky / atproto' })).toHaveFocus();
+  expect(waitingKept(fake)).toBeNull();
+  cleanup();
+  writeWaiting(fake, 'c2', 'discord');
+  open(fake);
+  await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), 'demo-player@example.test');
+  await press('Send a code');
+  await screen.findByLabelText('Code from the email', {}, WAIT);
+  await shows(WAITING);
+  await press("Don't connect it");
+  expect(screen.getByLabelText('Code from the email')).toHaveFocus();
+}, LIMIT);
+
+test('Cancel on the handle step brings the buttons back with focus on Bluesky', async () => {
+  const { fake } = await world();
+  open(fake);
+  await press('Continue with Bluesky / atproto');
+  await screen.findByRole('textbox', { name: 'Your handle' }, WAIT);
+  expect(screen.queryByRole('button', { name: DISCORD })).toBeNull();
+  await press('Cancel');
+  expect(screen.getByRole('button', { name: 'Continue with Bluesky / atproto' })).toHaveFocus();
+}, LIMIT);
+
+test('above a link held in hand the claim says it waits for the sign-in', async () => {
+  const { fake } = await world();
+  writeWaiting(fake, 'c1', 'discord');
+  open(fake, '/sign-in#token_hash=a-link-of-nobodys');
+  await shows('Your Discord account will be connected once you sign in.');
+}, LIMIT);
+
+test('an account opened with an invite, by a login that had none, is connected', async () => {
+  const { fake, demo } = await world('invite');
+  fake.seed.login('new@example.test');
+  fake.seed.invite(demo.me);
+  writeWaiting(fake, 'unused', 'discord');
+  const claimed = vi.spyOn(fake, 'claimProvider').mockResolvedValue({ ok: true, value: { connected: 'discord' } });
+  vi.spyOn(fake, 'openAccount').mockImplementation(async () => { fake.signInAs(demo.other); return { ok: true, value: { opened: true } }; });
+  open(fake);
+  await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), 'new@example.test');
+  await press('Send a code');
+  await userEvent.type(await screen.findByLabelText('Code from the email', {}, WAIT), TEST_CODE);
+  await userEvent.click(screen.getByRole('button', { name: /^Sign in$/u }));
+  await press('Open the account');
+  await waitFor(() => expect(claimed).toHaveBeenCalledWith('unused'), WAIT);
+}, LIMIT);
+
+test('a claim sent from Settings shows the connection there', async () => {
+  const { fake, demo } = await world();
+  open(fake);
+  await press(DISCORD);
+  await unknown();
+  await userEvent.click(screen.getByRole('link', { name: 'I already have an account' }));
+  cleanup();
+  open(fake, '/sign-in?next=%2Fsettings%3Fsection%3Daccount');
+  await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), 'demo-player@example.test');
+  await press('Send a code');
+  await userEvent.type(await screen.findByLabelText('Code from the email', {}, WAIT), TEST_CODE);
+  await userEvent.click(screen.getByRole('button', { name: /^Sign in$/u }));
+  await waitFor(() => expect(fake.connectionsOf(demo.me)).toHaveLength(1), WAIT);
+  await screen.findByRole('button', { name: 'Disconnect Discord' }, WAIT);
+}, LIMIT);
+
+test('what a trip came to is said at the code too, where Sign in opens there', async () => {
+  const { fake } = await world();
+  fake.seed.provider('discord', 'canceled');
+  open(fake);
+  await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), 'demo-player@example.test');
+  const button = screen.getByRole('button', { name: DISCORD });
+  await press('Send a code');
+  await screen.findByLabelText('Code from the email', {}, WAIT);
+  void button;
+  cleanup();
+  localStorage.setItem('kb-connect-trip', JSON.stringify({ hold: 'h', provider: 'discord', purpose: 'sign-in', page: '/sign-in', next: null, at: fake.now() }));
+  open(fake, '/connect?state=x&error=access_denied');
+  await alerted(NOT_FINISHED);
+  expect(screen.getByLabelText('Code from the email')).toBeInTheDocument();
+}, LIMIT);

@@ -12,6 +12,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { deviceStorage, forgetAsked } from './asked.ts';
 import type { useLanding } from './landing.ts';
+import { markClaim } from './providers/waiting.ts';
 import { clearUnchecked, setWhy } from './session.ts';
 import './account.css';
 
@@ -102,6 +103,7 @@ export function CodeStep({ email, sent, landing, onResend, onBack, onBarred, onS
       if (r.value.barred) { onBarred(r.value.barred); return; }
       forgetAsked(deviceStorage());
       clearUnchecked();
+      if (r.value.account) markClaim(api);
       /* An open account moves the page on through the session; one that is not open shows the way on, with its reason. */
       if (!r.value.account) setWhy(r.value.why ?? null);
       else landed();

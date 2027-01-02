@@ -1159,14 +1159,18 @@
 /* ---- connected accounts (providers/) ---- */
 
 .kb-connected,
-.kb-handle-step {
+.kb-handle-step,
+.kb-providers,
+.kb-waiting {
   display: grid;
   gap: var(--kb-glass-space-s);
   min-width: 0;
 }
 
 .kb-connected-one p,
-.kb-handle-step p {
+.kb-handle-step p,
+.kb-providers p,
+.kb-waiting p {
   margin: 0 0 var(--kb-glass-space-xs);
 }
 
@@ -1179,6 +1183,29 @@
 .kb-handle-step .kb-acct-input::placeholder {
   color: var(--kb-glass-text-2);
   opacity: 0.7;
+}
+
+/* On the door the providers follow the email form under a ruled line, and what waits stands over it. */
+.kb-sign-in .kb-door-form > .kb-providers {
+  margin-top: var(--kb-glass-space-l);
+  padding-top: var(--kb-glass-space-l);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
+}
+
+/* Over the application: what waits, or the providers, stands clear of the sheet. */
+.kb-app-ways {
+  margin-bottom: var(--kb-glass-space-xl);
+}
+
+.kb-sign-in .kb-door-form > .kb-waiting {
+  margin-bottom: var(--kb-glass-space-l);
+}
+
+/* The door's spacing of a button row is the form's; these boxes set their own. */
+.kb-door .kb-providers .kb-button-row,
+.kb-door .kb-waiting .kb-button-row,
+.kb-door .kb-handle-step .kb-button-row {
+  margin-top: 0;
 }
 
 .kb-provider {

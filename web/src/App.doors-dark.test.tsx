@@ -4,6 +4,7 @@
  */
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+/* @ts-ignore -- the package's types do not resolve through its "exports". */
 import { computeAccessibleName } from 'dom-accessibility-api';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createFake, TEST_CODE, type Fake } from '../../engine/ui/data/fake.ts';

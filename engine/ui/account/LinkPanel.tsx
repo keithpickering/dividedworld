@@ -24,6 +24,7 @@ import { askedFor, deviceStorage, forgetAsked, sameAddress } from './asked.ts';
 import { addressSignedIn } from './WhoseSignIn.tsx';
 import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
+import { markClaim } from './providers/waiting.ts';
 import { answeredLate, clearUnchecked, setUnchecked, setWhy, useSession } from './session.ts';
 
 type Props = {
@@ -116,6 +117,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       const r = await api.verifyLink(tokenHash);
       clearTimeout(limit);
       if (r.ok && !r.value.barred) forgetAsked(deviceStorage());
+      if (r.ok && !r.value.barred && r.value.account) markClaim(api);
       if (!r.ok || r.value.barred) clearUnchecked();
       else if (!r.value.account) setWhy(r.value.why ?? null);
       /* The player took the way out, or the screen started afresh: what is here now is not this press's to change. */

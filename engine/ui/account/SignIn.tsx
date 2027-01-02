@@ -36,6 +36,8 @@ import { deviceStorage, askedOn, forgetAsked, noteAsked } from './asked.ts';
 import { tokenHashOf } from './link.ts';
 import { safeNext } from './next.ts';
 import { Barred } from './Barred.tsx';
+import { Providers } from './providers/Providers.tsx';
+import { Waiting } from './providers/Waiting.tsx';
 import { OpenAccount } from './OpenAccount.tsx';
 import { useSession } from './session.ts';
 import './account.css';
@@ -202,6 +204,7 @@ export function SignInScreen({ mode, onLinkLeft }: {
         {title}
         <div className="kb-door">
           <CalmRegion className="kb-door-form">
+            {!(registering && settings.registrationMode === 'closed') && <Waiting until="sign-in" />}
             <LinkPanel tokenHash={link} signedIn={start.pressed} registering={registering} onAside={leaveLink} onRefused={(text) => { setHeld(session.account !== null); setRefusal({ text, field: null }); leaveLink(); }} onBarred={(bar) => { setLink(null); setBarred(bar); }} />
           </CalmRegion>
           {aside}
@@ -216,6 +219,7 @@ export function SignInScreen({ mode, onLinkLeft }: {
       {title}
       <div className="kb-door">
         <CalmRegion className="kb-door-form">
+        <Waiting until="code" />
         {step === 'email' ? (
           <form aria-label="Sign in" aria-busy={busy === 'sending'} onSubmit={(e) => void ask(e)} noValidate>
             <p className="kb-acct-lead">No password. We email you a code and a link; either one signs you in.</p>
@@ -231,6 +235,7 @@ export function SignInScreen({ mode, onLinkLeft }: {
         ) : (
           <CodeStep email={email} sent={sent} landing={landing} onResend={send} onBack={back} onBarred={setBarred} onSignedIn={() => setHeld(false)} stay={stay} />
         )}
+        <Providers lead="Or use an account you have connected." offer={step === 'email'} />
         </CalmRegion>
         {aside}
       </div>
