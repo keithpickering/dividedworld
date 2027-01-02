@@ -1,30 +1,22 @@
 /**
  * Whose sign-in the emailed link was, where its panel used it by itself (LinkPanel.tsx) and the session took the panel away before the two
  * addresses were compared: an account that has not agreed to the code of conduct, a login with no account, or an answer that came after the
- * player had gone on. The gate (OpenAccount.tsx) stands this in place of every page. The address asked for goes straight on; any other, or
- * one that cannot be read, is said, with Continue and "Not you? Sign out" (docs/plans/2026-12-29-one-move-in-design.md, section 4).
+ * player had gone on. So too for a link the player pressed while a provider's account waits to be connected, which has no address to be
+ * compared with. The gate (OpenAccount.tsx) stands this in place of every page. The address asked for goes straight on; any other, or one
+ * that cannot be read, is said, with Continue and "Not you? Sign out" (docs/plans/2026-12-29-one-move-in-design.md, section 4).
  */
 import { useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
-import { SIGN_OUT_FAILED, type KayfaApi } from '../data/api.ts';
+import { SIGN_OUT_FAILED } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayerIfAny } from '../player.tsx';
 import { sameAddress } from './asked.ts';
+import { addressSignedIn, goOnNamed } from './said.ts';
 import { clearUnchecked, goOnAs } from './session.ts';
 import './account.css';
-
-/** The longest a sign-in waits to read its address before it says so without it. */
-const ADDRESS_WAIT_MS = 3_000;
-
-/** The address signed in, or null where it cannot be read within ADDRESS_WAIT_MS. */
-export async function addressSignedIn(api: KayfaApi): Promise<string | null> {
-  let limit: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => { limit = setTimeout(() => resolve(null), ADDRESS_WAIT_MS); });
-  try { return await Promise.race([api.signInAddress(), late]); } catch { return null; } finally { clearTimeout(limit); }
-}
 
 export function WhoseSignIn({ asked }: { readonly asked: string }) {
   const { api } = useKayfa();
@@ -38,7 +30,7 @@ export function WhoseSignIn({ asked }: { readonly asked: string }) {
     let live = true;
     void addressSignedIn(api).then((read) => {
       if (!live) return;
-      if (read !== null && sameAddress(read, asked)) clearUnchecked();
+      if (read !== null && sameAddress(read, asked)) { clearUnchecked(); void goOnNamed(api, read); }
       else setAddress(read);
     });
     return () => { live = false; };
@@ -71,7 +63,7 @@ export function WhoseSignIn({ asked }: { readonly asked: string }) {
         {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
         {address !== undefined && (
           <ButtonRow>
-            <GlassButton kind="primary" onClick={() => goOnAs(address)}>Continue</GlassButton>
+            <GlassButton kind="primary" onClick={() => { goOnAs(address); void goOnNamed(api, address); }}>Continue</GlassButton>
             <GlassButton busy={busy} onClick={() => void leave()}>Not you? Sign out</GlassButton>
           </ButtonRow>
         )}

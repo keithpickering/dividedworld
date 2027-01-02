@@ -49,3 +49,9 @@ test('not with a welcome seen, or a glass page', () => {
   assert.equal(to('/sign-in', boot(1, '2026-01-01T00:00:00Z')), '/');
   assert.equal(to('/sign-in?next=%2Fsettings', boot(0, null)), '/settings');
 });
+test('from /connect it lands on next, as from a sign-in page', () => {
+  assert.equal(to('/connect'), '/');
+  assert.equal(to('/connect?next=%2Fsettings'), '/settings');
+  assert.equal(to('/connect?next=%2Fconnect'), '/');
+  assert.equal(to('/sign-in?next=%2Fconnect'), '/');
+});

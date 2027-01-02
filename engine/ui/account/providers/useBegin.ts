@@ -9,6 +9,7 @@ import { useKayfa } from '../../context.tsx';
 import type { Refusal } from '../../data/api.ts';
 import { addressOf, useLocation, useNavigate } from '../../router.tsx';
 import { deviceStorage } from '../asked.ts';
+import { safeNext } from '../next.ts';
 import { leave, noteTrip } from './trip.ts';
 
 const NOT_STARTED: Refusal = { ok: false, error: 'That did not start. Try again.' };
@@ -43,7 +44,9 @@ export function useBegin(purpose: 'sign-in' | 'connect') {
     const r = await api.beginProvider(provider, { purpose, ...(handle === undefined ? {} : { handle }) }).catch((): Refusal => NOT_STARTED);
     if (asking.current !== mine) return;
     if (r.ok) {
-      noteTrip(deviceStorage(), { hold: r.value.hold, provider, purpose, page: addressOf(location), next: null, at: api.now() });
+      /* A sign-in goes on where the page it was begun on would have. */
+      const next = purpose === 'sign-in' && location.query.get('next') !== null ? safeNext(location.query.get('next')) : null;
+      noteTrip(deviceStorage(), { hold: r.value.hold, provider, purpose, page: addressOf(location), next, at: api.now() });
       if (leave(r.value.url, navigate)) { left.current = true; return; }
     }
     release();

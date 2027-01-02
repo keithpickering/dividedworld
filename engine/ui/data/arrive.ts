@@ -21,7 +21,8 @@ const pathOf = (address: string): string => address.split(/[?#]/u)[0]!;
 export const welcomeFirst = (to: string, preferences: Pick<Preferences, 'welcomedAt'> | null, isBoard: (path: string) => boolean): string =>
   preferences !== null && preferences.welcomedAt === null && isBoard(pathOf(to)) ? WELCOME_PATH : to;
 
-const SIGN_IN = new Set(['/sign-in', '/register']);
+/* `/connect` is a way in too: a sign-in by a provider arrives there (account/Connect.tsx). */
+const SIGN_IN = new Set(['/sign-in', '/register', '/connect']);
 
 /**
  * Where an arriving session lands. From a sign-in page it is the page it came from (`next`, made safe by `safe`), else the index, and
