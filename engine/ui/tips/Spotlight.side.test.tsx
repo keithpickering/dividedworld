@@ -53,7 +53,7 @@ describe('beside a HUD at the side', () => {
 
   test('a target on the page: above or below it, kept right of the rail', () => {
     panel = 100;
-    expect(tip('.kb-page button:first-child')).toMatchObject({ place: 'below', left: '128px', width: '580px' });
+    expect(tip('.kb-page button:first-child')).toEqual({ place: 'below', left: '128px', width: '580px', top: '212px', arrow: ['160px', '213px'] });
   });
 
   test('a page target near the foot and the right: above it, held in the window, its arrow under it', () => {
@@ -62,6 +62,12 @@ describe('beside a HUD at the side', () => {
     /* Above: 340 - 6 of ring - 26 - 100. The panel ends 8 short of the window; the arrow keeps 28 from its corner. */
     expect(t).toEqual({ place: 'above', left: '256px', width: '580px', top: '208px', arrow: ['800px', '307px'] });
     expect(document.querySelector<HTMLElement>('.kb-tips-panel')!.style.getPropertyValue('--kb-tip-arrow')).toBe('544px');
+  });
+
+  test('a target against the window\'s right edge: the arrow\'s place along the panel stops 28 short of its end', () => {
+    holder.querySelector<HTMLElement>('.kb-page button:last-child')!.dataset['at'] = '820 340 20 30';
+    expect(tip('.kb-page button:last-child')).toMatchObject({ left: '256px', width: '580px' });
+    expect(document.querySelector<HTMLElement>('.kb-tips-panel')!.style.getPropertyValue('--kb-tip-arrow')).toBe('552px');
   });
 
   test('in a narrow window the width is what the rail leaves, for either target', () => {
