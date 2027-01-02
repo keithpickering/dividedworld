@@ -292,6 +292,11 @@ test('a command after a blank line ends a sprite without end, so a stray end lat
 test('a put without its word, or a command in capitals, ends a sprite the same way', () => {
   const p = draw(['sprite s a=#f00', 'aa', '', 's 10 10 1', 'end', 'sprite t a=#0f0', 'a', '', 'RECT 50 50 1 1 #00f', 'end']);
   assert.deepEqual([at(p, 10, 10), at(p, 50, 50), p.marks], [R, B, 2]);
+  const ground = draw(['sprite t a=#0f0', 'a', '', 'BG #00f', 'end']);
+  assert.equal(at(ground, 9, 9), B);
+  const rows = draw(['sprite s a=#f00', 'a', '', 'a 1 1', 'a 1 1 1', '', 'a 1 x 1', 'end', 'put s 0 0 1']);
+  assert.deepEqual([at(rows, 0, 2), at(rows, 0, 3), at(rows, 0, 5), rows.skipped], [R, R, R, []],
+    'two numbers, a letter among them, or no blank line just before: rows');
   const digits = draw(['sprite s 1=#f00', '1', '', '1 1 1 1', 'end', 'put s 0 0 1']);
   assert.deepEqual([at(digits, 6, 2), digits.skipped], [R, []], 'a row of digits and blanks is a row');
 });
@@ -306,7 +311,7 @@ test('the entry past line 200 is cleaned and cut like any other', () => {
 });
 
 test('a slanted line under the least THICK is the thin one', () => {
-  for (const thick of [0, -7]) same(draw([`line 0 0 9 4 ${thick} #f00`]), draw(['line 0 0 9 4 1 #f00']));
+  for (const thick of [0, -7]) same(draw([`line 0 0 2 1 ${thick} #f00`]), draw(['line 0 0 2 1 1 #f00']));
 });
 
 test('a given name is read in small letters, in the drawing and in the guide, where long words are cut', () => {
