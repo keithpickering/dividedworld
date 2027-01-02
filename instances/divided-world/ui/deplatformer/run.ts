@@ -64,8 +64,6 @@ const THROWS = { from: 1, let: { across: 3, up: 6 }, knocked: { across: 6, up: 7
 const FLIGHT_HOME = { free: 0.3, gravity: 14, speed: 5, faster: 26, drag: 5 };
 /** A landing this far under where the body last stood is a fall, and one this far from its highest is heard. */
 const FALL = 5, HEARD = 0.5;
-/** Goop stays on the shoes this many seconds on the ground. */
-const OILY = 0.9;
 /** A footfall for every so far run. The first after a jump comes after only a little of that. */
 const STRIDE = 1.25, LANDING_STRIDE = 0.9;
 /** An ad's window: how wide, thick and tall, how it is turned on its platform, how fast it slides and how high it bounces. */
@@ -83,6 +81,8 @@ const STAR = { over: 1.5, touch: 1.3, top: 1.5 };
 
 /** Seconds as steps, so that a timer never drifts. */
 const steps = (seconds: number) => Math.round(seconds / STEP);
+/** Goop stays on the shoes this long on the ground. */
+const OILY = steps(0.9);
 const CHAIR = {
   first: steps(5), raised: steps(0.2), putAway: steps(1.2), flight: steps(0.8), afterPause: steps(3),
   /** Seconds of the body's run it is aimed ahead by. */
@@ -127,6 +127,7 @@ export function run(o: RunOptions): Run {
   let falls = 0;
   let hits = 0;
   let won = false;
+  /* Steps of goop left on the shoes. */
   let oil = 0;
   let walked = 0;
   let opened = 0;
@@ -228,7 +229,7 @@ export function run(o: RunOptions): Run {
     const p = standsOn();
     const under = p !== null && wet !== undefined && wet(p.id, ...into(pose(p, time()), b.x, b.z));
     if (under) oil = OILY;
-    else if (b.on !== null) oil = Math.max(0, oil - STEP);
+    else if (b.on !== null) oil = Math.max(0, oil - 1);
     b.slick = oil > 0;
   }
 

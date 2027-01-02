@@ -178,6 +178,16 @@ describe('footfalls', () => {
 
 describe('goop on the shoes', () => {
   const wet = (id: number) => id === 0;
+  test('lasts 0.9 seconds to the step', () => {
+    const p = platform(0, 'slab', 3);
+    let goopy = true;
+    const r = run({ tower: made([p]), wet: () => goopy });
+    stand(r, p);
+    goopy = false;
+    let n = 0;
+    for (; r.tick(STILL), r.body.slick; n++);
+    assert.equal(n, Math.round(0.9 / STEP) - 1, 'the 108th step is the first dry one');
+  });
   test('wears off on the floor too, and not in the air', () => {
     const p = platform(0, 'slab', 3);
     const r = run({ tower: made([p]), wet });
