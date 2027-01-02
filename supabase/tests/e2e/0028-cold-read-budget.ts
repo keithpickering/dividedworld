@@ -393,6 +393,9 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * Cheaper reads (0770_first_arrival_reads.sql, 2026-12-29): boot and index_page name a board's newest thread through `thread_last`, not `thread_list`, and the online box reads `acts`, not `acts_public`, for a persona's
  * posts. Measured by the workflow's sql job on its Postgres 17 (run 52411709256): boot 5.317 MB (5.7; 8.1), its plain case 5.266 (5.6; 8.2) and its full case 6.785 (7.1; 9.6); index_page 4.378 (4.7; 6.7), its plain and full
  * cases 5.432 (5.8; 7.8). thread_page is set to the rule again from the same run (#2784): 14.162 (14.5; 14.8), its plain case 13.448 (13.8; 13.7, which it had come to stand 0.25 MB under) and its full case 22.060 (22.4; 22.5).
+ * Last active and the member list (1024_last_active_index.sql and 1025_members.sql, 2027-01-02): `acts` has one more index and `characters` two, and every read that opens the tables holds them in its catalog cache, about 0.03 MB for
+ * each case; `profile_page` also keeps `last_active`'s plan, 0.11 MB in all. Measured on a local Postgres 17.12, main and then this: profile_page 6.446 to 6.558 MB (6.7; 6.4), its plain case 6.385 to 6.495 (6.7; 6.3) and its full case
+ * 7.273 to 7.399, inside its budget; results_page 0.705 to 0.728 (1.0; 0.7). That server reads about 0.14 MB over the workflow's sql job, as it did at 0575, so the other cases stay inside theirs. members_page is new: 2.801 MB (3.0).
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
@@ -403,13 +406,14 @@ export const BUDGETS: Record<string, Case[]> = {
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
   index_page: [budget(() => 'public.index_page()', player, 4.7), onPlain(() => 'public.index_page()', reader, 5.8), onFull(() => 'public.index_page()', reader, 5.8)],
   log_page: [budget(() => 'public.log_page(null)', player, 8.4), onPlain(() => 'public.log_page(null)', reader, 6.8), onFull(() => 'public.log_page(null)', reader, 14.2)],
+  members_page: [budget(() => `public.members_page('name', 1)`, player, 3.0)],
   my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.3)],
   // pound_page (0555): an empty Pound, its one statement planned whole.
   pound_page: [budget(() => 'public.pound_page()', player, 1.0)],
-  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],
+  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.7), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.7), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],
   queue_page: [budget(() => 'public.queue_page()', admin, 4.5)],
   record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 6.4)],
-  results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
+  results_page: [budget(() => 'public.results_page(1, 1)', player, 1.0)],
   search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4), withCursor(() => `public.search_posts('post', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.6)],
   search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.4)],
   search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1), withCursor(() => `public.search_threads('cold', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.9)],

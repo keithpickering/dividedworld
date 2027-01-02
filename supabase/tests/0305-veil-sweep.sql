@@ -343,6 +343,9 @@ select 'function', n, m, w from (values
   ('post_update', 'no author', 'an admin''s write'),
   ('presence_box', 'swept', 'who is here: the staff listed leave out the stand-in'),
   ('profile_page', 'swept', 'a profile and its newest Acts'),
+  ('members_page', 'swept', 'the member list (1025): each row''s posts are the number shown, and its last active skips what a live author veil covers'),
+  ('member_count', 'no author', 'how many members there are (1025): a number of characters, never of a post'),
+  ('last_active', 'no author', 'a character''s newest post, spin or card as the board shows its author (1025): a time, naming no one; that it skips a veiled Act is held by 1025-members.sql'),
   ('pronouns_hold', 'no author', 'a pure function of its argument'),
   ('punishment_words', 'no author', 'the words of the caller''s own punishment'),
   ('quote_check', 'no author', 'answers which posts a draft''s real quotes doctor (0393): ids the draft itself names, judged against versions an admin has not hidden, which the History shows everyone, and nothing of an owner, a class or a reader'),
@@ -863,6 +866,8 @@ begin
     ('post_search', 'id', 'select coalesce(jsonb_agg(to_jsonb(x)), ''[]'')::text from (select act, thread, board, first, created_at, words from post_search) x', false, false),
     ('search_suggest', 'id', 'select search_suggest(''Sw sweep'', array[''threads''], null, true, 10)::text', false, false),
     ('my_hidden_version', 'id', 'select my_hidden_version(current_setting(''sweep.p'')::uuid)::text', false, false);
+  insert into probes (name, kind, stmt, fires) values
+    ('members_page', 'counts', 'select jsonb_build_object(''counts'', r -> ''posts'', ''listed'', (select count(*) from acts_public x where x.character = current_setting(''sweep.a'')::uuid and x.kind = ''post''), ''profile'', r -> ''posts'', ''stand'', 0, ''stand_listed'', 0)::text from jsonb_array_elements(members_page(''name'', 1) -> ''rows'') r where r ->> ''id'' = current_setting(''sweep.a'')', false);
   -- thread_last carries a last poster alone, and A is last in no thread here, so its probe can only show absence; 0770-first-arrival-reads.sql holds its stand-in, with a poison.
   -- The conduct work's admin read, as an admin (a player is refused it, below): the open report on P names the author's account and the words, and no character.
   insert into probes (name, kind, stmt, fires, pending, as_admin) values

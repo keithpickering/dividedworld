@@ -12,6 +12,9 @@
 -- file's own rows are written, as the earlier files' rows are by the suite's vacuum. With them, each probe of an Act through acts_public was a hashed read of every veil and card_end (CI on main at 7d8a255: `pool_read reads 1924 rows of acts in a 4,000-post thread`).
 -- The fixtures here write thousands of Acts one statement at a time; 0455's trigger would add two projections (a few ms) to each, and these files measure other costs (the file is rolled back).
 alter table acts disable trigger acts_live_lists;
+-- Nor the counts' (0030): each post updates its character's count row, which is indexed by posts since 1025, so in one transaction of 35,000 posts of one persona every update walks the versions before it and the
+-- fixture passes statement_timeout. pool_read reads no count.
+alter table acts disable trigger acts_count_character;
 
 select tests.plant_live_veils(8, 10) is not null;
 

@@ -248,7 +248,10 @@ declare
                            -- A kind's older plays on a post, a page at a time (0410): an invoker for a signed-in player, writing nothing; the page is the same for every caller but for the caller's own reactions (`mine`), read through my_reactions.
                            'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)',
                            -- The Pound (0575): the caller's own give-up, take-back and letter; the page of who waits, the same for every caller; and the punishments on a character, for whoever holds it now.
-                           'give_up(uuid)', 'reclaim(uuid)', 'write_letter(uuid,text,text)', 'pound_page(timestampwithtimezone,uuid)', 'punishments_now(uuid)'];
+                           'give_up(uuid)', 'reclaim(uuid)', 'write_letter(uuid,text,text)', 'pound_page(timestampwithtimezone,uuid)', 'punishments_now(uuid)',
+                           -- The member list (1025): how many members and a page of 50, definers over the counts, the live veils and the Pound, the same for every signed-in caller; and last active, which profile_page (an invoker) and the list read,
+                           -- from public facts alone: the character's newest post, spun thread or card play that no live author veil covers.
+                           'member_count()', 'members_page(text,integer)', 'last_active(uuid)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
   visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)', 'staff_days_crowd(text)',
                            -- Which kind of ban a payload is (0508): moves_log calls it for an appeal's post, and a visitor reads moves_log. Pure, reading no table.

@@ -22,8 +22,9 @@ export const SEARCH_READS = ['search_posts', 'search_threads', 'search_suggest']
 /**
  * Screen functions that run as their owner, because what they read is granted to nobody: `pound_page` (0555) reads the Pound's tables, which have no grant and no policy. The guard does not ask them to be invokers;
  * it asks everything else of them.
+ * `members_page` (1025) reads the counts, the live veils and the Pound's open stays, which have no grant.
  */
-export const DEFINER_SCREENS = ['pound_page'];
+export const DEFINER_SCREENS = ['pound_page', 'members_page'];
 
 /** The rule as a SQL predicate over a `pg_proc` row's name. */
 export const screenPredicate = (name: string): string =>
